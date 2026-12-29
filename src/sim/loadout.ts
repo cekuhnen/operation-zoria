@@ -86,6 +86,26 @@ export const PRESETS: Partial<Record<Kind, { name: string; rails: Rails }[]>> = 
   rescue: [{ name: 'Missiles for both', rails: fit(null, 'ag', 'ag', 'ir') }, { name: 'Against helicopters', rails: fit(null, 'ag', 'ir', 'ir') }, { name: 'Radar first', rails: fit(null, 'ag', 'arm', 'ir') }, { name: 'Missiles and rockets', rails: fit(null, 'ffar', 'ag', 'ir') }],
   advance: [{ name: 'Ground missiles', rails: fit(null, 'ag', 'ag', 'ir') }, { name: 'Guided bombs', rails: fit('gbu', 'gbu', null, 'ir') }, { name: 'Missiles and bombs', rails: fit('gbu', 'ag', 'ag', 'ir') }, { name: 'Radar first', rails: fit(null, 'ag', 'arm', 'ir') }, { name: 'Against helicopters', rails: fit(null, 'ag', 'ir', 'ir') }, { name: 'Glide bombs', rails: fit(null, 'sdb', null, 'ir') }],
 };
+/** What a wingman carries: how many of each kind. */
+export type Carry = Partial<Record<Store, number>>;
+/** What each wingman carries on each mission: something for the main target, and something for what gets in the way. The crew loads it while yours is loaded. */
+export const WING_LOADS: Partial<Record<Kind, Carry>> = {
+  raid: { ir: 4 }, low: { ir: 4 }, rooks: { ir: 4 },
+  duel: { rdr: 2, ir: 2 }, hornets: { rdr: 2, ir: 2 }, bombers: { rdr: 2, ir: 2 }, transport: { rdr: 2, ir: 2 }, defector: { rdr: 2, ir: 2 }, bear: { rdr: 2, ir: 2 }, glide: { rdr: 2, ir: 2 }, geese: { rdr: 2, ir: 2 }, road: { rdr: 2, ir: 2 },
+  // Decided: the night is hard but fair as it is. In the large battle radar missiles were no better, over 32 flights each.
+  night: { ir: 2 }, northwester: { ir: 2 },
+  strike: { arm: 2, ag: 2 }, radars: { arm: 2, ag: 2 }, ships: { asm: 2 }, boats: { ag: 4 }, column: { ag: 4 }, train: { ag: 4 }, depot: { ag: 4 }, airfield: { ag: 4 },
+  corridor: { gbu: 2, arm: 2 }, four: { gbu: 2, arm: 2 }, command: { gbu: 2, arm: 2 }, bridge: { gbu: 2, arm: 2 },
+  advance: { ag: 2, ir: 2 }, rescue: { ag: 2, ir: 2 },
+};
+/** Such a load in words, such as "2 radar missiles and 2 heat-seeking missiles". */
+export const inWords = (c: Carry) => (Object.keys(c) as Store[]).filter(w => c[w]).map(w => `${c[w]} ${c[w] === 1 ? STORES[w].many.replace(/s$/, '') : STORES[w].many}`).join(' and ');
+/** The same load on its stations: heat seekers at the wingtips, the rest further in. */
+export function hung(c: Carry): Loadout {
+  const rails: Rails = RAILS.map(() => null);
+  for (const w of (Object.keys(c) as Store[]).sort((a, b) => +(b === 'ir') - +(a === 'ir'))) for (let i = RAILS.length - 1, n = c[w]!; i >= 0 && n > 0; i--) if (!rails[i] && CARRY[RAILS[i].at].includes(w)) { rails[i] = w; n--; }
+  return { rails, pod: false };
+}
 export const standardLoad = (kind: Kind): Loadout => ({ rails: [...PRESETS[kind]?.[0].rails ?? RAILS.map(() => null)], pod: kind === 'sub' || kind === 'silent' });
 export const copyLoad = (l: Loadout): Loadout => ({ ...l, rails: [...l.rails] });
 /** Stations in use. */

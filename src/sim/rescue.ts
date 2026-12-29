@@ -254,7 +254,8 @@ export class Rescue extends Flown {
   protected get idle() { return 'Nothing to attack here. Staying with you'; }
   /** Nobody can choose what nobody has found. */
   protected flying() { return [...this.targets.map(t => this.there(t) && !this.maybe(t)), ...this.flyers.map(f => !f.gone)]; }
-  get hunt(): Hunt { const h = super.hunt; return { ...h, targets: h.targets.map((t, i) => this.targets[i] && this.maybe(this.targets[i]) ? null : t) }; }
+  /** The helicopters are yours. Two goes for one only if you say so, or if it attacks you. */
+  get hunt(): Hunt { const h = super.hunt; return { ...h, targets: h.targets.map((t, i) => !this.targets[i] || this.maybe(this.targets[i]) ? null : t) }; }
   protected worth(i: number) { const t = this.targets[i]; return !t ? 9 : t.what === 'gun' ? 0.15 : this.party.has(t.id) ? 0.3 : 1; }
   protected best(s: Flight) {
     const n = this.targets.length, busy = (i: number) => this.weapons.flying.some(m => !m.spent && m.target === i);
