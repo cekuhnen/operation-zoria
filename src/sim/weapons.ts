@@ -60,15 +60,15 @@ export const LEAVE = { off: 25, ahead: 30, ease: 0.25 };
 /** Seconds that a missile flies straight after launch: a weaker motor needs longer to get clear. */
 export const straight = (by: Seeker) => by.push > 0 ? (Math.sqrt(LEAVE.off ** 2 + 2 * by.push * LEAVE.ahead) - LEAVE.off) / by.push : 0;
 const motor = { burn: MISSILE.burn, push: MISSILE.push, drag: MISSILE.drag, top: MISSILE.top, life: MISSILE.life, turn: MISSILE.turn, cone: MISSILE.cone, lockTime: MISSILE.lockTime, power: 1, blast: 0 };
-const bomb = { min: 0, max: 20000, loft: 0, cone: 70 / DEG, lockTime: 0.8, turn: 60, burn: 0, push: 0, drag: 0, top: 320, life: 120, hits: 'ground' as const };
+const bomb = { min: 0, max: 20000, loft: 0, cone: 70 / DEG, lockTime: 0.8, turn: 60, burn: 0, push: 0, drag: 0, top: 320, life: 200, hits: 'ground' as const };
 export const SEEKERS: Record<Store, Seeker> = {
   ir: { ...motor, label: 'IR', min: MISSILE.min, max: MISSILE.max, loft: 0, life: 45, hits: 'air', energy: { cruise: 0 } },
   // A ramjet pushes it for much of the way.
   rdr: { ...motor, label: 'RDR', min: 2000, max: 30000, loft: 0.03, cone: 45 / DEG, lockTime: 2, turn: 240, burn: 4.5, push: 185, drag: 25, top: 1100, life: 90, hits: 'air', energy: { cruise: 12 } },
   ag: { ...motor, label: 'AG', min: 900, max: 6000, loft: 0.13, hits: 'ground' },
   arm: { ...motor, label: 'ARM', min: 1500, max: 16000, loft: 0.13, cone: 60 / DEG, lockTime: 1, burn: 6, push: 130, drag: 20, life: 40, hits: 'radar' },
-  gbu: { ...bomb, label: 'GBU', glide: 1.6, power: 1.6, blast: 42 },
-  sdb: { ...bomb, label: 'SDB', glide: 6, power: 0.5, blast: 22, wide: 0.4 },
+  gbu: { ...bomb, label: 'GBU', glide: 1.6, drag: 10, power: 1.6, blast: 42 },
+  sdb: { ...bomb, label: 'SDB', glide: 6, drag: 21, power: 0.5, blast: 22, wide: 0.4 },
   mk: { ...bomb, label: 'MK', glide: 0, free: true, lockTime: 0, power: 1.6, blast: 42 },
   ffar: { ...motor, label: 'FFAR', min: 0, max: 4000, loft: 0, lockTime: 0, turn: 0, burn: 2.4, push: 470, drag: 70, top: 1400, life: 9, hits: 'ground', free: true, rocket: true, power: 0.35, blast: 9, wide: 0.15 },
   asm: { ...motor, label: 'ASM', min: 3000, max: 25000, loft: 0, cone: 45 / DEG, lockTime: 1.5, turn: 90, burn: 200, push: 40, top: 280, life: 110, hits: 'ship', skim: true, power: 2, blast: 40 },
@@ -240,7 +240,7 @@ export function flyMissile(m: Missile, t: Target | null, turn: number, dt: numbe
   return true;
 }
 
-/** One step of a bomb. A guided one steers towards the target, but never flatter than its wings allow. */
+/** One step of a bomb. A guided one steers towards the target, but never flatter than its wings allow. Gravity pulls it along its path and the air holds it back, more the faster it is: open wings brake a small bomb much more than a slim one without. */
 export function fallBomb(m: Pick<Missile, 'pos' | 'vel' | 'age'>, t: Target | null, by: Seeker, dt: number) {
   if (by.free || !t) {
     const slow = Math.exp(-0.04 * dt);
@@ -252,7 +252,7 @@ export function fallBomb(m: Pick<Missile, 'pos' | 'vel' | 'age'>, t: Target | nu
     const best = -Math.min(1, m.age / 3) / by.glide!, slope = Math.min(best, flat < 60 ? -20 : lead.y / l);
     const want = norm(v3(lead.x / l, slope, lead.z / l)), dir = scale(m.vel, 1 / speed), angle = Math.acos(clamp(dot(want, dir), -1, 1)), k = Math.min(1, by.turn / speed * dt / Math.max(angle, 1e-6));
     const next = norm(add(scale(dir, 1 - k), scale(want, k)));
-    m.vel = scale(next, clamp(speed + (-next.y * G - (by.glide! > 3 ? 1.5 : 0.5)) * dt, 170, by.top));
+    m.vel = scale(next, clamp(speed + (-next.y * G - loss(by, speed, m.pos.y)) * dt, 30, by.top));
   }
   m.pos = add(m.pos, scale(m.vel, dt));
 }
