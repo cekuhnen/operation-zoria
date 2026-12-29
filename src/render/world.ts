@@ -52,14 +52,15 @@ import { Mirrors } from './mirrors';
 import { CloseUp, HEAT } from './closeUp';
 import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
+import type { Shot } from '../sim/follow';
 import { TerrainMesh, airfieldLamps } from './terrainMesh';
 import { buildAirfield, burnJets, buildStation } from './base';
 
-export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby';
+export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby' | 'weapon';
 const NONE: readonly never[] = [];
 export type Kind = 'tu95' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'pallet' | 'gripen' | 'f35' | 'su34' | 'mocksu34' | 'su25' | 'redsu25' | 'mig29' | 'redmig29' | 'f16' | 'fuelstore' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'missile' | 'long' | 'launcher' | 'radar' | 'gun' | 'depot' | 'truck' | Rolling | Earthwork | Crossing | 'canopy' | 'tank' | 'apc' | 'cargo' | 'sam' | 'mast' | 'flak' | 'pickup' | 'gunship' | 'hind' | 'tower' | 'dugtank' | 'dugapc' | 'landing' | 'warship' | 'submarine' | 'boat' | 'missileboat' | 'freighter' | 'ferry' | 'trawler' | 'tanker' | 'silent' | 'buoy' | 'charge' | 'helo' | 'chute' | Exclude<Store, 'ir'>;
 export interface Plane { key: string; kind: Kind; pos: Vec3; att: Quat; /** Where a Gripen's landing gear is, from 0 (in) to 1 (out). */ gear?: number; stick?: Stick; burning?: boolean; /** How hard a Gripen's engine works, from 0 (idle) to 1. Without it the engine is off. */ power?: number; dead?: boolean; /** Flies without lights. */ unlit?: boolean; /** Not moving, so it leaves no wake. */ still?: boolean; /** What has been hit, for aircraft that show it. */ frame?: Airframe; /** Its missiles are gone. */ empty?: boolean; /** Its wheels are down. */ wheels?: boolean; /** Long-range missiles still under a MiG-31. */ left?: number; /** A building that has fallen down altogether. */ down?: boolean; stores?: Loadout }
-export interface Scene { planes: Plane[]; /** What the tactical view shows together with the jet. */ duel?: Vec3 | null; effects: Effects | null; /** What the air shows of hard turns. */ vapour?: Shown; stores: Loadout; vel: Vec3; /** Slide the picture sideways to make room for a panel, in stage pixels. */ shift?: number; /** What the pilot's head follows in the 'track' view. */ look?: Vec3 | null; /** Ground that the target camera looks at. */ spot?: Vec3 | null;
+export interface Scene { planes: Plane[]; /** What the tactical view shows together with the jet. */ duel?: Vec3 | null; /** The camera of the 'weapon' view, behind something you fired. */ shot?: Shot | null; effects: Effects | null; /** What the air shows of hard turns. */ vapour?: Shown; stores: Loadout; vel: Vec3; /** Slide the picture sideways to make room for a panel, in stage pixels. */ shift?: number; /** What the pilot's head follows in the 'track' view. */ look?: Vec3 | null; /** Ground that the target camera looks at. */ spot?: Vec3 | null;
   /** The 3D cockpit is in use: the head turns smoothly in it, or at once for those who want less motion. */ seat?: 'smooth' | 'still' | null;
   /** Pictures for the cockpit's own glass, drawn just before the world itself is. */ glass?: () => void;
   /** A film camera for the 'chase' view instead of the one behind the jet. */ film?: { eye: Vec3; look: Vec3; fov: number; /** From the seat: the way the head points, in the jet's own axes. */ head?: Quat; /** Light of your own flame on the ground. */ flare?: number; /** Falling snow. */ snow?: boolean } }
@@ -86,7 +87,7 @@ export const FOV = 50;
 export const fovAt = (zoom: number) => 2 * Math.atan(Math.tan(FOV * Math.PI / 360) / zoom) * 180 / Math.PI;
 /** A Gripen here has its wheels on the ground. */
 const standing = (p: Vec3) => p.y - footing(p.x, p.z) < GEAR_HEIGHT + 0.15;
-export const isCockpit = (v: View) => v !== 'chase' && v !== 'tactical' && v !== 'flyby';
+export const isCockpit = (v: View) => v !== 'chase' && v !== 'tactical' && v !== 'flyby' && v !== 'weapon';
 
 /** Draws the world with the camera fixed at the origin, so distant places stay steady. */
 export class World {
@@ -408,6 +409,7 @@ export class World {
     } else {
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
       if (scene.film) eye.set(scene.film.eye.x, scene.film.eye.y, scene.film.eye.z);
+      else if (view === 'weapon' && scene.shot) eye.set(scene.shot.eye.x, scene.shot.eye.y, scene.shot.eye.z);
       else if (view === 'chase') {
         // Start behind the jet, and never lag so far that the camera ends up in front of it.
         if (!this.chasing || this.chaseDir.dot(fwd) < -0.5) this.chaseDir.copy(fwd);
@@ -435,6 +437,11 @@ export class World {
       const target = jetPos.clone().sub(eye);
       if (view === 'chase') target.addScaledVector(fwd, 30 * Math.max(0, 1 - Math.hypot(this.orbit.yaw, this.orbit.pitch) * 2));
       if (view === 'tactical' && this.facing) target.addScaledVector(this.facing, 60);
+      if (view === 'weapon' && scene.shot) {
+        // A bomb falls almost straight down, where the sky is no help to tell what is up.
+        const { look, up } = scene.shot;
+        target.set(look.x, look.y, look.z).sub(eye); this.camera.up.set(up.x, up.y, up.z);
+      }
       if (scene.film) target.set(scene.film.look.x, scene.film.look.y, scene.film.look.z).sub(eye);
       this.camera.lookAt(target);
       if (scene.film?.head) { const { x, y, z, w } = scene.film.head; this.camera.quaternion.copy(q).multiply(new THREE.Quaternion(x, y, z, w)); }

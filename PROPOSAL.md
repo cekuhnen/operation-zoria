@@ -283,6 +283,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
   for radar, tactical situation, engine and fuel. They do not show the exact symbols or steps for choosing a target, so those are our own design.
 - **Tactical view** (V, after the view from behind): the camera stands beyond your jet, so that the missile or target is in the picture too, as in F-15 Strike Eagle II. When the target is destroyed, the view follows the wreck down and stays 3 seconds at the impact; with another target waiting, it moves on after 3 seconds.
   There it followed the target only; showing the incoming missile is ours.
+- **Weapon view** (V after a launch): the camera flies a little behind and above your missile, bomb or rocket. At the end it draws back, stays 4 seconds at the explosion, or 1.5 seconds where a weapon ended without one, and then puts you back in the cockpit. V or 1 leaves it early. You still fly your jet meanwhile, so the ground and stall alarm sounds here too.
 
 **3D cockpit.** The cockpit is a real 3D space around the pilot, built in code in
 `src/cockpit/room.ts`; its measurements are in `src/cockpit/seat.ts`. The displays, mirrors and target
