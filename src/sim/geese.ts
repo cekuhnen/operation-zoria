@@ -9,6 +9,7 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, len, norm, v3 } from './math';
 import { FALK } from './pair';
+import type { Json, Shared } from './shared';
 import { SWEEP, Sweep } from './sweep';
 import { REGIONS, groundHeight } from './terrain';
 
@@ -74,13 +75,13 @@ export class WildGeese extends Melee {
   /** Whoever fights an F-35 close in stays with it, also when you come near. */
   protected prey(b: Fighter, s: Flight): Flight {
     const own = super.prey(b, s);
-    if (own !== s || !this.cover) return own;
+    if (this.shadow || own !== s && !this.wingOf(own)?.human || !this.cover) return own;
     const near = this.bodyNear(b, 9000);
-    return near && far(s.pos, b.pos) > 2500 ? near : own;
+    return near && far(own.pos, b.pos) > 2500 ? near : own;
   }
   /** Only the nearest one attacks you, or the same F-35. The others wait for their turn. */
   protected presses(b: Fighter, s: Flight) {
-    if (this.wingOf(s)) return super.presses(b, s);
+    if (this.wingOf(s) && !this.wingOf(s)!.human) return super.presses(b, s);
     const you = this.at ?? s, mine = this.fighters.filter(o => !o.gone && o.plan !== 'leave' && this.prey(o, you) === s).sort((p, q) => far(p.pos, s.pos) - far(q.pos, s.pos));
     return mine[0] === b;
   }
@@ -125,12 +126,12 @@ export class WildGeese extends Melee {
     this.advised.add(w);
     if (n >= k.below || this.toLine < k.time) return;
     this.recalling = true;
-    this.calls.push({ text: `The next bombers launch in about ${count(Math.round(this.toLine / 60))} minutes, and you have ${n ? `only ${count(n)} missile${n > 1 ? 's' : ''}` : 'no missiles'} left. Land and rearm now`, urgent: true });
+    this.calls.push({ text: `The next bombers launch in about ${count(Math.round(this.toLine / 60))} minutes, and you have ${n ? `only ${count(n)} missile${n > 1 ? 's' : ''}` : 'no missiles'} left. Land and rearm now`, urgent: true, own: true });
   }
   step(s: Flight, dt: number) {
     super.step(s, dt);
-    this.advise(s);
-    if (this.phase !== 'defend' || this.cover.stage !== 'attack') return;
+    if (!this.watching) this.advise(s);
+    if (this.shadow || this.phase !== 'defend' || this.cover.stage !== 'attack') return;
     const g = this.cover, w = this.wave, able = g.able.length;
     this.many.forEach((was, i) => {
       const n = this.guards(i).length;
@@ -148,6 +149,15 @@ export class WildGeese extends Melee {
       else if (this.toLine < GEESE.last) { this.freed[w] = 'busy'; g.say(`We keep ${n === 1 ? 'their last fighter' : 'their fighters'} busy. Go for the bombers now`, true); }
     }
     for (const b of this.fighters) if (!this.loose.has(b.id) && able && !b.gone && b.plan === 'attack' && !s.onGround && far(b.pos, s.pos) < DUEL.notice / 2 && this.prey(b, s) === s) { this.loose.add(b.id); g.say('One got past us. It is coming for you', true); }
+  }
+  // Two players: what the F-35s have told you is told to both
+  facts(): Shared { const all = super.facts(); all.set('called', [this.freed.map(f => f ?? ''), [...this.closer]]); return all; }
+  fact(name: string, x: Json) {
+    super.fact(name, x);
+    if (name !== 'called' || !Array.isArray(x)) return;
+    const [freed, closer] = x;
+    if (Array.isArray(freed)) freed.forEach((f, w) => { if ((f === 'down' || f === 'busy' || f === 'lost') && w < 9) this.freed[w] ??= f; });
+    if (Array.isArray(closer)) for (const w of closer) if (typeof w === 'number') this.closer.add(w);
   }
   fix(s: Flight): Fix | null { return this.waiting ? { source: 'FLY TO', name: 'HOLD', pos: this.stand, vel: this.closer.has(this.wave) ? { ...this.coming[0].vel } : v3() } : super.fix(s); }
 

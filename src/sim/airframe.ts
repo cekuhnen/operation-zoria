@@ -162,6 +162,13 @@ export class Airframe {
   /** The radar needs power as well as its own antenna. */
   get radarLost() { return this.state('radar') === 2 || this.state('electrics') === 2; }
 
+  /** Take over the condition of every part, in the order of the plan, and whether it burns. */
+  wearAs(wear: number[], burns: boolean) {
+    this.plan.forEach((s, i) => this.wear.set(s.part, wear[i]));
+    this.fire = burns ? this.fire ?? 0 : null;
+    if (!burns) this.seat = null;
+  }
+
   /** Keep a part from getting worse than this. */
   hold(p: Part, least: number) { if (this.condition(p) < least && this.has(p)) this.wear.set(p, least); }
 

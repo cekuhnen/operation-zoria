@@ -1,4 +1,4 @@
-import type { Look } from './wingman';
+import type { Look, Wingman } from './wingman';
 import { Airframe, GRIPEN, type Part, SU35, inside } from './airframe';
 import { type Bandit, banditAttitude, climbNeeded, flyTowards, noseOf } from './bandit';
 import { JETS, russian } from './burden';
@@ -10,11 +10,12 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
 import { clearLine, sourceOf } from './radar';
-import { base } from './terrain';
+import { base, groundHeight } from './terrain';
 import { type Threat, UnderFire, clockTo, escape, said } from './underFire';
+import { Course, type Json, type Loss, type Link, type Shared, flat as three, numbers, packFrame, round, vec, wearFrame, word } from './shared';
 import { ACTIVE, AIR, GUN, type Hit, type Missile, type Own, type Target, SEEKERS, carries, running } from './weapons';
 
-const G = 9.81;
+const G = 9.81, clearGround = (p: Vec3) => groundHeight(p.x, p.z);
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 
 export const DUEL = {
@@ -55,6 +56,7 @@ const SEEN: Partial<Record<Part, string>> = {
   left: 'Hits on its left wing. It is losing fuel', right: 'Hits on its right wing. It is losing fuel', fuel: 'Hits. It is losing fuel', engine: 'Hits on one engine. It is smoking', engine2: 'Hits on one engine. It is smoking',
   hydraulics: 'Hits. It turns more slowly now', fuselage: 'Hits on the fuselage', tail: 'Hits on the tail', radar: 'Hits on the nose', electrics: 'Hits behind the cockpit',
 };
+const PLANS = ['patrol', 'attack', 'wait', 'dodge', 'across', 'run', 'break', 'extend', 'leave'] as const, SIDES = ['unknown', 'friend', 'hostile'] as const, PHASES = ['defend', 'home', 'failed'] as const, TWISTS = ['none', 'waiting', 'open', 'won', 'missed'] as const, CREDITS = ['gun', 'missile', 'wing', 'pair', 'post'] as const;
 type Plan = 'patrol' | 'attack' | 'wait' | 'dodge' | 'across' | 'run' | 'break' | 'extend' | 'leave';
 /** Who shot it down: you, Two, an ally from another airfield, or your own air defence. */
 export type Credit = 'gun' | 'missile' | 'wing' | 'pair' | 'post';
@@ -66,13 +68,14 @@ export interface Fighter extends Bandit {
   /** Until when it knows where you are, how long your radar has been locked on it, and until when and from when it may turn across the beam. */ knows: number; felt: number; across: number; calm: number;
   /** How hard it has turned to get away from a missile, in G times seconds. */ worked: number;
   /** Its jammer: the share of the usual range from which a radar missile locks. */ faint?: number;
+  /** With two players: whom it is after, by the number of the jet, until when it knows where the second one is, and what hit it last. */ after?: number; saw?: number; by?: Hit['by'];
 }
 /** One of your own Gripens, flying home through the same sky. It looks like any other contact until it is identified. */
 export interface Ally { pos: Vec3; vel: Vec3; bank: number; frame: Airframe; /** Its transponder is broken. */ mute: boolean; doom: number; gone: '' | 'shot' | 'left' }
 /** Radar missiles for whoever comes straight at them: how many each has, from how near to how far they fire, how far off the nose in radians, seconds to aim, and seconds between two of them. */
 export interface Reach { each: Record<Level, number>; min: number; max: Record<Level, number>; cone: number; aim: number; gap: Record<Level, number> }
 /** A radar missile. It finds you by itself, and turns less hard than a heat seeker. */
-const SHOT: Own = { turn: 170, hurt: 38, heat: false, by: SEEKERS.rdr };
+export const SHOT: Own = { turn: 170, hurt: 38, heat: false, by: SEEKERS.rdr };
 /** Anything else in the sky that a mission adds to the contacts. `range`: how far your radar sees it, if not as far as usual. */
 export interface Thing extends Target { gone: string; heat?: number; range?: number }
 const FOUND: Record<Way, string> = { answer: 'its transponder answered', radar: 'by the radar picture of its engines', camera: 'by camera', eyes: 'by eye' };
@@ -98,6 +101,12 @@ export class Duel extends UnderFire {
   driven = 0;
   protected lead = 0;
   private swap = 0;
+  /** The line to the other player, if two fly this mission. */
+  link: Link | null = null;
+  /** Everybody without a player in it is flown on the other computer. Here they are only shown. */
+  protected get shadow() { return !!this.link && !this.link.leads; }
+  /** The other player, as long as that jet flies. */
+  protected get partner(): Wingman | null { return this.wings.find(w => w.human && !w.down) ?? null; }
   readonly hold: Vec3;
   private report: { pos: Vec3; vel: Vec3 }[] = [];
   private reportAge = Infinity;
@@ -168,15 +177,19 @@ export class Duel extends UnderFire {
     const m = this.ally;
     if (m.gone) return;
     m.gone = 'shot';
+    this.link?.lost({ what: 'ally', i: 0, how: 'blast', credit: this.guilt ? 'wing' : 'gun', by: 'gun', mate: this.guilt });
     this.wreck('ally', 'gripen', m.frame, { pos: m.pos, vel: m.vel, att: fighterAttitude(m) }, 'blast', 20);
     this.phase = 'failed';
-    this.failure = 'You shot down one of your own Gripens. Its pilot ejected in time';
+    this.failure = `${this.wings.find(w => w.who.mark === this.guilt)?.who.name ?? 'You'} shot down one of ${this.guilt ? 'our' : 'your'} own Gripens. Its pilot ejected in time`;
   }
+  /** Who hit your own aircraft last: 0 for you. */
+  private guilt = 0;
   private mistake(h: Hit) {
     const m = this.ally, att = fighterAttitude(m), off = inside(att, h.off ?? v3()), way = inside(att, h.way ?? m.vel);
     if (m.gone) return;
+    this.guilt = h.mate ?? 0;
     if (h.by === 'gun') m.frame.round(off, way, DUEL.round); else m.frame.burst(off, DUEL.burst, DUEL.shock[0] + this.roll() * (DUEL.shock[1] - DUEL.shock[0]));
-    if (!this.own++) this.log.push('Hit one of your own aircraft');
+    if (!h.wing && !this.own++) this.log.push('Hit one of your own aircraft');
     if (m.frame.lost || h.by === 'missile' && m.frame.crippled) { this.lose(); return; }
     this.settle(this.mate, 'friend', 'Stop! You are hitting one of our own');
   }
@@ -187,7 +200,7 @@ export class Duel extends UnderFire {
     if (k.side !== 'unknown') return;
     k.side = side;
     k.named = true;
-    this.news = news;
+    if (news) this.news = news;
     if (side !== 'friend') return;
     // A radar missile can still be called off. A heat seeker cannot.
     for (const m of this.weapons.flying) if (!m.spent && m.kind === 'rdr' && m.target === i) m.target = -1;
@@ -202,7 +215,7 @@ export class Duel extends UnderFire {
       const how = k.step(s, t, i, { radar: this.radar, chosen: i === this.selected, answers: mine && !this.ally.mute, pod: this.weapons.load.pod, overcast: this.radar.overcast, alike: this.alike }, dt);
       if (how) { this.log.push(`Identified ${mine ? this.sides.mine : this.sides.a} ${how === 'answer' ? 'when ' : ''}${FOUND[how]}`); this.settle(i, side, `Identified ${how === 'answer' ? '' : `${FOUND[how]}`}${how === 'answer' ? `: ${FOUND.answer}. It is ` : ': '}${what}`); }
       else if (k.silent && !was && i === this.selected) this.news = 'No answer. That alone does not make it an enemy';
-      else if (w && !w.hurt && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `Two has seen it: ${what}`);
+      else if (w && !w.hurt && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `${w.who.name} has seen it: ${what}`);
     });
     this.weapons.doubt = this.sideOf(this.selected) === 'unknown';
   }
@@ -293,29 +306,31 @@ export class Duel extends UnderFire {
     if (this.phase === 'done' || this.phase === 'failed') return;
     this.upkeep(s, dt);
     this.at = s;
-    this.homeward(dt);
+    const leads = !this.shadow;
+    if (leads) this.homeward(dt); else this.carryOn(dt);
     this.refresh(dt);
-    if (!this.ally.gone && len(sub(this.ally.pos, s.pos)) < 11) { this.stop(s, 'You collided with one of our own'); return; }
+    if (!this.watching && !this.ally.gone && len(sub(this.ally.pos, s.pos)) < 11) { this.stop(s, 'You collided with one of our own'); return; }
 
-    this.relay(s, dt);
+    if (leads) this.relay(s, dt);
     this.watch(s, dt);
-    if (this.move(s, dt)) return;
+    if (leads ? this.move(s, dt) : this.bumps(s)) return;
 
     const alive = this.alive();
     this.radar.primary = this.selected;
     this.radar.step(s, this.known.map((_, i) => { const b = this.contact(i); return !b || b.gone ? null : b; }).map(b => b && !('plan' in b) ? { pos: b.pos, vel: b.vel, ...('heat' in b ? { heat: b.heat } : {}), ...('range' in b ? { range: b.range } : {}) } : b && { pos: b.pos, vel: b.vel, heat: b.throttle > 0.95 ? 1.3 : 1, ...(this.drowned(s, b) ? { range: DUEL.hide.range } : {}) }), dt);
-    for (const h of this.weapons.step(s, alive, this.selected, dt)) this.wound(h);
+    for (const h of this.weapons.step(s, alive, this.selected, dt)) if (leads) this.wound(h); else this.link!.hit(h);
     if (this.phase !== 'defend' && this.phase !== 'home') return;
     this.identify(s, dt);
     this.readType(s, dt);
     this.incoming(s, dt);
-    this.suffer(s, dt);
+    if (!this.watching) this.suffer(s, dt);
     if (s.crashed) return;
     if (!this.flying()[this.selected] && this.left) this.select(this.best(s));
-    if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
-    this.conclude();
-    this.transport(s, dt);
+    if (!this.watching && this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
+    if (leads) { this.conclude(); this.transport(s, dt); } else if (this.twist === 'open') this.wait = Math.max(0, this.wait - dt);
   }
+  /** Did you fly into one of them? */
+  private bumps(s: Flight) { if (this.watching || !this.fighters.some(b => !b.gone && len(sub(b.pos, s.pos)) < 11)) return false; this.stop(s, 'You collided with a fighter'); return true; }
   /** One at a time attacks. After a while the other one takes over. */
   protected relay(s: Flight, dt: number) {
     this.swap -= dt;
@@ -336,7 +351,7 @@ export class Duel extends UnderFire {
       this.stream(`fighter${b.id}`, b.frame, b.pos, banditAttitude(b), dt);
       b.spilled += b.frame.leak * dt;
       if (b.frame.fire !== null && (b.frame.fire += dt) > b.doom) { this.down(b, 'blast'); continue; }
-      if (len(sub(b.pos, s.pos)) < 11) { this.stop(s, 'You collided with a fighter'); return true; }
+      if (!this.watching && len(sub(b.pos, s.pos)) < 11) { this.stop(s, 'You collided with a fighter'); return true; }
       this.shoot(b, prey, dt);
       // One that burns will not get home, however far away it is.
       if (b.plan === 'leave' && b.frame.fire === null && len(sub(b.pos, s.pos)) > 14000 && Math.hypot(b.pos.x, b.pos.z) > 30000) this.away(b);
@@ -363,7 +378,11 @@ export class Duel extends UnderFire {
   /** Something it flies beside while it has nobody to attack, in place of circling. */
   protected alongside(_b: Fighter): Mover | null { return null; }
   /** Does it attack now, or wait at the side for its turn? */
-  protected presses(b: Fighter, s: Flight) { return b.id === this.lead || !!this.wingOf(s); }
+  protected presses(b: Fighter, s: Flight) {
+    // Two players: the nearest of those who are after the same one.
+    if (this.partner && !this.watching) return this.fighters.filter(o => !o.gone && o.plan !== 'leave' && this.prey(o, this.at ?? s) === s).sort((p, q) => len(sub(p.pos, s.pos)) - len(sub(q.pos, s.pos)))[0] === b;
+    return b.id === this.lead || !!this.wingOf(s);
+  }
   /** Which of your wingmen this is, as the fighters see them. */
   protected wingOf(s: Flight) { return this.wings.find(w => w.body === s); }
   /** The number a missile at this aircraft carries: 0 for you, and the number of the jet for your wingmen. */
@@ -374,8 +393,10 @@ export class Duel extends UnderFire {
   /** Is it flying across your beam, below you? Then its echo looks like the ground's. */
   private drowned(s: Flight, b: Fighter) { return b.pos.y < s.pos.y && Math.abs(dot(norm(b.vel), norm(sub(b.pos, s.pos)))) < DUEL.hide.across; }
   /** Your radar is locked on this fighter, or guides a missile to it. A missile near its target uses its own radar. */
-  lockedOn(b: Fighter) {
-    if (!this.radar.emits) return false;
+  lockedOn(b: Fighter) { return this.locks(b) || !!this.partner?.locks.includes(this.numberOf(b)); }
+  /** The same for your own radar alone. */
+  locks(b: Fighter) {
+    if (!this.radar.emits || this.watching) return false;
     const w = this.weapons;
     const n = this.numberOf(b);
     return n === this.selected && w.kind === 'rdr' && w.lock > 0 || w.flying.some(m => !m.spent && !m.wing && m.kind === 'rdr' && m.target === n && len(sub(m.pos, b.pos)) > ACTIVE);
@@ -396,12 +417,16 @@ export class Duel extends UnderFire {
     this.glance -= dt;
     if (this.glance > 0) return;
     this.glance = 0.2;
-    const k = DUEL.silent, w = DUEL.watch, seers: { b: Fighter; d: number; off: number }[] = [];
+    const k = DUEL.silent, w = DUEL.watch, two = this.shadow ? null : this.partner, seers: { b: Fighter; d: number; off: number }[] = [];
     for (const b of this.fighters) {
       if (b.gone) continue;
       const to = sub(s.pos, b.pos), d = len(to) || 1, off = Math.acos(clamp(dot(noseOf(b), scale(to, 1 / d)), -1, 1)), radar = !b.frame.radarLost;
       const heard = this.radar.emits && d <= DUEL.notice, found = !heard && (d < k.eyes || radar && d < k.radar && off < k.cone) && clearLine(b.pos, s.pos);
       if (heard || found) b.knows = this.time + k.keep;
+      if (two) {
+        const at = sub(two.pos, b.pos), r = len(at) || 1;
+        if (two.emits ? r <= DUEL.notice : (r < k.eyes || radar && r < k.radar && dot(noseOf(b), at) / r > Math.cos(k.cone)) && clearLine(b.pos, two.pos)) b.saw = this.time + k.keep;
+      }
       if (radar && b.plan === 'attack' && this.prey(b, s) === s && d < w.range && d > w.near && off < w.cone && clearLine(b.pos, s.pos)) seers.push({ b, d, off });
     }
     seers.sort((a, b) => a.d - b.d);
@@ -411,14 +436,28 @@ export class Duel extends UnderFire {
     if (this.held) this.settle(seers[0].b.id, 'hostile', 'Its radar has locked on you. It is hostile');
   }
   /** Does it know that there is somebody to fight? Your wingman never hides. */
-  protected aware(b: Fighter, s: Flight, d: number) { return d <= DUEL.notice && (!!this.wingOf(s) || this.radar.emits || this.time < b.knows); }
+  protected aware(b: Fighter, s: Flight, d: number) { const w = this.wingOf(s); return d <= DUEL.notice && (w ? !w.human || w.emits || this.time < (b.saw ?? 0) : this.radar.emits || this.time < b.knows); }
 
   /** The fighter that is not after you turns on your wingman when attacked. */
-  protected prey(b: Fighter, s: Flight): Flight { return this.wings.find(w => w.engaged && w.target === this.numberOf(b) && (b.id !== this.lead || w.order === 'cover' && len(sub(w.pos, b.pos)) < DUEL.turnOn))?.body ?? s; }
+  protected prey(b: Fighter, s: Flight): Flight {
+    if (this.shadow) return this.bodyOf(b.after ?? 0, s);
+    return this.wings.find(w => !w.human && w.engaged && w.target === this.numberOf(b) && (b.id !== this.lead || w.order === 'cover' && len(sub(w.pos, b.pos)) < DUEL.turnOn))?.body ?? this.either(b, s);
+  }
+  /** Two players: the nearer one, but nobody changes from one to the other for a few metres. */
+  private either(b: Fighter, s: Flight): Flight {
+    const p = this.partner;
+    if (!p || this.watching || p.body === s) return s;
+    const you = !this.sheltered(s), other = !this.sheltered(p.body);
+    b.after = (you === other ? len(sub(p.pos, b.pos)) < len(sub(s.pos, b.pos)) * (b.after ? 1.3 : 0.77) : other) ? p.who.mark : 0;
+    return b.after ? p.body : s;
+  }
+  /** The jet with this number. */
+  protected bodyOf(mark: number, s: Flight): Flight { return mark ? this.wings.find(w => w.who.mark === mark)?.body ?? s : s; }
 
-  protected whose(c: Credit, helper?: string, mate?: number) { return { wing: (this.wings.length > 1 && this.wings.find(w => w.who.mark === mate)?.who.name) || 'your wingman', pair: helper ?? this.guests?.squad.name ?? 'our own', post: 'our air defence', gun: 'cannon', missile: 'missile' }[c]; }
+  protected whose(c: Credit, helper?: string, mate?: number) { return { wing: ((this.wings.length > 1 || this.wings.some(w => w.human)) && this.wings.find(w => w.who.mark === mate)?.who.name) || 'your wingman', pair: helper ?? this.guests?.squad.name ?? 'our own', post: 'our air defence', gun: 'cannon', missile: 'missile' }[c]; }
   private away(b: Fighter) {
     b.gone = 'left';
+    this.link?.lost({ what: 'fighter', i: b.id, how: 'left' });
     if (b.frame.whole) { this.news = 'A fighter has gone home, low on fuel'; this.log.push(this.news); return; }
     this.driven++;
     this.news = this.left ? `Damaged fighter driven off. ${this.left} left` : 'The last fighter has been driven off';
@@ -429,6 +468,7 @@ export class Duel extends UnderFire {
   private down(b: Fighter, how: 'blast' | 'break' | 'engine') {
     if (b.gone) return;
     b.gone = 'shot';
+    this.link?.lost({ what: 'fighter', i: b.id, how, credit: b.credit, by: b.by, mate: b.mate, helper: b.helper });
     this.shot[b.credit]++;
     if (b.credit === 'wing') this.scored(b.mate);
     this.wreck(`fighter${b.id}`, this.flies, b.frame, { pos: b.pos, vel: b.vel, att: banditAttitude(b) }, how, 22);
@@ -442,7 +482,7 @@ export class Duel extends UnderFire {
     const was = this.crippled(b), att = banditAttitude(b), off = inside(att, h.off ?? v3()), way = inside(att, h.way ?? b.vel);
     b.credit = h.post ? 'post' : h.pair ? 'pair' : h.wing ? 'wing' : h.by;
     if (h.squad) b.helper = h.squad;
-    b.mate = h.mate;
+    b.mate = h.mate; b.by = h.by;
     const [low, high] = DUEL.shock, worse = h.by === 'gun' ? f.round(off, way, DUEL.round) : f.burst(off, DUEL.burst, low + this.roll() * (high - low));
     if (f.lost) { this.down(b, 'break'); return; }
     if (f.state('engine') === 2 && f.state('engine2') === 2) { this.down(b, 'engine'); return; }
@@ -560,7 +600,7 @@ export class Duel extends UnderFire {
       pull = Math.min(pull, 4.5);
     } else if (b.plan === 'across') {
       // Square to your beam and down, where a radar loses it against the ground.
-      const beam = this.at ? norm(sub(this.at.pos, b.pos)) : los;
+      const by = this.locks(b) ? this.at : this.partner ?? this.at, beam = by ? norm(sub(by.pos, b.pos)) : los;
       want = norm(v3(-beam.z * b.side, b.pos.y > 1500 ? -0.22 : 0, beam.x * b.side));
     } else if (b.plan === 'run') {
       // Straight away from it and a little down, where the air is thick and slows the missile most.
@@ -714,5 +754,122 @@ export class Duel extends UnderFire {
     if (s.onGround) return `${this.left === 1 ? 'A Russian fighter is' : `${this.left} Russian fighters are`} in your airspace. Take off and follow STEER`;
     const w = Math.ceil(this.wait);
     return `Fighters left: ${this.left}. ${this.doubt(s) || 'Shoot them down or drive them off'}${this.twist === 'open' ? `\nAlso: a transport can land if the sky is clear in ${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}` : ''}`;
+  }
+
+  // Two players: what the first one's computer tells about everybody, and what the second one's makes of it
+  /** How everything moves that is flown elsewhere, by name. */
+  private readonly ways = new Map<string, Course>();
+  protected route(name: string) { let c = this.ways.get(name); if (!c) this.ways.set(name, c = new Course()); return c; }
+  /** Where a fighter's lift points, by the last report. */
+  private readonly ups: Vec3[] = [];
+  /** Where everybody is at this moment. Sent many times a second, so it is short. */
+  motions(): Json[] {
+    const m = this.ally, you = this.at;
+    return [
+      this.fighters.map(b => b.gone ? null : [...three(b.pos), ...three(b.vel), ...three(b.up, 3), round(b.g, 1), round(b.throttle, 2), +b.brake, PLANS.indexOf(b.plan), you ? this.numberFor(this.prey(b, you)) : 0]),
+      m.gone ? null : [...three(m.pos), ...three(m.vel), round(m.bank, 3)],
+    ];
+  }
+  /** `mark`: what a jet's number on the other computer is here. */
+  moved(x: Json[], at: number, late: number, mark: (n: number) => number) {
+    const [list, own] = x;
+    if (Array.isArray(list)) this.fighters.forEach((b, i) => {
+      const n = numbers(list[i], 14);
+      if (!n || b.gone) return;
+      const was = b.plan;
+      this.route(`fighter${i}`).report(vec(n), vec(n, 3), at, late);
+      this.ups[i] = vec(n, 6);
+      b.g = n[9]; b.throttle = clamp(n[10], 0, 1); b.brake = !!n[11]; b.plan = PLANS[n[12]] ?? 'patrol'; b.after = mark(n[13]);
+      if (b.plan === was || b.plan !== 'dodge' && b.plan !== 'run') return;
+      const m = this.pursuer(b)?.m;
+      if (m && !m.wing && !m.pair && !m.post) this.news = `${this.call(b)} is ${b.plan === 'run' ? 'running from' : 'evading'} your missile`;
+    });
+    const n = numbers(own, 7);
+    if (n && !this.ally.gone) { this.route('ally').report(vec(n), vec(n, 3), at, late); this.ally.bank = n[6]; }
+  }
+  /** Everybody flies on as last reported. */
+  protected carryOn(dt: number) {
+    for (const b of this.fighters) {
+      const c = this.ways.get(`fighter${b.id}`);
+      if (b.gone || !c) continue;
+      Object.assign(b, c.step(dt));
+      const f = norm(b.vel), k = 1 - Math.exp(-dt / 0.08), want = this.ups[b.id], u = add(scale(b.up, 1 - k), scale(want, k)), flat = sub(u, scale(f, dot(u, f)));
+      if (len(flat) > 1e-3) b.up = norm(flat);
+      this.stream(`fighter${b.id}`, b.frame, b.pos, banditAttitude(b), dt);
+      if (b.frame.fire !== null) b.frame.fire += dt;
+    }
+    const c = this.ways.get('ally');
+    if (c && !this.ally.gone) { Object.assign(this.ally, c.step(dt)); this.stream('ally', this.ally.frame, this.ally.pos, fighterAttitude(this.ally), dt); }
+  }
+
+  /** What changes only now and then, by name. Only what is new is sent. */
+  facts(): Shared {
+    const all: Shared = new Map();
+    all.set('mission', [this.phase === 'done' ? 'home' : this.phase, this.twist, Math.round(this.wait), this.failure, this.lead]);
+    this.fighters.forEach((b, i) => { all.set(`fighter${i}`, packFrame(b.frame)); all.set(`stock${i}`, [b.missiles, Math.round(b.fuel / 100) * 100, Math.round(b.spilled / 50) * 50, this.darts[i] ?? -1]); });
+    all.set('ally', [this.ally.gone, packFrame(this.ally.frame)]);
+    return all;
+  }
+  /** What the pilots know about the contacts. Both tell each other. */
+  knowledge(): Json { return this.known.map(k => SIDES.indexOf(k.side) + (k.named ? 10 : 0)); }
+  learn(x: Json) {
+    const n = numbers(x, this.known.length);
+    n?.forEach((v, i) => {
+      const k = this.known[i], side = SIDES[v % 10] ?? 'unknown', named = k.named;
+      if (side !== 'unknown') this.settle(i, side, '');
+      k.named = named || v >= 10;
+    });
+  }
+  fact(name: string, x: Json) {
+    if (!Array.isArray(x)) return;
+    const [, kind, no] = /^([a-z]+)(\d*)$/.exec(name) ?? [], b = this.fighters[Number(no || -1)];
+    if (kind === 'fighter' && b) wearFrame(b.frame, x);
+    else if (kind === 'stock' && b) { const n = numbers(x, 4); if (n) { [b.missiles, b.fuel, b.spilled] = n; if (n[3] >= 0) this.darts[b.id] = n[3]; } }
+    else if (kind === 'ally') { wearFrame(this.ally.frame, x[1]); if (x[0] === 'left') this.ally.gone = 'left'; }
+    else if (kind === 'mission') {
+      const phase = word(x[0], PHASES), was = this.phase;
+      this.twist = word(x[1], TWISTS);
+      if (typeof x[2] === 'number') this.wait = x[2];
+      if (typeof x[4] === 'number' && this.fighters[x[4]]) this.lead = x[4];
+      if (was !== 'defend' || phase === 'defend') return;
+      this.phase = phase;
+      if (phase === 'home') this.known[this.mate].side = 'friend'; else this.failure ||= typeof x[3] === 'string' ? x[3].slice(0, 200) : '';
+    }
+  }
+  /** Somebody was shot down or has left. The same happens here, with the marks already turned round. */
+  lostElsewhere(l: Loss) {
+    if (l.what === 'ally') { this.guilt = l.credit === 'wing' ? l.mate ?? 1 : 0; this.lose(); return; }
+    const b = l.what === 'fighter' && this.fighters[l.i];
+    if (!b || b.gone) return;
+    if (l.how === 'left') { this.away(b); return; }
+    Object.assign(b, { credit: word(l.credit, CREDITS), mate: l.mate, helper: l.helper });
+    this.down(b, l.how === 'break' || l.how === 'engine' ? l.how : 'blast');
+  }
+  /** Something the other player's weapons did. What it says on the way is for that player. */
+  hitElsewhere(h: Hit): string {
+    const t = this.contact(h.target);
+    if (!t || t.gone || this.phase !== 'defend' && this.phase !== 'home') return '';
+    const was = this.news;
+    this.news = '';
+    this.wound({ ...h, pos: { ...t.pos } });
+    const told = this.news;
+    this.news = told || was;
+    return told;
+  }
+  /** The line is gone: from now on this computer flies everybody, from where they are. */
+  inherit() {
+    const led = this.shadow;
+    this.link = null;
+    for (const m of [...this.weapons.flying, ...this.weapons.bullets]) delete m.far;
+    if (led) for (const b of this.fighters) b.doom = (b.frame.fire ?? 0) + 6;
+  }
+  /** Your jet is lost, but the other player fights on. */
+  bailOut(s: Flight) {
+    this.watching = true;
+    this.weapons.trigger = this.weapons.salvo = false;
+    for (const m of this.missiles) if (m.target === 0) m.target = -1;
+    const { fwd } = axes(s.att), high = s.pos.y - Math.max(0, clearGround(s.pos));
+    if (high > 30) this.wreck('you', 'gripen', this.damage, { pos: s.pos, vel: scale(fwd, 180), att: s.att }, 'break', 20); else this.blast(s.pos, 24);
+    this.chutes.set(0, add(s.pos, v3(0, 25, 0)));
   }
 }

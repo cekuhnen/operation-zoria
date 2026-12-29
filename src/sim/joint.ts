@@ -2,14 +2,15 @@ import { type Edge } from './border';
 import { shown } from './allies';
 import { Duel, type Fighter } from './duel';
 import type { Mover } from './fighter';
-import { type Flight, createFlight } from './flight';
+import { type Flight, axes, createFlight } from './flight';
 import { IDENTITY } from './identity';
 import type { Other } from './intercept';
-import { type Vec3, len, norm, scale, v3 } from './math';
+import { type Quat, type Vec3, len, norm, scale, v3 } from './math';
 import { type Chase, Cover, FIRST_MARK, type Friend, type Squad } from './pair';
 import { clearLine } from './radar';
 import type { Brawl } from './sweep';
 import type { Voice } from './radio';
+import { type Json, type Loss, type Shared, flat as three, numbers, packFrame, round, towards, vec, wearFrame, word } from './shared';
 import { type Bullet, GUN, type Missile, closestPass, passing } from './weapons';
 
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -18,7 +19,7 @@ export interface Battery { pos: Vec3; left: number; ready: number }
 
 /** A fight against bombers in which two jets from another field take on the fighters, and an air defence battery on the ground helps with its last missiles. */
 export abstract class Joint extends Duel {
-  readonly calls: { from?: Voice; text: string; urgent: boolean }[] = [];
+  readonly calls: { from?: Voice; text: string; urgent: boolean; /** Meant for you alone, not for the other player. */ own?: true }[] = [];
   /** The pair you meet. */ cover!: Cover;
   /** Every pair in this mission, the one you meet first. */
   readonly covers: Cover[] = [];
@@ -58,12 +59,13 @@ export abstract class Joint extends Duel {
   protected meets(_b: Fighter, _g: Cover) { return true; }
   protected prey(b: Fighter, s: Flight): Flight {
     const own = super.prey(b, s);
-    if (own !== s || !this.cover) return own;
+    if (this.shadow || own !== s && !this.wingOf(own)?.human || !this.cover) return own;
     // Whoever is nearer: you, or a jet of one of the pairs.
     const near = this.mates.flatMap(({ g, j }, i) => j.able && g.stage === 'attack' && this.meets(b, g) ? [this.bodies[i]] : []).sort((p, q) => len(sub(p.pos, b.pos)) - len(sub(q.pos, b.pos)))[0];
-    return near && len(sub(near.pos, b.pos)) < Math.min(22000, len(sub(s.pos, b.pos))) ? near : s;
+    return near && len(sub(near.pos, b.pos)) < Math.min(22000, len(sub(own.pos, b.pos))) ? near : own;
   }
   protected markOf(s: Flight) { const i = this.bodies?.indexOf(s) ?? -1; return i >= 0 ? this.mates[i].j.mark : super.markOf(s); }
+  protected bodyOf(mark: number, s: Flight) { const i = mark < FIRST_MARK ? -1 : this.mates.findIndex(q => q.j.mark === mark); return this.bodies?.[i] ?? super.bodyOf(mark, s); }
   protected guest(s: Flight) { return this.bodies?.includes(s) ?? false; }
   protected presses(b: Fighter, s: Flight) { return this.bodies.includes(s) || super.presses(b, s) || this.fighters.some(o => o !== b && !o.gone && this.at && this.prey(o, this.at) !== this.at); }
 
@@ -89,16 +91,17 @@ export abstract class Joint extends Duel {
   /** Where the two are, for the fighters that look for them, and their own fire at those. */
   protected escorted(dt: number) {
     const { mates } = this;
-    mates.forEach(({ j }, i) => Object.assign(this.bodies[i], { pos: { ...j.pos }, vel: { ...j.vel }, att: j.att, onGround: false }));
+    this.mirror();
     for (const { g, j } of mates) if (j.flying && g.stage === 'attack') this.dart(j, dt, j.mark);
   }
+  private mirror() { this.mates.forEach(({ j }, i) => Object.assign(this.bodies[i], { pos: { ...j.pos }, vel: { ...j.vel }, att: j.att, onGround: false })); }
   /** Their rounds fly on, and hurt the enemy's fighters. */
   private volley(dt: number) {
     for (const r of this.rounds) {
       r.age += dt;
       r.vel.y -= 9.81 * dt;
       r.pos = add(r.pos, scale(r.vel, dt));
-      const b = this.fighters.find(f => !f.gone && closestPass(r, f, dt) < f.reach);
+      const b = this.shadow ? null : this.fighters.find(f => !f.gone && closestPass(r, f, dt) < f.reach);
       if (!b) continue;
       this.wound({ target: b.id, by: 'gun', wing: true, pair: true, squad: r.squad, pos: { ...b.pos }, off: passing(r, b, dt), way: sub(r.vel, b.vel) });
       r.age = Infinity;
@@ -119,6 +122,68 @@ export abstract class Joint extends Duel {
     if (g === this.cover && this.rounds.length) this.volley(dt);
     for (const c of g.calls.splice(0)) this.calls.push({ from: g.squad.voice, ...c });
   }
+  // Two players: the pairs
+  motions(): Json[] { return [...super.motions(), this.mates.map(({ j }) => j.flying ? [...three(j.pos), ...three(j.vel), round(j.att.x, 3), round(j.att.y, 3), round(j.att.z, 3), round(j.att.w, 3), +(j.body !== null)] : null)]; }
+  moved(x: Json[], at: number, late: number, mark: (n: number) => number) {
+    super.moved(x, at, late, mark);
+    const list = x[2];
+    if (Array.isArray(list)) this.mates.forEach(({ j }, i) => {
+      const n = numbers(list[i], 11);
+      if (!n || !j.flying) return;
+      this.route(`friend${i}`).report(vec(n), vec(n, 3), at, late);
+      this.poses[i] = { x: n[6], y: n[7], z: n[8], w: n[9] || 1e-6 };
+    });
+  }
+  private readonly poses: Quat[] = [];
+  protected carryOn(dt: number) {
+    super.carryOn(dt);
+    this.mates.forEach(({ j }, i) => {
+      if (!j.flying || !this.poses[i]) return;
+      Object.assign(j, this.route(`friend${i}`).step(dt));
+      j.posed = towards(j.posed ?? this.poses[i], this.poses[i], 1 - Math.exp(-dt / 0.09));
+      this.stream(`${j.squad.key}${j.id}`, j.frame, j.pos, j.att, dt);
+    });
+    this.mirror();
+    if (this.rounds.length) this.volley(dt);
+  }
+  facts(): Shared {
+    const all = super.facts();
+    this.covers.forEach((g, i) => all.set(`pair${i}`, [g.stage, g.stage === 'inbound' ? Math.round(g.due) : 0, g.stage === 'wait' ? Math.round(g.waited) : 0, g.met, g.sent]));
+    this.mates.forEach(({ j }, i) => all.set(`friend${i}`, [j.weapons, j.hurt, j.away, Math.round(j.fuel / 200) * 200, packFrame(j.frame)]));
+    all.set('battery', this.battery ? [this.battery.left] : []);
+    return all;
+  }
+  fact(name: string, x: Json) {
+    super.fact(name, x);
+    if (!Array.isArray(x)) return;
+    const [, kind, no] = /^([a-z]+)(\d*)$/.exec(name) ?? [], g = this.covers[Number(no || -1)], j = this.mates[Number(no || -1)]?.j;
+    if (kind === 'pair' && g) {
+      g.stage = word(x[0], ['inbound', 'wait', 'attack', 'watch', 'home'] as const);
+      const n = numbers([x[1], x[2], x[4]], 3);
+      if (n) [g.due, g.waited, g.sent] = n;
+      g.met = x[3] === true;
+    } else if (kind === 'friend' && j) {
+      const n = numbers([x[0], x[3]], 2);
+      if (n) [j.weapons, j.fuel] = n;
+      j.hurt = x[1] === true; j.away ||= x[2] === true;
+      wearFrame(j.frame, x[4]);
+    } else if (kind === 'battery') { const n = numbers(x, 1); if (n) this.battery.left = n[0]; }
+  }
+  lostElsewhere(l: Loss) {
+    if (l.what !== 'friend') { super.lostElsewhere(l); return; }
+    const j = this.mates[l.i]?.j;
+    if (!j || j.lost) return;
+    j.lost = true;
+    this.wreck(`${j.squad.key}${j.id}`, j.squad.kind, j.frame, j, j.frame.lost ? 'break' : 'blast', 20);
+    this.log.push(`${j.name} was shot down. Its pilot ejected`);
+  }
+  protected fellFriend(j: Friend) { this.link?.lost({ what: 'friend', i: this.mates.findIndex(q => q.j === j), how: 'break' }); }
+  inherit() {
+    super.inherit();
+    // They fly on as they lay in the air.
+    for (const { j } of this.mates) if (j.posed) { const { right, up } = axes(j.posed); j.posed = null; j.bank = Math.max(-1.4, Math.min(1.4, Math.atan2(-right.y, Math.max(0.05, up.y)))); }
+  }
+
   prepare(seconds: number) { super.prepare(seconds); for (const g of this.covers) g.prepare(seconds); }
   others(s: Flight): Other[] { return [...super.others(s), ...this.covers.flatMap(g => this.symbols(g, s))]; }
   /** One pair on the displays. */

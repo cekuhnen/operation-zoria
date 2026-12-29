@@ -31,7 +31,7 @@ export const CANNON = { /** Opens fire from here, with the nose this near to the
 export const PAIRED = { beside: 15, back: 7, begins: 1.5, reacts: 0.4, push: 13, lift: 80, gear: 45 };
 
 /** Who sits in it: the name, the voice on the radio, the number that enemy missiles at this jet carry, and on which side of you it flies. */
-export interface Crew { name: 'Two' | 'Three'; voice: 'TWO' | 'THREE'; mark: number; side: -1 | 1 }
+export interface Crew { name: 'Two' | 'Three' | 'Lead'; voice: 'TWO' | 'THREE' | 'LEAD'; mark: number; side: -1 | 1 }
 export const TWO: Crew = { name: 'Two', voice: 'TWO', mark: 1, side: -1 }, THREE: Crew = { name: 'Three', voice: 'THREE', mark: 2, side: 1 };
 
 /** What you can tell Two to do: fire at will, attack one target, look at it, keep the enemy off you, wait, come back to your wing, or go home. */
@@ -109,6 +109,16 @@ export class Wingman implements Fighter {
   /** Metres above the airfield at which this one circles, so that two never meet there. */
   private get stack() { return 600 + 300 * this.who.mark; }
   private mirror() { Object.assign(this.body, { pos: { ...this.pos }, vel: { ...this.vel }, att: this.att, onGround: this.grounded }); }
+
+  /** Flown on another computer, so nothing that happens here moves or hurts it. See partner.ts. */
+  get remote() { return false; }
+  /** Another player sits in it. */
+  readonly human: boolean = false;
+  /** Its radar is on, and the fighters that feel the lock of it. Only another player's radar matters to them. */
+  emits = true;
+  locks: number[] = [];
+  /** Go on from here: somebody else has flown this jet until now. */
+  takeOver(pos: Vec3, vel: Vec3, bank: number) { this.pos = { ...pos }; this.vel = { ...vel }; this.bank = bank; this.mirror(); }
 
   /** Stand on the runway beside a jet that is about to take off. */
   park(s: Flight) {

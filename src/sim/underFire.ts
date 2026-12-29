@@ -52,6 +52,8 @@ export abstract class UnderFire extends Armed {
   readonly flares: Flare[] = [];
   dodged = 0;
   flaresLeft = FLARES.count;
+  /** Your jet is lost, and you watch the other player from now on. Nothing can hurt you any more. */
+  watching = false;
   /** Rises by one with every hit you take, for sound and shaking. */
   struck = 0;
   private flareWait = 0;
@@ -126,7 +128,7 @@ export abstract class UnderFire extends Armed {
     this.radar.lost = this.damage.radarLost;
     this.radar.dead = this.damage.state('electrics') === 2;
     if (this.weapons.delay === Infinity) this.weapons.lock = 0;
-    if (!s.onGround) this.stream('you', this.damage, s.pos, s.att, dt);
+    if (!s.onGround && !this.watching) this.stream('you', this.damage, s.pos, s.att, dt);
     for (const w of this.wings) if (w.down && !this.chutes.has(w.who.mark)) this.fallen(w);
     for (const c of this.chutes.values()) c.y = Math.max(0, groundHeight(c.x, c.z), c.y - 7 * dt);
     for (const w of this.flock) this.stream(w.who.name.toLowerCase(), w.damage, w.pos, w.body.att, dt);
@@ -156,6 +158,8 @@ export abstract class UnderFire extends Armed {
   /** Chance that one of the other group shakes this missile off. */
   protected shaken(_m: Missile): number { return WING.dodge; }
   private harmed(g: Pick<Group, 'say'>, j: Friend, worse: Part[], by: string) { const text = j.hit(worse, this.roll()); if (text) { g.say(text, true); this.log.push(`${j.name} was hit by ${by}`); } }
+  /** One of the other group is lost. */
+  protected fellFriend(_j: Friend) {}
   /** Their rounds and missiles against the other group, and what the damage does to it. */
   protected strike(dt: number) {
     const { parties } = this;
@@ -182,6 +186,7 @@ export abstract class UnderFire extends Armed {
       if (!j.flying && !j.lost) continue;
       if (j.lost ? !this.fell.has(j.mark) : j.suffer(dt)) {
         this.fell.add(j.mark);
+        this.fellFriend(j);
         this.wreck(`${j.squad.key}${j.id}`, j.squad.kind, j.frame, j, j.frame.lost ? 'break' : 'blast', 20);
         this.log.push(`${j.name} was shot down. Its pilot ejected`);
         g.say(`${j.name} is down. I see a good parachute`, true);
@@ -192,8 +197,8 @@ export abstract class UnderFire extends Armed {
   /** Their rounds and missiles against your jet. */
   protected incoming(s: Flight, dt: number) {
     const you: Target = { pos: s.pos, vel: s.vel };
-    // One that is already on the way home can still be hit.
-    const { flock } = this;
+    // One that is already on the way home can still be hit. What is flown elsewhere is also hit elsewhere.
+    const flock = this.flock.filter(w => !w.remote), here = !s.onGround && !this.watching;
     let by = '';
     const worse: Part[] = [], k = this.skill.hurt;
     fade(this.marks, dt);
@@ -202,7 +207,7 @@ export abstract class UnderFire extends Armed {
       b.age += dt;
       b.vel.y -= G * dt;
       b.pos = add(from, scale(b.vel, dt));
-      if (b.age < (b.life ?? ROUND.life) && !s.onGround && closestPass(b, you, dt) < ROUND.reach) { worse.push(...this.damage.round(inside(s.att, passing(b, you, dt)), inside(s.att, sub(b.vel, s.vel)), ROUND.power * k)); by = b.life ? this.against.gun : 'cannon fire'; b.age = 9; }
+      if (b.age < (b.life ?? ROUND.life) && here && closestPass(b, you, dt) < ROUND.reach) { worse.push(...this.damage.round(inside(s.att, passing(b, you, dt)), inside(s.att, sub(b.vel, s.vel)), ROUND.power * k)); by = b.life ? this.against.gun : 'cannon fire'; b.age = 9; }
       else if (b.age < (b.life ?? ROUND.life) && flock.length) { const w = flock.find(q => closestPass(b, q, dt) < ROUND.reach); if (w) { w.hit(w.damage.round(inside(w.body.att, passing(b, w, dt)), inside(w.body.att, sub(b.vel, w.vel)), WING.round), this.roll()); b.age = 9; } }
       // Rounds fired upwards leave from the ground itself, so only those coming down can land.
       const pos = b.age < 9 && b.vel.y < 0 && landing(from, b.pos);
@@ -211,11 +216,12 @@ export abstract class UnderFire extends Armed {
     keep(this.bullets, b => b.age < (b.life ?? ROUND.life));
     for (const m of this.missiles) {
       const { hurt } = m.own ?? this.against, mate = this.wings.find(q => q.who.mark === m.target), w = mate && !mate.down ? mate : null;
-      if (!flyMissile(m, m.target === 0 && !s.onGround ? you : mate ? w : this.other(m.target), (m.own ?? this.against).turn, dt, this.motor(m))) {
+      if (!flyMissile(m, m.target === 0 && here ? you : mate ? w : this.other(m.target), (m.own ?? this.against).turn, dt, this.motor(m))) {
         if (m.tired && m.target === 0) { m.target = -1; this.dodged++; this.news = 'You outran the missile'; this.log.push('Outran a missile'); }
         continue;
       }
-      if (m.age > 0.3 && !s.onGround && closestPass(m, you, dt) < MISSILE.fuse) { m.spent = true; worse.push(...this.damage.burst(inside(s.att, passing(m, you, dt)), hurt * WARHEAD.spread * k, hurt * WARHEAD.shock * k)); by = 'a missile'; this.blast(m.pos, 9); }
+      if (m.age > 0.3 && here && closestPass(m, you, dt) < MISSILE.fuse) { m.spent = true; worse.push(...this.damage.burst(inside(s.att, passing(m, you, dt)), hurt * WARHEAD.spread * k, hurt * WARHEAD.shock * k)); by = 'a missile'; this.blast(m.pos, 9); }
+      else if (w?.remote) continue;
       else if (w) {
         const d = sub(w.pos, m.pos), near = len(d);
         if (near < 2500) w.evade(m);
