@@ -127,8 +127,17 @@ export abstract class Armed {
     return w.cycle(this.alive()[this.selected]) ? `${STORES[w.kind].name.replace(/,.*/, '')} selected` : `Nothing else on board fits this ${this.what}`;
   }
 
+  /** Put the selected weapon away, or take it again. */
+  toggleWeapon(): string {
+    const w = this.weapons;
+    if (w.away) return this.switch();
+    w.putAway();
+    return 'No weapon selected. The cannon still works';
+  }
+
   launch(s: Flight): string {
     const w = this.weapons, t = this.alive()[this.selected], k = w.seeker, name = STORES[w.kind].name.replace(/,.*/, '');
+    if (w.away) return 'No weapon selected. U selects one';
     if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
     if (s.onGround) return 'You can only launch in flight';
     if (!w.locked && !k.free) {

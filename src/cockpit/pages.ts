@@ -26,7 +26,7 @@ export const PAGES: { id: Page; tab: string; name: string }[] = [
   { id: 'weapons', tab: 'WPN', name: 'Weapons' }, { id: 'jet', tab: 'JET', name: 'Your jet' }, { id: 'ahead', tab: 'FWD', name: 'Ground ahead' }, { id: 'plan', tab: 'PLN', name: 'Mission plan' },
 ];
 /** What a tap on the display does. */
-export type Tap = { page: Page } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 };
+export type Tap = { page: Page } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { /** Fire the extinguisher. */ extinguish: true } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 };
 export interface Box { x: number; y: number; w: number; h: number }
 export const TABS = 32;
 /** Height of a page without its tabs, for a window of this width, or null for all there is. */
@@ -281,7 +281,7 @@ export class Pages {
     const away = !o.s.onGround && outside(steer(o.s.pos, o.heading, { name: '', x: t.pos.x, z: t.pos.z }).turn);
     const what = away ? 'OUTSIDE RADAR' : t.source === 'IR' ? 'HEAT ONLY' : kind === 'air' ? `${aspect(o.s, t)} ${speed}` : speed > 2 ? `${speed} KT` : 'STILL';
     const word = o.arms?.status(o.s, o.aim, o.selected);
-    this.row(c, p, y + 23, what, word ? `${o.arms!.seeker.label} ${word}` : '', MINT, word === 'LOCK' || word === 'DROP' ? RED : AMBER);
+    this.row(c, p, y + 23, what, word ? word === 'NO WEAPON' ? word : `${o.arms!.seeker.label} ${word}` : '', MINT, word === 'LOCK' || word === 'DROP' ? RED : AMBER);
   }
   /** The close look, 1.5 km across on the ground and 6 km in the air, with the target in the middle, to tell apart what stands close together. */
   private close(c: CanvasRenderingContext2D, p: Box, o: PageState, t: Contact, list: Contact[], kind: 'air' | 'ground') {
@@ -360,16 +360,18 @@ export class Pages {
     const fade = (hue: string) => { const g = c.createLinearGradient(0, NOSE, 0, TAIL); for (const [at, see] of [[0, '00'], [0.17, 'ff'], [0.87, 'ff'], [1, '00']] as const) g.addColorStop(at, hue + see); return g; };
     c.save(); c.beginPath(); c.rect(p.x, top, p.w, list - top); c.clip(); c.translate(cx, cy); c.scale(k, k);
     const shape = new Path2D(OUTLINE); c.fillStyle = fade(FINE); c.fill(shape); c.strokeStyle = fade(DIM); c.lineWidth = 2.5 / k; c.stroke(shape); c.restore();
-    const next = w.rails.indexOf(w.kind);
+    const next = w.away ? -1 : w.rails.indexOf(w.kind);
     RAILS.forEach((rail, i) => {
       const was = w.load.rails[i];
       if (!was) return;
       const x = cx + rail.x * k * (rail.at === 'belly' ? 1.5 : 1), y = cy + rail.z * k, left = w.onRail(i), { long } = OUTLINES[was];
-      this.store(c, was, x, y, k, left, w.rails[i] === w.kind ? AMBER : MINT, i === next);
+      this.store(c, was, x, y, k, left, !w.away && w.rails[i] === w.kind ? AMBER : MINT, i === next);
+      // The outline can be tapped along its whole length, and a little beside it.
+      for (let d = -long / 2; d <= long / 2; d += 0.4) this.spots.push({ x, y: y + d * k, reach: 16, what: { weapon: was }, chosen: false });
       if (STORES[was].each > 1 && left) { c.font = mono(14); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(String(left), x, y + long / 2 * k + 11); }
     });
     kinds.forEach((kind, i) => {
-      const y = list + line * (i + 0.5), on = kind === w.kind, n = w.count(kind), k = SEEKERS[kind];
+      const y = list + line * (i + 0.5), on = !w.away && kind === w.kind, n = w.count(kind), k = SEEKERS[kind];
       if (on) { c.fillStyle = FINE; c.fillRect(p.x + 4, y - line / 2 + 1, p.w - 8, line - 2); }
       this.row(c, p, y, `${on ? '>' : ' '}${STORES[kind].short.padEnd(STORES[kind].short.length > 3 ? 5 : 4)}${n}`, k.free ? 'ON THE CROSS' : k.glide ? `GLIDE ${k.glide}:1` : `${k.min / 1000}-${k.max / 1000} KM`, !n ? DIM : on ? AMBER : MINT, !n ? DIM : MINT);
       // The same outline lying down, so that you can tell which is which on the jet.
@@ -386,6 +388,7 @@ export class Pages {
   jet(c: CanvasRenderingContext2D, p: Box, o: PageState) {
     const { s } = o, foot = p.y + p.h - TABS, y = foot - 74, flow = fuelFlow(s.power, s.burning) * 60 * +(s.fuel > 0), speed = len(s.vel), home = homeFuel(s.pos), low = lowFuel(s);
     drawSystems(c, p.x, p.y + 20, p.w, y - 14, o.damage, s.time, o.mates);
+    if (o.damage.fire !== null && o.damage.bottle) for (let x = p.x + 30; x < p.x + p.w; x += 40) this.spots.push({ x, y: y - 38, reach: 30, what: { extinguish: true }, chosen: false });
     this.row(c, p, y, `FUEL ${Math.round(s.fuel / 10) * 10} KG`, flow ? `${Math.round(flow)}/MIN` : 'EMPTY', low ? RED : MINT, s.burning ? AMBER : MINT);
     this.row(c, p, y + 22, `LASTS ${flow ? Math.floor(s.fuel / flow) : 0} MIN`, `HOME ${Math.round(home.distance / 1000)} KM`, low ? RED : MINT, MINT);
     this.row(c, p, y + 44, low ? 'GO HOME: FUEL' : `NEED ${Math.ceil(home.need / 50) * 50} KG`, `M ${(speed / soundSpeed(s.pos.y)).toFixed(2)}  ${s.g.toFixed(1)} G`, low ? RED : MINT, MINT);

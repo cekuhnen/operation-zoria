@@ -15,6 +15,9 @@ export const GEAR_HEIGHT = 2.4;
 const FLAP_LIFT = 0.2, FLAP_DRAG = 0.012, FLAP_TIME = 3;
 export const FLAP_SPEED = 140;
 
+/** How hard the wheel brakes slow the jet, m/s². As on the real Gripen all three wheels have one, the nose wheel included. */
+export const WHEEL_BRAKES = 4.5;
+
 /** Seconds the landing gear takes to go in or to come out and lock. */
 export const GEAR_TIME = 6;
 
@@ -176,7 +179,7 @@ function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
   s.att = fromHeadingPitch(heading, pitch + clamp(pitchGoal - pitch, -0.12 * dt, 0.16 * dt));
 
   const hx = Math.sin(heading), hz = -Math.cos(heading);
-  const friction = (c.brake ? 4.5 : 0.2) * dt;
+  const friction = (c.brake ? WHEEL_BRAKES : 0.2) * dt;
   speed = Math.max(0, speed + (acc.x * hx + acc.z * hz) * dt - friction);
   s.vel = v3(hx * speed, Math.max(0, acc.y * dt), hz * speed);
   s.pos.x += s.vel.x * dt;

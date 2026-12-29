@@ -117,7 +117,7 @@ function flightCard(finish: (m: THREE.MeshStandardMaterial) => THREE.Material) {
     const x = 24 + i * 226;
     text(title, x, 138, 26, true); rows.forEach((r, k) => { c.strokeRect(x, 160 + k * 40, 17, 17); text(r, x + 27, 177 + k * 40, 21); });
   });
-  line(290); text('ENGINE FIRE', 24, 328, 26, true); text('Throttle back at once', 24, 362, 23); line(388);
+  line(290); text('ENGINE FIRE', 24, 328, 26, true); text('Throttle back, then bottle', 24, 362, 23); line(388);
   text('NOTES', 24, 424, 26, true); c.lineWidth = 1; for (let y = 470; y < 660; y += 42) line(y);
   // A few words in pencil
   c.strokeStyle = '#4a5058'; c.lineWidth = 3; c.lineJoin = c.lineCap = 'round';

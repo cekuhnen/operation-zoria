@@ -105,6 +105,20 @@ describe('what the weapons page says', () => {
     w.lock = 1;
     expect(say(at(-3000))).toBe('LOCK');
   });
+  it('can have no weapon selected, until you take one again', () => {
+    const m = new Raid(1, loadout(4), 'pilot'), w = m.weapons, kind = w.kind, count = w.missiles, t = at(-3000);
+    w.lock = 1; m.toggleWeapon();
+    expect([w.away, w.lock, w.status(s, t, 0)]).toEqual([true, 0, 'NO WEAPON']);
+    for (let i = 0; i < 300; i++) w.step(s, [t], 0, 1 / 60);
+    expect(w.lock).toBe(0);
+    expect(m.launch(s)).toMatch(/No weapon selected/); expect([w.launch(s, 0), w.missiles]).toEqual([false, count]);
+    // The cannon has its own trigger.
+    w.trigger = true; w.step(s, [t], 0, 1 / 60); expect(w.firing).toBe(true); w.trigger = false;
+    m.toggleWeapon(); expect([w.away, w.kind]).toEqual([false, kind]);
+    m.toggleWeapon(); expect([w.choose(kind, null), w.away]).toEqual([true, false]);
+    for (let i = 0; i < 300; i++) w.step(s, [t], 0, 1 / 60);
+    expect(w.locked).toBe(true);
+  });
   it('says when a radar missile has no radar, and when nothing is left', () => {
     const w = new Weapons(loadout(2, false, 'rdr'), undefined, 'rdr');
     expect(w.status(s, at(-9000), 0)).toBe('NO RADAR');

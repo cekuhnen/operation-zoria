@@ -845,7 +845,7 @@ export class Cockpit {
     const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.fillStyle = MINT;
     c.textAlign = 'left'; g.text(`GUN ${arms.rounds}`, cx - LINES, cy + 165);
-    c.textAlign = 'right'; g.text(`${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
+    c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
     if (arms.toss) this.toss(c, s, arms.toss);
     else if (bomb) {
       // A rocket flies for a few seconds, so a moving target has to be led.
@@ -968,7 +968,7 @@ export class Cockpit {
     c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
     c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
     c.font = mono(20);
-    const items = [`HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    const items = [`HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
     c.fillText(items.join('   '), cx, 166);
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);
@@ -997,6 +997,8 @@ export class Cockpit {
     const hurt = o.damage.headline;
     if (hurt) { c.textAlign = 'left'; c.fillStyle = hurt.bad ? RED : AMBER; g.text(hurt.text, cx - LINES, cy + 200); }
     if (o.low) { c.textAlign = 'left'; c.fillStyle = MINT; g.text(`HGT ${this.height(s)}`, cx - LINES, cy + 235); }
+    // Large, in the middle, and it does not wait for the missile warning.
+    if (o.damage.fire !== null && Math.floor(s.time * 4) % 2 === 0) { c.save(); c.font = mono(26); c.fillStyle = RED; c.textAlign = 'center'; g.text('ENGINE FIRE', cx, cy - 62); c.restore(); }
     // One warning at a time: a missile matters more than the radar behind it.
     const arrow = (around: number, size: number, draw: () => void) => {
       const a = around - Math.PI / 2;

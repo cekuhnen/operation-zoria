@@ -77,7 +77,7 @@ export abstract class UnderFire extends Armed {
   }
 
   launch(s: Flight): string {
-    return this.damage.lockDelay === Infinity && !this.weapons.seeker.free ? 'The electrics are out, so nothing can lock on. Use the cannon' : super.launch(s);
+    return this.damage.lockDelay === Infinity && !this.weapons.away && !this.weapons.seeker.free ? 'The electrics are out, so nothing can lock on. Use the cannon' : super.launch(s);
   }
 
   /** Do the usual missiles of this mission follow heat? The others need a radar. */
@@ -252,6 +252,7 @@ export abstract class UnderFire extends Armed {
   /** What to do about the damage, if it cannot wait. */
   protected get plight() {
     const d = this.damage;
-    return d.fire !== null ? `Fire! Throttle back (S) until it goes out: ${Math.max(0, Math.ceil(FIRE.limit - d.fire))} s left` : d.grave ? 'Heavy damage. Land at home for repairs' : '';
+    return d.fire !== null && d.smothered > 0 ? `The extinguisher holds the fire down. Throttle back (S): ${Math.ceil(d.smothered)} s left`
+      : d.fire !== null ? `Fire! Throttle back (S)${d.bottle ? ' and press Backspace for the extinguisher' : ' until it goes out'}: ${Math.max(0, Math.ceil(FIRE.limit - d.fire))} s left` : d.grave ? 'Heavy damage. Land at home for repairs' : '';
   }
 }
