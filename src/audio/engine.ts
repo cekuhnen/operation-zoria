@@ -1,7 +1,9 @@
 import { type Flight, axes } from '../sim/flight';
 import { clamp, len, smooth } from '../sim/math';
+import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
 import { BURST, type Name, RATE } from './kit';
+import { CROWD, LOUD, OWN, SPEAKS, talking } from './radio';
 import { Theme } from './theme';
 
 const LOOPS = ['rumble', 'roar', 'whine', 'burner', 'air', 'buffet', 'roll', 'brake', 'pump'] as const satisfies readonly Name[];
@@ -26,7 +28,7 @@ const SEVERAL = {
   launch: ['launch0', 'launch1'], rocket: ['rocket0', 'rocket1', 'rocket2', 'rocket3'], hit: ['hit0', 'hit1', 'hit2', 'hit3'], blast: ['blast0', 'blast1'],
   near: ['near0', 'near1', 'near2'], boom: ['boom0', 'boom1', 'boom2'], squeak: ['squeak0', 'squeak1', 'squeak2', 'squeak3'],
 } as const satisfies Record<string, readonly Name[]>;
-interface Play { gain?: number; rate?: number; pan?: number; /** Seconds from now. */ wait?: number; /** Nothing above this frequency gets through. */ dull?: number; /** It happens outside, so the canopy muffles it. */ outside?: boolean; /** The way it takes to the pilot: from the world outside, or through the airframe. */ via?: 'world' | 'frame' }
+interface Play { gain?: number; rate?: number; pan?: number; /** Seconds from now. */ wait?: number; /** Nothing above this frequency gets through. */ dull?: number; /** It happens outside, so the canopy muffles it. */ outside?: boolean; /** The way it takes to the pilot: from the world outside, or through the airframe. */ via?: 'world' | 'frame'; /** Somewhere of its own instead. */ into?: AudioNode }
 
 /** The jet, its weapons and what hits it, mixed live from the recordings in `kit.ts`, and the warning tones. */
 export class Sound {
@@ -102,13 +104,13 @@ export class Sound {
     l.source?.playbackRate.setTargetAtTime(rate, t, settle);
   }
   /** Play a recording once. No two sound exactly alike. */
-  play(name: Name, { gain = 1, rate = 1, pan = 0, wait = 0, dull = 0, outside = false, via }: Play = {}) {
+  play(name: Name, { gain = 1, rate = 1, pan = 0, wait = 0, dull = 0, outside = false, via, into }: Play = {}) {
     const ctx = this.ctx, buffer = this.kit.get(name);
     if (!ctx || !buffer) return;
     const t = ctx.currentTime + wait, src = ctx.createBufferSource(), g = ctx.createGain(), side = ctx.createStereoPanner();
     src.buffer = buffer; src.playbackRate.value = rate * (0.96 + Math.random() * 0.08); g.gain.value = gain; side.pan.value = pan;
     src.connect(g); g.connect(side);
-    const to = via ? this.nodes[via][0] : outside ? this.nodes.canopy : this.nodes.events;
+    const to = into ?? (via ? this.nodes[via][0] : outside ? this.nodes.canopy : this.nodes.events);
     if (dull) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = dull; f.Q.value = 0.5; side.connect(f); f.connect(to); } else side.connect(to);
     src.start(t);
     const push = PUSHED[name];
@@ -224,19 +226,31 @@ export class Sound {
     }
   }
 
-  /** The click and hiss of a radio call: two short blips over static. */
-  radio() {
+  /** The call that is on the radio now, to cut it off when someone else comes in, and when the last one began. */
+  private call: GainNode | null = null;
+  private calledAt = -Infinity;
+  private turn = 0;
+  /** A radio call, as text on the screen: the button, a faint hiss while they talk, and the burst as they let go. There is no voice. */
+  radio(from: Voice, text: string) {
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), src = ctx.createBufferSource();
-    src.buffer = this.nodes.noise; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 1.5;
-    g.gain.setValueAtTime(0.16, t); g.gain.setValueAtTime(0.05, t + 0.04); g.gain.setValueAtTime(0.14, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-    src.connect(f); f.connect(g); g.connect(this.nodes.events); src.start(t); src.stop(t + 0.4);
-    for (const [at, hz] of [[0.02, 1180], [0.1, 1480]]) {
-      const o = ctx.createOscillator(), v = ctx.createGain();
-      o.frequency.value = hz; v.gain.setValueAtTime(0.05, t + at); v.gain.exponentialRampToValueAtTime(0.001, t + at + 0.07);
-      o.connect(v); v.connect(this.nodes.events); o.start(t + at); o.stop(t + at + 0.08);
-    }
+    const ctx = this.ctx, t = ctx.currentTime, how = SPEAKS[from], long = talking(text), line = ctx.createGain(), n = this.turn = 1 - this.turn;
+    this.call?.gain.setTargetAtTime(0, t, 0.006);
+    this.call = line; line.connect(this.nodes.events);
+    if (how === 'own') { this.play('own0', { gain: OWN, into: line }); this.play('own1', { gain: OWN * 0.8, wait: long, into: line }); return; }
+    const loud = LOUD[how], crowded = t - this.calledAt < CROWD;
+    this.calledAt = t;
+    this.play(n ? `${how}Open1` : `${how}Open0`, { gain: loud.open, into: line });
+    if (crowded) return;
+    this.play(n ? `${how}Close1` : `${how}Close0`, { gain: loud.close * (0.85 + Math.random() * 0.3), wait: long, into: line });
+    const buffer = this.kit.get(`${how}Hiss`);
+    if (!buffer) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer; src.loop = true;
+    g.gain.setValueAtTime(0, t); g.gain.setValueAtTime(0, t + 0.03); g.gain.linearRampToValueAtTime(loud.hiss, t + 0.08); g.gain.setValueAtTime(loud.hiss, t + long); g.gain.linearRampToValueAtTime(0, t + long + 0.02);
+    src.connect(g); g.connect(line); src.start(t, Math.random() * buffer.duration); src.stop(t + long + 0.03);
   }
+  /** The camera takes a picture. */
+  shutter() { this.play('own0', { gain: OWN }); this.play('own1', { gain: OWN, wait: 0.09 }); }
 
   private beat = 1;
   private heardAt = 0;

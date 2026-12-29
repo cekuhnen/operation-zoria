@@ -469,7 +469,52 @@ const roll = () => endless(6.1, (s, e) => {
 /** Brakes that rub: a dull, uneven grinding. They do not squeal, for you also brake while taxiing. */
 const brake = () => endless(4.9, (s, e) => shape(filter(noise(s, 281 + e, 'pink'), 'band', 330, 1.1), gusts(s, 24, 0.5, 283)));
 
-/** Everything the jet can be heard doing. `loop` runs on without an end. */
+// ---- Radio ----
+
+/** The radios, by who holds the other end: how much of a voice they let through in hertz, how uneven the signal is, how often a rotor chops it each second, and how long the hiss bursts out at the end. */
+const SETS = {
+  jet: { low: 480, high: 3300, rough: 0.08, chop: 0, tail: 0.075 }, base: { low: 360, high: 2600, rough: 0.05, chop: 0, tail: 0.12 },
+  field: { low: 680, high: 2200, rough: 0.5, chop: 0, tail: 0.2 }, rotor: { low: 420, high: 2400, rough: 0.2, chop: 16, tail: 0.15 },
+} as const;
+export type Manner = keyof typeof SETS;
+const MANNERS = Object.keys(SETS) as Manner[];
+/** Through the narrow band of a radio: neither bass nor sparkle is left. */
+const narrow = (b: Buf, { low, high }: { low: number; high: number }) => filter(filter(filter(filter(b, 'high', low), 'high', low), 'low', high), 'low', high);
+/** A thumb on the button: the contact closes, and bounces once. */
+function button(seconds: number, seed: number, hz: number): Buf {
+  const b = silence(seconds);
+  mix(b, filter(knock(0.04, seed, 0.003), 'band', hz, 1.1), 1, 0.004);
+  return mix(b, filter(knock(0.04, seed + 1, 0.002), 'band', hz * 1.5, 1.3), 0.45, 0.019 + dice(seed)() * 0.004);
+}
+/** Someone starts to talk: the button, and a breath of hiss as the channel opens. */
+const opens = (m: Manner, n: number) => {
+  const s = 0.2, set = SETS[m], seed = 401 + MANNERS.indexOf(m) * 20 + n * 5, b = button(s, seed, 1500);
+  mix(b, shape(noise(s, seed + 2), t => t < 0.02 ? 0 : Math.min(1, (t - 0.02) / 0.012) * Math.exp(-(t - 0.02) / 0.045)), 0.28);
+  return finish([narrow(b, set)], 0.9, 0.05);
+};
+/** The channel is open: what hisses behind the words. A weak signal fades and spits, and a rotor cuts through it. */
+const hisses = (m: Manner) => endless(3, s => {
+  const set = SETS[m], seed = 491 + MANNERS.indexOf(m) * 10, g = gusts(s, 7, set.rough, seed), b = shape(noise(s, seed + 1), g), roll = dice(seed + 2);
+  if (m === 'field') for (let t = 0.05; t < s; t += 0.03 + (roll() + 1) ** 2 * 0.09) mix(b, knock(0.02, seed + 3 + Math.floor(t * 1000), 0.0015), 1.6 + roll(), t);
+  if (set.chop) shape(b, t => 1 - 0.6 * (0.5 + 0.5 * Math.cos(2 * Math.PI * set.chop * t)) ** 2);
+  return narrow(b, set);
+}, 1);
+/** They let go: with the signal gone the bare hiss bursts through, until the set shuts it off with a tick. */
+const closes = (m: Manner, n: number) => {
+  const set = SETS[m], s = set.tail + 0.09, seed = 541 + MANNERS.indexOf(m) * 20 + n * 5, torn = gusts(s, 45, set.rough, seed + 1);
+  const b = shape(noise(s, seed), t => (t < 0.003 ? t / 0.003 : t < set.tail ? 1 - 0.25 * t / set.tail : 0.75 * Math.exp(-(t - set.tail) / 0.006)) * torn(t));
+  mix(b, button(0.06, seed + 2, 1300), 0.5, set.tail + 0.012);
+  return finish([narrow(drive(b, 1.4), set)], 0.9, 0.03);
+};
+/** Your own button, soft and dull under a glove: once as you press it, once as you let go. */
+const own = (n: number) => finish([filter(button(0.12, 631 + n * 5, n ? 780 : 950), 'low', 1800)], 0.9, 0.04);
+
+type Recording = { make: () => Buf[]; loop: boolean };
+const radios = Object.fromEntries(MANNERS.flatMap(m => [
+  ...[0, 1].flatMap(n => [[`${m}Open${n}`, { make: () => opens(m, n), loop: false }], [`${m}Close${n}`, { make: () => closes(m, n), loop: false }]]), [`${m}Hiss`, { make: () => hisses(m), loop: true }],
+])) as Record<`${Manner}${'Open' | 'Close'}${0 | 1}` | `${Manner}Hiss`, Recording>;
+
+/** Everything that can be heard in the jet. `loop` runs on without an end. */
 export const KIT = {
   rumble: { make: rumble, loop: true }, roar: { make: roar, loop: true }, whine: { make: whine, loop: true }, burner: { make: burner, loop: true },
   air: { make: air, loop: true }, buffet: { make: buffet, loop: true }, roll: { make: roll, loop: true }, brake: { make: brake, loop: true }, pump: { make: pump, loop: true },
@@ -480,5 +525,6 @@ export const KIT = {
   boom0: { make: () => boom(0), loop: false }, boom1: { make: () => boom(1), loop: false }, boom2: { make: () => boom(2), loop: false }, crash: { make: crash, loop: false },
   light: { make: light, loop: false }, screech: { make: screech, loop: false }, thump: { make: thump, loop: false },
   squeak0: { make: () => squeak(0), loop: false }, squeak1: { make: () => squeak(1), loop: false }, squeak2: { make: () => squeak(2), loop: false }, squeak3: { make: () => squeak(3), loop: false },
-} satisfies Record<string, { make: () => Buf[]; loop: boolean }>;
+  own0: { make: () => own(0), loop: false }, own1: { make: () => own(1), loop: false }, ...radios,
+} satisfies Record<string, Recording>;
 export type Name = keyof typeof KIT;
