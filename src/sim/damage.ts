@@ -21,8 +21,8 @@ const NEWS: Partial<Record<Part, [string, string]>> = {
 const STICK: Partial<Record<Part, [[number, number], [number, number]]>> = {
   left: [[1, 0.85], [0.75, 0.65]], right: [[1, 0.85], [0.75, 0.65]], hydraulics: [[1, 0.9], [0.7, 0.65]], tail: [[1, 1], [1, 0.8]], fuselage: [[0.9, 1], [0.7, 0.85]],
 };
-/** Seconds a fire burns before it reaches the tanks, and how long the engine must run slowly to put it out. */
-export const FIRE = { limit: 30, out: 4, power: 0.4 };
+/** Seconds a fire burns before it reaches the tanks, and how long the engine must run slowly to put it out. The extinguisher holds the fire down for `held` seconds, and then `quick` seconds of low power are enough. */
+export const FIRE = { limit: 30, out: 4, power: 0.4, held: 8, quick: 1 };
 /** A leak stops here: the last tank is sealed off. A torn tank leaves less. */
 const RESERVE = [1200, 600];
 
@@ -34,6 +34,10 @@ export class Damage extends Airframe {
   /** The worst state each part reached on this flight. Repairs do not change it. */
   readonly worst = new Map<Part, State>();
   private calm = 0;
+  /** The one bottle of the extinguisher is still full. */
+  bottle = true;
+  /** Seconds that the extinguisher still holds the fire down. */
+  smothered = 0;
   private airborne = false;
   constructor() { super(GRIPEN); }
 
@@ -41,12 +45,20 @@ export class Damage extends Airframe {
   report(worse: Part[], chance: number): string {
     for (const p of worse) this.worst.set(p, Math.max(this.worst.get(p) ?? 0, this.state(p)) as State);
     const dire = worse.some(p => (p === 'engine' || p === 'fuel') && this.state(p) === 2);
-    if (dire && this.fire === null && chance < 0.6) { this.fire = this.calm = 0; return 'Fire! Throttle back until it goes out'; }
+    if (dire && this.fire === null && chance < 0.6) { this.fire = this.calm = this.smothered = 0; return 'Fire! Throttle back and use the extinguisher'; }
     const p = [...worse].sort((a, b) => this.condition(a) - this.condition(b))[0];
     return (p && NEWS[p]?.[this.state(p) - 1]) ?? '';
   }
   /** The ground crew mends everything. The tanks are filled separately, see fuel.ts. */
-  repair() { this.renew(); }
+  repair() { this.renew(); this.bottle = true; this.smothered = 0; }
+  /** Empty the bottle into the engine bay. With the engine still running fast, fuel goes on feeding the fire and it comes back. */
+  extinguish(power: number): string {
+    if (this.fire === null) return 'Nothing is burning. Keep the extinguisher';
+    if (!this.bottle) return this.smothered > 0 ? 'The extinguisher is working. Throttle back (S)' : 'The extinguisher is empty. Throttle back (S)';
+    this.bottle = false;
+    this.smothered = FIRE.held;
+    return power < FIRE.power ? 'Extinguisher fired' : 'Extinguisher fired. Throttle back (S) now, or the fire comes back';
+  }
 
   /** Time to go home. */
   get grave() { return this.fire !== null || this.faults.some(p => this.state(p) === 2); }
@@ -73,10 +85,12 @@ export class Damage extends Airframe {
     const floor = RESERVE[+(['fuel', 'left', 'right'] as const).some(p => this.state(p) === 2)];
     if (this.leak && !s.onGround && s.fuel > floor) s.fuel = Math.max(floor, s.fuel - this.leak * dt);
     if (this.fire === null) return '';
-    this.fire += dt;
+    const held = this.smothered > 0;
+    if (held) this.smothered = Math.max(0, this.smothered - dt); else this.fire += dt;
     this.calm = s.power < FIRE.power ? this.calm + dt : 0;
-    if (this.calm < FIRE.out && !s.onGround) return '';
+    if (this.calm < (held ? FIRE.quick : FIRE.out) && !s.onGround) return held && !this.smothered ? 'The fire is back. Throttle back (S)' : '';
     this.fire = null;
+    this.smothered = 0;
     return 'The fire is out. Go gently on the engine';
   }
   /** The fire has reached the tanks. */

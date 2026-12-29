@@ -51,7 +51,7 @@ import { Cover } from './cover';
 import { Mirrors } from './mirrors';
 import { CloseUp, HEAT } from './closeUp';
 import type { Room } from '../cockpit/room';
-import { Head, reach, type Look as Glance } from '../cockpit/head';
+import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
 import { TerrainMesh, airfieldLamps } from './terrainMesh';
 import { buildAirfield, burnJets, buildStation } from './base';
 
@@ -389,7 +389,7 @@ export class World {
         const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(q), from = jump ? q : q.clone().multiply(new THREE.Quaternion().copy(h.q as THREE.Quaternion));
         const want = scene.look ? new THREE.Vector3(scene.look.x, scene.look.y, scene.look.z).sub(eye).normalize() : ahead, home = q.clone().invert();
         // Only as far round as a pilot can turn
-        const now = (this.head?.dir.clone() ?? new THREE.Vector3(0, 0, -1).applyQuaternion(from)).applyQuaternion(home), can = reach(want.applyQuaternion(home), now, this.shoulder);
+        const now = (this.head?.dir.clone() ?? new THREE.Vector3(0, 0, -1).applyQuaternion(from)).applyQuaternion(home), can = reach(overSill(want.applyQuaternion(home)), now, this.shoulder);
         this.shoulder = can.side;
         this.follow(q, new THREE.Vector3(can.dir.x, can.dir.y, can.dir.z).applyQuaternion(q), seat === 'still' ? 1 : dt, from);
         h.follow(q.clone().invert().multiply(this.camera.quaternion), dt, jump);

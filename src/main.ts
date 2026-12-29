@@ -25,6 +25,7 @@ import { LENS, lookThrough } from './sim/lens';
 import { Radar } from './sim/radar';
 import { type Ally, ahead } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
+import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
 import { OrderMenu } from './screens/orderMenu';
@@ -95,6 +96,7 @@ import { safeHeight } from './sim/nav';
 import { TANK } from './sim/fuel';
 import { smoulder } from './sim/scars';
 import { GunAim } from './sim/gunAim';
+import { Legs } from './sim/legs';
 import { endure, fresh, held, sight } from './sim/strain';
 import { showSight } from './screens/sight';
 import { type Controls, type Flight, STEP, axes, createFlight, defaultTuning, gearState, headingOf, step } from './sim/flight';
@@ -131,6 +133,8 @@ let start: 'runway' | 'air' = 'runway';
 /** Brightness of the cockpit frame now on the page. */
 let dimmed = 1;
 let view: View = 'front';
+/** Following the target with the eyes, once switched on. */
+const eyes = new Eyes();
 let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = false;
@@ -163,6 +167,11 @@ const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** What the camera watched last, so that it can stay a moment when the target is hit. */
 let watched: { key: string; pos: Vec3; size: number; until: number } | null = null;
+/** What the eyes can follow: the chosen target. */
+function inEyes(fix: Fix | null): Sight | null {
+  const chosen = mission instanceof Armed ? mission.selected : 0;
+  return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
+}
 /** The picture for the chosen target, if the pilot is steering to one. */
 function aimCamera(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) return watched = null;
@@ -361,7 +370,7 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   practice = fog;
   watched = null;
   flight = createFlight(from);
-  drops.length = 0;
+  drops.length = 0; legs.reset();
   vapour.clear(); contrails.clear(); gunSmoke.clear(); flareSmoke.clear();
   strain = fresh();
   toldStrain = false;
@@ -400,7 +409,7 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   if (fog) input.controls.throttle = flight.power = 0.35;
   world.preload(flight.pos);
   landedShown = secondUp = closeMap = false;
-  view = 'front';
+  view = 'front'; eyes.stop();
   if (fog) say('ILS: fly the small diamond to where the two bars cross. Gear and flaps down (G) by 8 km, land at 130 to 170 knots', 12); else say(sortie ? 'Press Enter for the plan' : '', 7);
   sound.start();
   setMode('flying');
@@ -604,7 +613,7 @@ function park() {
   world.dawn = null;
   world.setSky(task ? task.sky ?? usualSky(task) : 'evening');
   world.preload(flight.pos);
-  view = 'front';
+  view = 'front'; eyes.stop();
   cockpit.follow = false;
   cockpit.waypoint = 0;
   say('');
@@ -780,7 +789,8 @@ input.onKey = code => {
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
   }
-  if (code === 'KeyU') say(!(mission instanceof Armed) || mission instanceof SubHunt || mission instanceof SilentShip ? 'This flight carries no weapons' : mission.switch(), 2);
+  if (code === 'KeyU') say(!(mission instanceof Armed) || mission instanceof SubHunt || mission instanceof SilentShip ? 'This flight carries no weapons' : input.shift ? mission.toggleWeapon() : mission.switch(), 2);
+  if (code === 'Backspace') extinguish();
   if (code === 'KeyH') {
     if (!(mission instanceof UnderFire) || !defending()) say('No flares or chaff on this part of the flight', 2);
     else { const had = mission.flaresLeft, no = mission.drop(flight); if (no) say(no, 3); else if (mission.flaresLeft < had) sound.away('flare'); }
@@ -796,7 +806,7 @@ input.onKey = code => {
   if (code === 'Enter' || code === 'NumpadEnter') {
     // The plan stands on the main display, so from anywhere else you look there first.
     const away = !isCockpit(view) || view === 'left' || view === 'right' || view === 'rear', no = away && cockpit.shown === 'plan' ? '' : cockpit.togglePlan();
-    say(no, 2); if (!no && away) view = 'front';
+    say(no, 2); if (!no && away) { view = 'front'; eyes.stop(); }
   }
   if (code === 'KeyF') cockpit.nextPage();
   const page = code.startsWith('Digit') ? PAGES['67890'.indexOf(code[5])] : undefined;
@@ -813,6 +823,8 @@ input.onKey = code => {
   // The tactical view needs something to show beside your jet.
   if (code === 'KeyV' && watching()) { view = view === 'chase' ? 'flyby' : 'chase'; return; }
   if (code === 'KeyV') { view = view === 'chase' ? opponent() ? 'tactical' : 'flyby' : view === 'tactical' ? 'flyby' : view === 'flyby' ? 'front' : 'chase'; if (view === 'tactical') say('Tactical view', 1); }
+  // 1 always gives the eyes back.
+  if (code === 'Digit1' && eyes.on) { eyes.stop(); view = 'front'; say('Eyes ahead', 1); return; }
   // Already looking ahead: lean forward to the head-up display, or sit back again.
   if (code === 'Digit1' && view === 'front') {
     if (!cockpit.seated) { say(`Sitting back needs the 3D cockpit: press ${pixels ? 'K' : 'I'}`, 3); return; }
@@ -825,9 +837,11 @@ input.onKey = code => {
   // The same key again looks ahead.
   if (look) view = view === look && code !== 'LookDown' ? 'front' : look;
   if (code === 'Digit5') {
-    if (view === 'track') view = 'front';
-    else if (mission?.fix(flight)) view = 'track';
-    else say('There is no target to follow', 2);
+    // From a glance or an outside view it brings the eyes back to the target first.
+    if (eyes.on && (view === 'front' || view === 'track')) { eyes.stop(); say('Eyes ahead', 1); }
+    else if (!mission) say('There is no target to follow', 2);
+    else { const s = inEyes(mission.fix(flight)); eyes.start(s); say(s ? 'Eyes on the target' : 'Eyes on the next target', 1); }
+    view = 'front';
   }
 };
 setUpFriend({
@@ -999,6 +1013,13 @@ const stagePoint = (e: MouseEvent) => {
 };
 /** The key that does the same as touching this part of the cockpit. */
 const PARTS = { map: 'KeyM', steer: 'KeyE', mirror: 'Digit4' } as const;
+/** Empty the fire extinguisher into the engine bay. */
+function extinguish() {
+  if (!(mission instanceof UnderFire)) { say('Nothing is burning', 2); return; }
+  const had = mission.damage.bottle;
+  say(mission.damage.extinguish(flight.power), 3);
+  if (had && !mission.damage.bottle) sound.away('flare');
+}
 function showPage(page: Page) { const no = cockpit.show(page); if (no) say(no, 2); }
 /** The next way of searching with the nose: wide, narrow, silent. */
 function search() {
@@ -1038,6 +1059,9 @@ function tapped(x: number, y: number) {
     else if ('search' in tap) search();
     else if ('range' in tap) radarRange(tap.range);
     else if ('expand' in tap) cockpit.pages.expand = !cockpit.pages.expand;
+    else if ('extinguish' in tap) extinguish();
+    // The selected one again: put it away.
+    else if (mission instanceof Armed && !mission.weapons.away && mission.weapons.kind === tap.weapon && mission.weapons.has(tap.weapon)) say(mission.toggleWeapon(), 2);
     else if (mission instanceof Armed) say(mission.weapons.choose(tap.weapon, mission.aim) ? `${STORES[tap.weapon].name.replace(/,.*/, '')} selected` : `${STORES[tap.weapon].name.replace(/,.*/, '')}: ${mission.weapons.has(tap.weapon) ? 'not for this target' : 'none left'}`, 2);
     return;
   }
@@ -1150,9 +1174,11 @@ function guide() {
 /** What the jet does with your controls: a damaged engine gives less. */
 const controls = () => { const c = held(strain, guided ?? input.controls); return mission instanceof UnderFire ? mission.damage.limit(c) : c; };
 /** Moments that need normal speed. */
-const danger = () => strain.out > 0 || !flight.onGround && (warn.stall || warn.terrain) || mission instanceof UnderFire && !!mission.threat(flight);
+const danger = () => strain.out > 0 || !flight.onGround && (warn.stall || warn.terrain) || mission instanceof UnderFire && (!!mission.threat(flight) || mission.damage.fire !== null);
 /** What has been dropped on this flight, for the jump that the jet makes each time. */
 const drops: Drop[] = [];
+/** The jet nods on its wheels when it brakes. */
+const legs = new Legs();
 /** A weapon left the jet. A bomb drops without a sound; an anti-ship missile lights its motor only after it has dropped. */
 function left(kind: Missile['kind'] = 'ir') {
   const { burn, skim } = SEEKERS[kind];
@@ -1224,6 +1250,7 @@ function frame(now: number) {
       if (!awake) { input.controls.throttle = hand; input.trigger = input.launching = false; }
       guide();
       step(flight, controls(), tuning);
+      legs.step(flight, controls().brake, STEP);
       endure(strain, flight.g, STEP);
       if (awake && strain.out > 0) say('You blacked out', 5);
       else if (!toldStrain && strain.drain > 0.4) { toldStrain = true; say('Too many G: ease the pull before you black out', 3); }
@@ -1343,9 +1370,9 @@ function frame(now: number) {
   const t = mode === 'flying' ? pending / STEP : 1, a = before, b = seat();
   const flat = qnorm({ x: lerp(a.att.x, b.att.x, t), y: lerp(a.att.y, b.att.y, t), z: lerp(a.att.z, b.att.z, t), w: lerp(a.att.w, b.att.w, t) });
   // Something heavy was dropped: the jet jumps up and settles again.
-  const kick = jump(drops, flight.time - (1 - t) * STEP), lifted = scale(axes(flat).up, kick.rise);
+  const kick = jump(drops, flight.time - (1 - t) * STEP), nod = still.matches || watching() ? { nose: 0, rise: 0 } : legs.at(t), nose = kick.nose + nod.nose, lifted = scale(axes(flat).up, kick.rise + nod.rise);
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
-  const att = kick.nose ? qnorm(qmul(flat, { x: Math.sin(kick.nose / 2), y: 0, z: 0, w: Math.cos(kick.nose / 2) })) : flat;
+  const att = nose ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: 0, w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
     key: n.key, kind: n.kind, burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
@@ -1391,8 +1418,8 @@ function frame(now: number) {
   if (view === 'down' && !cockpit.seated) view = 'front';
   if (watching() && isCockpit(view)) view = 'chase';
   const fix = mission?.fix(flight) ?? null, lens = aimCamera(fix, planes);
-  // Nothing left to follow: look ahead again.
-  if (view === 'track' && !fix && mode === 'flying') view = 'front';
+  // The eyes follow while there is something to follow away from the nose. A glance to the side or an outside view goes before it.
+  if (mode === 'flying' && (view === 'front' || view === 'track')) view = eyes.update(inEyes(fix), pos, axes(att).fwd, cockpit.seated ? axes(att).up : null) ? 'track' : 'front';
   if (view === 'tactical' && !opponent() && mode === 'flying') view = 'chase';
   const glass = () => {
     world.mirrors(cockpit.mirrors);
@@ -1403,8 +1430,8 @@ function frame(now: number) {
   world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
 
   if (ways.touch && mode === 'flying') touch.update({
-    throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
-    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, target: !!fix, following: view === 'track', down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
+    throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
+    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
   });
 
   if (now > warnAt) { warn = warnings(flight); warnAt = now + 100; }
@@ -1413,14 +1440,14 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, surface: onSurface(), gaze: world.gaze, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, surface: onSurface(), gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
-    bomb: armed && armed.weapons.seeker.free && armed.weapons.missiles ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
+    bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
   if (mode === 'arrange') cockpit.preview(arrange.picture);
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
-  sound.update(flight, isCockpit(view) && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
+  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : isCockpit(view) && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
   if (now > placeAt) {
     placeAt = now + 500;
     const low = flight.pos.y - groundHeight(flight.pos.x, flight.pos.z) < 2500;

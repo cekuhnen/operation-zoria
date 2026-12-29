@@ -11,7 +11,6 @@ import { type Friend, KORP, PAIR, type Raiders, Strikers } from './pair';
 import type { Voice } from './radio';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
-import { SEEKERS } from './weapons';
 import type { Hunt } from './wingman';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z), flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -98,7 +97,7 @@ export class Four extends Beachhead {
   /** Two carries bombs, and leaves the other site to Korp. */
   get hunt(): Hunt {
     const h = super.hunt, waits = this.awaits(false);
-    return { ...h, seeker: SEEKERS.gbu, targets: h.targets.map((t, i) => waits || this.covered && this.side[i] === 1 ? null : t), none: waits ? 'We meet Korp first. Staying with you' : 'Nothing left at our site. Staying with you' };
+    return { ...h, targets: h.targets.map((t, i) => waits || this.covered && this.side[i] === 1 ? null : t), none: waits ? 'We meet Korp first. Staying with you' : 'Nothing left at our site. Staying with you' };
   }
   protected best(s: Flight) {
     const cost = (t: Mark) => len(sub(t.pos, s.pos)) * { dump: 0.2, ship: 0.6, radar: 1, gun: 2 }[t.what] * (this.enough(t) ? 50 : 1) * (this.covered && this.side[t.id] === 1 ? 40 : 1);

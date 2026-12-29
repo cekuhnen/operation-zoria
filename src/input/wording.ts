@@ -17,13 +17,13 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],
   [/hold W for more power/g, 'more throttle'], [/W gives more power, S less/g, 'set your power with the throttle on the left'],
   [/Hold S for no power, and Space to brake/g, 'Throttle all the way down, and hold BRAKE'], [/hold S, and Space for the air brake/g, 'less throttle, and hold BRAKE'],
-  [/: hold S\b/g, ': less throttle'], [/Throttle back \(S\)/g, 'Throttle back'], [/with W and S\b/g, 'with the throttle'], [/A and D steer/g, 'the stick steers'],
+  [/: hold S\b/g, ': less throttle'], [/Throttle back \(S\)/g, 'Throttle back'], [/press Backspace for the extinguisher/g, 'tap FIRE BOTTLE'], [/with W and S\b/g, 'with the throttle'], [/A and D steer/g, 'the stick steers'],
   // The stick. "Down arrow" and "Up arrow" are also the ways to move it.
   [/\b(hold|tap) the (Down|Up) arrow/g, (_, how, way) => `${way === 'Down' ? 'pull the stick down' : 'push the stick up'}${how === 'tap' ? ' a little' : ''}`],
   [/roll with (Left|Right)/g, (_, way) => `push the stick to the ${way.toLowerCase()}`], [/hold Left or Right/g, 'push the stick to one side'],
   [/Let go of the arrow keys/g, 'Let go of the stick'],
   // Weapons
-  [/U changes the weapon, Q the target/g, 'Tap WEAPON or TARGET to change'], [/Q changes the target, U the weapon/g, 'Tap TARGET or WEAPON to change'],
+  [/\bU selects one/g, 'WEAPON selects one'], [/U changes the weapon, Q the target/g, 'Tap WEAPON or TARGET to change'], [/Q changes the target, U the weapon/g, 'Tap TARGET or WEAPON to change'],
   [/\bpress X for a picture/g, 'tap PHOTO for a picture'], [/\bPress X for a picture/g, 'Tap PHOTO for a picture'], [/\bX takes a picture/g, 'PHOTO takes a picture'],
   [/\bhold X\b/g, 'hold LAUNCH'], [/LOCK: press X/g, 'LOCK: tap LAUNCH'], [/\bpress X\b/g, 'tap MARK'], [/ \(X\)/g, ' (MARK)'], [/\bX marks\b/g, 'MARK chooses'],
   [/\bhold C\b/g, 'hold GUN'], [/ \(C\)/g, ' (GUN)'], [/ \(J\)/g, ' (TWO)'], [/ \(H\)/g, ''], [/ \(O\)/g, ' (JAM)'], [/ \(full stop\)/g, ' (on the AIR page)'],

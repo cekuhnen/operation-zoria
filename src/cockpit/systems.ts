@@ -48,7 +48,7 @@ export function drawSystems(c: CanvasRenderingContext2D, x: number, title: numbe
   }
   // What it costs you, in the order it matters.
   const lines: [string, string][] = [];
-  if (d.fire !== null) lines.push(['THROTTLE BACK', RED]);
+  if (d.fire !== null) lines.push(['THROTTLE BACK', RED], d.smothered > 0 ? [`HELD DOWN ${Math.ceil(d.smothered)} S`, AMBER] : d.bottle ? ['[EXTINGUISHER]', RED] : ['EXTING. EMPTY', AMBER]);
   if (d.leak) lines.push([`LEAK ${Math.round(d.leak * 60)} KG/MIN`, d.leak > 6 ? RED : AMBER]);
   const engine = d.state('engine');
   if (engine) lines.push([`POWER ${engine === 2 ? 45 : 70}% MAX`, color('engine')]);

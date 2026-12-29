@@ -89,6 +89,23 @@ describe('your jet', () => {
     for (let i = 0; i < 60 * 40 && !s.crashed; i++) { s.power = 1; m.step(s, STEP); }
     expect(s.crashed).toMatch(/fire/);
   });
+  it('has one extinguisher: quick at low power, and only a pause at high power', () => {
+    const alight = (power: number) => { const d = new Damage(), s = createFlight('air'); d.harm('engine', 0.8); d.report(['engine'], 0); s.power = power; return { d, s, run: (seconds: number) => { const news: string[] = []; for (let i = 0; i < 60 * seconds; i++) { const n = d.step(s, STEP); if (n) news.push(n); } return news; } }; };
+    const low = alight(0.2);
+    expect(low.d.extinguish(0.2)).toBe('Extinguisher fired');
+    expect(low.run(FIRE.quick + 0.1).join()).toMatch(/fire is out/);
+    expect([low.d.fire, low.d.bottle]).toEqual([null, false]);
+    const high = alight(1);
+    expect(high.d.extinguish(1)).toMatch(/comes back/);
+    expect(high.run(FIRE.held - 0.5)).toEqual([]); expect(high.d.fire).toBe(0);
+    expect(high.run(1).join()).toMatch(/back/); expect(high.d.fire).toBeGreaterThan(0);
+    expect(high.d.extinguish(1)).toMatch(/empty/);
+    // Without the bottle, low power still puts it out, only more slowly.
+    high.s.power = 0.2; expect(high.run(FIRE.out + 0.1).join()).toMatch(/fire is out/);
+    high.d.repair(); expect(high.d.bottle).toBe(true);
+    // Nothing burns: the bottle stays full.
+    expect(high.d.extinguish(0.2)).toMatch(/Nothing/); expect(high.d.bottle).toBe(true);
+  });
   it('cannot lock missiles without electrics, but the cannon still works', () => {
     const m = new Duel(1), s = createFlight('air');
     m.weapons.lock = 1; m.damage.harm('electrics', 1); m.step(s, STEP);

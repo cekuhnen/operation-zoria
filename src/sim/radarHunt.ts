@@ -283,7 +283,7 @@ export class RadarHunt extends GroundFire {
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) {
     const u = this.units[this.selected], w = this.weapons;
-    if (u && !u.gone && !s.onGround && !w.locked && !w.seeker.free && w.missiles > 0) {
+    if (u && !u.gone && !s.onGround && !w.away && !w.locked && !w.seeker.free && w.missiles > 0) {
       if (!this.found(u.id)) return `${KINDS[u.what].long} ${this.number(u)} is switched off and hiding. Search its circle, or press Q for another`;
       if (w.kind === 'arm' && !u.radar) return 'A radar hunter needs a radar that is switched on. U changes the weapon, Q the target';
     }

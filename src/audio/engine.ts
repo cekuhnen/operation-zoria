@@ -19,6 +19,8 @@ const BED = 0.6;
  * jet itself comes through the airframe and the seat. Radio and warnings are in the headset, so they stay clear. `free` is for the views from outside.
  */
 const HEARD = { world: 620, wind: 650, frame: 1500, wing: 2000, gun: 1300, free: 16000 };
+/** The brakes stay well below the noise of the wheels. */
+const BRAKES = 0.12;
 /** Seconds that the legs go on squeaking after a touchdown. */
 const SETTLES = 2.5;
 /** Seconds between two hits that are heard one by one. */
@@ -291,7 +293,7 @@ export class Sound {
     if (now.flame && !was.flame) this.play('light', { gain: 0.8, via: 'frame' });
   }
 
-  update(s: Flight, warning: boolean, paused: boolean, arms: { firing: boolean; lock: number } | null = null, missile = false, /** How far a radar has got with aiming at you, 0 to 1, or nothing if none sees you. */ radar: number | null = null, ear: Ear = { inside: true, metres: 0 }) {
+  update(s: Flight, /** The jet is on fire, or something else is wrong. */ warning: boolean | 'fire', paused: boolean, arms: { firing: boolean; lock: number } | null = null, missile = false, /** How far a radar has got with aiming at you, 0 to 1, or nothing if none sees you. */ radar: number | null = null, ear: Ear = { inside: true, metres: 0 }) {
     if (!this.ctx) return;
     this.tick(s, paused || missile ? null : radar);
     const t = this.ctx.currentTime, n = this.nodes, set = (p: AudioParam, v: number, settle = 0.06) => p.setTargetAtTime(v, t, settle), speed = len(s.vel), { inside } = ear;
@@ -322,7 +324,7 @@ export class Sound {
       this.squeakAt = t + 0.35 + Math.random() * 0.6;
       this.play(this.another('squeak'), { gain: near * (0.1 + Math.random() * 0.1) * (0.4 + 0.6 * fresh), rate: 0.85 + Math.random() * 0.35, pan: Math.random() < 0.5 ? -0.4 : 0.4 });
     }
-    this.run('brake', s.onGround && ear.brake ? near * 0.55 * smooth(1, 25, speed) : 0, 0.75 + 0.3 * rolling);
+    this.run('brake', s.onGround && ear.brake ? near * BRAKES * smooth(1, 25, speed) : 0, 0.75 + 0.3 * rolling, 0.15);
     this.run('pump', !s.onGround && s.wheels > 0 && s.wheels < 1 ? near * 0.105 : 0, 1, 0.12);
     this.cannon(!!arms?.firing && !paused && !s.crashed);
 
@@ -330,8 +332,10 @@ export class Sound {
     set(n.seeker.gain, arms?.lock && !quiet ? 0.05 : 0);
     set(n.seekerTone.frequency, arms && arms.lock >= 1 ? 940 : 420);
     // An incoming missile beeps higher and faster than any other warning.
-    n.tone.frequency.setValueAtTime(missile ? 1450 : 720, t);
-    const on = !quiet && (missile ? Math.floor(s.time * 11) % 2 === 0 : warning && Math.floor(s.time * 5) % 2 === 0);
+    // Fire is the only warning with two tones, high and low in turn, without a pause.
+    const fire = warning === 'fire' && !missile;
+    n.tone.frequency.setValueAtTime(missile ? 1450 : fire ? Math.floor(s.time * 4) % 2 ? 610 : 915 : 720, t);
+    const on = !quiet && (missile ? Math.floor(s.time * 11) % 2 === 0 : fire || warning && Math.floor(s.time * 5) % 2 === 0);
     n.beep.gain.setTargetAtTime(on ? 0.07 : 0, t, missile ? 0.01 : 0.06);
   }
   private heardFrom = 0;

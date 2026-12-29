@@ -296,6 +296,12 @@ head slides towards the canopy, so you see the wing, the fin and the canopy fram
 or the right one if you were already looking right. Dragging and following a target stop at 150 degrees; for the rest there are the mirrors, or a turn.
 Changing shoulders swings past the nose. The painted cockpit still looks straight back.
 
+**Eyes on the target.** 5 (EYES on a touch screen, direction pad up) is a switch, so that in a dogfight there is one key to think of. While it is
+on, the head turns to the chosen target by itself and goes on to the next one; with none it looks ahead and waits (`src/cockpit/eyes.ts`). Within 10 degrees
+of the nose the pilot looks ahead through the head-up display, to aim, and the head turns again beyond 16. The eyes stop at the edge of the canopy, never down in the cockpit;
+with the target underneath the floor the pilot looks ahead. Targets beyond 20 km and places to fly to
+are followed only if they were there when it was switched on. Looking elsewhere is a glance; 1 looks ahead and switches it off. EYES on the displays shows that it is on.
+
 **The pilot's body.** Looking down (comma key, LOOK DOWN on a touch screen, direction pad down, or dragging) shows your legs, boots, arms
 and gloves (`src/cockpit/body.ts`). The hands hold the stick and the throttle and move with them, the boots push the pedals, and a finger
 pulls the trigger when the cannon fires. Nothing of it shows in the forward view. The helmet marks switch off while you look down into the cockpit.
@@ -320,7 +326,7 @@ Camera pictures stay on the device. The library would also report its use to Goo
 A readout shows the speed while the trial lasts. Safari gives the camera to an https page only: `npm run ipad` builds the game and serves it that way.
 
 **Looking around with a gamepad.** Every button is taken, so the direction pad does it while held: left, right, down at your hands and legs,
-up to follow the target. Down together with left or right looks over that shoulder (`src/input/pad.ts`). In the painted cockpit, which has
+up to switch eyes on the target on and off. Down together with left or right looks over that shoulder (`src/input/pad.ts`). In the painted cockpit, which has
 no view down, down alone looks behind.
 
 **Gripen E reference.** The shapes follow a video of Saab's Gripen E mock-up (https://www.youtube.com/watch?v=iC1YC_AyqeY):
@@ -790,7 +796,7 @@ A single mission over the Sumy border (`src/sim/rooks.ts`, model in `src/render/
 
 Step 5 of the plan in `CAMPAIGNS.md`. Both are defences in an invented crisis. Shared rules in `src/sim/heavies.ts` and `src/sim/tu95.ts`.
 
-- *Wild geese* (Lofoten, `src/sim/geese.ts`): four to six Tu-95s in two waves, with three to five Su-35s ahead of them. You have two wingmen: Two stands to your left on the runway and Three to your right. They roll when you roll and climb with you (`PAIRED` in `src/sim/wingman.ts`; this mission only so far). You meet two Norwegian F-35s, Falk. They go ahead while STEER holds you at HOLD. When they are near the fighters, Falk calls you closer: HOLD then moves along 14 km behind the dogfight (`stand` in `geese.ts`), so the fight is ahead of you and the bombers behind it. Falk calls when the fighters are gone, or two minutes before the launch, 45 km out, at the latest. Then you, Two and Three take the bombers. Q ends the waiting at any time. Away from the enemy the F-35s turn at about 3 G, building up over two seconds (`cruise` in `src/sim/pair.ts`); hard turns are for the fight.
+- *Wild geese* (Lofoten, `src/sim/geese.ts`): four to six Tu-95s in two waves, with three to five Su-35s ahead of them. You have two wingmen: Two stands to your left on the runway and Three to your right. They roll when you roll and climb with you (`PAIRED` in `src/sim/wingman.ts`; Two does this on every mission). You meet two Norwegian F-35s, Falk. They go ahead while STEER holds you at HOLD. When they are near the fighters, Falk calls you closer: HOLD then moves along 14 km behind the dogfight (`stand` in `geese.ts`), so the fight is ahead of you and the bombers behind it. Falk calls when the fighters are gone, or two minutes before the launch, 45 km out, at the latest. Then you, Two and Three take the bombers. Q ends the waiting at any time. Away from the enemy the F-35s turn at about 3 G, building up over two seconds (`cruise` in `src/sim/pair.ts`); hard turns are for the fight.
 - *Between the waves* the radio tells you to land and rearm if you have fewer than four missiles left and at least 150 seconds until the next launch (`rearm` and `advise` in `geese.ts`). It comes once for each later wave, also when you have chosen a target yourself. Whoever chases the second wave with the last missiles is too far out to protect the airfield.
 - *Two wingmen*: `crews` in `src/sim/sortie.ts` says who flies. An order on J goes to both; 9 in that menu chooses Two only, Three only or both. They choose different targets, and enemies treat both like you. Without a jet for a wingman, neither flies.
 - *Their cannon* (`CANNON` and `strafe` in `src/sim/wingman.ts`): a wingman without missiles can still shoot down cruise missiles, here and in every other mission that has them. It flies in 400 m behind one, low, and fires short bursts from 800 m. 120 rounds are enough for about two to four. It does nothing against bombers, fighters or drones. A wingman on your wing with empty rails offers it once on the radio; J sends it.
@@ -944,7 +950,7 @@ Each part works, is damaged, or has failed.
 
 ### Wingman and radio (built)
 
-A second Gripen, "Two", can fly beside you in every mission. J opens a list of orders while the flight goes on
+A second Gripen, "Two", can fly beside you in every mission. It stands to your left on the runway, rolls when you roll and comes up with you, also when you stay low and turn away at once. After a landing to rearm, Two circles over the airfield until you are back in the air. J opens a list of orders while the flight goes on
 (on a tablet TWO, on a gamepad Back). A number gives an order; J again gives the marked one, which is attack, or
 come back while Two is busy. So J twice does what J once did before. The list closes after 8 seconds or with Esc:
 
@@ -958,7 +964,7 @@ come back while Two is busy. So J twice does what J once did before. The list cl
 
 8 asks Two for help in the submarine hunt and with the silent ship, and 9 speaks to the helicopters in Hornets.
 What a mission has no use for is left out, and what is impossible now is grey and says why.
-Two carries two missiles and says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
+What Two carries depends on the mission (`WING_LOADS` in `src/sim/loadout.ts`): radar missiles and heat seekers against aircraft, radar hunters with ground missiles or guided bombs against defended targets, anti-ship missiles against ships. Two takes whichever fits the target, a radar hunter first, and fires radar missiles only at what is certainly an enemy, from about 8 km. The night and Northwester stay at two heat seekers: the night is to stay as hard as it is, and in Northwester radar missiles won no more flights. In *Bring them home* Two shoots at helicopters only on your word. Nobody rearms Two on the way. Two says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
 ground control gives the first bearing. Two is drawn in green on the map and head-up display.
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
 mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text; there are no

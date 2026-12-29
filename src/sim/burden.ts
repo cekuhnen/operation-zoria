@@ -43,6 +43,8 @@ const some = (what: 'russian' | 'long', n: number): Burden => ({ kg: BURDEN[what
 export const russian = (missiles: number, fuel: number) => heft(some('russian', missiles), 'su35', fuel);
 /** A MiG-31 with this many heat seekers, this much fuel and its long-range missiles. */
 export const foxhound = (missiles: number, fuel: number, far = 4) => { const a = some('russian', missiles), b = some('long', far); return heft({ kg: a.kg + b.kg, area: a.area + b.area }, 'mig31', fuel); };
+/** Another Gripen with this load and this much fuel. */
+export const gripenHung = (l: Loadout, fuel: number) => heft(burden(l), 'gripen', fuel);
 /** Another Gripen with this many of one missile and this much fuel. */
 export const gripenWith = (missiles: number, kind: Store, fuel: number) => heft(burden(loadout(missiles, false, kind)), 'gripen', fuel);
 /** An F-35 with this many radar hunters in its bays, where they weigh something but make no drag. */

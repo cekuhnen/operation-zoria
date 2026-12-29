@@ -35,18 +35,18 @@ describe('wingman', () => {
     expect(near).toBeGreaterThan(30);
     expect([...h.all].join()).toMatch(/TWO: On your left wing. Press J/);
   });
-  it('attacks only when told, leaves your target to you, and has two missiles', () => {
+  it('attacks only when told, leaves your target to you, and has four missiles', () => {
     const sortie = go('raid'), m = sortie.mission as Raid, w = sortie.wing!, s = createFlight('air'), d = m.drones[0].pos, h = heard(sortie);
     s.pos = v3(d.x + 6000, d.y + 700, d.z); s.vel = v3(-90, 0, 0); w.pos = v3(s.pos.x, s.pos.y, s.pos.z + 90); w.vel = { ...s.vel };
     cruise(sortie, s, 5);
-    expect(w.missiles).toBe(2);
+    expect(w.missiles).toBe(4);
     w.command(true);
     const yours = m.selected;
     cruise(sortie, s, 3);
     expect(w.target).not.toBe(yours);
     s.vel = v3(100, 0, 0);
     let low = Infinity;
-    cruise(sortie, s, 150, () => { h.note(); low = Math.min(low, w.pos.y - groundHeight(w.pos.x, w.pos.z)); });
+    cruise(sortie, s, 300, () => { h.note(); low = Math.min(low, w.pos.y - groundHeight(w.pos.x, w.pos.z)); });
     expect(low).toBeGreaterThan(80);
     expect([w.missiles, w.order, m.weapons.used.missiles]).toEqual([0, 'join', 0]);
     expect(m.shot.wing).toBe(w.kills);
@@ -107,7 +107,7 @@ describe('wingman', () => {
     expect(sortie.outcome(s, sortie.report(s)).wing).toBe(true);
     expect(m.struck).toBe(0);
     s.vel = v3(); s.onGround = true;
-    cruise(sortie, s, 100);
+    cruise(sortie, s, 110);
     expect(Math.hypot(w.pos.x, w.pos.z)).toBeLessThan(5000);
   });
   it('draws a fighter away when attacking the one that is not after you', () => {
@@ -121,7 +121,8 @@ describe('wingman', () => {
     expect(after).toBeGreaterThan(0);
   });
   it('draws the radar\'s fire in the ground strike while you hide', () => {
-    const sortie = go('strike'), m = sortie.mission as Strike, w = sortie.wing!, s = createFlight('air'), r = m.sites.find(t => t.what === 'radar')!.pos;
+    const sortie = go('strike'), m = sortie.mission as Strike, w = sortie.wing!; w.load({ ag: 2 });
+    const s = createFlight('air'), r = m.sites.find(t => t.what === 'radar')!.pos;
     s.vel = v3(0, 0, 0.01); s.pos = v3(r.x, groundHeight(r.x, r.z + 12000) + 20, r.z + 12000);
     w.pos = v3(r.x, r.y + 900, r.z + 7000); w.vel = v3(0, 0, -200);
     w.command(true);

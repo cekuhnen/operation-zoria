@@ -72,7 +72,7 @@ describe('orders for Two', () => {
     m.radar.search = 'silent';
     expect(cruise(run, s, 120, () => m.sideOf(1) !== 'unknown')).toBeLessThan(120);
     cruise(run, s, 2);
-    expect([m.sideOf(1), w.order, w.missiles]).toEqual(['hostile', 'join', 2]);
+    expect([m.sideOf(1), w.order, w.missiles]).toEqual(['hostile', 'join', 4]);
   });
   it('never fires at one of our own, even when told to attack it', () => {
     const { run, m, w, s } = duel(), i = m.fighters.length;
@@ -81,7 +81,7 @@ describe('orders for Two', () => {
     m.selected = i;
     run.give('target');
     cruise(run, s, 40, () => { m.selected = i; });
-    expect([m.sideOf(i), w.missiles, m.own, w.order]).toEqual(['friend', 2, 0, 'join']);
+    expect([m.sideOf(i), w.missiles, m.own, w.order]).toEqual(['friend', 4, 0, 'join']);
     expect(heard(run)).toMatch(/I look at it before I fire.*I leave that one alone/);
   });
   it('attacks the target you chose, also when it is the only one you are after', () => {
@@ -112,7 +112,7 @@ describe('orders for Two', () => {
     let turned = false;
     cruise(run, s, 40, () => { turned ||= m.missiles.some(x => x.target === 1) || w.target === 0 && (m as unknown as { prey(b: unknown, s: Flight): Flight }).prey(b, s) === w.body; });
     expect(turned).toBe(true);
-    expect(w.missiles).toBeLessThan(2);
+    expect(w.missiles).toBeLessThan(4);
     expect(heard(run)).toMatch(/I see who is after you/);
   });
   it('waits where it is, safely above the ground', () => {

@@ -27,6 +27,14 @@ export function lowest(yaw: number) {
   const a = Math.min(Math.abs(yaw), LOW[2][0]), i = a < LOW[1][0] ? 0 : 1, [[x, from], [y, to]] = [LOW[i], LOW[i + 1]];
   return from + (to - from) * (a - x) / (y - x);
 }
+/** Following a target, the eyes stop this far down: here the edge of the canopy is still low in the picture, with the sky and the horizon above it. */
+export const SILL = -15 * DEG;
+/** The direction to look in for a target in direction `want`, in the jet's own axes: never down into the cockpit, which would hide it anyway. */
+export function overSill(want: Vec3): Vec3 {
+  const flat = Math.hypot(want.x, want.z), low = Math.max(SILL, lowest(Math.atan2(-want.x, -want.z)));
+  if (Math.atan2(want.y, flat) >= low) return want;
+  return flat < 1e-6 ? v3(0, Math.sin(low), -Math.cos(low)) : v3(want.x / flat * Math.cos(low), Math.sin(low), want.z / flat * Math.cos(low));
+}
 /** How far a target must cross over behind the jet before the pilot looks over the other shoulder. */
 const SWAP = 18 * DEG;
 const OWN = ['yaw', 'pitch', 'x', 'y', 'z'] as const;

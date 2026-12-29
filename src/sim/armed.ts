@@ -1,14 +1,14 @@
 import type { Airframe, Trail } from './airframe';
 import { heft } from './burden';
 import type { Flight } from './flight';
-import { LOAD_TIME, type Loadout, STORES, type Store } from './loadout';
+import { LOAD_TIME, type Carry, type Loadout, STORES, type Store } from './loadout';
 import { fighterAttitude } from './fighter';
 import { groundHeight, onWater } from './terrain';
 import { type Quat, type Vec3, len, scale, v3 } from './math';
 import { bent } from './trail';
 import type { Wisp } from './vapour';
 import { Radar } from './radar';
-import { type Help, SEEKERS, type Target, Weapons, keep } from './weapons';
+import { type Help, type Target, Weapons, keep } from './weapons';
 import type { Missile } from './weapons';
 import type { Hunt, Look, Wingman } from './wingman';
 import { CRASH, HOLE, type Scar, thin } from './scars';
@@ -75,15 +75,19 @@ export abstract class Armed {
   private working = 0;
   private blastId = 0;
 
-  constructor(load: Loadout, help: Help, protected what: string, private usual: Store = 'ir') { this.weapons = new Weapons(load, help, usual); this.weapons.tracks = this.radar.tracks; this.structures = new Structures(this.weapons); this.weapons.scenery.push(this.structures); }
+  constructor(load: Loadout, help: Help, protected what: string, usual: Store = 'ir') { this.carries = { [usual]: 2 }; this.weapons = new Weapons(load, help, usual); this.weapons.tracks = this.radar.tracks; this.structures = new Structures(this.weapons); this.weapons.scenery.push(this.structures); }
 
   /** Everything that can be attacked now, in order, with gaps for what is gone. */
   protected abstract alive(): (Target | null)[];
   /** How the wingman should rank a target: lower comes first. */
   protected worth(_i: number) { return 1; }
-  get hunt(): Hunt { return { targets: this.alive(), yours: this.selected, one: i => this.one(i), menaces: s => this.menaces(s), worth: i => this.worth(i), flying: this.weapons.flying, rounds: this.weapons.bullets, kind: this.usual, seeker: SEEKERS[this.usual] }; }
+  /** What each of your wingmen carries on this mission. */
+  carries: Carry;
+  /** Is it certain that this one is an enemy? Nobody fires from far away before that. */
+  protected certain(_i: number) { return true; }
+  get hunt(): Hunt { return { targets: this.alive(), yours: this.selected, one: i => this.one(i), menaces: s => this.menaces(s), worth: i => this.worth(i), flying: this.weapons.flying, rounds: this.weapons.bullets, carries: this.carries, certain: i => this.certain(i) }; }
   /** Can Two attack this one if you say so? */
-  protected one(i: number): Target | null { const t = this.alive()[i]; return t && this.weapons.suits(this.usual, t) ? t : null; }
+  protected one(i: number): Target | null { const t = this.alive()[i]; return t && (Object.keys(this.carries) as Store[]).some(w => this.weapons.suits(w, t)) ? t : null; }
   /** Who is attacking you now. */
   protected menaces(_s: Flight): number[] { return []; }
   /** What Two can recognise about your target, if anything is still open. */
@@ -127,8 +131,17 @@ export abstract class Armed {
     return w.cycle(this.alive()[this.selected]) ? `${STORES[w.kind].name.replace(/,.*/, '')} selected` : `Nothing else on board fits this ${this.what}`;
   }
 
+  /** Put the selected weapon away, or take it again. */
+  toggleWeapon(): string {
+    const w = this.weapons;
+    if (w.away) return this.switch();
+    w.putAway();
+    return 'No weapon selected. The cannon still works';
+  }
+
   launch(s: Flight): string {
     const w = this.weapons, t = this.alive()[this.selected], k = w.seeker, name = STORES[w.kind].name.replace(/,.*/, '');
+    if (w.away) return 'No weapon selected. U selects one';
     if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
     if (s.onGround) return 'You can only launch in flight';
     if (!w.locked && !k.free) {

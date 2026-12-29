@@ -95,10 +95,10 @@ export abstract class GroundFire extends UnderFire {
     const r = this.eye;
     for (const m of this.weapons.flying) {
       if (m.spent || !m.kind) continue;
-      if (m.kind === 'arm') { const t = this.posts[m.target]; if (this.sure.get(m.id) === false && t && !t.gone && len(sub(t.pos, m.pos)) < 1500) { m.target = -1; this.sure.delete(m.id); m.vel = add(m.vel, v3(40, 0, 40)); if (!m.pair) this.news = 'The radar went silent in time. Missed'; } }
+      if (m.kind === 'arm') { const t = this.posts[m.target]; /** Two's have the same luck as yours. */ if (m.wing && t && !this.sure.has(m.id)) this.sure.set(m.id, this.roll() < this.skill.hunter); if (this.sure.get(m.id) === false && t && !t.gone && len(sub(t.pos, m.pos)) < 1500) { m.target = -1; this.sure.delete(m.id); m.vel = add(m.vel, v3(40, 0, 40)); if (!m.pair && !m.wing) this.news = 'The radar went silent in time. Missed'; } }
       if (!r || this.silent || (m.kind !== 'sdb' && m.kind !== 'asm') || this.tried.has(m.id) || len(sub(m.pos, r.pos)) > 2200) continue;
       this.tried.add(m.id);
-      if (this.roll() < this.skill.stop) { m.spent = true; m.trail.length = 0; this.blast(m.pos, 10); this.news = `The ${this.guard} shot down your ${m.kind === 'sdb' ? 'glide bomb' : 'missile'}`; this.log.push(this.news); }
+      if (this.roll() < this.skill.stop) { m.spent = true; m.trail.length = 0; this.blast(m.pos, 10); this.news = `The ${this.guard} shot down ${m.wing ? "Two's" : 'your'} ${m.kind === 'sdb' ? 'glide bomb' : 'missile'}`; this.log.push(this.news); }
     }
   }
   visible(s: Flight) {

@@ -285,7 +285,7 @@ export function rocketMark(s: Flight): Vec3 & { time: number } | null {
 /** Distance along the ground that a guided bomb covers from here, with a little in hand. */
 export const bombReach = (s: Pick<Flight, 'pos' | 'vel'>, t: Vec3, by: Seeker) => 0.85 * (len(s.vel) * 2.2 + Math.max(0, s.pos.y - t.y) * by.glide!);
 
-export type Status = 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
+export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
 /** Cannon, missiles and bombs for one jet. */
 export class Weapons {
   rounds = GUN.rounds;
@@ -349,6 +349,8 @@ export class Weapons {
   private fired: number[] = RAILS.map(() => -1);
   /** The pilot chose this weapon; keep it for this target. */
   private chosen = false;
+  /** The pilot has put the missiles and bombs away: nothing locks and nothing can be launched. The cannon has a trigger of its own. */
+  away = false;
 
   constructor(public load: Loadout = loadout(4), readonly help: Help = GUN, usual: Store = 'ir') {
     this.rails = copyLoad(load).rails;
@@ -453,20 +455,26 @@ export class Weapons {
     this.use(order.find(w => this.has(w) && this.suits(w, t)) ?? this.kind);
   }
   private use(w: Store) { if (w !== this.kind) { this.kind = w; this.lock = 0; } }
+  /** Have no weapon selected, until the pilot takes one again. */
+  putAway() { this.away = true; this.lock = 0; this.toss = null; this.pouring = false; }
   /** What is left on one station. */
   onRail(i: number) { return this.rails[i] ? this.left[i] : 0; }
   /** The pilot's own choice of one weapon, as on the weapons page. */
   choose(w: Store, t: Target | null): boolean {
     if (!this.has(w) || (t && !this.suits(w, t))) return false;
     this.use(w);
+    this.away = false;
     this.chosen = true;
     return true;
   }
   /** The pilot's own choice: the next weapon on board that fits the target. False if there is no other. */
   cycle(t: Target | null): boolean {
+    // Out of nothing, first the one that was selected before.
+    if (this.away && this.has(this.kind) && (!t || this.suits(this.kind, t))) return this.choose(this.kind, t);
     const all = (Object.keys(STORES) as Store[]).filter(w => this.has(w) && (!t || this.suits(w, t))), i = all.indexOf(this.kind);
     if (!all.length || (all.length === 1 && i === 0)) return false;
     this.use(all[(i + 1) % all.length]);
+    this.away = false;
     this.chosen = true;
     return true;
   }
@@ -495,6 +503,7 @@ export class Weapons {
   /** In a word or two: why the selected weapon can or cannot be launched. */
   status(s: Flight, t: Target | null, i = -1): Status {
     const k = this.seeker;
+    if (this.away) return 'NO WEAPON';
     if (this.missiles <= 0) return 'EMPTY';
     if (s.onGround) return 'ON GROUND';
     if (!t) return 'NO TARGET';
@@ -521,6 +530,7 @@ export class Weapons {
   }
 
   launch(s: Flight, target: number): boolean {
+    if (this.away) return false;
     const k = this.seeker;
     if (k.rocket) {
       if (s.onGround || this.missiles <= 0) return false;
@@ -618,7 +628,7 @@ export class Weapons {
   step(s: Flight, targets: (Target | null)[], selected: number, dt: number): Hit[] {
     const hits: Hit[] = [], chosen = targets[selected] ?? null;
     this.offer(s, chosen);
-    this.lock = chosen && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
+    this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
     this.check -= dt;
     if (this.check <= 0 || !this.locked) { this.check = 0.2; const sure = chosen && this.locked ? this.sure(s, chosen) : null; this.long = sure !== null && len(sub(chosen!.pos, s.pos)) > sure; }
     this.measure(chosen, selected, dt);
@@ -758,8 +768,8 @@ export class Weapons {
       const need = (m.pos.y - low) / Math.max(300, l - SKIM.level), slope = need > SKIM.steep ? need : SKIM.gentle + (SKIM.steep - SKIM.gentle) * ease, y = Math.max(low, m.pos.y - 500 * slope);
       return { vel: v3(), pos: v3(m.pos.x + p.x / l * 500, y, m.pos.z + p.z / l * 500) };
     }
-    // An ally's missile is guided by the ally's own radar, on another jet or on the ground.
-    if (m.kind === 'rdr' && !m.pair && !m.post && d > ACTIVE && !this.held(m.target)) return null;
+    // The missile of a wingman or an ally is guided by their own radar, on another jet or on the ground.
+    if (m.kind === 'rdr' && !m.wing && !m.pair && !m.post && d > ACTIVE && !this.held(m.target)) return null;
     return k.loft ? { vel: t.vel, pos: add(t.pos, v3(0, Math.max(0, d - 700) * k.loft, 0)) } : t;
   }
 

@@ -6,6 +6,7 @@ export interface TouchState {
   /** Weapons on board, and whether one is locked on. */ armed: boolean; locked: boolean;
   /** Unarmed: the buttons mark spots in the submarine hunt, or take pictures, instead of shooting. */ hunt: '' | 'mark' | 'photo';
   /** Flares and chaff left, or null where nobody shoots back. */ flares: number | null;
+  /** The jet burns and the extinguisher is full. */ fire: boolean;
   /** What the radar jammer's button says, or null where no radar shoots. */ jam: string | null; jamming: boolean;
   wing: boolean; /** On the practice range the same button brings other targets. */ range?: boolean; target: boolean; tower: boolean; following: boolean;
   /** Looking down at the hands and legs, or null in a cockpit where that is not possible. */ down: boolean | null;
@@ -44,7 +45,7 @@ export class Touch {
     this.button(side, 'KeyC', 'GUN', on => { input.touch.trigger = on; if (on) input.onKey('KeyC'); });
     this.button(side, 'Space', 'BRAKE', on => { input.touch.brake = on; });
     this.button(far, 'KeyQ', 'TARGET'); this.button(far, 'KeyU', 'WEAPON'); this.button(far, 'KeyJ', 'TWO', on => { input.touch.order = on; if (on) input.onKey('KeyJ'); }); this.button(far, 'KeyG', 'GEAR');
-    this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'KeyO', 'JAM');
+    this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE');
     this.button(tl, 'KeyP', 'PAUSE'); this.button(tl, 'Tab', 'x1');
     this.button(tr, 'Digit5', 'EYES'); this.button(tr, 'Comma', 'LOOK DOWN'); this.button(tr, 'KeyV', 'VIEW');
 
@@ -105,7 +106,7 @@ export class Touch {
     const set = (code: string, show: boolean, lit = false, name = '') => { const b = this.keys.get(code)!; b.hidden = !show; b.classList.toggle('lit', lit); if (name && b.textContent !== name) b.textContent = name; };
     set('KeyH', s.flares !== null, false, `FLARES CHAFF ${s.flares}`); set('KeyO', s.jam !== null, s.jamming, s.jam ?? ''); set('KeyX', s.armed, s.locked, s.hunt ? s.hunt.toUpperCase() : 'LAUNCH'); set('KeyC', s.armed && !s.hunt);
     set('KeyQ', s.armed, false, s.hunt === 'mark' ? 'STORE' : 'TARGET'); set('KeyU', s.armed && !s.hunt); set('KeyJ', s.wing || !!s.range, false, s.range ? 'NEXT DRILL' : 'TWO'); set('KeyG', true, s.gear);
-    set('KeyL', s.tower, true); set('Tab', true, s.pace > 1, `x${s.pace}`); set('Digit5', s.target, s.following); set('Comma', s.down !== null, !!s.down);
+    set('KeyL', s.tower, true); set('Backspace', s.fire, true); set('Tab', true, s.pace > 1, `x${s.pace}`); set('Digit5', s.target, s.following); set('Comma', s.down !== null, !!s.down);
     this.lever.style.bottom = `${leverAt(s.throttle, s.burner) * 100}%`;
     this.way.classList.toggle('burning', s.burner);
   }

@@ -115,7 +115,10 @@ export class Partner extends Wingman {
   relieve(who: Crew = this.who): Wingman {
     const w = new Wingman(this.voice, this.armed, this.fuel, who), speed = len(this.vel);
     if (!this.standing && speed > 90) w.takeOver(this.pos, this.vel, this.bank);
-    w.missiles = this.armed ? Math.min(2, this.missiles) : 0; w.rounds = this.rounds; w.kills = this.kills;
+    // It goes on with what the player had left, up to a wingman's usual load.
+    const has = (k: Store) => Math.min(2, this.stores?.rails.filter(r => r === k).length ?? 0);
+    if (this.stores) w.load({ rdr: has('rdr'), ir: has('ir') }); else w.missiles = Math.min(2, this.missiles);
+    w.rounds = this.rounds; w.kills = this.kills;
     wearFrame(w.damage, packFrame(this.damage));
     if (this.down) w.hurt = w.down = true;
     return w;

@@ -113,7 +113,7 @@ export interface CockpitState { /** The plan of this mission and who is doing wh
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
   lens?: { wide: number; blind: string | null; late: boolean } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
-  /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat;
+  /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean;
   /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
   /** The sun as it reaches the jet: where it is, how strong, and its colour. */ sun?: { dir: Vec3; power: number; color: [number, number, number] } }
 
@@ -420,6 +420,7 @@ export class Cockpit {
     bigger = 1 + 0.2 * back;
     this.hud(view, s, nav.bearing, land);
     if (o.arms) this.aim(view, s, o.arms, o.fix, o.bomb ?? null);
+    if (o.eyes) { view.font = mono(20); view.fillStyle = MINT; view.textAlign = 'left'; view.textBaseline = 'middle'; new Etched(view).text('EYES', layout.hud.center[0] - LINES + 16, layout.hud.center[1] + 135); }
     this.sea = o.sea ?? null;
     if (o.sea) this.drop(view, s, o.sea, o.fix);
     if (o.fight) this.fight(view, s, o.fight);
@@ -845,7 +846,7 @@ export class Cockpit {
     const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.fillStyle = MINT;
     c.textAlign = 'left'; g.text(`GUN ${arms.rounds}`, cx - LINES, cy + 165);
-    c.textAlign = 'right'; g.text(`${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
+    c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
     if (arms.toss) this.toss(c, s, arms.toss);
     else if (bomb) {
       // A rocket flies for a few seconds, so a moving target has to be led.
@@ -968,7 +969,7 @@ export class Cockpit {
     c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
     c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
     c.font = mono(20);
-    const items = [`HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
     c.fillText(items.join('   '), cx, 166);
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);
@@ -997,6 +998,8 @@ export class Cockpit {
     const hurt = o.damage.headline;
     if (hurt) { c.textAlign = 'left'; c.fillStyle = hurt.bad ? RED : AMBER; g.text(hurt.text, cx - LINES, cy + 200); }
     if (o.low) { c.textAlign = 'left'; c.fillStyle = MINT; g.text(`HGT ${this.height(s)}`, cx - LINES, cy + 235); }
+    // Large, in the middle, and it does not wait for the missile warning.
+    if (o.damage.fire !== null && Math.floor(s.time * 4) % 2 === 0) { c.save(); c.font = mono(26); c.fillStyle = RED; c.textAlign = 'center'; g.text('ENGINE FIRE', cx, cy - 62); c.restore(); }
     // One warning at a time: a missile matters more than the radar behind it.
     const arrow = (around: number, size: number, draw: () => void) => {
       const a = around - Math.PI / 2;

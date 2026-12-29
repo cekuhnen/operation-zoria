@@ -222,7 +222,7 @@ export class Lesson extends GroundFire {
 
   /** A plain bomb would fall at once if the ship were beside or behind you. Here it is kept, and you hear why. */
   launch(s: Flight): string {
-    if (this.task === 'bomb' && this.ship && this.weapons.kind === 'mk' && !s.onGround) {
+    if (this.task === 'bomb' && this.ship && this.weapons.kind === 'mk' && !this.weapons.away && !s.onGround) {
       const t = throwAt(s, { pos: this.ship.pos, vel: v3() });
       if (!t || t.gap !== null && t.gap < -80) return 'Not yet: turn until the ship is straight ahead, then hold X';
     }
