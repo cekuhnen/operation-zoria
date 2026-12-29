@@ -76,7 +76,8 @@ export class Friend implements Fighter {
     this.lift = b;
   }
   private lift: Bandit | null = null;
-  get att(): Quat { return this.lift ? banditAttitude(this.lift) : fighterAttitude(this); }
+  /** How it lies in the air, when it is flown on another computer. */ posed: Quat | null = null;
+  get att(): Quat { return this.posed ? this.posed : this.lift ? banditAttitude(this.lift) : fighterAttitude(this); }
   get limits(): [number, number] {
     const f = this.frame, worst = Math.max(f.state('left'), f.state('right'), f.state('hydraulics'), f.state('fuselage'));
     const fast = [420, 240, 180];

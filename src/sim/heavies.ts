@@ -11,6 +11,7 @@ import type { Level } from './levels';
 import type { Loadout } from './loadout';
 import { type Vec3, dot, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
+import { type Json, type Loss, type Shared, flat as three, numbers, packFrame, round, vec, wearFrame, word } from './shared';
 import { BEAR, CRUISING, SEEN, TailGun, type Track, airframe, batter, giving, handle, outlineOf, running, skim } from './tu95';
 import { escape, said } from './underFire';
 import { Unit, type Unmanned } from './unmanned';
@@ -31,7 +32,7 @@ export interface Goose extends Thing {
 }
 /** Anything without a crew on its way to one of your places. `from`: when it can first be known about. */
 export interface Flyer extends Thing {
-  id: number; what: Unmanned; unit: Unit; bank: number; gone: '' | 'shot' | 'hit'; place: number; from: number; credit: Credit; /** Which wingman, or which other pair, hit it last. */ mate?: number; helper?: string;
+  id: number; what: Unmanned; unit: Unit; bank: number; gone: '' | 'shot' | 'hit'; place: number; from: number; credit: Credit; by?: Hit['by']; /** Which wingman, or which other pair, hit it last. */ mate?: number; helper?: string;
   /** A decoy that somebody has recognised. Until then everyone takes it for a drone. */ known: boolean;
 }
 /** Something of yours that they attack. `stands`: hits after which it is out of action. */
@@ -225,6 +226,7 @@ export abstract class Heavies extends Joint {
   private crash(b: Goose, how: 'blast' | 'break' | 'engine', by: Hit['by'] = 'gun') {
     if (b.gone) return;
     b.gone = 'shot';
+    this.link?.lost({ what: 'bear', i: b.id, how, credit: b.credit, by, mate: b.mate, helper: b.helper });
     this.felled[b.credit]++;
     if (b.credit === 'wing') this.scored(b.mate);
     const att = bomberAttitude(b.body);
@@ -241,14 +243,15 @@ export abstract class Heavies extends Joint {
     if (left > (f.what === 'cruise' ? 120 : 60)) return;
     f.gone = 'hit';
     if (this.harmless(f)) return;
-    if (f.what === 'decoy') { this.blast(f.pos, 4); this.log.push('A decoy came down harmlessly'); return; }
+    if (f.what === 'decoy') { this.link?.lost({ what: 'flyer', i: f.id, how: 'hit' }); this.blast(f.pos, 4); this.log.push('A decoy came down harmlessly'); return; }
     this.blast(f.pos, f.what === 'cruise' ? 48 : 34);
     p.hits++;
     this.log.push(`${WORDS[f.what]} hit the ${p.name}`);
+    this.link?.lost({ what: 'flyer', i: f.id, how: 'hit' });
     this.damaged(p);
   }
   /** It arrived, but it was not there to hit anything. */
-  protected harmless(_f: Flyer) { return false; }
+  protected harmless(_f: Flyer): boolean { return false; }
   /** One of your places was hit. */
   protected damaged(p: Place) {
     const more = p.stands - p.hits;
@@ -257,6 +260,7 @@ export abstract class Heavies extends Joint {
   private dropped(f: Flyer, how: 'blast' | 'break' | 'engine' | 'guidance') {
     if (f.gone) return;
     f.gone = 'shot';
+    this.link?.lost({ what: 'flyer', i: f.id, how, credit: f.credit, by: f.by, mate: f.mate, helper: f.helper });
     if (f.what !== 'decoy') this.stopped[f.credit]++;
     if (f.credit === 'wing') this.scored(f.mate);
     this.wreck(`flyer${f.id}`, f.what === 'jet' ? 'drone' : f.what, f.unit, { pos: f.pos, vel: f.vel }, how, f.what === 'cruise' ? 26 : 14);
@@ -283,7 +287,7 @@ export abstract class Heavies extends Joint {
     if (f) {
       if (f.gone) return;
       f.credit = credit;
-      f.mate = h.mate; f.helper = h.squad;
+      f.mate = h.mate; f.helper = h.squad; f.by = h.by;
       const { fate, seen } = f.unit.strike(h, fighterAttitude(f), this.roll()), lost = fate || (f.unit.astray ? 'guidance' as const : '');
       if (lost) this.dropped(f, lost); else if (seen) this.news = seen;
       return;
@@ -328,20 +332,26 @@ export abstract class Heavies extends Joint {
   step(s: Flight, dt: number) {
     if (this.phase === 'done' || this.phase === 'failed') return;
     const was = this.toLine, foes = this.fighters.filter(b => !b.gone && b.plan !== 'leave' && this.shows(b)), seen = this.known.map((_, i) => !!this.contact(i));
-    for (const b of this.bears) b.gun.step(b, s, { time: this.time, level: this.level, roll: () => this.roll(), bullets: this.bullets }, dt);
-    this.dart(s, dt);
+    const leads = !this.shadow, two = leads ? this.partner : null;
+    if (leads) for (const b of this.bears) b.gun.step(b, two && !b.gun.covers(b, s) && b.gun.covers(b, two.body) ? two.body : s, { time: this.time, level: this.level, roll: () => this.roll(), bullets: this.bullets }, dt);
+    if (leads) {
+    if (!this.watching) this.dart(s, dt);
+    if (two && !this.sheltered(two.body)) this.dart(two.body, dt, two.who.mark);
     this.escorted(dt);
     this.lure();
     this.defence(dt, K.battery, this.danger.sort((a, b) => this.arrives(a) - this.arrives(b)).map(f => ({ n: this.first + f.id, pos: f.pos })), 'Our air defence is firing');
-    for (const g of this.covers) this.accompany(s, add(g.meet, v3(0, -g.meet.y, 0)), foes, dt, g);
+    // The pairs go in with whoever is at the meeting point first.
+    const guide = two && !two.body.onGround && (s.onGround || flat(two.pos, this.cover?.meet ?? s.pos) < flat(s.pos, this.cover?.meet ?? s.pos)) ? two.body : s;
+    for (const g of this.covers) this.accompany(guide, add(g.meet, v3(0, -g.meet.y, 0)), foes, dt, g);
+    }
     if ((this.look -= dt) <= 0) { this.look = 0.2; this.recognise(s); }
     super.step(s, dt);
-    this.strike(dt);
+    if (leads) this.strike(dt);
     if (s.crashed || this.phase !== 'defend') return;
     // Whatever is new is reported at once.
     if (this.known.some((_, i) => !seen[i] && this.contact(i))) this.refresh(Infinity);
-    for (const [t, words] of [[180, 'three minutes'], [60, 'one minute']] as const) if (was > t && this.toLine <= t) this.calls.push({ text: `Bombers at their launch line in ${words}`, urgent: t === 60 });
-    if (!s.onGround && this.bears.some(b => !b.gone && hitsBomber(b.body, s.pos))) { this.stop(s, 'You collided with a bomber'); return; }
+    for (const [t, words] of [[180, 'three minutes'], [60, 'one minute']] as const) if (leads && was > t && this.toLine <= t) this.calls.push({ text: `Bombers at their launch line in ${words}`, urgent: t === 60 });
+    if (!s.onGround && !this.watching && this.bears.some(b => !b.gone && hitsBomber(b.body, s.pos))) { this.stop(s, 'You collided with a bomber'); return; }
     const now = this.bears[this.selected - this.prize], lost = !this.flying()[this.selected];
     if (lost) this.picked = false;
     if (lost || now?.state === 'home' && !this.picked && (this.coming.length || this.danger.length)) this.select(this.best(s));
@@ -356,6 +366,95 @@ export abstract class Heavies extends Joint {
     this.phase = 'home';
     this.recalled = true;
     for (const g of this.covers) g.leave(this.farewell);
+  }
+
+  // Two players: the bombers and everything without a crew
+  motions(): Json[] {
+    return [...super.motions(), round(this.clock, 2),
+      this.bears.map(b => b.gone ? null : [...three(b.pos), ...three(b.vel), round(b.body.heading, 4), round(b.body.bank, 3), round(b.body.speed, 2), round(b.body.climb, 2)]),
+      this.flyers.map(f => f.gone ? null : [...three(f.pos), ...three(f.vel), round(f.bank, 3)])];
+  }
+  moved(x: Json[], at: number, late: number, mark: (n: number) => number) {
+    super.moved(x, at, late, mark);
+    const [, , , time, bears, flyers] = x;
+    if (typeof time === 'number' && Math.abs(time + late - this.clock) > 0.3) this.clock = time + late;
+    if (Array.isArray(bears)) this.bears.forEach((b, i) => {
+      const n = numbers(bears[i], 10);
+      if (!n || b.gone) return;
+      this.route(`bear${i}`).report(vec(n), vec(n, 3), at, late);
+      Object.assign(b.body, { heading: n[6], bank: n[7], speed: Math.max(40, n[8]), climb: n[9] });
+    });
+    if (Array.isArray(flyers)) this.flyers.forEach((f, i) => { const n = numbers(flyers[i], 7); if (n && !f.gone) { this.route(`flyer${i}`).report(vec(n), vec(n, 3), at, late); f.bank = n[6]; } });
+  }
+  protected carryOn(dt: number) {
+    super.carryOn(dt);
+    this.clock += dt;
+    for (const b of this.bears) {
+      if (b.gone) continue;
+      const { pos, vel } = this.route(`bear${b.id}`).step(dt);
+      if (!len(pos)) continue;
+      // The body shares its place with the bomber, so the place itself stays and only its numbers change.
+      Object.assign(b.body.pos, pos);
+      b.vel = vel;
+      if (b.frame.fire !== null) b.frame.fire += dt;
+      this.stream(`bear${b.id}`, b.frame, b.pos, bomberAttitude(b.body), dt);
+    }
+    for (const f of this.flyers) {
+      if (f.gone || this.clock < f.from) continue;
+      const m = this.route(`flyer${f.id}`).step(dt);
+      if (len(m.pos)) Object.assign(f, m);
+      this.stream(`flyer${f.id}`, f.unit, f.pos, fighterAttitude(f), dt);
+    }
+  }
+  facts(): Shared {
+    const all = super.facts();
+    all.set('places', this.places.map(p => p.hits));
+    this.bears.forEach((b, i) => { all.set(`bear${i}`, [b.state === 'home', b.load, b.launched, b.gone === 'left', b.doomed, Math.round(b.spilled / 100) * 100]); all.set(`hull${i}`, packFrame(b.frame)); });
+    this.flyers.forEach((f, i) => { all.set(`flyer${i}`, [f.what, f.place, round(f.from, 1), f.known, ...three(f.pos, 0), ...three(f.vel, 0)].slice(0, 4).concat(this.sent[i] ??= [...three(f.pos), ...three(f.vel)])); all.set(`unit${i}`, packFrame(f.unit)); });
+    return all;
+  }
+  /** Where each one without a crew set out, so that this is told only once. */
+  private readonly sent: number[][] = [];
+  fact(name: string, x: Json) {
+    super.fact(name, x);
+    if (!Array.isArray(x)) return;
+    const [, kind, no] = /^([a-z]+)(\d*)$/.exec(name) ?? [], i = Number(no || -1), b = this.bears[i], f = this.flyers[i];
+    if (kind === 'places') numbers(x, this.places.length)?.forEach((n, k) => { this.places[k].hits = n; });
+    else if (kind === 'hull' && b) wearFrame(b.frame, x);
+    else if (kind === 'unit' && f) wearFrame(f.unit, x);
+    else if (kind === 'bear' && b) {
+      const n = numbers([x[1], x[2], x[5]], 3);
+      if (n) [b.load, b.launched, b.spilled] = n;
+      if (x[3] === true && !b.gone) b.gone = 'left';
+      b.doomed = x[4] === true;
+      if (x[0] === true && b.state === 'in') { this.leave(b); if (b.load) this.log.push('A damaged bomber turned back'); }
+    } else if (kind === 'flyer') {
+      const n = numbers(x.slice(4), 6), place = x[1], from = x[2];
+      if (f) { f.known ||= x[3] === true; return; }
+      if (!n || i !== this.flyers.length || i >= this.most || typeof place !== 'number' || !this.places[place] || typeof from !== 'number') return;
+      this.send(word(x[0], ['cruise', 'drone', 'decoy', 'jet'] as const), vec(n), vec(n, 3), place, from);
+      if (x[0] === 'cruise') this.log.push('A bomber launched a cruise missile');
+    }
+  }
+  /** Decoys that somebody has recognised, together with what is known about the rest. */
+  knowledge(): Json { return [super.knowledge(), this.flyers.map(f => +f.known)]; }
+  learn(x: Json) { if (!Array.isArray(x)) return; super.learn(x[0]); const all = x[1]; if (Array.isArray(all)) this.flyers.forEach((f, i) => { f.known ||= all[i] === 1; }); }
+  lostElsewhere(l: Loss) {
+    const f = l.what === 'flyer' && this.flyers[l.i], b = l.what === 'bear' && this.bears[l.i], credit = word(l.credit, ['gun', 'missile', 'wing', 'pair', 'post'] as const);
+    if (f && !f.gone) {
+      if (l.how === 'hit') {
+        const p = this.places[f.place], foam = f.what === 'decoy';
+        f.gone = 'hit';
+        this.blast(f.pos, foam ? 4 : f.what === 'cruise' ? 48 : 34);
+        this.log.push(foam ? 'A decoy came down harmlessly' : `${WORDS[f.what]} hit the ${p.name}`);
+        return;
+      }
+      Object.assign(f, { credit, mate: l.mate, helper: l.helper });
+      this.dropped(f, l.how === 'break' || l.how === 'engine' || l.how === 'guidance' ? l.how : 'blast');
+    } else if (b && !b.gone) {
+      Object.assign(b, { credit, mate: l.mate, helper: l.helper });
+      this.crash(b, l.how === 'break' || l.how === 'engine' ? l.how : 'blast', l.by === 'missile' ? 'missile' : 'gun');
+    } else super.lostElsewhere(l);
   }
 
   // What you see and hear

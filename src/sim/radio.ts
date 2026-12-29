@@ -1,4 +1,4 @@
-export type Voice = 'GUEST' | 'TWO' | 'THREE' | 'GROUND' | 'TOWER' | 'YOU' | 'SHIP' | 'BOMBER' | 'TRANSPORT' | 'FALK' | 'YAVIR' | 'KALYNA' | 'HAUKKA' | 'KORP' | 'TROOPS' | 'LELEKA' | 'SHERSHEN' | 'PILOT';
+export type Voice = 'GUEST' | 'LEAD' | 'TWO' | 'THREE' | 'GROUND' | 'TOWER' | 'YOU' | 'SHIP' | 'BOMBER' | 'TRANSPORT' | 'FALK' | 'YAVIR' | 'KALYNA' | 'HAUKKA' | 'KORP' | 'TROOPS' | 'LELEKA' | 'SHERSHEN' | 'PILOT';
 export interface Call { from: Voice; text: string; age: number }
 
 /** Short radio calls, one at a time, so they never talk over each other or fill the screen. */

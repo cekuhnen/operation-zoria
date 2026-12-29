@@ -27,7 +27,7 @@ export const MISSILE = { min: 400, max: 8000, cone: 25 / DEG, lockTime: 1.2, bur
 export interface Target { pos: Vec3; vel: Vec3; /** How its velocity changes, m/s², if that is known. Without it, it is taken to fly straight on. */ acc?: Vec3; /** How near a round must pass to hit; larger aircraft are easier. */ reach?: number;
   /** Its true outline, for what is too large or too tall for a ball around its middle. */ solid?: Solid; /** The same for a large aircraft, which also banks. */ outline?: Outline;
   /** What it is, if not an aircraft. */ is?: 'ground' | 'ship'; /** Its radar can be hunted. */ emits?: boolean; /** Share of the usual radar range at which something small shows up. */ faint?: number }
-export interface Bullet extends Target { age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Which wingman fired it: the number of that jet. Without it, it is yours. */ mate?: number }
+export interface Bullet extends Target { age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Which wingman fired it: the number of that jet. Without it, it is yours. */ mate?: number; /** Fired on another computer, which decides what it hits. Here it is only seen. */ far?: true }
 /** Where a round struck the ground, the sea or something standing there, and how fast it came. */
 export interface Impact { pos: Vec3; vel: Vec3; age: number; /** It struck a vehicle or a ship. */ metal?: boolean; /** It struck a building. */ stone?: boolean; /** It struck an aircraft that flies on this fast, and the flash goes with it. */ drift?: Vec3; /** Drawn this much smaller on something small, 1 at most. */ scale?: number }
 /** A hole that a round made in a wall that stands still. `of` is what it belongs to. */
@@ -40,7 +40,7 @@ export interface Struck { of: object; metal?: boolean; /** Too uneven to paint a
 export interface Scenery { meet(from: Vec3, to: Vec3): (Meeting & Struck) | null; /** Something exploded here. */ blast?(pos: Vec3, size: number): void }
 /** What sets one enemy missile apart: how hard it turns, how much it hurts, and whether it follows the heat of your engine or a radar. */
 export interface Own { turn: number; hurt: number; heat: boolean; /** Its motor, if not the usual one. */ by?: Seeker }
-export interface Missile extends Target { id: number; age: number; target: number; spent: boolean; /** It ended because it had no speed left. */ tired?: boolean; kind?: Store; /** Fired by your wingman. */ wing?: boolean; /** Which wingman: the number of that jet. */ mate?: number; /** Fired by an ally from another airfield. */ pair?: boolean; /** The name of that ally's group. */ squad?: string; /** Fired by your own air defence on the ground. */ post?: boolean; /** Where it left the ground or a deck, if it did: a cloud of smoke stays there, and its trail hangs longer. */ from?: Vec3; /** An enemy missile that is not the usual one of the mission. */ own?: Own; /** Where a rocket pointed as it left: its motor pushes that way. */ aim?: Vec3; trail: { pos: Vec3; age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Thin exhaust instead of booster smoke. */ faint?: boolean; /** Metres along the trail. */ far?: number }[] }
+export interface Missile extends Target { /** Fired on another computer, which decides what it hits. Here it is only seen, and can be evaded. */ far?: true; id: number; age: number; target: number; spent: boolean; /** It ended because it had no speed left. */ tired?: boolean; kind?: Store; /** Fired by your wingman. */ wing?: boolean; /** Which wingman: the number of that jet. */ mate?: number; /** Fired by an ally from another airfield. */ pair?: boolean; /** The name of that ally's group. */ squad?: string; /** Fired by your own air defence on the ground. */ post?: boolean; /** Where it left the ground or a deck, if it did: a cloud of smoke stays there, and its trail hangs longer. */ from?: Vec3; /** An enemy missile that is not the usual one of the mission. */ own?: Own; /** Where a rocket pointed as it left: its motor pushes that way. */ aim?: Vec3; trail: { pos: Vec3; age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Thin exhaust instead of booster smoke. */ faint?: boolean; /** Metres along the trail. */ far?: number }[] }
 /** How each weapon finds and reaches its target. Bombs have no motor: `glide` is how far they travel for each metre of height. */
 export interface Seeker {
   label: string; min: number; max: number; loft: number; cone: number; lockTime: number; turn: number;
@@ -659,7 +659,7 @@ export class Weapons {
         if (!was && m.tired && !m.wing && !m.pair && m.target >= 0) this.faded = true;
         continue;
       }
-      if (k.free) continue;
+      if (k.free || m.far) continue;
       targets.forEach((other, i) => {
         if (!other || m.spent || m.age < 0.3 || closestPass(m, other, dt) > MISSILE.fuse + (k.glide === undefined ? 0 : 5)) return;
         hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), ...(m.pair ? { pair: true, ...(m.squad ? { squad: m.squad } : {}) } : {}), ...(m.post ? { post: true } : {}), pos: { ...other.pos }, off: passing(m, other, dt), way: sub(m.vel, other.vel) });
@@ -687,7 +687,7 @@ export class Weapons {
   /** Does this round hit a target on its way, or something in front of it? */
   private strike(b: Bullet, from: Vec3, targets: (Target | null)[], hits: Hit[], dt: number) {
     let first: { i: number; k: number; met: Meeting | null } | null = null;
-    targets.forEach((t, i) => {
+    if (!b.far) targets.forEach((t, i) => {
       if (!t) return;
       const met = struck(b, t, dt);
       if (t.solid || t.outline ? !met : closestPass(b, t, dt) >= (t.reach ?? GUN.reach)) return;
@@ -695,7 +695,7 @@ export class Weapons {
       if (!first || k < first.k) first = { i, k, met };
     });
     const f = first as { i: number; k: number; met: Meeting | null } | null;
-    if (this.stops(b, from, true, f?.k ?? 1) || !f) return;
+    if (this.stops(b, from, !b.far, f?.k ?? 1) || !f) return;
     const t = targets[f.i]!, touch = f.met && this.touch(b, t, f.met, dt), off = touch?.off ?? passing(b, t, dt), reach = t.reach ?? GUN.reach;
     hits.push({ target: f.i, by: 'gun', ...(b.mate ? { wing: true, mate: b.mate } : {}), pos: { ...t.pos }, off, way: sub(b.vel, t.vel) });
     // Shown on the thing itself, not where the round passed beside its middle.
