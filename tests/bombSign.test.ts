@@ -33,7 +33,7 @@ function pass(kind: Store, height: number, speed: number, every = 60) {
 describe('the sign for a guided bomb', () => {
   beforeAll(() => useRegion('carpathians'));
 
-  for (const kind of ['gbu', 'sdb'] as const) for (const height of [600, 1000, 1500, 2500, 4000]) for (const speed of [230, 280]) {
+  for (const kind of ['gbu', 'sdb'] as const) for (const height of [600, 1000, 1500, 2500, 4000]) for (const speed of [130, 168, 230, 280]) {
     // So low and so fast it is over before the weapon is ready.
     if (height === 600 && speed === 280) continue;
     it(`shows DROP only while the bomb hits, and TOO CLOSE after that: ${kind} from ${height} m at ${speed} m/s`, () => {
