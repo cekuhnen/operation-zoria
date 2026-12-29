@@ -320,8 +320,8 @@ describe('the whole mission', () => {
   it.each(PLACES)('can be won with what the displays show: %s', id => {
     useRegion(id);
     for (const [level, need] of [['cadet', 6], ['pilot', 5]] as [Level, number][]) expect([1, 2, 3, 4, 5, 6, 7, 8].filter(seed => { const { s, m } = fly(seed, level); return !s.crashed && m.phase === 'home'; }).length).toBeGreaterThanOrEqual(need);
-  }, 20000);
-  it('can be won by a veteran, but not every time', () => { const won = [1, 2, 3, 4, 5, 6, 7, 8].filter(seed => fly(seed, 'veteran').m.phase === 'home').length; expect(won).toBeGreaterThanOrEqual(2); expect(won).toBeLessThan(8); }, 20000);
+  }, 60000);
+  it('can be won by a veteran, but not every time', () => { const won = [1, 2, 3, 4, 5, 6, 7, 8].filter(seed => fly(seed, 'veteran').m.phase === 'home').length; expect(won).toBeGreaterThanOrEqual(2); expect(won).toBeLessThan(8); }, 60000);
   it('ends in a debriefing whose points add up', () => {
     const { s, m, sortie } = fly(1);
     s.pos = v3(0, 0, 0); s.vel = v3(); s.onGround = s.flown = true;

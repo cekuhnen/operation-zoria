@@ -65,7 +65,7 @@ describe('the transport', () => {
   });
   it('is lost if you leave it alone', () => {
     for (const seed of [1, 2]) expect(escort(seed, 'pilot', { how: 'away', kind: 'transport' }).m.phase).toBe('failed');
-  }, 20000);
+  }, 60000);
 });
 
 describe('the whole mission', () => {
@@ -86,7 +86,7 @@ describe('the whole mission', () => {
     const said: string[] = [];
     for (const how of ['guard', 'away'] as const) { const { m, run, s } = escort(3, 'pilot', { how, kind: 'transport', watch: (m, s) => { said.push(m.objective(s), m.alert(s)); } }), r = run.report(s); said.push(...m.log.map(String), ...r.lines.map(l => l.text), ...r.facts.flat(), m.failure); }
     expect(said.filter(t => /bomber|undefined/i.test(t))).toEqual([]);
-  }, 20000);
+  }, 60000);
   it('gives a perfect flight 100', () => {
     const run = new Sortie(task(), standardLoad('transport')), m = run.mission as Escort, s = createFlight('runway');
     Object.assign(m.bombers[0], { launched: true, state: 'safe' });

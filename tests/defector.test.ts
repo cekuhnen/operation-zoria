@@ -173,7 +173,7 @@ describe('the whole mission', () => {
   it('can be won by a fair pilot who looks first and stays with him', () => {
     expect([1, 2, 3].filter(seed => defect(seed, 'cadet').m.phase === 'home').length).toBeGreaterThanOrEqual(2);
   }, 30000);
-  it('is lost by staying at home', () => { expect(defect(1, 'pilot', { how: 'away' }).m.failure).toMatch(/shot down/); }, 20000);
+  it('is lost by staying at home', () => { expect(defect(1, 'pilot', { how: 'away' }).m.failure).toMatch(/shot down/); }, 60000);
   it('is briefed for every level, and says that the crisis is invented', () => {
     for (const level of ['cadet', 'pilot', 'veteran'] as const) { const b = briefing(task(level)); expect(b.task).toHaveLength(3); expect(b.situation).toMatch(/invented crisis/); }
     expect(briefing(task('veteran')).expect).toMatch(/two MiG-29s come, then three more/);

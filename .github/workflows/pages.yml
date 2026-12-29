@@ -18,6 +18,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,7 +30,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       # The flown missions take long. Run the full set on your own computer before you push.
-      - run: npx vitest run --exclude 'tests/*Flown*'
+      # These machines are about ten times slower than a Mac, so every test gets more time to finish.
+      - run: npx vitest run --exclude 'tests/*Flown*' --testTimeout=60000 --shard=${{ matrix.part }}/4
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

@@ -35,7 +35,7 @@ describe('the bombers', () => {
   });
   it('are lost if you leave them alone', () => {
     for (const seed of [1, 2]) { const { m } = escort(seed, 'pilot', { how: 'away' }); expect(m.phase).toBe('failed'); expect(m.failure).toMatch(/shot down|launch point/); }
-  }, 20000);
+  }, 60000);
   it('turn back when badly hit, and one of two may be lost, but none on Veteran', () => {
     const end = (level: Level) => { const m = new Escort(4, standardLoad('bombers'), level), s = createFlight('runway'); hit(m, 1, 'missile', 6); m.step(s, STEP); return [m.lost, m.phase]; };
     expect(end('pilot')).toEqual([1, 'defend']); expect(end('veteran')).toEqual([1, 'failed']);

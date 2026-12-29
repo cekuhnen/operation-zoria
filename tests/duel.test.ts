@@ -73,7 +73,7 @@ describe('enemy fighters', () => {
       expect(seen.fast).toBeLessThan(420);
       expect(seen.slow).toBeGreaterThan(80);
     }
-  }, 20000);
+  }, 60000);
   it('point where they fly, with the canopy on the side they pull towards', () => {
     const b = new Duel(1).fighters[0];
     b.vel = v3(200, 0, 0); b.up = v3(0, 0, 1); b.g = 1;

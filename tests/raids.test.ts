@@ -124,7 +124,7 @@ describe('the train', () => {
     expect(Math.abs(m.left - (TRAIN_LEVELS.pilot.relief - 40))).toBeLessThan(2);
     m.left = 0; wait(m, s, TRAIN_LEVELS.pilot.relief - 38);
     expect(m.phase).toBe('failed');
-  }, 20000);
+  }, 60000);
   it('loses what hangs behind a destroyed wagon, while the rest rolls on', () => {
     const m = new Train(3), s = createFlight('runway'), i = m.cars.findIndex((c, k) => k > 3 && c.what === 'flatcar');
     m['lose'](m.cars[i], 'test'); wait(m, s, 30);

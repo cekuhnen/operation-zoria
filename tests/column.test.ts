@@ -78,7 +78,7 @@ describe('what stops them', () => {
     expect(rounds(m, first(m, 'truck').id)).toBeLessThanOrEqual(2);
     const n = rounds(m, first(m, 'apc').id);
     expect(n).toBeGreaterThanOrEqual(4); expect(n).toBeLessThanOrEqual(7);
-  }, 20000);
+  }, 60000);
   it('the cannon does nothing to a tank, except to its engine from behind', () => {
     const m = make(), t = first(m, 'tank');
     for (const way of [[0, -0.3, -1], [1, -0.2, 0], [-1, -0.2, 0.2], [0, -1, 0.1]] as [number, number, number][]) expect(rounds(m, t.id, { way })).toBe(40);
