@@ -281,7 +281,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
   about cloud, distance or range, so those numbers are ours. Many modern radars can track without a clear lock warning; here a lock always warns, because it makes the choice matter.
 - **What is known and what is ours.** Public sources confirm one large touch display, tracks merged from all sensors, and on the F-35 windows
   for radar, tactical situation, engine and fuel. They do not show the exact symbols or steps for choosing a target, so those are our own design.
-- **Tactical view** (V, after the view from behind): the camera stands beyond your jet, so that the missile or target is in the picture too, as in F-15 Strike Eagle II.
+- **Tactical view** (V, after the view from behind): the camera stands beyond your jet, so that the missile or target is in the picture too, as in F-15 Strike Eagle II. When the target is destroyed, the view follows the wreck down and stays 3 seconds at the impact; with another target waiting, it moves on after 3 seconds.
   There it followed the target only; showing the incoming missile is ours.
 - **Weapon view** (V after a launch): the camera flies a little behind and above your missile, bomb or rocket. At the end it draws back, stays 4 seconds at the explosion, or 1.5 seconds where a weapon ended without one, and then puts you back in the cockpit. V or 1 leaves it early. You still fly your jet meanwhile, so the ground and stall alarm sounds here too.
 
