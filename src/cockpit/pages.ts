@@ -312,9 +312,10 @@ export class Pages {
     if (o.watched) {
       const [x, y] = at(o.watched.pos);
       c.fillStyle = '#ffb84d18'; c.strokeStyle = AMBER; c.lineWidth = 2.5; c.setLineDash([8, 7]);
-      if (!o.watched.air) { c.beginPath(); c.arc(x, y, DEFENCE.range * k, 0, 7); c.fill(); c.stroke(); }
+      if (!o.watched.air && !o.watched.rough) { c.beginPath(); c.arc(x, y, DEFENCE.range * k, 0, 7); c.fill(); c.stroke(); }
       c.beginPath(); c.moveTo(x, y); c.lineTo(cx, cy); c.stroke(); c.setLineDash([]);
-      c.fillStyle = AMBER; c.fillRect(x - 7, y - 7, 14, 14);
+      // Of a radar that you only hear, just the direction is known.
+      if (!o.watched.rough) { c.fillStyle = AMBER; c.fillRect(x - 7, y - 7, 14, 14); }
     }
     for (const f of o.friends) this.mark(c, ...at(f.pos), f, heading, MINT, true, 0.75);
     for (const q of o.contacts) { this.mark(c, ...at(q.pos), q, heading, AMBER, q.held, 0.75); if (q.id !== null) { const [x, y] = at(q.pos); if (Math.hypot(x - cx, y - cy) < r) this.spots.push({ x, y, reach: 24, what: { target: q.id }, chosen: q.chosen }); } }
@@ -334,7 +335,7 @@ export class Pages {
       this.row(c, p, y, `${first.heat ? 'HEAT' : 'RADAR'} ${(first.range / 1000).toFixed(1)} KM`, first.time != null ? `${Math.ceil(first.time)} S` : 'PASSING', first.heat ? RED : '#ff9ad5', (first.time ?? 9) < 5 ? RED : AMBER);
       this.row(c, p, y + 23, said(first).toUpperCase(), first.outrun ? 'RUN FROM IT' : first.heat ? s.burning ? 'BURNER OFF!' : 'FLARES, TURN' : 'GO LOW, TURN', AMBER);
     } else if (o.watched) {
-      this.row(c, p, y, watchWord(o.watched, o.aimed, 'RADAR SEES YOU'), `${(o.watched.range / 1000).toFixed(1)} KM`, AMBER);
+      this.row(c, p, y, watchWord(o.watched, o.aimed, 'RADAR SEES YOU'), o.watched.rough ? said(o.watched).toUpperCase() : `${(o.watched.range / 1000).toFixed(1)} KM`, AMBER);
       if (o.watched.air) this.row(c, p, y + 23, o.aimed > 0 ? 'KEEP IT IN FRONT' : 'IT IS LOOKING', '', AMBER);
       else { c.fillStyle = FINE; c.fillRect(p.x + 12, y + 16, p.w - 24, 12); c.fillStyle = AMBER; c.fillRect(p.x + 12, y + 16, (p.w - 24) * clamp(o.aimed, 0, 1), 12); }
     } else this.row(c, p, y + 10, 'NOTHING AIMS AT YOU', '', DIM);

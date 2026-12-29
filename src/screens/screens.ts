@@ -78,7 +78,7 @@ export function showBriefing(task: Task) {
     return;
   }
   if (m instanceof RadarHunt) {
-    drawHeard($<HTMLCanvasElement>('brief-map'), m.units.filter(u => u.what === 'radar').map(u => { const o = m.circle(u); return { name: u.name, at: o.pos, reach: u.radar ? 0 : o.reach, range: STRIKE.range }; }));
+    drawTargets($<HTMLCanvasElement>('brief-map'), [], { at: m.area.pos, range: m.area.reach, name: 'SEARCH AREA' });
     return;
   }
   if (m instanceof BorderRaid) {

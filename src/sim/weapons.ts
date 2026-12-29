@@ -90,6 +90,8 @@ export const SAM: Seeker = { ...SEEKERS.ir, label: 'SAM', burn: 4, push: 185, dr
 export const LONG: Seeker = { ...SEEKERS.rdr, label: 'LONG', max: 60000, turn: 150, burn: 7, push: 150, drag: 20, top: 1250, life: 110, energy: { cruise: 9 } };
 /** A plain bomb destroys what it lands beside, and damages what stands a little further away. */
 export const SPLASH = { full: 28, half: 55 };
+/** Metres from the selected target within which a plain bomb still counts as aimed at it. */
+const ASTRAY = 500;
 /** Radar missiles need your radar until they are this close and see the target themselves. */
 export const ACTIVE = 8000;
 /** Which weapon to offer first for a target. */
@@ -328,6 +330,8 @@ export class Weapons {
   holding = false;
   /** One of your missiles has just run out of speed on the way to its target. Cleared when told. */
   faded = false;
+  /** One of your bombs has just come down without touching anything: metres from the edge of what it was meant for. Cleared when told. */
+  astray: number | null = null;
   /** Your radar holds this target. Its heat alone is not enough to guide a radar missile. */
   held(i: number) { const t = this.tracks[i]; return !!t && !t.ir; }
   /** 0 to 1 while the seeker settles on the selected target. */
@@ -746,13 +750,17 @@ export class Weapons {
 
   /** A bomb reaches the ground: everything close by is hit. */
   private land(m: Missile, kind: Store, targets: (Target | null)[], hits: Hit[]) {
-    const k = SEEKERS[kind], pos = v3(m.pos.x, groundHeight(m.pos.x, m.pos.z), m.pos.z);
+    const k = SEEKERS[kind], pos = v3(m.pos.x, groundHeight(m.pos.x, m.pos.z), m.pos.z), before = hits.length;
+    let off = Infinity;
     this.bangs.push({ pos, size: k.blast, by: kind });
     targets.forEach((t, i) => {
       if (!t) return;
       const d = Math.max(0, Math.min(Math.hypot(t.pos.x - pos.x, t.pos.z - pos.z) - (t.reach ?? 0), t.solid ? beside(sub(pos, t.pos), t.solid) : Infinity)), size = k.wide ?? 1;
+      if (i === m.target) off = d;
       if (d < SPLASH.half * size) hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), part: d < SPLASH.full * size ? 1 : 0.4, pos: { ...t.pos } });
     });
+    // A plain bomb far from the selected target was meant for something else.
+    if (k.glide !== undefined && hits.length === before && off < (k.free ? ASTRAY : Infinity) && !m.wing && !m.pair && !m.post && !m.far) this.astray = off;
   }
 
   private guide(m: Missile, k: Seeker, t: Target | null): Target | null {

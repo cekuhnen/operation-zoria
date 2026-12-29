@@ -193,6 +193,7 @@ export abstract class Armed {
       if (thrown === 'past') this.news = `No bomb dropped: the ${this.what} was too far to the side`; else { this.launched(thrown); this.news = 'Bomb away. Turn away'; }
     }
     if (this.weapons.faded) { this.weapons.faded = false; this.news = 'Your missile ran out of speed. Fire from closer'; }
+    if (this.weapons.astray !== null) { this.news = `Bomb missed by ${Math.max(1, Math.round(this.weapons.astray))} m`; this.weapons.astray = null; }
     for (const b of this.weapons.bangs.splice(0)) { this.structures.blast(b.pos, b.size); this.explode({ pos: b.pos, size: b.size, water: onWater(b.pos.x, b.pos.z) && b.pos.y - groundHeight(b.pos.x, b.pos.z) < 3 }, b.by); }
     this.collapse(dt);
     for (const s of this.scars) s.age += dt;

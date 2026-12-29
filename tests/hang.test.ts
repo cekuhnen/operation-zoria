@@ -7,6 +7,23 @@ import { KINDS, RAILS, STORES, type Store, TOP, choices, seat } from '../src/sim
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), WEAPONS = Object.keys(STORES) as Store[];
 const ray = new THREE.Raycaster();
 const hits = (o: THREE.Object3D, from: THREE.Vector3, way: THREE.Vector3, far = Infinity) => { ray.set(from, way); ray.far = far; return ray.intersectObject(o, true); };
+/** The same object with only the triangles that a ray along this line, or one beside it fore or aft, could meet. A ray that searched the whole jet every time took seconds. */
+function near(o: THREE.Object3D, from: THREE.Vector3, way: THREE.Vector3) {
+  const part = new THREE.Group(), p = V(0, 0, 0), side = (m: THREE.Mesh, i: number) => { p.fromBufferAttribute(m.geometry.getAttribute('position'), i).applyMatrix4(m.matrixWorld); return (p.x - from.x) * way.y - (p.y - from.y) * way.x; };
+  o.traverse(q => {
+    const m = q as THREE.Mesh;
+    if (!m.isMesh) return;
+    const at = m.geometry.getAttribute('position'), index = m.geometry.index, n = index?.count ?? at.count, keep: number[] = [], far = Array.from({ length: at.count }, (_, i) => side(m, i));
+    for (let k = 0; k + 2 < n; k += 3) {
+      const t = [k, k + 1, k + 2].map(i => index ? index.getX(i) : i), d = t.map(i => far[i]);
+      if (Math.min(...d) < 1e-4 && Math.max(...d) > -1e-4) keep.push(...t);
+    }
+    if (!keep.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', at); g.setIndex(keep);
+    const c = new THREE.Mesh(g, Array.isArray(m.material) ? m.material[0] : m.material); c.matrixAutoUpdate = false; c.matrixWorld.copy(m.matrixWorld); part.add(c);
+  });
+  return part;
+}
 /** Along the middle of a store: the places that reach its full height, where its lugs or its rack touch the pylon. */
 function lugs(w: Store) {
   const m = storeMesh(w), at: number[] = [];
@@ -25,12 +42,12 @@ describe('what hangs under the jet', () => {
     }
   });
   it('touches its pylon with every lug', () => {
-    const j = jet();
+    const j = jet(), touching = new Map(WEAPONS.map(w => [w, lugs(w)]));
     for (const [i, w] of pairs) {
-      const { x, y, z, roll } = seat(i, w), up = V(-Math.sin(roll), Math.cos(roll), 0), at = lugs(w);
+      const { x, y, z, roll } = seat(i, w), up = V(-Math.sin(roll), Math.cos(roll), 0), at = touching.get(w)!, above = near(j, V(x, y, z), up);
       expect(at.length, w).toBeGreaterThan(2);
       // A rack or a long lug may reach past the shoe at its ends; its middle and most of it may not.
-      const gaps = at.map(d => hits(j, V(x, y, z + d), up)[0]?.distance ?? 9).map(d => Math.abs(d - TOP[w]));
+      const gaps = at.map(d => hits(above, V(x, y, z + d), up)[0]?.distance ?? 9).map(d => Math.abs(d - TOP[w]));
       expect(gaps.filter(g => g < 0.006).length / gaps.length, `${w} at ${RAILS[i].name}`).toBeGreaterThan(0.75);
     }
   });

@@ -5,6 +5,8 @@ import { STEP, createFlight } from '../src/sim/flight';
 import type { Level } from '../src/sim/levels';
 import { type Store, loadout, standardLoad } from '../src/sim/loadout';
 import { fromHeadingPitch, len, v3 } from '../src/sim/math';
+import { holds } from '../src/sim/listening';
+import { clearLine } from '../src/sim/radar';
 import { NETS, RADARS, RADAR_LEVELS, RadarHunt, type Unit } from '../src/sim/radarHunt';
 import { Sortie, briefing, timeLeft } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
@@ -28,6 +30,7 @@ function wait(m: RadarHunt, s: ReturnType<typeof idle>, seconds: number, each?: 
 function threaten(m: RadarHunt, u: Unit, s: ReturnType<typeof idle>, kind: Store = 'arm') {
   s.pos = v3(u.pos.x, u.pos.y + 3000, u.pos.z + 9000); s.vel = v3(0, 0, -230); s.att = fromHeadingPitch(0, -0.3); s.onGround = false;
   for (let k = 0; k < 6 && m.weapons.kind !== kind; k++) m.switch();
+  wait(m, s, 0.5);
   for (let k = 0; k < 10 && m.selected !== u.id; k++) m.next();
   for (let i = 0; i < 60 * 8 && !m.weapons.flying.length; i++) { const p = { ...s.pos }; m.step(s, STEP); s.pos = p; if (m.weapons.locked) m.launch(s); }
 }
@@ -101,28 +104,38 @@ describe('the radars', () => {
       expect(len(v3(u.pos.x - from.x, 0, u.pos.z - from.z)), level).toBeGreaterThan(100);
     }
   });
-  it('go on moving when you have destroyed one, and a silent one is always inside its circle', () => {
+  it('go on moving when you have destroyed one, and what you remember of one always holds it', () => {
     for (let seed = 1; seed <= 8; seed++) {
-      const m = make('veteran', seed), s = idle();
-      hit(m, m.active!.id); hit(m, m.units.findIndex(u => u.gone)); wait(m, s, 1);
+      const m = make('veteran', seed), s = idle(), { pos } = m.area; let traced = 0;
+      // Twice a second.
+      const check = (t: number) => { if (Math.round(t * 60) % 30) return; for (const u of m.standing) { const k = m.trace(u); if (!k) continue; traced++; expect(holds(k.shape, u.pos), `seed ${seed}, ${u.name}`).toBe(true); } };
+      s.onGround = false; s.pos = v3(pos.x + 6000, 5000, pos.z + 9000);
+      wait(m, s, 120, check);
+      hit(m, m.active?.id ?? 0); hit(m, m.units.findIndex(u => u.gone)); s.pos = v3(pos.x - 7000, 5000, pos.z + 2000); wait(m, s, 1);
       expect(m.standing).toHaveLength(2);
-      wait(m, s, 200, () => { for (const u of m.standing) if (!m.found(u.id)) { const c = m.circle(u); expect(len(v3(u.pos.x - c.pos.x, 0, u.pos.z - c.pos.z)), `seed ${seed}`).toBeLessThan(c.reach + 1); } });
+      wait(m, s, 200, check);
+      expect(traced).toBeGreaterThan(100);
     }
   });
   it('hide from you: no place, no lock and no attack by Two until something sees them', () => {
     const m = make('pilot', 1), s = idle(), u = radars(m).find(r => !r.radar)!;
     wait(m, s, 1);
+    expect(m.trace(u)).toBeNull();
     expect(m.found(u.id)).toBe(false);
     expect(m.hunt.targets[u.id]).toBeNull();
-    for (let k = 0; k < 10 && m.selected !== u.id; k++) m.next();
-    expect(m.fix(s)!.source).toBe('SEARCH');
-    expect(m.circles.map(c => c.id)).toContain(u.id);
-    expect(m.launch(s)).toMatch(/switched off and hiding/);
+    expect(m.pick(u.id)).toBe(false);
     s.pos = v3(u.pos.x, u.pos.y + 700, u.pos.z + 1200); s.att = fromHeadingPitch(0, 0); s.onGround = false;
     wait(m, s, 0.5);
     expect(m.found(u.id)).toBe(true);
+    expect(m.pick(u.id)).toBe(true);
     expect(m.fix(s)!.source).toBe('VISUAL');
     expect(m.hunt.targets[u.id]).toBeTruthy();
+    // Out of sight it is a memory: older, wider, and nothing to aim a ground missile at.
+    s.pos = v3(60000, 6000, -60000); s.onGround = true; wait(m, s, 20);
+    const k = m.trace(u)!;
+    expect(k.live).toBe(false); expect(k.age).toBeGreaterThan(19); expect(k.reach).toBeGreaterThan(200);
+    expect(m.fix(s)).toMatchObject({ source: 'SEARCH', name: u.name, mark: { live: false } });
+    s.onGround = false; expect(m.launch(s)).toMatch(/only roughly/);
   });
   it('are useless to a radar hunter once they have driven away', () => {
     const m = make('pilot', 2, { rails: standardLoad('radars').rails, pod: false }), s = idle(), u = m.active!;
@@ -137,6 +150,76 @@ describe('the radars', () => {
     expect(at(4000)).toBe(true);
     const x = u.pos.x + 30000; s.pos = v3(x, groundHeight(x, u.pos.z) + 80, u.pos.z);
     expect(m.visible(s)).toBe(false);
+  });
+});
+
+describe('the search', () => {
+  it('begins with an area that holds every meadow, and nothing chosen', () => {
+    for (const level of LEVELS) for (let seed = 1; seed <= 12; seed++) {
+      const m = make(level, seed), s = createFlight('runway'), { pos, reach } = m.area;
+      for (const u of m.units) for (const [x, z] of u.track.way) expect(Math.hypot(x - pos.x, z - pos.z)).toBeLessThan(reach);
+      wait(m, s, 5);
+      expect(m.selected).toBe(-1); expect(m.traces).toHaveLength(0); expect(m.bearings).toHaveLength(0); expect(m.others(s)).toHaveLength(0);
+      expect(m.fix(s)).toMatchObject({ source: 'FLY TO', name: 'AREA' }); expect(m.circles).toHaveLength(1);
+      m.next(); expect(m.selected).toBe(-1); expect(m.news).toMatch(/Nothing found yet/);
+    }
+  });
+  it('hears a direction first, and finds the place where directions cross', () => {
+    const m = make('cadet', 1), s = idle(), u = m.active!, from = (x: number, z: number) => { s.pos = v3(u.pos.x + x, 5000, u.pos.z + z); s.onGround = false; wait(m, s, 1); return m.trace(u)!; };
+    const one = from(0, 14000);
+    expect(one.live).toBe(true); expect(one.reach).toBeGreaterThan(3000);
+    expect(m.selected).toBe(-1);
+    expect(m.bearings[0].angle).toBeCloseTo(0, 1);
+    const two = from(14000, 0);
+    expect(two.reach).toBeLessThan(1200);
+    expect(Math.hypot(two.pos.x - u.pos.x, two.pos.z - u.pos.z)).toBeLessThan(two.reach);
+    // Crossed directions are good enough for a radar hunter, not for anything else.
+    expect(m.found(u.id)).toBe(false);
+  });
+  it('hears nothing behind a mountain', () => {
+    const m = make('pilot', 1), s = idle(), u = m.active!;
+    s.onGround = false;
+    for (let k = 0; k < 40; k++) { const a = k * Math.PI / 20, x = u.pos.x + Math.sin(a) * 12000, z = u.pos.z + Math.cos(a) * 12000; s.pos = v3(x, groundHeight(x, z) + 80, z); if (!clearLine(v3(u.pos.x, u.pos.y + RADARS.mast, u.pos.z), s.pos)) break; }
+    wait(m, s, 2);
+    expect(m.bearings).toHaveLength(0); expect(m.trace(u)).toBeNull();
+  });
+  it('never says how far away a radar is that it only hears', () => {
+    const m = make('pilot', 1), s = idle(), u = m.active!;
+    s.onGround = false; s.pos = v3(u.pos.x, 5000, u.pos.z + 9000);
+    wait(m, s, 1);
+    const w = m.watched(s)!;
+    expect(w.rough).toBe(true);
+    expect(m.alert(s)).toMatch(/sees you from \d+ o'clock\./);
+  });
+  it('tells by radio which radar is on and in which direction, not where', () => {
+    const m = make('pilot', 3), s = idle(); s.onGround = false;
+    wait(m, s, 21);
+    expect(m.calls[0]).toMatchObject({ from: 'GROUND' }); expect(m.calls[0].text).toMatch(/^Radar \d is on, (north|south|east|west)(-(east|west))? of you$/);
+  });
+  it('leaves the next target to you', () => {
+    const m = make('cadet', 1), s = idle(), u = m.active!;
+    s.onGround = false; s.pos = v3(u.pos.x, 5000, u.pos.z + 9000); wait(m, s, 1);
+    m.next(); expect(m.selected).toBe(u.id);
+    hit(m, u.id); hit(m, u.id); wait(m, s, 1);
+    expect(u.gone).toBe(true); expect(m.selected).toBe(-1);
+  });
+  it('shades exactly the ground on which a radar in a known place would lose you', () => {
+    const m = make('pilot', 1), s = idle(), u = m.active!, y = 110;
+    s.onGround = false; s.pos = v3(u.pos.x, u.pos.y + 700, u.pos.z + 1200); wait(m, s, 0.5);
+    s.pos.y = groundHeight(s.pos.x, s.pos.z) + y;
+    for (let i = 0; i < 400 && !m.cover.version; i++) m.shade(s);
+    const c = m.cover; let safe = 0, seen = 0, wrong = 0;
+    expect(c.version).toBe(1);
+    c.cells.forEach((v, i) => {
+      if (!v || i % 7) return;
+      const x = c.corner.x + (i % c.n + 0.5) * 250, z = c.corner.z + (Math.floor(i / c.n) + 0.5) * 250;
+      s.pos = v3(x, groundHeight(x, z) + 120, z);
+      const now = m.visible(s); if (v === 1) safe++; else seen++;
+      if (now !== (v === 2)) wrong++;
+    });
+    expect(safe).toBeGreaterThan(100); expect(seen).toBeGreaterThan(20);
+    // Your place in its mark is a few metres off, which matters right at an edge.
+    expect(wrong / (safe + seen)).toBeLessThan(0.05);
   });
 });
 

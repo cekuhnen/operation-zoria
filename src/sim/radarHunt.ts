@@ -5,11 +5,13 @@ import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix } from './intercept';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
+import { Cover, EARS, type Shape, grown, middle, narrowed, reachOf, ring, surface, wind } from './listening';
 import { type Loadout, STORES, loadout } from './loadout';
 import { type Vec3, clamp, dot, fromHeadingPitch, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
 import { groundHeight } from './terrain';
-import { escape, said } from './underFire';
+import type { Voice } from './radio';
+import { type Threat, clockTo, escape, said } from './underFire';
 import { type Hit, force } from './weapons';
 
 const DEG = Math.PI / 180;
@@ -52,6 +54,10 @@ export const RADARS = {
   eyes: 2500, camera: { range: 4000, pod: 8000, cone: 25 * DEG }, size: 8,
   /** Height of the raised antenna above the vehicle. */
   mast: 6,
+  /** Metres around a place you have seen, and how close a place must be known to aim at it. */
+  sure: 40, exact: 60,
+  /** How far the middle of the search area may be from the middle of the meadows, and what it covers beyond them. */
+  astray: 1500, margin: 800,
 };
 /**
  * What each level changes: radars, guns, shoulder-fired missiles, seconds to fold the antenna, seconds until another radar takes over,
@@ -100,13 +106,17 @@ class Track {
 }
 
 /** `on` sends and guides missiles; `ready` stands silent with its antenna up. The others can do neither. */
+/** What you remember of one of them, for the map. `shape` always holds it. */
+export interface Trace { id: number; name: string; pos: Vec3; reach: number; shape: Shape; /** Seconds since you last heard or saw it. */ age: number; /** You hear or see it now. */ live: boolean; /** It does not move. */ fixed: boolean; chosen: boolean }
 export type State = 'on' | 'ready' | 'packing' | 'driving' | 'raising';
 export interface Unit extends Post {
   what: What; name: string; vel: Vec3; heading: number; track: Track;
   /** Metres along its way, where it is going, and what the crew is doing for how many more seconds. */
   road: number; goal: number; state: State; busy: number;
   /** When you last saw it with eyes or camera, and how. */ seen: number; by: '' | 'VISUAL' | 'CAMERA';
-  /** Where it last gave itself away: it is within `reach` metres of there, and further as time goes by. */ last: { pos: Vec3; time: number; reach: number };
+  /** What you know of its place, and when you learnt it. Null while you have neither heard nor seen it. */ mark: { shape: Shape; time: number } | null;
+  /** When you last heard its radar, and from which direction, as the receiver has it. */ heard: number; bearing: number;
+  /** When it last switched off. */ offAt: number;
   /** Where it stood when it switched off, which is where a radar hunter will come down. */ mute: Vec3;
   end: '' | 'burnt' | 'blind' | 'stuck'; goneAt: number;
   missiles: number; aim: number; aimTwo: number; reload: number;
@@ -114,7 +124,9 @@ export interface Unit extends Post {
 
 /**
  * Two or three radars that cover each other. One is always on. Fire at it and it switches off, folds its antenna and drives to
- * another place, while the next one takes over. Whatever is silent has to be found by eye. The situation is invented.
+ * another place, while the next one takes over. You start with an area only. Your warning receiver gives the direction of a radar that
+ * is on, if no mountain is in between; directions that cross give its place. Whatever is silent has to be found by eye.
+ * The situation is invented.
  */
 export class RadarHunt extends GroundFire {
   phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
@@ -125,12 +137,17 @@ export class RadarHunt extends GroundFire {
   left: number;
   shot = { gun: 0, missile: 0, wing: 0 };
   /** What the ground crew says over the radio. */
-  readonly calls: { text: string; urgent: boolean }[] = [];
+  readonly calls: { from?: Voice; text: string; urgent: boolean }[] = [];
+  /** Where to search. All the meadows of this mission lie inside. */
+  readonly area: { pos: Vec3; reach: number };
+  /** Ground on which the radars you know of do not see you. */
+  readonly cover: Cover;
   /** Seconds until the next radar may switch on, and how long the present one has been on. */
   private gap = 0;
   private since = 0;
   private glance = 0;
-  private picked = false;
+  private told = false;
+  private at: Flight | null = null;
 
   constructor(seed: number, load: Loadout = loadout(4, false, 'ag'), level: Level = 'pilot', /** A closed layer of cloud hides them from above. */ private overcast = false, net?: number) {
     super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: 'anti-aircraft fire' }, 'ag');
@@ -142,9 +159,9 @@ export class RadarHunt extends GroundFire {
     for (let i = ways.length - 1; i > 0; i--) { const j = Math.floor(this.roll() * (i + 1)); [ways[i], ways[j]] = [ways[j], ways[i]]; }
     const tracks = ways.slice(0, this.total).map(w => new Track(w.way, w.mid));
     const put = (what: What, track: Track, road: number, side: number, name: string) => {
-      const k = KINDS[what], p = track.at(road, side), pos = v3(p.x, groundHeight(p.x, p.z) + k.tall, p.z), [x, z] = what === 'radar' ? [track.at(track.length / 2).x, track.at(track.length / 2).z] : [p.x, p.z], mid = v3(x, groundHeight(x, z), z);
+      const k = KINDS[what], p = track.at(road, side), pos = v3(p.x, groundHeight(p.x, p.z) + k.tall, p.z);
       this.units.push({ id: this.units.length, what, name, pos, vel: v3(), heading: p.heading, track, road, goal: road, state: 'ready', busy: 0, frame: new Airframe(k.plan), gone: false, end: '', goneAt: 0, radar: false, armed: what === 'flak', ready: 0, burst: 0, owed: 0, off: v3(),
-        seen: -Infinity, by: '', mute: pos, last: { pos: mid, time: 0, reach: track.reach(mid) + 40 }, missiles: what === 'pickup' ? this.rules.missiles : 0, aim: 0, aimTwo: 0, reload: 0 });
+        seen: -Infinity, by: '', mute: pos, mark: null, heard: -Infinity, bearing: 0, offAt: -Infinity, missiles: what === 'pickup' ? this.rules.missiles : 0, aim: 0, aimTwo: 0, reload: 0 });
     };
     tracks.forEach((t, i) => put('radar', t, t.stops[Math.floor(this.roll() * 3)], 0, `RADAR ${i + 1}`));
     // Guns guard the places in the middle; the pickup waits beside one of the ways.
@@ -152,7 +169,13 @@ export class RadarHunt extends GroundFire {
     const t = tracks[Math.floor(this.roll() * tracks.length)];
     put('pickup', t, t.length * 0.25, -14, 'PICKUP');
     this.wake(this.units[0]);
-    this.selected = 0;
+    // Nobody knows more than the area. You choose a target once you have found one.
+    this.selected = -1;
+    const all = tracks.flatMap(t => t.way), xs = all.map(p => p[0]), zs = all.map(p => p[1]), turn = this.roll() * Math.PI * 2, off = this.roll() * RADARS.astray;
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2 + Math.cos(turn) * off, z = (Math.min(...zs) + Math.max(...zs)) / 2 + Math.sin(turn) * off;
+    this.area = { pos: v3(x, groundHeight(x, z), z), reach: Math.max(...all.map(p => Math.hypot(p[0] - x, p[1] - z))) + RADARS.margin };
+    const half = this.area.reach + DEFENCE.see;
+    this.cover = new Cover({ x: x - half, z: z - half }, half * 2, { see: DEFENCE.see, angle: this.skill.hide * DEG, low: this.rules.low, mast: RADARS.mast + KINDS.radar.tall });
   }
 
   /** The helicopters wait while the jet is still being loaded. */
@@ -168,20 +191,18 @@ export class RadarHunt extends GroundFire {
   private wake(u: Unit) {
     u.state = 'on'; u.radar = true;
     this.since = 0; this.aimed = 0;
-    this.mark(u, 0);
   }
-  private mark(u: Unit, reach = 60) { u.last = { pos: { ...u.pos }, time: this.time, reach }; }
   /** Nobody guides missiles until another radar takes over. */
   private quiet(u: Unit) {
     if (!u.radar) return;
     u.radar = false; this.sees = false; this.aimed = 0; this.gap = this.rules.cover;
     u.mute = { ...u.pos };
-    this.mark(u);
+    u.offAt = this.time;
   }
   /** Switch off, fold the antenna and leave. */
   private flee(u: Unit) {
     if (u.what !== 'radar' || u.gone || (u.state !== 'on' && u.state !== 'ready')) return;
-    if (u.radar && this.time > 0) this.news = `${KINDS.radar.long} ${this.number(u)} has switched off${u.frame.state('engine') === 2 ? '' : ' and is getting ready to move'}`;
+    if (this.hears(u) || this.inSight(u)) this.news = `${KINDS.radar.long} ${this.number(u)} has switched off${u.frame.state('engine') === 2 ? '' : ' and is getting ready to move'}`;
     this.quiet(u);
     u.state = 'packing'; u.busy = this.rules.pack;
   }
@@ -214,17 +235,21 @@ export class RadarHunt extends GroundFire {
     const on = this.active, ready = this.standing.filter(u => u.state === 'ready');
     if (on) {
       this.since += dt;
-      this.mark(on, 0);
       if (this.since > this.rules.watch && ready.length && !this.missiles.some(m => !m.spent && m.target >= 0)) { this.quiet(on); on.state = 'ready'; }
       return;
     }
     this.gap -= dt;
     if (this.gap > 0) return;
     // Not the one that has just handed over, if there is another. Best is the one that has you in sight.
-    const cost = (u: Unit) => flat(u.pos, s.pos) + (this.within(s, u) ? 0 : 20000) + (this.time - u.last.time < this.rules.cover + 1 ? 50000 : 0), next = ready.sort((a, b) => cost(a) - cost(b))[0];
+    const cost = (u: Unit) => flat(u.pos, s.pos) + (this.within(s, u) ? 0 : 20000) + (this.time - u.offAt < this.rules.cover + 1 ? 50000 : 0), next = ready.sort((a, b) => cost(a) - cost(b))[0];
     if (!next) return;
     this.wake(next);
-    this.calls.push({ text: `Radar ${this.number(next)} is on`, urgent: true });
+    this.report(s, next);
+  }
+  /** Two says it if he hears it himself, otherwise the ground. Only a direction, never a place. */
+  private report(s: Flight, u: Unit) {
+    const w = this.wing && !this.wing.down && !this.wing.human ? this.wing : null;
+    this.calls.push({ from: w && this.audible(w.body, u) ? 'TWO' : 'GROUND', text: `Radar ${this.number(u)} is on, ${wind(s.pos, u.pos)} of you`, urgent: true });
   }
 
   // ---- What they know about you ----
@@ -241,25 +266,71 @@ export class RadarHunt extends GroundFire {
 
   // ---- What you know about them ----
   private inSight(u: Unit) { return !!u.by && this.time - u.seen < 0.5; }
+  /** Its radar is on, and no mountain is between you. */
+  private audible(p: Flight, u: Unit) { return u.radar && !u.gone && !p.onGround && len(sub(p.pos, u.pos)) < EARS.range && clearLine(add(u.pos, v3(0, RADARS.mast, 0)), p.pos); }
+  /** Your warning receiver hears it at this moment. */
+  hears(u: Unit) { return u.radar && !u.gone && this.time - u.heard < 0.5; }
   /** You know exactly where it is at this moment. Guns and pickups do not move. */
-  found(i: number) { const u = this.units[i]; return !!u && !u.gone && (u.radar || this.inSight(u) || (u.what !== 'radar' && u.seen > -Infinity)); }
-  /** Where a silent radar must be. */
-  circle(u: Unit): { id: number; pos: Vec3; reach: number } {
-    return { id: u.id, pos: u.last.pos, reach: Math.min(u.last.reach + RADARS.speed * (this.time - u.last.time), Math.max(u.last.reach, u.track.reach(u.last.pos) + 40)) };
+  found(i: number) {
+    const u = this.units[i];
+    return !!u && !u.gone && (this.inSight(u) || (u.what === 'radar' ? this.hears(u) && !!u.mark && reachOf(u.mark.shape) <= RADARS.exact : !!u.mark));
   }
-  get circles() { return this.standing.filter(u => !this.found(u.id)).map(u => this.circle(u)); }
-  /** Five times a second: what eyes and camera find. */
+  /** Everywhere it may be by now. It may have begun to move as soon as you lost it. */
+  private spread(u: Unit): Shape | null {
+    if (!u.mark) return null;
+    const age = this.time - u.mark.time;
+    return u.what !== 'radar' || age < 0.5 ? u.mark.shape : grown(u.mark.shape, Math.min(RADARS.speed * age, u.track.length + 40));
+  }
+  /** What you remember of it, or null if you never found it. */
+  trace(u: Unit): Trace | null {
+    const shape = this.spread(u);
+    if (!shape) return null;
+    const { x, z } = middle(shape), age = this.time - u.mark!.time, live = this.hears(u) || this.inSight(u);
+    return { id: u.id, name: u.name, pos: v3(x, groundHeight(x, z), z), reach: reachOf(shape, { x, z }), shape, age: live ? 0 : age, live, fixed: u.what !== 'radar', chosen: u.id === this.selected };
+  }
+  /** Everything you have found and that still works. */
+  get traces() { return this.up.flatMap(u => this.trace(u) ?? []); }
+  /** The directions in which your receiver hears something now. */
+  get bearings() { return this.standing.filter(u => this.hears(u)).map(u => ({ id: u.id, name: u.name, angle: u.bearing, half: EARS.half })); }
+  /** The search area, while there is a radar in it that you have never found. */
+  get circles() { return this.phase === 'strike' && this.standing.some(u => !u.mark) ? [this.area] : []; }
+  /** Work on the safe ground for the map. Call for every picture. */
+  shade(s: Flight) { this.cover.step(s.onGround || this.phase !== 'strike' ? [] : this.traces.filter(t => !t.fixed), s.pos.y - groundHeight(s.pos.x, s.pos.z)); return this.cover; }
+  /** The direction is certain, the distance only as good as what you know. */
+  watched(s: Flight): Threat | null {
+    const t = super.watched(s), u = t && this.eye, k = u ? this.trace(u as Unit) : null;
+    if (!t || !u || this.found(u.id)) return t;
+    const d = sub(u.pos, s.pos), range = k ? flat(k.pos, s.pos) : 10000, f = range / Math.max(1, Math.hypot(d.x, d.z)), x = s.pos.x + d.x * f, z = s.pos.z + d.z * f;
+    return { ...clockTo(s, v3(x, groundHeight(x, z), z)), rough: true };
+  }
+  /** Narrow down where it is with one more direction. */
+  private listen(s: Flight, u: Unit) {
+    const d = sub(u.pos, s.pos), base = this.spread(u) ?? ring(this.area.pos, this.area.reach);
+    if (!u.mark) this.news = `${KINDS.radar.long} ${this.number(u)} heard. Q chooses it`;
+    u.bearing = Math.atan2(d.x, -d.z) + EARS.error * Math.sin(this.time * 0.09 + u.id * 2.1);
+    const less = narrowed(base, s.pos, u.bearing);
+    // Tiny gains are left out, or the outline would get more corners with every look.
+    u.mark = { shape: less && surface(less) < surface(base) * 0.98 ? less : base, time: this.time };
+    u.heard = this.time;
+  }
+  private sight(u: Unit) {
+    // While its radar stays on it does not move, so a place once seen stays good.
+    u.mark = { shape: ring(u.pos, u.what === 'radar' ? RADARS.sure : 1, 8), time: this.time };
+    u.seen = this.time;
+  }
+  /** Five times a second: what eyes, camera and the warning receiver find. */
   private sense(s: Flight) {
     const fwd = axes(s.att).fwd, k = RADARS.camera, cam = this.weapons.load.pod ? k.pod : k.range;
     for (const u of this.up) {
       const d = len(sub(u.pos, s.pos)), clear = !s.onGround && d < cam && clearLine(s.pos, add(u.pos, v3(0, 3, 0)));
       u.by = '';
+      if (this.audible(s, u)) this.listen(s, u);
       if (clear && dot(sub(u.pos, s.pos), fwd) / d > Math.cos(k.cone) && !lookThrough(s, u.pos, RADARS.size, this.overcast).blind) u.by = 'CAMERA';
       if (clear && d < RADARS.eyes && lookThrough(s, u.pos, 200, this.overcast).blind !== 'CLOUD') u.by = 'VISUAL';
       if (!u.by) continue;
       if (u.what === 'radar' && !u.radar && !this.inSightBefore(u)) this.news = `${KINDS.radar.long} ${this.number(u)} in sight, switched off`;
-      u.seen = this.time;
-      this.mark(u);
+      else if (u.what !== 'radar' && !u.mark) this.news = `${KINDS[u.what].long} found`;
+      this.sight(u);
     }
   }
   private inSightBefore(u: Unit) { return this.time - u.seen < 5; }
@@ -268,42 +339,47 @@ export class RadarHunt extends GroundFire {
   /** Two attacks only what gives itself away or was seen a moment ago. */
   get hunt() {
     const h = super.hunt;
-    return { ...h, targets: h.targets.map((t, i) => t && (this.found(i) || this.time - this.units[i].seen < 15) ? t : null), none: 'I see no radar now. Find one and I will take it' };
+    return { ...h, targets: h.targets.map((t, i) => t && (this.found(i) || this.hears(this.units[i]) || this.time - this.units[i].seen < 15) ? t : null), none: 'I see no radar now. Find one and I will take it' };
   }
   protected worth(i: number) { const u = this.units[i]; return u.what === 'radar' ? u.radar ? 0.2 : 0.3 : 1.5; }
-  /** Q goes through every radar, and the guns and pickups you have seen. */
-  protected flying() { return this.units.map(u => !u.gone && (u.what === 'radar' || this.found(u.id))); }
-  /** A radar you can hit now, then one to search for, then its escort. */
+  /** Q goes through everything you have heard or seen. */
+  protected flying() { return this.units.map(u => !u.gone && !!u.mark); }
+  /** A radar you hear or see now, then one to search for, then its escort. */
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), open = this.flying();
-    const cost = (u: Unit) => flat(this.found(u.id) ? u.pos : u.last.pos, s.pos) + (u.what !== 'radar' ? 2e5 : this.found(u.id) ? 0 : 1e5) + (chased.has(u.id) ? 1e6 : 0);
+    const cost = (u: Unit) => flat(this.trace(u)!.pos, s.pos) + (u.what !== 'radar' ? 2e5 : this.found(u.id) || this.hears(u) ? 0 : 1e5) + (chased.has(u.id) ? 1e6 : 0);
     return this.units.filter(u => open[u.id]).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next() { super.next(); this.picked = true; }
-  pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
+  next() {
+    if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Fly to the area, climb and listen'; return; }
+    if (this.selected < 0 && this.at) this.select(this.best(this.at)); else super.next();
+  }
   launch(s: Flight) {
     const u = this.units[this.selected], w = this.weapons;
-    if (u && !u.gone && !s.onGround && !w.away && !w.locked && !w.seeker.free && w.missiles > 0) {
-      if (!this.found(u.id)) return `${KINDS[u.what].long} ${this.number(u)} is switched off and hiding. Search its circle, or press Q for another`;
-      if (w.kind === 'arm' && !u.radar) return 'A radar hunter needs a radar that is switched on. U changes the weapon, Q the target';
+    if (!s.onGround && !w.away && !w.locked && !w.seeker.free && w.missiles > 0) {
+      if (!u || u.gone) return this.flying().some(Boolean) ? 'No target chosen. Q chooses one' : 'Nothing found yet. Fly to the area, climb and listen';
+      const name = `${KINDS[u.what].long} ${this.number(u)}`;
+      if (w.kind === 'arm' && !this.hears(u)) return u.what !== 'radar' ? 'A radar hunter needs a radar that is switched on. U changes the weapon, Q the target' : `You do not hear ${name.toLowerCase()}: it is off, or behind a mountain. U changes the weapon, Q the target`;
+      if (w.kind !== 'arm' && !this.found(u.id)) return `You know only roughly where ${name.toLowerCase()} is. Search there until you see it, or press Q for another`;
     }
-    const no = super.launch(s);
-    if (!no) this.picked = true;
-    return no;
+    return super.launch(s);
   }
   fix(_s: Flight): Fix | null {
     const u = this.units[this.selected];
-    if (!u || u.gone) return null;
-    if (this.found(u.id)) return { source: this.inSight(u) && u.by ? u.by : 'GROUND', name: u.name, pos: { ...u.pos }, vel: { ...u.vel } };
-    return { source: 'SEARCH', name: u.name, pos: { ...u.last.pos }, vel: v3() };
+    if (!u || u.gone) return this.phase === 'strike' ? { source: 'FLY TO', name: 'AREA', pos: { ...this.area.pos }, vel: v3() } : null;
+    if (this.inSight(u) && u.by) return { source: u.by, name: u.name, pos: { ...u.pos }, vel: { ...u.vel } };
+    const t = this.trace(u);
+    return t && { source: 'SEARCH', name: u.name, pos: this.found(u.id) ? { ...u.pos } : t.pos, vel: v3(), mark: { age: t.age, live: t.live } };
   }
-  others(_s: Flight) { return this.up.filter(u => u.id !== this.selected && (u.radar || this.inSight(u))).map(u => ({ id: u.id, name: u.name, pos: u.pos, vel: u.vel })); }
+  others(_s: Flight) { return this.up.filter(u => u.id !== this.selected && this.inSight(u)).map(u => ({ id: u.id, name: u.name, pos: u.pos, vel: u.vel })); }
 
   // ---- What happens ----
   step(s: Flight, dt: number) {
     if (this.phase === 'done' || this.phase === 'failed') return;
+    this.at = s;
     this.upkeep(s, dt);
     if (this.phase === 'strike') this.left -= dt;
+    if (!this.told && !s.onGround && this.time > 20 && this.active) { this.told = true; this.report(s, this.active); }
     this.crews(s, dt);
     this.defend(s, dt);
     this.shoulder(s, dt);
@@ -313,24 +389,21 @@ export class RadarHunt extends GroundFire {
     this.radar.primary = this.selected;
     // Your own radar cannot tell a silent vehicle from the mountain it stands on.
     this.radar.step(s, alive.map((t, i) => t && this.found(i) ? { pos: t.pos, vel: t.vel, range: 20000, heat: 0.35 } : null), dt);
-    for (const h of this.weapons.step(s, alive, this.found(this.selected) ? this.selected : -1, dt)) this.wound(h);
+    for (const h of this.weapons.step(s, alive, this.aimable ? this.selected : -1, dt)) this.wound(h);
     this.intercept();
     this.incoming(s, dt);
     this.suffer(s, dt);
     if (s.crashed) return;
-    this.choose(s);
+    // What comes next is for the pilot to choose.
+    if (this.units[this.selected]?.gone) { this.selected = -1; this.weapons.lock = 0; }
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase !== 'strike') return;
     const n = this.standing.length;
     if (!n) this.phase = 'home';
     else if (this.left <= 0) { this.phase = 'failed'; this.failure = `The helicopters could not fly: ${n === 1 ? 'one radar was' : `${n} radars were`} still in action`; }
   }
-  /** Steer to what gives itself away, unless the pilot chose this target. */
-  private choose(s: Flight) {
-    const u = this.units[this.selected];
-    if (u.gone) this.picked = false;
-    if (u.gone || (!this.picked && !this.found(u.id) && this.standing.some(r => this.found(r.id)))) this.select(this.best(s));
-  }
+  /** A radar hunter needs only to hear its target. Everything else needs the exact place. */
+  private get aimable() { const u = this.units[this.selected]; return !!u && (this.found(u.id) || this.weapons.kind === 'arm' && this.hears(u)); }
 
   private wound(h: Hit) {
     const u = this.units[h.target], k = KINDS[u.what], f = u.frame;
@@ -383,7 +456,7 @@ export class RadarHunt extends GroundFire {
       v.reload = k.reload;
       v.aim = v.aimTwo = 0;
       // The smoke shows where it stands.
-      v.seen = this.time;
+      this.sight(v);
       this.launchAtYou(add(v.pos, v3(0, 2, 0)), scale(norm(add(norm(sub(at.pos, v.pos)), v3(0, 0.25, 0))), 80), at === s ? 0 : 1, k.own);
       this.news = at === s ? 'Smoke trail! Shoulder-fired missile' : 'The pickup fired at Two';
       return;
@@ -397,16 +470,18 @@ export class RadarHunt extends GroundFire {
     if (this.crew) return this.crew;
     const m = this.threat(s), r = this.watched(s);
     if (m) return `${m.heat ? 'Heat seeker' : 'Radar missile'}, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, m.heat ? 'Drop flares (H), afterburner off, turn hard' : 'Get behind a mountain, turn hard, drop chaff (H)')}`;
-    if (r && r.range < 11000) return `Radar ${this.number(this.active!)} sees you from ${r.clock} o'clock, ${(r.range / 1000).toFixed(1)} km. ${this.tip(s)}`;
+    if (r && (r.rough || r.range < 11000)) return `Radar ${this.number(this.active!)} sees you from ${r.clock} o'clock${r.rough ? '' : `, ${(r.range / 1000).toFixed(1)} km`}. ${this.tip(s)}`;
     if (this.phase === 'strike' && this.left < 120) return `The helicopters must give up in ${Math.ceil(this.left)} s`;
     return s.onGround ? '' : this.plight;
   }
   objective(s: Flight): string {
     if (this.phase === 'home') return 'Every radar is out, and the helicopters are on their way. Return home and land';
     if (this.phase !== 'strike') return '';
-    if (s.onGround) return `The helicopters can wait ${this.clock}. Take off, stay low and follow STEER to the radar that is on`;
-    const u = this.units[this.selected], name = u.what === 'radar' ? `Radar ${this.number(u)}` : KINDS[u.what].long;
-    const what = u.what !== 'radar' ? `${name}: guards the radars` : u.radar ? `${name} is on: it can be hunted, and it moves when you fire` : this.found(u.id) ? `${name} is in sight and switched off: use a missile, a bomb or the cannon` : `${name} is off: search its circle, it stands in the open`;
+    if (s.onGround) return `The helicopters can wait ${this.clock}. Take off and follow STEER to the search area`;
+    const u = this.units[this.selected], name = !u ? '' : u.what === 'radar' ? `Radar ${this.number(u)}` : KINDS[u.what].long, heard = this.standing.filter(r => r.mark);
+    const what = !u ? this.standing.some(r => this.hears(r)) ? 'You hear a radar: Q chooses it. Fly across its direction to find its distance' : heard.length ? 'Q chooses a radar from memory. Climb for a moment to listen' : 'Fly to the area. Climb above the ridges for a moment to listen'
+      : u.what !== 'radar' ? `${name}: guards the radars` : this.found(u.id) ? u.radar ? `${name} is on, and you know where: it moves when you fire` : `${name} is in sight and switched off: use a missile, a bomb or the cannon`
+      : this.hears(u) ? `You hear ${name.toLowerCase()}. Fly across its direction to find its distance, or fire a radar hunter` : `${name} is off or behind a mountain. Search its mark, or climb and listen`;
     return `Radars left: ${this.standing.length}. The helicopters can wait ${this.clock}\n${what}`;
   }
 }

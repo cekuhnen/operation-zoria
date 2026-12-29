@@ -588,10 +588,20 @@ or more away from every mapped house. What stands there is invented.
 - **They cover each other.** Only one radar is on at a time. Three seconds after you fire a missile at it, it switches off,
   folds its antenna and drives to another place on its meadow. Another radar takes over a few seconds later. On Pilot and
   Veteran they also take turns by themselves, and when one is lost, a radar that is standing by moves.
-- **Finding a silent one.** The map shows a circle that always holds it and grows while it may be driving. Your eyes find
-  it from 2.5 km, the target camera from 4 km, or 8 km with the sensor pod. Two attacks only what has been found.
-- **Weapons.** A radar hunter needs a radar that is on, and may lose it when it switches off. It always misses a radar that
-  has driven away. Ground missiles, bombs and the cannon work on any radar you have found.
+- **You start with an area only.** On the runway nothing is chosen, and STEER leads to AREA. The game never picks a target: Q does,
+  also from memory.
+- **Listening.** The warning receiver hears a radar that is on, up to 45 km away, if no mountain is in between. It gives a direction,
+  drawn as a narrow beam on the map, and never a distance. The outline of where the radar can be shrinks as directions cross
+  (`src/sim/listening.ts`). It always holds the radar.
+- **Memory.** What you have found stays on the map as an outline with its age. A radar's outline fades and grows while it may have
+  moved, guns and the pickup stay where they were seen. In the head-up display a chosen memory is a dashed ring with name, rough
+  distance and age, never the bracket of something you see.
+- **Safe ground.** Blue on the map: ground where the radars you know of would not see you at your present height above it. It uses the
+  places you believe in, so it is only as good as your marks. Marks more than 1.2 km uncertain are left out.
+- **Finding a silent one.** Your eyes find it from 2.5 km, the target camera from 4 km, or 8 km with the sensor pod.
+- **Radio.** Two or the ground says which radar is on and in which direction from you, never where.
+- **Weapons.** A radar hunter only needs to hear its target, and may lose it when it switches off. It always misses a radar that
+  has driven away. Ground missiles, bombs and the cannon need the exact place.
 - **High or low.** Low down or behind a mountain the radars lose you. Low down, guns guard the meadows, and a pickup fires
   shoulder-fired heat seekers, as in the column mission. Guns and the pickup only count for the score.
 
@@ -601,9 +611,10 @@ or more away from every mapped house. What stands there is invented.
 | Pilot | 3 | 2 | 2 | 5 s | 6 s | 14 min |
 | Veteran | 3 | 3 | 2 | 4 s | 4 s | 12 min |
 
-A simulated pilot with two radar hunters and two ground missiles won, of 24 missions each: Cadet 24, alone or with Two;
-Pilot 21 alone and 22 with Two; Veteran 8 alone and 13 with Two. On Pilot with other loads, alone and with Two: four radar
-hunters 16 and 21, radar hunters and guided bombs 20 and 24, four ground missiles 21 and 24, the cannon alone 0 and 7. A
+A simulated pilot who knows only what the displays show, with two radar hunters and two ground missiles, won of 24 missions each:
+Cadet 24, alone or with Two; Pilot 21 alone and 22 with Two; Veteran 11 alone and 20 with Two. On Pilot with other loads, of 12
+each, alone and with Two: four radar hunters 9 and 10, radar hunters and guided bombs 9 and 11, four ground missiles 8 and 10, the
+cannon alone 1 and 7. No win took longer than 9 minutes from the air, so the time limits stayed as they were. A
 person will miss more. The rules are in `src/sim/radarHunt.ts`.
 
 ### Bomber escort (built)
