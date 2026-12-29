@@ -478,6 +478,21 @@ Each started with two missions of kinds that existed already, with its own brief
 
 Odesa has since got the low raid, the drone boats and the bomber escort. These regions have no campaign and no ground strike or submarine missions yet.
 
+### Drones over houses (built)
+
+In the drone raid and the low raid you answer for where a drone comes down. Five or more homes within 300 m of it count as a civilian area.
+
+| What happens | Points |
+|---|---|
+| You shoot one down over houses, decoys included | -5 each |
+| A civilian building is destroyed, by your weapons or by the falling wreck | -5 each |
+| A civilian building is damaged | -2 each |
+| One of your own side's buildings or vehicles is destroyed | -5 each |
+
+- The wreck really falls on what stands below. With its warhead it destroys a family house, and damages a large building.
+- Within 5 km a warning says that there are houses below your target, and for how many seconds. On the real maps that is 12 to 21% of the way in the Carpathians and at Odesa.
+- What your wingman or the gun team shoots down costs you nothing. The score never falls below zero.
+
 ### Low raid (built)
 
 A single mission in the Carpathians and near Odesa, and part of the valley campaign. It is inspired by the way Ukraine

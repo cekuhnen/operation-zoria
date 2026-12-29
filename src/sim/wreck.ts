@@ -15,6 +15,7 @@ export interface Wreck {
   /** Seconds since it was hit. */ time: number;
   /** Which way it turns, -1 or 1. */ side: number;
   /** Of the explosion when it hits the ground. */ size: number; down: boolean;
+  /** It harms buildings where it comes down, and who shot it down. */ falls?: 'yours' | 'others';
 }
 /** Usual speed, how many metres it glides for each metre of height while whole, and the fastest it can fall once broken, nose first. */
 const BUILT: Record<Wreck['kind'], { speed: number; glide: number; end: number }> = {
