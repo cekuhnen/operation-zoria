@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Added to the Home Screen of a tablet, the game runs without the browser's bars. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Zoria">
+  <meta name="theme-color" content="#0c1114">
+  <title>Operation Zoria</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div id="frame">
+    <div id="stage">
+      <canvas id="world"></canvas>
+      <canvas id="behind"></canvas>
+      <canvas id="panel"></canvas>
+      <canvas id="front"></canvas>
+      <div id="mouse-stick" aria-hidden="true" hidden><i></i></div>
+      <div id="pace" role="status" aria-label="Game speed"></div>
+      <div id="wheels" role="status" aria-label="Landing gear"></div>
+    </div>
+    <div id="sight" aria-hidden="true"></div>
+    <div id="struck" aria-hidden="true"></div>
+    <div id="touch" role="group" aria-label="Flight controls" hidden></div>
+    <p id="sideways">Turn the tablet sideways for a larger cockpit</p>
+    <div id="objective" role="status"></div>
+    <div id="message" role="status"></div>
+    <div id="orders" role="group" aria-label="Orders for your wingman" hidden></div>
+    <div id="radio" role="log" aria-label="Radio"></div>
+    <div id="place"></div>
+    <div id="tracking" hidden></div>
+    <form id="tuning" hidden></form>
+    <div id="fade" hidden></div>
+    <section id="intro" aria-label="Intro" hidden>
+      <canvas id="intro-scope" aria-hidden="true" hidden></canvas>
+      <h1 id="intro-title">Operation Zoria</h1>
+      <p id="intro-line"></p>
+      <p id="intro-skip">Press any key or click</p>
+    </section>
+    <section id="lobby" class="desk" aria-labelledby="lobby-title" hidden>
+      <h1 id="lobby-title">Operation Zoria</h1>
+      <button id="to-pilots" class="spot"><span><b>Lockers</b> <small id="lobby-pilot"></small></span></button>
+      <button id="to-europe" class="spot"><span><b>Operations</b> <small>Missions and campaigns</small></span></button>
+      <button id="to-training" class="spot"><span><b>Simulator</b> <small id="lobby-training"></small></span></button>
+      <button id="to-intro" class="spot"><span><b>Television</b> <small>Watch the intro</small></span></button>
+      <button id="to-help" class="spot"><span><b>Notice board</b> <small>Controls</small></span></button>
+      <p id="lobby-status" class="key" role="status"></p>
+    </section>
+    <section id="school" aria-labelledby="school-title" hidden>
+      <div class="sheet">
+        <h2 id="school-title">Basic training</h2>
+        <p>Each topic is a short flight over Gotland. You get one instruction at a time, and the next one comes when you have done it. Nothing can hurt you except the ground.</p>
+        <div id="school-menu">
+          <div><h3 id="topics-title">Lessons</h3><ul id="school-topics" aria-labelledby="topics-title"></ul></div>
+          <div><h3 id="range-title">Practice range</h3><p>Hunt whatever you like for as long as you like. Weapons, fuel and flares never run out, and hits break nothing. If you crash, you are put back in the air. New targets come when the old ones are gone, and <span class="by-key">J</span><span class="by-touch">NEXT DRILL</span> brings other targets in flight. Nothing goes into the pilot log.</p><ul id="range-drills" aria-labelledby="range-title"></ul></div>
+        </div>
+      </div>
+      <p id="school-status" class="key" role="status"></p>
+      <button id="school-back">Back to the ready room</button>
+    </section>
+    <section id="europe" class="desk" aria-labelledby="place-name" hidden>
+      <div id="europe-pins" class="signs" role="group" aria-label="Map of Europe: choose a region"></div>
+      <div id="europe-paper" class="paper">
+        <div class="sheet">
+          <h1>Operation Zoria</h1>
+          <h2 id="place-name"></h2><p id="place-text"></p>
+          <p id="place-later" class="sub" hidden>This region is planned but not built yet.</p>
+          <ul id="place-missions"></ul>
+          <h3 id="place-free-title">Free flight</h3><div id="place-free" class="buttons"></div>
+        </div>
+        <p id="europe-status" class="key" role="status"></p>
+        <div class="buttons"><button id="to-campaign"></button><button id="to-lobby" class="quiet">Ready room</button></div>
+      </div>
+    </section>
+    <section id="pilots" class="desk" aria-labelledby="pilots-title" hidden>
+      <div id="pilots-paper" class="paper">
+        <div class="sheet" tabindex="0" role="region" aria-labelledby="pilots-title">
+          <h2 id="pilots-title">Pilot log</h2><p id="pilots-problem" class="key"></p>
+          <ul id="pilot-list"></ul>
+          <div id="pilot-card" hidden>
+            <h3 id="pilot-name"></h3>
+            <label class="region">Level <select id="pilot-level"></select></label><p id="pilot-level-text" class="sub"></p>
+            <dl id="pilot-totals"></dl>
+            <h3>Flights</h3>
+            <p id="pilot-empty" class="sub">No missions flown yet.</p>
+            <div id="pilot-table"><table><thead><tr><th>Date</th><th>Mission</th><th>Level</th><th>Time</th><th>Score</th></tr></thead><tbody id="pilot-results"></tbody></table></div>
+            <div class="buttons"><button id="pilot-remove" class="quiet"></button><button id="pilot-keep" class="quiet" hidden>Keep</button></div>
+          </div>
+          <form id="pilot-new">
+            <h3>Add a pilot</h3>
+            <label>Name <input id="new-name" maxlength="20" autocomplete="off"></label>
+            <label>Level <select id="new-level"></select></label>
+            <button>Add</button>
+            <p id="pilot-error" class="key" role="alert"></p>
+          </form>
+        </div>
+        <div class="buttons"><button id="pilots-go"></button><button id="pilot-guest" class="quiet">Fly without saving</button><button id="pilots-back" class="quiet">Ready room</button></div>
+      </div>
+    </section>
+    <section id="campaign" class="desk" aria-label="Campaigns" hidden>
+      <canvas id="front-map" width="1280" height="1120" hidden></canvas>
+      <div id="front-pins" class="signs" role="group" aria-label="Situation table"></div>
+      <div id="campaign-paper" class="paper">
+        <div id="campaign-stories" role="group" aria-label="Choose a campaign"></div>
+        <div class="sheet">
+          <p id="campaign-sub" class="sub"></p>
+          <div id="campaign-front" hidden>
+            <h2 id="front-day"></h2><p id="front-goal"></p><ul id="front-news" class="notes"></ul>
+            <h3 id="front-fly">Where do you fly today?</h3><p class="sub">Under each one: what happens if nobody goes.</p><div id="front-threats" role="group" aria-labelledby="front-fly"></div>
+            <h3 id="front-orders">Orders for Two, your wingman</h3><div id="front-two" class="buttons" role="group" aria-labelledby="front-orders"></div><p id="front-hint" class="sub"></p>
+            <h3>What you have</h3><dl id="front-facts"></dl>
+            <details id="front-diary"><summary>Days so far</summary><ol></ol></details>
+          </div>
+          <div id="campaign-plain">
+            <h2 id="campaign-title"></h2><p id="campaign-story"></p><ul id="campaign-notes" class="notes"></ul>
+            <ol id="campaign-steps"></ol><dl id="campaign-facts"></dl>
+          </div>
+        </div>
+        <p id="campaign-status" class="key" role="status"></p>
+        <div class="buttons"><button id="campaign-go"></button><button id="campaign-back" class="quiet">Back to the map</button><button id="campaign-restart" class="quiet"></button><button id="campaign-keep" class="quiet" hidden>Keep going</button></div>
+      </div>
+    </section>
+    <section id="brief" class="desk" aria-labelledby="brief-title" hidden>
+      <canvas id="brief-map" width="1280" height="1120" hidden></canvas>
+      <div id="brief-signs" class="signs" role="img"></div>
+      <div id="brief-paper" class="paper">
+        <div id="brief-orders" class="sheet" tabindex="0" role="region" aria-labelledby="brief-title">
+          <h2 id="brief-title"></h2><p id="brief-place"></p>
+          <p id="brief-situation"></p>
+          <ul id="brief-notes"></ul>
+          <h3>Your task</h3><ol id="brief-task"></ol>
+          <h3>Rules</h3><p id="brief-rules"></p>
+          <h3>What to expect</h3><p id="brief-expect"></p>
+        </div>
+        <div class="buttons"><button id="brief-next">Choose the load</button><button id="brief-sky" class="quiet"></button><button id="brief-back" class="quiet">Back to the map</button></div>
+      </div>
+    </section>
+    <section id="arming" aria-labelledby="arm-title" hidden>
+      <header id="arm-top"><h2 id="arm-title">Arming</h2><dl id="arm-facts"></dl></header>
+      <div id="arm-tags" role="group" aria-label="Weapon stations, seen from the front"></div>
+      <p id="arm-chief"><b>Crew chief</b> <span id="arm-says" role="status"></span></p>
+      <div id="arm-board">
+        <div id="arm-choose">
+          <div id="arm-presets" class="buttons" role="group" aria-label="Ready-made loads"></div>
+          <h3 id="arm-station"></h3>
+          <div id="arm-cards" role="group" aria-labelledby="arm-station"></div>
+          <p id="arm-info" aria-live="polite"></p>
+        </div>
+        <div id="arm-side">
+          <div class="buttons"><button id="arm-fuel" class="quiet"></button><button id="arm-wing" class="quiet"></button></div>
+          <p id="arm-time"></p>
+          <div class="buttons"><button id="arm-go">Go to the runway</button><button id="arm-back" class="quiet">Back to briefing</button></div>
+        </div>
+      </div>
+    </section>
+    <div id="boarding" hidden><p id="boarding-skip">Press any key or click to go straight to the runway</p></div>
+    <section id="debrief" class="desk" aria-labelledby="debrief-title" hidden>
+      <canvas id="debrief-map" width="1280" height="1120" hidden></canvas>
+      <div id="debrief-signs" class="signs" role="group" aria-label="Your flight over the terrain table"></div>
+      <div id="debrief-replay">
+        <button id="debrief-play" class="quiet"></button><input id="debrief-time" type="range" min="0" step="1" aria-label="Replay"><output id="debrief-clock"></output>
+        <p id="debrief-names"></p>
+      </div>
+      <div id="debrief-paper" class="paper">
+        <div class="sheet" tabindex="0" role="region" aria-labelledby="debrief-title">
+          <p id="debrief-grade"></p><h2 id="debrief-title"></h2><p id="debrief-saved" class="sub"></p>
+          <div id="debrief-campaign" hidden><h3>What this changes</h3><ul id="debrief-changes" class="notes"></ul></div>
+          <h3>Result</h3><ul id="debrief-lines"></ul>
+          <h3>Flight log</h3><ol id="debrief-events"></ol>
+          <h3>Details</h3><dl id="debrief-facts"></dl>
+        </div>
+        <div class="buttons"><button id="campaign-next" hidden>Continue the campaign</button><button id="to-menu">Choose another mission</button><button id="again" class="quiet">Fly again</button><button id="reload" class="quiet">Change the load</button><button id="fresh" class="quiet">Same mission, new setup</button></div>
+      </div>
+    </section>
+    <section id="arrange" class="screen" aria-labelledby="arr-title" hidden>
+      <h2 id="arr-title">Arrange the display</h2>
+      <p class="sub">Drag a window to move it, and its edges or corners to change its size. The other windows make room.</p>
+      <p id="arr-help" class="sub by-key">Keyboard: Tab chooses a window, the arrow keys move it, and Shift with the arrow keys makes it wider, narrower, taller or shorter.</p>
+      <div id="arr-glass"><canvas id="arr-map" aria-hidden="true"></canvas></div>
+      <p id="arr-note" role="status"></p>
+      <div class="arr-row"><h3 id="arr-l">Layout</h3><div id="arr-layouts" class="buttons" role="group" aria-labelledby="arr-l"></div></div>
+      <div class="arr-row"><h3 id="arr-w">Windows</h3><div id="arr-windows" class="buttons" role="group" aria-labelledby="arr-w"></div></div>
+      <div class="buttons"><button id="arr-done">Done</button><span id="arr-more" class="buttons"></span></div>
+      <p class="sub by-key">In flight, Z goes through the four layouts. Each keeps your changes.</p>
+      <p class="sub by-touch">In flight, tap the camera picture for the large camera, and again to go back. Each layout keeps your changes.</p>
+    </section>
+    <main id="menu">
+      <h1>Operation Zoria</h1>
+      <p id="reason"></p>
+      <div class="buttons">
+        <button id="resume">Resume</button>
+        <button id="restart">Start again</button>
+        <button id="more-training">More training</button>
+        <button id="abandon">Back to the map</button>
+        <button id="to-arrange" class="quiet">Arrange the display</button>
+        <button id="cockpit-style" class="quiet"></button>
+        <button id="head-tracking" class="quiet"></button>
+      </div>
+      <p id="tracking-note" class="sub" role="status"></p>
+      <section id="plan-card" aria-label="Mission plan" hidden></section>
+      <dl class="by-touch">
+        <dt>Right thumb</dt><dd>Stick: put your thumb down right of the big display. Down pulls up, left and right roll</dd>
+        <dt>Left thumb</dt><dd>Throttle at the edge: FULL is all the ordinary power, BURN above it is the afterburner</dd>
+        <dt>GUN / LAUNCH</dt><dd>Hold to fire the cannon / launch a missile or drop a bomb. Near an aircraft or drone, keep holding: the jet brings the nose onto the mark, AIMING shows on the display, and the cannon fires when it would hit. Let go to fly freely. Hold LAUNCH to fire rockets one after the other. To throw a plain bomb from low down, hold LAUNCH while you fly at the target and pull up when the display says PULL UP: the bomb leaves by itself. LAUNCH turns amber when a weapon has locked on. LONG SHOT on the display means that a fighter could still outrun the missile. UNKNOWN means that nobody has identified the contact: it may be one of yours</dd>
+        <dt>FLARES CHAFF</dt><dd>Drop both at once: flares against heat-seekers, chaff against radar missiles. A tick that gets faster means a radar is aiming at you: the amber arrow points to it. Red arrows point to missiles; heat-seekers give no warning before launch</dd>
+        <dt>JAM</dt><dd>Radar jammer, where a radar shoots at you. Switch it on when the radar starts aiming: for 12 seconds it aims more slowly and its missiles may miss. Then it cools down. It does nothing within 3 km, or against heat-seekers and guns</dd>
+        <dt>BRAKE / GEAR</dt><dd>Hold for the air brake and wheel brakes / landing gear, amber while the handle is down. It takes 6 seconds to move</dd>
+        <dt>TARGET / WEAPON</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet picks a fitting weapon by itself</dd>
+        <dt>MARK / STORE</dt><dd>Submarine hunt: mark a spot for the helicopters / switch buoys and charges</dd>
+        <dt>TWO</dt><dd>Orders for your wingman: attack at will, attack your target, identify it, protect you, wait, come back or fly home. Tap one in the list. Tap TWO again for the marked one. In Hornets, hold it: the helicopters land, and again to go on. In Northwester, hold it: Korp comes forward, and again to go back to the coast. On the practice range the button says NEXT DRILL and brings other targets</dd>
+        <dt>Radar window</dt><dd>On the left at first. Tap AIR, GND, THR, WPN, JET, FWD or PLN for its page. Tap a mark to choose that target, - KM and + KM for the range of the radar, EXP for a close look, or a weapon in the list to select it. A missile brings up THR by itself</dd>
+        <dt>PLN</dt><dd>The plan of the mission: what comes next, and what Two, the others and the enemy are doing now. PAUSE shows it in full, with the last radio calls</dd>
+        <dt>[WIDE]</dt><dd>On AIR and GND, tap this word to change the search: wide, narrow round the target, or silent, when only the infrared sensor looks. Fighters hear your radar, and a radar missile locking on warns them</dd>
+        <dt>Map</dt><dd>Tap a target to choose it. Tap one of your own to find it: a green ring or arrow with its name and distance shows on the head-up display; tap it again to stop. Tap anywhere else to change the range</dd>
+        <dt>Steering window</dt><dd>Tap it for the next waypoint. Tap the camera picture for a large one, and again to go back</dd>
+        <dt>Arrange</dt><dd>Drag the inner edge of a window to make it wider. PAUSE and then Arrange the display moves, resizes or hides each window</dd>
+        <dt>Mirrors</dt><dd>Tap one to look behind. Any tap looks ahead again</dd>
+        <dt>Drag</dt><dd>Look around freely; let go to look back</dd>
+        <dt>BLACKOUT</dt><dd>At 9 G the colours fade after about four seconds, then the dark closes in. Ease the pull and your sight comes back; hold on and you faint for five seconds while the jet flies on. Pushing hard turns the picture red</dd>
+        <dt>LOOK DOWN</dt><dd>See your hands and legs in the 3D cockpit; again, or any tap, looks ahead</dd>
+        <dt>EYES / VIEW</dt><dd>Follow the target with your eyes / outside views</dd>
+        <dt>TOWER</dt><dd>Appears when it is time to ask for take-off or landing</dd>
+        <dt>x1</dt><dd>Game speed: normal, x2, x4. It goes back to normal by itself in danger or when something changes</dd>
+      </dl>
+      <div class="by-touch"><p>Take-off: tap TOWER and wait for the answer, slide the throttle to FULL, then pull the stick down gently at 140 knots.</p>
+      <p>Landing: tap TOWER to ask, line up within 18 km and lower the gear; the flaps come out with it and the ILS comes on. The upright bar shows left and right, the level bar up and down; each turns green when you are on it. Fly the small diamond to where they cross. Keep the AOA arrow in its block: above it you are too slow, below it too fast.</p></div>
+      <dl class="by-key">
+        <dt>Arrow keys</dt><dd>Stick: down pulls up, left and right roll</dd>
+        <dt>Right click</dt><dd>Fly with the mouse; right click again (or Esc) to get the pointer back for the displays and for looking around. Pull the mouse towards you to pull up, move it left and right to roll. The left button fires the cannon. The mouse does not spring back like a stick: the small square beside the head-up display shows where it stands, and in the middle the jet flies on by itself. W, S, A, D and X stay under your left hand, and the arrow keys still work</dd>
+        <dt>W / S / B</dt><dd>Throttle up / down / afterburner at full. It burns fuel about six times as fast. Land and stand still to refuel</dd>
+        <dt>C / X</dt><dd>Hold to fire the cannon / launch a missile or drop a bomb. Near an aircraft or drone, keep holding: the jet brings the nose onto the mark, AIMING shows on the display, and the cannon fires when it would hit. Let go to fly freely. Hold X to fire rockets one after the other. Plain bombs and rockets need no lock: put the cross on the target. To throw a plain bomb from low down, hold X while you fly at the target and pull up when the display says PULL UP: the bomb leaves by itself. Let go of X to cancel</dd>
+        <dt>Camera</dt><dd>The camera window shows a zoomed heat picture of the target you steer to. It works by itself; without a picture it says why. Click it for a large picture, and again to go back</dd>
+        <dt>Q / U</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet picks a fitting weapon by itself; U is on the keyboard only</dd>
+        <dt>Shift + Q</dt><dd>Find the next of your own: Two, the jets you fly with, ships or troops. A green ring on the head-up display, or an arrow to the side, shows where they are, with name and distance. Your target and weapons stay as they are. After the last one it goes off. You can also click a green mark on the map or the radar page</dd>
+        <dt>X / Q</dt><dd>Submarine hunt: mark a spot for the helicopters / switch buoys and charges</dd>
+        <dt>H</dt><dd>Drop flares and chaff together: flares against heat-seekers, chaff against radar missiles. A tick that gets faster means a radar is aiming at you: the amber arrow points to it, and when it is full a missile comes. Red arrows point to missiles; heat-seekers give no warning before launch</dd>
+        <dt>O</dt><dd>Radar jammer, where a radar shoots at you. Switch it on when the radar starts aiming: for 12 seconds it aims more slowly and its missiles may miss. Then it cools down. It does nothing within 3 km, or against heat-seekers and guns</dd>
+        <dt>J</dt><dd>Orders for your wingman: attack at will, attack your target, identify it, protect you, wait, come back or fly home. Press the number of an order, or J again for the marked one. With two wingmen both listen; 9 lets you speak to one alone. Esc closes the list. In Hornets, hold it: the helicopters land, and again to go on. In Northwester, hold it: Korp comes forward, and again to go back to the coast. On the practice range: other targets</dd>
+        <dt>BLACKOUT</dt><dd>At 9 G the colours fade after about four seconds, then the dark closes in. Ease the pull and your sight comes back; hold on and you faint for five seconds while the jet flies on. Pushing hard turns the picture red</dd>
+        <dt>A / D</dt><dd>Rudder and nosewheel</dd>
+        <dt>Space</dt><dd>Air brake and wheel brakes</dd>
+        <dt>G</dt><dd>Landing gear. It takes 6 seconds to go in or out. The GEAR lamp is green when it is down, blinks amber while it moves and is dark when it is in. Red means it is still down but should come up. Do not touch down before it is green</dd>
+        <dt>1 2 3 4</dt><dd>Look ahead, left, right, over your shoulder; again to look ahead. Press 3 before 4 to look over the right shoulder. Press 1 while looking ahead to lean forward to the head-up display, and again to sit back</dd>
+        <dt>Comma</dt><dd>Look down at your hands and legs in the 3D cockpit; again to look ahead</dd>
+        <dt>Drag</dt><dd>Look around freely in the 3D cockpit; let go to look back</dd>
+        <dt>5</dt><dd>Follow the target with your eyes</dd>
+        <dt>E / M / Z</dt><dd>Next waypoint / map range / next display layout: standard, large camera, large radar, large map</dd>
+        <dt>6 7 8 9 0</dt><dd>Radar window: air radar, ground radar, threats, weapons, your jet. 6 or 7 again gives a close look around the target. F goes through all pages. Threats show by themselves when a missile comes, your jet after a bad hit</dd>
+        <dt>Enter</dt><dd>The plan of the mission on the radar window: what comes next, and what Two, the others and the enemy are doing now. Enter again goes back. P shows it in full, with the last radio calls</dd>
+        <dt>UNKNOWN</dt><dd>In a dogfight nobody knows at first who a contact is, and one of your own Gripens flies home through the same sky. Amber is unknown, red an enemy, green a friend. Your radar asks every contact by itself: a friend answers, unless its equipment is broken, so no answer proves nothing. The radar also reads the type from 15 km, or 24 km in the narrow search, when the contact flies towards you or away. The camera tells from 8 km (14 km with the sensor pod), your eyes from 2.5 km. An aircraft that aims or fires at you is an enemy. You can still fire at an unknown one by launching twice</dd>
+        <dt>HOSTILE</dt><dd>Ground control follows it and knows that it is an enemy, but nobody has seen yet what type it is. You may fire. The name appears once your radar, camera or eyes have read it, from the same distances as above, or when Two or the jets you fly with have</dd>
+        <dt>LONG SHOT</dt><dd>Locked, but a fighter could turn round and outrun the missile. LOCK in red means it cannot. The filled part of the reach on the AIR page shows how far that is: further from high up, at speed, and when it comes towards you. You can outrun distant missiles too: THR says RUN FROM IT</dd>
+        <dt>Full stop</dt><dd>Radar: wide search, narrow search round the target (sees further and refreshes faster, but misses everything beside it), or silent. Silent sends nothing out: the infrared sensor finds warm things, best from behind, but not through low cloud, and only guesses the distance. Heat seekers work with it, radar missiles do not</dd>
+        <dt>+ / -</dt><dd>Range of the radar on the AIR and GND pages, further or closer; the mouse wheel over the page does the same. It stays as you set it. When you choose a target yourself, with Q, Y or a click, the range fits that target and AUTO shows, until you change the range or the target is gone</dd>
+        <dt>Y</dt><dd>Choose the target nearest to where the nose points</dd>
+        <dt>V</dt><dd>Outside views: behind the jet, tactical (your jet with the missile or target beyond it), and fly-by. Drag to look around from behind</dd>
+        <dt>K / N / T</dt><dd>Smooth or retro picture / mute / tuning panel</dd>
+        <dt>I</dt><dd>3D or painted cockpit (the retro picture always uses the painted one)</dd>
+        <dt>L</dt><dd>Ask the tower for take-off on the runway, or for landing within 30 km</dd>
+        <dt>Tab</dt><dd>Game speed: normal, x2, x4. It goes back to normal by itself in danger or when something changes. L and Tab are on the keyboard only</dd>
+        <dt>P / R</dt><dd>Pause / restart</dd>
+      </dl>
+      <div class="by-key"><p>Displays: click a tab on the radar window for its page, a mark there or on the map to choose that target, the map itself for its range, and the steering window for the next waypoint. Click a mirror to look behind. Drag the inner edge of a window to make it wider. To move, resize or hide the windows, pause and choose Arrange the display.</p>
+      <p>Gamepad: hold the direction pad left or right to look to the side, and down to look down at your hands and legs. Down together with left or right looks over that shoulder. Up follows the target. Click the right stick for flares and chaff, the left stick for the next target, and press Back (Select) for the wingman's orders: up and down on the direction pad choose one, and Back gives it.</p>
+      <p>Take-off: press L and wait for the tower, hold W, then pull up gently at 140 knots.</p>
+      <p>Landing: press L to ask the tower, line up within 18 km and lower the gear; the flaps come out with it and the ILS comes on. The upright bar shows left and right, the level bar up and down; each turns green when you are on it. Fly the small diamond to where they cross. Keep the AOA arrow in its block: above it you are too slow, below it too fast.</p></div>
+      <details><summary>Credits</summary>
+        <p>Terrain produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+        <p>The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-90.</p>
+        <p>Land cover of Lapland, Latvia and the Sumy border, where OpenStreetMap has none: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, CC BY 4.0.</p>
+        <p>Roads, railways, rivers, lakes, places and buildings: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License. The prepared map files are under the same licence: Lofoten <a href="%BASE_URL%terrain/lofoten-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/lofoten-houses.bin" download>houses</a>, Carpathians <a href="%BASE_URL%terrain/carpathians-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/carpathians-houses.bin" download>houses</a>, Gotland <a href="%BASE_URL%terrain/gotland-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/gotland-houses.bin" download>houses</a>, Odesa <a href="%BASE_URL%terrain/odesa-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/odesa-houses.bin" download>houses</a>, Baltic states <a href="%BASE_URL%terrain/baltic-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/baltic-houses.bin" download>houses</a>, Lapland <a href="%BASE_URL%terrain/lapland-map.json" download>roads and town</a> and <a href="%BASE_URL%terrain/lapland-houses.bin" download>houses</a>, Sumy border <a href="%BASE_URL%terrain/border-map.json" download>roads, town and border line</a> and <a href="%BASE_URL%terrain/border-houses.bin" download>houses</a>. Water and land cover: Lofoten <a href="%BASE_URL%terrain/lofoten-water.json" download>water</a> and <a href="%BASE_URL%terrain/lofoten-cover.bin" download>land cover</a>, Carpathians <a href="%BASE_URL%terrain/carpathians-water.json" download>water</a> and <a href="%BASE_URL%terrain/carpathians-cover.bin" download>land cover</a>, Gotland <a href="%BASE_URL%terrain/gotland-water.json" download>water</a> and <a href="%BASE_URL%terrain/gotland-cover.bin" download>land cover</a>, Odesa <a href="%BASE_URL%terrain/odesa-water.json" download>water</a> and <a href="%BASE_URL%terrain/odesa-cover.bin" download>land cover</a>, Baltic states <a href="%BASE_URL%terrain/baltic-water.json" download>water</a> and <a href="%BASE_URL%terrain/baltic-cover.bin" download>land cover</a>, Lapland <a href="%BASE_URL%terrain/lapland-water.json" download>water</a> and <a href="%BASE_URL%terrain/lapland-cover.bin" download>land cover</a>, Sumy border <a href="%BASE_URL%terrain/border-water.json" download>water</a> and <a href="%BASE_URL%terrain/border-cover.bin" download>land cover</a>.</p>
+        <p>An independent game, not made or endorsed by Saab or any armed force. Not for navigation.</p>
+      </details>
+    </main>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cockpit alignment editor</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { min-height: 100vh; background: #10201c; color: #e9e4d4; font: 14px/1.45 Menlo, Consolas, monospace; display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
+    svg { width: 100%; display: block; background: repeating-conic-gradient(#2f6f80 0 25%, #3c8294 0 50%) 0 0 / 28px 28px; touch-action: none; }
+    aside { padding: 18px; background: #0b1614; display: flex; flex-direction: column; gap: 13px; }
+    h1 { font-size: 18px; color: #ffb84d; }
+    button { font: inherit; font-weight: bold; padding: 9px; border: 0; background: #8ff0c4; color: #10201c; cursor: pointer; }
+    button.quiet { background: #24443b; color: #e9e4d4; }
+    label { display: block; } input[type=file], input[type=range] { width: 100%; margin-top: 4px; } input { accent-color: #8ff0c4; }
+    input[type=number] { width: 70px; font: inherit; background: #10201c; color: inherit; border: 1px solid #3f7f69; padding: 3px; }
+    :focus-visible { outline: 3px solid #ffb84d; outline-offset: 2px; }
+    .handle { cursor: move; fill: #ffb84d; stroke: #10201c; stroke-width: 3; }
+    .handle:focus { fill: #fff; outline: none; stroke: #f0785a; stroke-width: 6; }
+    #status { min-height: 4em; color: #ffb84d; white-space: pre-line; }
+    @media (max-width: 800px) { body { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <svg id="view" viewBox="0 0 1920 1080" role="group" aria-label="Cockpit layout"></svg>
+  <aside>
+    <h1>Cockpit alignment</h1>
+    <label>Your panel (1920x1080 PNG)<input id="file" type="file" accept="image/png"></label>
+    <p>Drag the amber handles, or select one and use the arrow keys (Shift moves 10).</p>
+    <label>Test the needles<input id="needle" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <label>Lamp width <input id="lampW" type="number" min="20" max="400"></label>
+    <label>Lamp height <input id="lampH" type="number" min="10" max="200"></label>
+    <label><input id="marks" type="checkbox"> My art has the dial marks</label>
+    <label><input id="names" type="checkbox"> My art has the lamp names</label>
+    <button id="save">Save to the game</button>
+    <button id="reset" class="quiet">Undo all changes</button>
+    <p id="status" role="status"></p>
+    <a href="/" style="color:#8ff0c4">Open the game</a>
+  </aside>
+  <script type="module" src="/src/editor/editor.ts"></script>
+</body>
+</html>

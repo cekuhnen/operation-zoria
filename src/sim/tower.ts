@@ -1,0 +1,84 @@
+import { type Flight, axes, headingOf } from './flight';
+import { len } from './math';
+import { approach, signOf } from './nav';
+import type { Radio } from './radio';
+import { base, groundHeight, onStrip } from './terrain';
+
+export const TOWER = {
+  /** How near you must be to ask for landing, in metres. */
+  range: 30000,
+  /** Seconds until the tower answers. */
+  answer: 2.5,
+  /** Below this speed on the ground a landing is over, and the next take-off needs a new permission. */
+  slow: 10,
+  /** Below this height near the runway you are reminded to ask, even with the wheels up. */
+  low: 1200,
+};
+
+/** The control tower. You ask with one key; nothing stops you from flying without asking, but it is noticed. */
+export class Tower {
+  /** What you are allowed to do now. */
+  cleared: 'takeoff' | 'landing' | null = null;
+  /** What you did without asking, in words for the flight log. */
+  readonly broken: string[] = [];
+  granted = 0;
+  private asked: { what: 'takeoff' | 'landing'; wait: number } | null = null;
+  private wasDown: boolean | null = null;
+  /** Rolling out after a landing: lifting off again before slowing down is still the same landing. */
+  private rolling = false;
+
+  constructor(private radio: Radio) {}
+
+  /** Whether this is the place the tower looks after. Nobody asks permission on a road in the forest while the airfield is your base, or the other way round. */
+  private here(s: Flight) { return Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 6000; }
+  /** The one key: take-off on the ground, landing in the air. */
+  ask(s: Flight) {
+    if (this.asked || s.crashed) return;
+    const what = s.onGround ? 'takeoff' : 'landing';
+    this.radio.say('YOU', what === 'takeoff' ? 'Ready for take-off' : 'Coming home, asking to land', false, 0);
+    this.asked = { what, wait: TOWER.answer };
+  }
+
+  step(s: Flight, dt: number) {
+    if (this.wasDown === null) this.wasDown = s.onGround;
+    if (this.asked && (this.asked.wait -= dt) <= 0) { const { what } = this.asked; this.asked = null; this.answer(s, what); }
+    if (s.onGround && !this.wasDown) {
+      if (this.cleared !== 'landing' && this.here(s)) this.complain('landed');
+      this.rolling = true;
+    } else if (!s.onGround && this.wasDown) {
+      if (!this.rolling) {
+        if (this.cleared !== 'takeoff' && this.here(s)) this.complain('took off');
+        this.cleared = null;
+      }
+      this.rolling = false;
+    }
+    if (s.onGround && this.rolling && len(s.vel) < TOWER.slow) { this.rolling = false; if (this.cleared === 'landing') this.cleared = null; }
+    this.wasDown = s.onGround;
+  }
+
+  private answer(s: Flight, what: 'takeoff' | 'landing') {
+    const say = (t: string) => this.radio.say('TOWER', t, false, 0);
+    // You left the ground, or came down, before the answer.
+    if (s.crashed || s.onGround !== (what === 'takeoff')) return;
+    const far = Math.hypot(s.pos.x - base.x, s.pos.z - base.z), heading = headingOf(axes(s.att).fwd), lie = base.lie * 180 / Math.PI, sign = (forward: boolean) => `Runway ${signOf(lie + (forward ? 0 : 180))}`;
+    if (what === 'takeoff' && !this.here(s)) { say('There is no tower where you are. Look around, and go'); return; }
+    if (what === 'landing' && far > TOWER.range) { say(`You are ${Math.round(far / 1000)} kilometres away. Ask again within ${TOWER.range / 1000}`); return; }
+    if (this.cleared !== what) this.granted++;
+    this.cleared = what;
+    // A take-off made from a landing roll is a new flight, with its own permission.
+    if (what === 'takeoff') { this.rolling = false; say(`${sign(Math.cos(heading - base.lie) >= 0)}, cleared for take-off`); }
+    else say(`${sign(onStrip(base, s.pos.x, s.pos.z).along <= 0)}, cleared to land${s.gear ? '' : '. Check your wheels'}`);
+  }
+  private complain(did: 'landed' | 'took off') {
+    this.broken.push(`${did === 'landed' ? 'Landed' : 'Took off'} without permission`);
+    this.radio.say('TOWER', `You ${did} without permission. Ask first next time`, false, 0);
+  }
+
+  /** A reminder of the key, only when it is time to ask. */
+  hint(s: Flight): string {
+    if (this.asked || s.crashed) return '';
+    if (s.onGround) return this.here(s) && !this.rolling && this.cleared !== 'takeoff' ? 'Press L to ask the tower for take-off' : '';
+    if (this.cleared === 'landing' || !(s.gear || s.pos.y - groundHeight(s.pos.x, s.pos.z) < TOWER.low)) return '';
+    return approach(s.pos, headingOf(axes(s.att).fwd)) ? 'Press L to ask the tower for landing' : '';
+  }
+}

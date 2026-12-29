@@ -1,0 +1,202 @@
+import { ADVANCE, Advance } from './advance';
+import { Airfield } from './airfield';
+import { Boats } from './boats';
+import { big, clock, count } from './border';
+import { Bridge } from './bridge';
+import { Corridor } from './corridor';
+import { Defection } from './defection';
+import { Escort } from './escort';
+import type { Flight } from './flight';
+import { FOUR, Four } from './four';
+import { WildGeese } from './geese';
+import { GlideHunt } from './glideHunt';
+import { Heavies } from './heavies';
+import { HORNETS, Hornets } from './hornets';
+import { SubHunt } from './hunt';
+import type { Kind } from './loadout';
+import { NORTHWESTER, Northwester } from './northwester';
+import { LongNight } from './longNight';
+import type { Vec3 } from './math';
+import { type Group, PAIR } from './pair';
+import { RESCUE, Rescue } from './rescue';
+import { RoadBase } from './roadBase';
+import { Rooks } from './rooks';
+import { type Sortie, briefing } from './sortie';
+import { ROAD, base } from './terrain';
+import { clockTo } from './underFire';
+
+/** One part of the plan. `text` is short enough for the cockpit display, `more` is a sentence or two for the card. `missed`: it went on without you. */
+export interface PlanStep { key: string; text: string; more: string; state: 'done' | 'missed' | 'now' | 'next' }
+/** Somebody in this mission, and what they are doing at this moment. */
+export interface Party { name: string; what: string; does: string; /** How far away, and in which direction as on a clock face. */ where: string; /** Its place, where the map can name it. */ pos: Vec3 | null; side: 'friend' | 'enemy'; /** A building or field, not somebody to look for. */ place?: true; /** One line on the cockpit display is enough. */ brief?: true; /** It needs you now. */ trouble?: true; /** Something is wrong. */ bad: boolean }
+/** The answer to "what was the plan, and what is going on?" */
+export interface MissionPlan { title: string; steps: PlanStep[]; at: number; parties: Party[]; /** What the time is running out for. */ limit: { text: string; seconds: number } | null; /** The last radio call, for when it is gone from the screen. */ heard: { from: string; text: string } | null }
+
+/** What the display has room for, in letters. */
+export const ROOM = { step: 24, does: 29, name: 14 };
+
+type Draft = [key: string, text: string, more: string];
+/** What you do in the missions that have no plan of their own here, in a few words. */
+const JOBS: Partial<Record<Kind, string>> = {
+  intercept: 'Escort it out', escorts: 'Escort it out', raid: 'Stop the drones', low: 'Stop the raid', duel: 'Win the dogfight', strike: 'Destroy the launchers', ships: 'Stop the landing ships', sub: 'Find the submarine',
+  boats: 'Protect the ship', column: 'Stop the column', silent: 'Photograph the ship', radars: 'Destroy the radars', bear: 'Stop the bomber', depot: 'Destroy full bunkers', train: 'Stop the train', command: 'Destroy the post', bridge: 'Cut the bridge',
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function planOf(run: Sortie, s: Flight): MissionPlan {
+  const m = run.mission, off = s.onGround && !s.flown, home = m.phase === 'home' || m.phase === 'done', parties: Party[] = [];
+  const where = (p: Vec3 | null) => { if (!p) return ''; const t = clockTo(s, p); return t.range < 300 ? 'beside you' : `${t.range < 9950 ? (t.range / 1000).toFixed(1) : Math.round(t.range / 1000)} km${s.onGround ? '' : `, ${t.clock} o'clock`}`; };
+  const add = (name: string, what: string, does: string, pos: Vec3 | null = null, bad = false, side: Party['side'] = 'friend') => parties.push({ name, what, does, where: where(pos), pos: pos && { ...pos }, side, bad });
+  const foe = (name: string, does: string, bad = true, pos: Vec3 | null = null) => add(name, '', does, pos, bad, 'enemy');
+  const drafts: Draft[] = [['off', 'Take off', 'Ask the tower (L), take off and follow STEER.']];
+  let now = '', limit: MissionPlan['limit'] = null;
+  const missed = new Set<string>();
+
+  /** The other group: the meeting comes into the plan, and the jets into the list. True while you still have to meet. */
+  const group = (g: Group | null, job: string, busy: string, watching = 'Keeping watch'): boolean => {
+    if (!g) return false;
+    const { name } = g.squad, n = g.jets.filter(j => j.lost).length;
+    if (!g.sent) { add(name.toUpperCase(), '', 'Cannot come today', null, true); return false; }
+    const early = g.stage === 'inbound' || g.stage === 'wait', { able } = g;
+    drafts.push(['meet', `Meet ${name}`, `Follow STEER to MEET. ${name} waits there for ${PAIR.wait} seconds, then goes in without you. ${job}`]);
+    if (!early && !g.met) missed.add('meet');
+    const does = !able.length ? n === g.sent ? 'Shot down' : 'Out of the fight' : g.stage === 'inbound' ? `At MEET in ${clock(g.due)}` : g.stage === 'wait' ? `Waits at MEET, ${clock(PAIR.wait - g.waited)} more` : g.stage === 'home' ? 'On the way home' : g.stage === 'watch' ? watching : busy;
+    add(name.toUpperCase(), `${g.called.replace(/^the /, g.sent > 1 ? 'two ' : 'one ')}${n && able.length ? `, ${n} lost` : ''}`, does, (able[0] ?? g.lead)?.pos ?? null, n > 0 || !able.length);
+    return early && able.length > 0;
+  };
+
+  if (m instanceof Corridor) {
+    const p = m.pair, n = m.up.length, meets = group(p, 'They destroy the radars, you and Two bomb the supplies.', 'Attacking the radars', p.weapons ? 'Watching for new radars' : 'Watching, no hunters left');
+    if (p.sent) drafts.push(['wait', 'Stay behind Falk', 'Stay out of the radars\' reach until you hear that the corridor is open.']);
+    drafts.push(['job', `Burn ${plural(m.total, 'supply dump')}`, `Drop from above 1,500 m while the corridor is open. J sends Two, who has two guided bombs. ${m.dumps} of ${m.total} still stand.`]);
+    now = meets ? 'meet' : p.sent && m.openedAt === null && p.working && n ? 'wait' : 'job';
+    foe('RADARS', n ? `${n} on. Stay low` : m.closes! > 0 ? `Silent for ${clock(m.closes!)} more` : 'All silent', n > 0);
+    limit = { text: 'Supplies leave', seconds: m.left };
+  } else if (m instanceof Four) {
+    const p = m.pair, meets = group(p, 'They attack the other site at the same moment as you attack yours.', p.going ? 'Attacking their site' : 'Goes in when you do');
+    const there = m.alarm !== null || Math.hypot(s.pos.x - m.sites[0].x, s.pos.z - m.sites[0].z) < FOUR.signal;
+    drafts.push(['site', 'Fly to your site', `Come within ${FOUR.signal / 1000} km of it${p.sent ? ', and Korp goes in too' : ''}. Stay low until you attack.`],
+      ['job', `Burn ${m.rules.need} of ${m.total} dumps`, `The first hit warns both sites: then you have ${clock(m.rules.drive)} before the rest is driven away. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
+    now = meets ? 'meet' : there ? 'job' : 'site';
+    const left = (n: number) => n ? `${plural(n, 'dump')} left` : 'All burnt';
+    foe('YOUR SITE', left(m.standing(0).length), false, m.sites[0]);
+    foe('OTHER SITE', left(m.standing(1).length), false, m.sites[1]);
+    limit = { text: m.alarm === null ? 'Supplies hidden' : 'Driven away', seconds: m.left };
+  } else if (m instanceof Airfield) {
+    const p = m.pair, n = m.up.length, meets = group(p, 'They destroy the radars, you and Two take the bombers.', n ? 'Attacking the radars' : 'Radars are down');
+    if (p.sent) drafts.push(['wait', 'Stay low', 'Yavir destroys the radars first. Stay below their view until they are down.']);
+    drafts.push(['job', `Burn ${plural(m.rules.need, 'bomber')}`, `Look at the parked jets through the camera: some may be made of wood. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
+    now = meets ? 'meet' : p.sent && p.working && n ? 'wait' : 'job';
+    foe('RADARS', n ? `${n} on. Stay low` : 'All silent', n > 0);
+    foe('FIGHTERS', m.scramble.up.length ? `${m.scramble.up.length} in the air` : m.alarm === null ? 'No alarm yet' : m.cut ? 'Runway is cut' : 'Alarm! Getting ready', m.alarm !== null && !m.cut);
+    limit = { text: 'Bombers leave', seconds: m.left };
+  } else if (m instanceof Advance) {
+    const meets = group(m.pair, 'They take on the radars, you help the troops.', m.up.length ? 'Attacking the radars' : 'Radars are down'), marked = m.dug.filter(t => t.known).length, air = m.flown.filter(f => f.state !== 'home'), hurt = m.able.length - m.rules.need;
+    drafts.push(['troops', 'Join the troops', `They wait for you ${ADVANCE.wait} seconds once they are ready, then set off alone.`],
+      ['job', 'Clear the way for them', `Destroy the armour they mark, and keep helicopters and bombers away. J sends Two after marked armour. At least ${count(m.rules.need)} vehicles must get through.`]);
+    if (m.rolling && !m.met) missed.add('troops');
+    now = m.rolling ? 'job' : meets ? 'meet' : 'troops';
+    add('TROOPS', plural(m.able.length, 'vehicle'), !m.rolling ? m.due > 0 ? `Ready in ${clock(m.due)}` : 'Waiting for you' : m.held ? 'Held up by armour' : `${Math.max(0, (ADVANCE.long - m.lead.road) / 1000).toFixed(1)} km to go`, m.lead.pos, m.held || hurt <= 0);
+    foe('ARMOUR', marked ? `${marked} marked for you` : m.dug.length ? 'Nothing marked yet' : 'All destroyed', marked > 0);
+    if (air.length) foe('AIRCRAFT', `${air.length} going for the troops`, true, air[0].pos);
+    limit = { text: 'Reserves arrive', seconds: m.left };
+  } else if (m instanceof Rescue) {
+    const h = m.helo, air = m.flown.filter(f => f.state !== 'home'), n = m.searchers.length;
+    drafts.push(['meet', 'Meet Leleka', 'The rescue helicopter waits behind our lines and does not go in without you.'],
+      ['clear', 'Clear the way in', 'Silence the guns on its way, and stop the searchers before they reach the pilot. J sends Two after both.'],
+      ['guard', 'Guard the landing', `Leleka stands beside the pilot for ${RESCUE.load} seconds. Keep everybody away.`],
+      ['back', 'Cover Leleka home', 'Stay near it until it is over our lines. Watch for attack helicopters.']);
+    now = m.state === 'back' ? 'back' : m.state === 'ground' ? 'guard' : m.met ? 'clear' : 'meet';
+    add('LELEKA', 'rescue helicopter', h.lost ? 'Shot down' : m.state === 'safe' ? 'Safe, pilot on board' : m.state === 'back' ? `${Math.max(0, (RESCUE.safe - h.out) / 1000).toFixed(1)} km to our lines` : m.state === 'ground' ? 'On the ground, loading' : !m.met ? 'Waiting for you' : m.stops === 'gun' ? 'Held up by a gun' : m.stops ? 'Searchers are too close' : `Going in, ${(h.out / 1000).toFixed(1)} km left`, h.lost ? null : h.pos, h.lost || !!m.stops || h.frame.crippled);
+    if (!m.aboard) add('PILOT', '', n ? 'Hiding, searchers coming' : 'Hiding, nobody near', m.pilot, n > 0);
+    foe('GUNS', m.nests.length ? `${m.nests.length} on the way in` : 'None that we know of', m.nests.length > 0);
+    if (!m.aboard) foe('SEARCHERS', n ? `${plural(n, 'vehicle')} left` : 'More are on their way', n > 0);
+    if (air.length) foe('HELICOPTERS', `${air.length} after Leleka`, true, air[0].pos);
+    if (!m.aboard) limit = { text: 'Pilot found', seconds: m.left };
+  } else if (m instanceof Hornets) {
+    const n = m.up.length, foes = m.hunters.up, gone = HORNETS.count - m.living.length;
+    drafts.push(['meet', 'Meet Shershen', 'Four attack helicopters behind the border. They set off when you are there, or without you.'],
+      ['job', 'Keep fighters off them', 'They destroy the radars themselves. Stay outside the red circles or low. Hold J: they land and wait, and again: they go on. A short J sends Two after the fighters.'],
+      ['back', 'Cover them home', `At least ${count(HORNETS.need)} of the four must come back.`]);
+    if (m.state !== 'wait' && !m.met) missed.add('meet');
+    now = m.state === 'wait' ? 'meet' : m.state === 'back' || m.state === 'safe' ? 'back' : 'job';
+    add('SHERSHEN', `${m.living.length} of ${HORNETS.count} helicopters`, m.state === 'wait' ? m.due > 0 ? `Sets off in ${clock(m.due)}` : 'Setting off' : m.state === 'safe' ? 'Safe' : m.down ? 'Landed. Hold J to go on' : m.held > 0 ? 'Held up by a gun' : m.state === 'back' ? 'Flying home' : m.empty ? 'No missiles: radars are yours' : m.state === 'fire' ? 'Shooting at a radar' : 'Flying to the next radar', m.lead.pos, gone > 0 || m.held > 0 || m.empty);
+    foe('RADARS', n ? `${n} on` : 'All silent', n > 0);
+    foe('FIGHTERS', foes.length ? `${foes.length} after Shershen` : 'None in the air', foes.length > 0, foes[0]?.pos);
+    if (Number.isFinite(m.left)) limit = { text: 'They turn back', seconds: m.left };
+  } else if (m instanceof Northwester) {
+    const g = m.cover, n = m.coming.length, foes = m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), k = m.places[0], more = k.stands - k.hits, open = m.holders.find(q => q.state === 'trouble'), early = (g.stage === 'inbound' || g.stage === 'wait') && g.able.length > 0;
+    if (g.sent) drafts.push(['meet', 'Meet Falk', `Follow STEER to MEET. Falk waits there for ${PAIR.wait} seconds, then you fly out together.`]);
+    if (!early && !g.met) missed.add('meet');
+    drafts.push(['job', 'Stop the bombers', `Stay in the middle. One missile hit sends a bomber home. J sends Two after another one. If a pair calls for help, come within ${NORTHWESTER.help / 1000} km of it in time and it stays in the fight. Hold J: Korp comes forward to you, and again: it goes back to the coast.`]);
+    now = early && !m.danger.length ? 'meet' : 'job';
+    for (const q of m.states) {
+      const { squad, sent, called, jets, able, lead } = q.group, lost = jets.filter(j => j.lost).length;
+      add(squad.name.toUpperCase(), sent ? `${called.replace(/^the /, sent > 1 ? 'two ' : 'one ')}${lost ? `, ${lost} lost` : ''}` : '', sent ? `${q.side}: ${q.text}` : 'Cannot come today', sent ? (able[0] ?? lead)?.pos ?? null : null, q.amber || lost > 0);
+      Object.assign(parties.at(-1)!, { brief: true, ...(q.trouble ? { trouble: true } : {}) });
+    }
+    add('AIRFIELD', '', more < 0 ? 'Out of action' : more ? `Can stand ${plural(more, 'hit')}` : 'Cannot stand a hit', k.pos, more <= 0);
+    Object.assign(parties.at(-1)!, { place: true, brief: true });
+    foe('BOMBERS', n ? `${n} coming` : 'None left', n > 0, m.coming[0]?.pos);
+    if (m.danger.length) foe('INCOMING', `${m.danger.length}, first in ${clock(Math.min(...m.danger.map(f => m.arrives(f))))}`);
+    if (foes.length) foe('FIGHTERS', `${foes.length} in the air`, true, foes[0].pos);
+    // Whoever needs you has the least time.
+    limit = open ? { text: `${open.squad.name} can hold`, seconds: Math.max(0, open.left) } : { text: 'Next launch', seconds: m.toLine };
+  } else if (m instanceof Rooks) {
+    const near = m.coming.filter(b => m.found(b.id) || m.shared(b.id)), areas = m.circles.length, more = m.rules.allow - m.drops;
+    drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines. Two or three minutes may pass.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);
+    now = m.called ? 'job' : 'front';
+    for (const p of m.positions) { add(p.name.toUpperCase(), 'our troops', p.hits ? `Bombed ${p.hits === 1 ? 'once' : `${p.hits} times`}` : 'Not attacked', p.pos, p.hits > 0); Object.assign(parties.at(-1)!, { place: true, brief: true }); }
+    foe('SU-25S', near.length ? `${near.length} in sight` : areas ? `Heard in ${areas === 1 ? 'one area' : `${areas} areas`}` : m.called ? 'No engines heard' : 'Not heard yet', near.length > 0 || areas > 0, near[0]?.pos ?? m.circles[0]?.pos ?? null);
+  } else if (m instanceof GlideHunt || m instanceof Heavies) {
+    const n = m.coming.length, foes = m instanceof GlideHunt ? m.fighters.filter(b => !b.gone && b.plan !== 'leave') : m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), g = m.cover, night = m instanceof LongNight ? m : null, road = m instanceof RoadBase ? m : null;
+    // On the long night the others come only for the last part.
+    if (night) drafts.push(['drones', 'Stop the drones', 'Use the cannon on them, and let decoys fly. Save missiles for later.'], ['cruise', 'Stop cruise missiles', 'They are fast: be ahead of them. In a quiet minute, land and rearm.']);
+    const geese = m instanceof WildGeese ? m : null, meets = group(road ? null : g, geese ? 'Then they go ahead and fight the fighters.' : 'They take on the fighters, the bombers are yours.', foes.length ? 'Fighting their fighters' : 'Ready for their fighters');
+    if (geese && g.sent) drafts.push(['wait', 'Hold for Falk', 'Circle at HOLD. Once Falk is in the dogfight, HOLD moves up behind it, so you see the fight ahead of you. Falk calls you when it is your turn. Q chooses a bomber if you want to go in at once.']);
+    drafts.push(['job', 'Stop the bombers', m instanceof GlideHunt ? `Climb, and shoot from far away. The troops can stand ${count(Math.max(0, m.rules.allow - m.drops))} more. J sends Two after the fighters.` : `One missile hit sends a bomber home. Then stop what they have launched.${road ? ' Between the waves, land where the ground tells you to and rearm.' : geese && geese.rules.waves.length > 1 ? ' Between the waves, land and rearm.' : ''} J sends ${geese ? 'Two and Three after others' : 'Two after another one'}.`]);
+    now = night && night.stage < 3 ? night.stage < 2 ? 'drones' : 'cruise' : meets && (!night || !night.danger.length) ? 'meet' : geese?.waiting ? 'wait' : 'job';
+    if (m instanceof GlideHunt) add('POSITION', 'our troops', m.drops > m.rules.allow ? 'Lost' : m.drops < m.rules.allow ? `Can stand ${plural(m.rules.allow - m.drops, 'drop')}` : 'Cannot stand a drop', m.goal, m.drops >= m.rules.allow);
+    else for (const p of m.places) {
+      const more = p.stands - p.hits, shut = road && p === m.places[0] && road.closed;
+      add(p.name.toUpperCase().slice(0, ROOM.name), '', more < 0 ? 'Out of action' : shut ? 'Runway closed for now' : more ? `Can stand ${plural(more, 'hit')}` : 'Cannot stand a hit', p.pos, more <= 0 || !!shut);
+      parties.at(-1)!.place = true;
+    }
+    if (!night || night.stage >= 3) foe('BOMBERS', n ? Number.isFinite(m.toLine) ? `${n} coming, ${clock(m.toLine)} to go` : `${n} coming` : 'None left', n > 0, m.coming[0]?.pos);
+    if (m instanceof Heavies && m.danger.length) foe('INCOMING', `${m.danger.length}, first in ${clock(Math.min(...m.danger.map(f => m.arrives(f))))}`);
+    if (foes.length) foe('FIGHTERS', `${foes.length} in the air`, true, foes[0].pos);
+  } else if (m instanceof Escort) {
+    const guest = m instanceof Defection ? m : null, { job } = m, out = m.out.some(b => b.leg === 'out'), foes = m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), them = job.words.them.replace(/^the /, '');
+    if (guest) drafts.push(['find', 'Find Guest', 'Follow STEER. It is him if he carries no missiles and rocks his wings. Look before you fire.'], ['beside', 'Fly beside Guest', 'Stay near him and watch the radar. MiG-29s will come for him.'], ['fight', 'Stop the MiG-29s', 'They have heat seekers and a cannon only. Two groups come, one after the other. J sends Two.'], ['job', 'Bring Guest home', 'Your airfield covers him near home. He lands first, then you.']);
+    else drafts.push(['join', `Join the ${them}`, 'Follow STEER. They do not wait for you.'], ['out', `Cover the ${them} out`, `Keep fighters away until ${job.cargo ? 'the load is dropped' : 'the missiles are launched'}. J sends Two after the fighters.`], ['job', `Cover the ${them} home`, 'Stay near, and draw the fighters onto you.']);
+    if (guest && !guest.metAt) missed.add('find');
+    const near = Math.min(...m.out.map(b => Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z)));
+    now = guest ? guest.coming.length ? 'fight' : !guest.metAt ? 'find' : guest.waiting === 2 ? 'beside' : guest.waiting ? 'fight' : 'job' : !out ? 'job' : near > 9000 ? 'join' : 'out';
+    for (const b of m.bombers) {
+      // Until you have recognised him, nobody can say where he is.
+      if (guest && !guest.metAt) { add('GUEST', 'the defector', 'Not recognised yet'); continue; }
+      add(guest ? 'GUEST' : b.name, '', b.state === 'lost' ? 'Shot down' : b.state === 'safe' ? 'Safe' : guest ? `Safe in ${clock(guest.toCover)}` : `${b.hurt ? 'Hit. ' : ''}${b.leg === 'out' ? `${job.cargo ? 'Drops' : 'Launches'} in ${clock(m.toLaunch)}` : 'Flying home'}`, b.state === 'flying' ? b.pos : null, b.state === 'lost' || b.hurt);
+    }
+    foe(guest ? 'MIG-29S' : 'FIGHTERS', foes.length ? `${foes.length} in the air` : 'None seen', foes.length > 0, foes[0]?.pos);
+  } else {
+    const kind = run.task.kind, tasks = briefing(run.task).task;
+    // The orders from the briefing, without taking off and landing.
+    drafts.push(['job', JOBS[kind] ?? 'Do the job', tasks.slice(0, -1).map(t => t.replace(/^Take off(, stay low)?( and|,) (.)/, (_, _low, _and, c: string) => c.toUpperCase())).map(t => /[.!?]$/.test(t) ? t : `${t}.`).join(' ')]);
+    now = 'job';
+    if (m instanceof SubHunt) for (const h of m.helos) add(`HELICOPTER ${h.id + 1}`, 'navy', Math.hypot(h.vel.x, h.vel.z) > 5 ? 'On its way' : 'Waiting for a spot', h.pos);
+    if (m instanceof Boats) add('SHIP', m.ship.name, m.arrived ? `Hit ${m.arrived === 1 ? 'once' : `${m.arrived} times`}` : 'Not hit', m.ship.pos, m.arrived > 0);
+    if (m instanceof Bridge) limit = { text: 'Second convoy', seconds: m.left };
+  }
+  drafts.push(m instanceof Northwester ? ['home', 'Fly home together', 'The other pairs join you. Press E until STEER shows the runway, and ask the tower (L) to land.'] : ['home', base === ROAD ? 'Land on the road' : 'Go home and land', 'Press E until STEER shows the runway, and ask the tower (L) to land.']);
+
+  // Your wingman comes first: it is the one you can give orders to.
+  for (const w of [...run.wings].reverse()) {
+    const rails = w.armed ? w.missiles ? `${plural(w.missiles, 'missile')} left` : w.rounds > 0 && 'hunt' in m && m.hunt.gun ? 'only the cannon left' : 'no missiles left' : 'unarmed', high = !s.onGround;
+    parties.unshift({ name: w.who.voice, what: `your wingman, ${rails}`, does: w.down || w.hurt || w.order !== 'join' ? w.doing : w.grounded ? 'Takes off with you' : !high && !w.climbing ? 'Circling, waiting for you' : Math.hypot(w.pos.x - s.pos.x, w.pos.z - s.pos.z) > 1500 ? 'Coming to your wing' : 'On your wing', where: w.down ? '' : where(w.pos), pos: w.down ? null : { ...w.pos }, side: 'friend', bad: w.hurt || w.down });
+  }
+  if (home) { now = 'home'; limit = null; } else if (off) now = 'off';
+  const at = drafts.findIndex(d => d[0] === now), steps = drafts.map(([key, text, more], i): PlanStep => ({ key, text, more, state: i === at ? 'now' : i > at ? 'next' : missed.has(key) ? 'missed' : 'done' }));
+  // The time matters while there is any.
+  if (limit && !(limit.seconds >= 0 && Number.isFinite(limit.seconds))) limit = null;
+  return { title: briefing(run.task).title, steps, at, parties, limit, heard: run.radio?.log.at(-1) ?? null };
+}

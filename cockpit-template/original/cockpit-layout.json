@@ -1,0 +1,20 @@
+{
+  "size": [1920, 1080],
+  "safeArea": { "x": 240, "y": 0, "w": 1440, "h": 1080 },
+  "canopy": { "path": "M150,0 L1770,0 L1860,560 Q960,500 60,560 Z" },
+  "hud": { "center": [960, 270], "radius": 200 },
+  "display": {
+    "path": "M300,630 Q960,580 1620,630 L1600,885 Q960,855 320,885 Z",
+    "zones": [
+      { "id": "map", "x": 300, "w": 440 },
+      { "id": "sensor", "x": 740, "w": 440 },
+      { "id": "target", "x": 1180, "w": 440 }
+    ]
+  },
+  "dials": [
+    { "id": "fuel", "center": [760, 975], "radius": 82, "minAngle": -130, "maxAngle": 130 },
+    { "id": "heat", "center": [1160, 975], "radius": 82, "minAngle": -130, "maxAngle": 130 }
+  ],
+  "warningLamps": { "x": 480, "y": 549, "w": 105, "h": 32, "gap": 17, "count": 8 },
+  "needle": { "size": [200, 200], "pivot": [100, 100], "restsPointing": "up" }
+}

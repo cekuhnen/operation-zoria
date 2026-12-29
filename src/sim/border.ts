@@ -1,0 +1,273 @@
+import { Airframe, type Part, type Plan, inside } from './airframe';
+import type { Flight } from './flight';
+import { axes } from './flight';
+import { Allied } from './allies';
+import { DEFENCE, type Post } from './groundFire';
+import type { Fix, Other } from './intercept';
+import { lookThrough } from './lens';
+import type { Level } from './levels';
+import { type Loadout, STORES, type Store } from './loadout';
+import { type Vec3, dot, fromHeadingPitch, len, v3 } from './math';
+import { clearLine } from './radar';
+import type { Voice } from './radio';
+import { TOWER_AIM, watchtower } from './solid';
+import { groundHeight } from './terrain';
+import { escape, said } from './underFire';
+import { VEHICLES } from './column';
+import { type Hit, SEEKERS, type Target, force } from './weapons';
+import type { Hunt, Look } from './wingman';
+
+export const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
+export type Spot = [number, number];
+export const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
+export const count = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
+export const big = (t: string) => t.replace(/^./, c => c.toUpperCase());
+
+export type What = 'gun' | 'radar' | 'bunker' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower';
+interface Kind {
+  name: string; long: string; plan: Plan; /** What one cannon round does to the part it meets, where 1 destroys it. 0: it bounces off. */ round: number; reach: number; tall: number; blast: number;
+  /** Ground missiles needed, for what is not soft. A large bomb does the work of 1.6 of them. */ hard?: number;
+}
+const wagon = (name: string, long: string, round: number, blast: number): Kind => ({ name, long, round, blast, reach: 8, tall: 2.2, plan: [{ part: 'warhead', at: [0, 0.6, 0], r: 2.4 }, { part: 'left', at: [0, 0, -4.5], r: 1.9 }, { part: 'right', at: [0, 0, 4.5], r: 1.9 }] });
+const parked = (name: string, long: string, round: number, blast: number): Kind => ({ name, long, round, blast, reach: 9, tall: 2.4, plan: [{ part: 'warhead', at: [0, -0.4, 0], r: 2.6 }, { part: 'left', at: [-4.4, 0, -2], r: 2.4 }, { part: 'right', at: [4.4, 0, -2], r: 2.4 }, { part: 'engine', at: [0, -0.2, -7.2], r: 2.2 }, { part: 'electrics', at: [0, 0.3, 6.5], r: 2 }] });
+export const PARTS: Record<What, Kind> = {
+  dugtank: { name: 'TANK', long: 'Dug-in tank', round: 0, reach: 7, tall: 1.2, blast: 30, hard: 1, plan: VEHICLES.tank.plan }, dugapc: { name: 'APC', long: 'Dug-in carrier', round: 0.15, reach: 7, tall: 1.2, blast: 24, plan: VEHICLES.apc.plan },
+  bomber: parked('SU-34', 'Su-34', 0.12, 55), mock: parked('SU-34', 'Mock-up', 0.25, 12), alert: parked('SU-35', 'Su-35', 0.12, 45),
+  fuel: { name: 'FUEL', long: 'Fuel store', round: 0.14, reach: 13, tall: 3, blast: 95, plan: [{ part: 'fuel', at: [0, 0, 0], r: 4 }, { part: 'left', at: [-9, 0, 0], r: 4 }, { part: 'right', at: [9, 0, 0], r: 4 }] },
+  // You aim at the glass cab. Rounds wreck that, but only a bomb brings the concrete down.
+  tower: { name: 'TOWER', long: 'Control tower', round: 0.07, reach: 6, tall: TOWER_AIM, blast: 15, plan: [{ part: 'electrics', at: [0, 1, 0], r: 4 }, { part: 'fuselage', at: [0, -7.5, 0], r: 6 }] },
+  runway: { name: 'RUNWAY', long: 'Runway', round: 0, reach: 20, tall: 0.4, blast: 20, hard: 1.5, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
+  bridge: { name: 'BRIDGE', long: 'Bridge', round: 0, reach: 20, tall: 0, blast: 34, hard: 3, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
+  lorry: VEHICLES.truck, flak: VEHICLES.flak, pickup: VEHICLES.pickup, apc: VEHICLES.apc,
+  gun: { name: 'GUN', long: 'Anti-aircraft gun', round: 0.45, reach: 5, tall: 1.5, blast: 18, plan: [{ part: 'guns', at: [0, 1, 0.5], r: 1.4 }, { part: 'warhead', at: [0, 0.2, -1.8], r: 1 }, { part: 'engine', at: [0, -0.4, 3], r: 1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.3 }] },
+  radar: { name: 'RADAR', long: 'Air defence radar', round: 0.3, reach: 6, tall: 1.8, blast: 30, plan: [{ part: 'radar', at: [0, 1.8, -1.6], r: 1.3 }, { part: 'warhead', at: [0, 0.8, 0.8], r: 1.3 }, { part: 'engine', at: [0, -0.4, 2.9], r: 1.1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.5 }] },
+  bunker: { name: 'BUNKER', long: 'Bunker', round: 0, reach: 13, tall: 2.5, blast: 60, hard: 1.5, plan: [{ part: 'warhead', at: [0, -1, 0], r: 5 }, { part: 'fuselage', at: [0, 1.5, 0], r: 8 }] },
+  engine: { name: 'ENGINE', long: 'Railway engine', round: 0.09, reach: 9, tall: 2.4, blast: 34, plan: [{ part: 'engine', at: [0, 0.3, -2], r: 2.6 }, { part: 'fuel', at: [0, -1.4, 0.5], r: 1.4 }, { part: 'electrics', at: [0, 0.6, 5.5], r: 1.8 }] },
+  boxcar: wagon('AMMO', 'Ammunition wagon', 0.12, 75),
+  tankcar: wagon('FUEL', 'Fuel wagon', 0.2, 60),
+  flatcar: wagon('ARMOUR', 'Wagon with armour', 0.05, 30),
+  dummy: wagon('ARMOUR', 'Wagon with a wooden tank', 0.2, 12),
+  flakcar: { name: 'GUN', long: 'Gun wagon', round: 0.3, reach: 7, tall: 2.6, blast: 24, plan: [{ part: 'guns', at: [0, 0.8, 0.3], r: 1.8 }, { part: 'left', at: [0, -0.8, -4], r: 1.7 }, { part: 'right', at: [0, -0.8, 4], r: 1.7 }] },
+  post: { name: 'POST', long: 'Command post', round: 0, reach: 12, tall: 2, blast: 40, hard: 3, plan: [{ part: 'warhead', at: [0, -2, 0], r: 5 }, { part: 'fuselage', at: [0, -1, 0], r: 8 }] },
+  camp: { name: 'CAMP', long: 'Empty camp', round: 0.2, reach: 12, tall: 2, blast: 26, plan: [{ part: 'warhead', at: [0, 0, 0], r: 5 }, { part: 'fuselage', at: [0, -1, 0], r: 6 }] },
+};
+/** What cannon rounds leave of a tower's concrete at least. */
+export const STUMP = 0.3;
+export const tallOf = (w: What) => PARTS[w].tall;
+
+/** How close you must be to tell what something is: through the target camera, without and with the sensor pod, or with your own eyes; and for how many seconds. */
+export const TELL = { camera: 6000, pod: 10000, eyes: 2300, cone: Math.cos(75 * Math.PI / 180), time: 1.5 };
+
+export interface Mark extends Post {
+  what: What; vel: Vec3; heading: number; goneAt: number; /** It has taken off, and is no longer a target on the ground. */ away?: boolean;
+  /** You know what it is. */ known: boolean; /** Seconds for which you have looked at it. */ looked: number;
+}
+
+/** What earlier days of a campaign changed at a place. Free missions have none of this. */
+export interface Edge {
+  /** Share of the usual air defence missiles. */ stock?: number;
+  /** Their command post is gone: one radar fewer, and everything that has to be ordered comes later. */ deaf?: boolean;
+  /** Nobody sends helicopters. */ calm?: boolean;
+  /** Which of the places, how many dug-in vehicles more or fewer in all, and bombers standing or coming. */ site?: number; armour?: number; bombers?: number;
+  /** Jets that the allied pair can still send. */ jets?: number;
+  /** The last attack, with everybody who is left. */ last?: boolean;
+}
+
+/** Radars left at a place, never none: without one it would be open. */
+export const radarsLeft = (radars: number, edge?: Edge) => edge?.deaf ? Math.max(1, radars - 1) : radars;
+
+/**
+ * A raid across the border: several radars of which one at a time guides missiles, guns, and something worth bombing that has to be
+ * recognised first. The depot, the train and the command post build on this. Every situation and every target is invented.
+ */
+export abstract class BorderRaid extends Allied {
+  phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
+  readonly targets: Mark[] = [];
+  /** Seconds left for the job. */
+  left = 0;
+  shot = { gun: 0, missile: 0, wing: 0, pair: 0 };
+  /** Weapons that hit something not worth it. */
+  wasted = 0;
+  readonly calls: { from?: Voice; text: string; urgent: boolean }[] = [];
+  protected picked = false;
+  private bounced = -Infinity;
+  protected get posts() { return this.targets; }
+
+  constructor(seed: number, load: Loadout, readonly level: Level, private arm: Store, edge: Edge = {}) {
+    super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: 'anti-aircraft fire' }, arm);
+    this.shots = Math.ceil(this.skill.stock * (edge.stock ?? 1));
+  }
+  protected put(what: What, [x, z]: Spot, heading = this.roll() * Math.PI * 2, known = true): Mark {
+    const k = PARTS[what], t: Mark = { id: this.targets.length, what, pos: v3(x, groundHeight(x, z) + k.tall, z), vel: v3(), heading, frame: new Airframe(k.plan), gone: false, goneAt: 0, radar: what === 'radar', armed: what === 'gun' || what === 'flakcar' || what === 'flak', ready: 0, burst: 0, owed: 0, off: v3(), known, looked: 0 };
+    this.targets.push(t);
+    return t;
+  }
+  /** The same things in a different order for every seed. */
+  protected shuffled<T>(list: readonly T[]): T[] { return list.map(p => ({ p, k: this.roll() })).sort((a, b) => a.k - b.k).map(q => q.p); }
+
+  /** The other side does not wait while the ground crew works. */
+  prepare(seconds: number) { this.left -= seconds; }
+
+  // ---- What is known ----
+  /** Needed to win, still there, and as far as you know the right thing. */
+  protected abstract wanted(t: Mark): boolean;
+  /** Might be what you are looking for. */
+  protected maybe(t: Mark) { return !t.gone && !t.known; }
+  protected label(t: Mark) { return PARTS[t.what].name; }
+  /** What Two may attack without asking you first. */
+  protected free(t: Mark) { return t.known && this.wanted(t) || t.what === 'radar' || t.armed; }
+  protected there(t: Mark) { return !t.gone && !t.away; }
+  get up() { return this.targets.filter(t => t.radar && !t.gone); }
+  get destroyed() { return this.targets.filter(t => t.gone && t.what !== 'dummy' && t.what !== 'camp').length; }
+  protected alive(): (Target | null)[] { return this.targets.map(t => this.there(t) ? { pos: t.pos, vel: t.vel, reach: PARTS[t.what].reach, is: 'ground' as const, emits: t.radar, ...(t.what === 'tower' ? { solid: watchtower(t.heading) } : {}) } : null); }
+  protected flying(): boolean[] { return this.targets.map(t => this.there(t)); }
+  protected worth(i: number): number { const t = this.targets[i]; return !t ? 9 : this.wanted(t) ? 0.2 : t.what === 'radar' ? 0.8 : 3; }
+  protected get idle() { return 'Nothing certain to attack yet. Staying with you'; }
+  get hunt(): Hunt {
+    const h = super.hunt;
+    return { ...h, seeker: SEEKERS[this.arm], none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && this.targets[i] && this.free(this.targets[i]) && !this.enough(this.targets[i]) ? t : null) };
+  }
+  /** What is on its way will finish it. */
+  enough(t: Mark) {
+    const hard = PARTS[t.what].hard, sent = this.weapons.flying.filter(m => !m.spent && m.target === t.id).reduce((n, m) => n + force({ target: t.id, by: 'missile', kind: m.kind } as Hit, !hard), 0) / (hard ?? 1);
+    return sent > 0 && sent + 1 - Math.min(...t.frame.plan.map(p => t.frame.condition(p.part))) >= 0.7;
+  }
+  protected best(s: Flight) {
+    const cost = (t: Mark) => (len(sub(t.pos, s.pos)) + 500) * (this.wanted(t) && t.known ? 0.05 : this.maybe(t) ? 0.3 : t.radar ? 1.5 : 3) * (this.enough(t) ? 100 : 1);
+    return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+  }
+  next() { super.next(); this.picked = true; }
+  pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
+  launch(s: Flight) { const text = super.launch(s); if (!text) this.picked = true; return text; }
+  protected inSight(s: Flight, t: Mark) { return len(sub(t.pos, s.pos)) < 8000 && clearLine(s.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z)); }
+  fix(s: Flight): Fix | null {
+    const t = this.targets[this.selected];
+    return !t || !this.there(t) ? null : { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', name: this.label(t), pos: { ...t.pos }, vel: { ...t.vel } };
+  }
+  /** Radars are known from the start; the rest once you see it. */
+  others(s: Flight): Other[] { return this.targets.filter(t => this.there(t) && t.id !== this.selected && (t.radar || this.inSight(s, t))).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })); }
+
+  /** Eyes and camera: the camera looks at the chosen target, your eyes at whatever is near and not behind you. */
+  protected watch(s: Flight, dt: number) {
+    if (s.onGround) return;
+    const fwd = axes(s.att).fwd, cam = this.weapons.load.pod ? TELL.pod : TELL.camera;
+    for (const t of this.targets) {
+      if (!this.unsure(t)) continue;
+      const d = sub(t.pos, s.pos), range = len(d);
+      const sees = t.id === this.selected && range < cam && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < TELL.eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
+      t.looked = sees ? t.looked + dt : Math.max(0, t.looked - dt);
+      if (t.looked < TELL.time) continue;
+      t.looked = 0;
+      this.recognise(t);
+    }
+  }
+  protected unsure(t: Mark) { return this.maybe(t); }
+  inspect(): Look | null {
+    const t = this.targets[this.selected];
+    return t && this.there(t) && this.flying()[t.id] && this.unsure(t) ? { spot: () => this.there(t) ? t : null, open: () => this.unsure(t), near: TELL.eyes, time: TELL.time, ground: true, seen: () => { this.recognise(t); return ''; } } : null;
+  }
+  protected abstract recognise(t: Mark): void;
+
+  // ---- The air defence ----
+  // ---- What happens ----
+  /** The middle of it, for whoever helps. */
+  protected get centre(): Vec3 { return this.targets[0].pos; }
+  /** What moves or burns in this raid. */
+  protected abstract events(s: Flight, dt: number): void;
+  /** Has it been won or lost? */
+  protected abstract judge(s: Flight): void;
+  step(s: Flight, dt: number) {
+    if (this.phase === 'done' || this.phase === 'failed') return;
+    this.upkeep(s, dt);
+    if (this.phase === 'strike') this.left -= dt;
+    this.events(s, dt);
+    this.choose(s, dt);
+    this.defend(s, dt);
+    this.assist(s, this.centre, dt);
+    for (const c of this.guests?.calls.splice(0) ?? []) this.calls.push({ from: this.guests!.squad.voice, ...c });
+    this.watch(s, dt);
+    const alive = this.alive();
+    this.radar.primary = this.selected;
+    this.radar.step(s, alive.map(t => !t ? null : t.is ? { pos: t.pos, vel: t.vel, range: 20000, heat: 0.35 } : { pos: t.pos, vel: t.vel }), dt);
+    for (const h of this.weapons.step(s, alive, this.selected, dt)) this.wound(h);
+    this.intercept();
+    this.incoming(s, dt);
+    this.strike(dt);
+    this.suffer(s, dt);
+    if (s.crashed) return;
+    const now = this.targets[this.selected];
+    // Aircraft come after the ground targets in the numbering.
+    const up = this.flying()[this.selected];
+    if (!up) this.picked = false;
+    if (!up || now && !this.picked && !(now.known && this.wanted(now)) && !this.maybe(now)) this.select(this.best(s));
+    if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
+    if (this.phase === 'strike') this.judge(s);
+  }
+
+  protected wound(h: Hit) {
+    const t = this.targets[h.target], k = PARTS[t.what], f = t.frame;
+    if (t.gone) return;
+    const att = fromHeadingPitch(t.heading, 0), off = inside(att, h.off ?? v3());
+    if (k.hard && (h.by === 'gun' || h.kind === 'ffar')) {
+      if (this.time - this.bounced > 12 && !h.wing && !h.pair) this.news = `${h.by === 'gun' ? 'The cannon does' : 'Rockets do'} nothing to ${t.what === 'runway' ? 'the runway' : t.what === 'dugtank' ? 'a dug-in tank' : t.what === 'bridge' ? 'the bridge' : 'a bunker'}. Use a ${t.what === 'dugtank' ? 'missile or ' : ''}bomb`;
+      this.bounced = this.time;
+      return;
+    }
+    if (h.by === 'gun') { f.round(off, h.way ? inside(att, h.way) : v3(0, 0, 1), k.round); if (t.what === 'tower') f.hold('fuselage', STUMP); }
+    else {
+      const all = force(h, !k.hard) / (k.hard ?? 1), at = h.kind === 'arm' && t.radar ? 'radar' : [...k.plan].filter(p => p.part !== 'fuselage' || k.plan.length === 1).sort((a, b) => len(sub(v3(...a.at), off)) - len(sub(v3(...b.at), off)))[0].part;
+      f.harm(at, all);
+      if (at !== 'fuselage' && f.has('fuselage')) f.harm('fuselage', all * (k.hard ? 1 : 0.8));
+    }
+    const by = h.pair ? 'pair' as const : h.wing ? 'wing' as const : h.by, how = h.pair ? this.guests!.squad.name : h.wing ? 'your wingman' : h.by === 'gun' ? 'cannon' : h.kind ? STORES[h.kind].many.replace(/s$/, '') : 'missile';
+    if (f.lost || f.faults.some((p: Part) => f.state(p) === 2)) { this.lose(t, how, by); return; }
+    if (h.by !== 'missile') return;
+    if (h.kind !== 'ffar') this.blast(t.pos, 24);
+    this.news = `${this.long(t)} hit, but not destroyed`;
+  }
+  /** What you would call it now. */
+  protected long(t: Mark) { return PARTS[t.what].long; }
+  /** It is gone. `by` is empty when something beside it blew up. */
+  protected lose(t: Mark, how: string, by: keyof BorderRaid['shot'] | '' = '') {
+    if (t.gone) return;
+    const name = this.long(t);
+    t.gone = true;
+    this.weapons.patch(t.pos);
+    t.goneAt = this.time;
+    t.vel = v3();
+    this.blast(t.pos, PARTS[t.what].blast);
+    if (by) { this.shot[by]++; if (by === 'wing') this.wing!.kills++; }
+    if (t.radar) { this.sees = false; this.aimed = 0; }
+    this.log.push(`${name} destroyed by ${how}`);
+    this.news = this.after(t, name);
+  }
+  /** The news when something is destroyed. */
+  protected after(_t: Mark, name: string) { return `${name} destroyed`; }
+
+  /** A large explosion hurts whoever is too close, you and Two alike. */
+  protected shockwave(s: Flight, pos: Vec3, reach: number) {
+    const share = (p: Vec3) => { const d = len(sub(p, pos)); return d < reach ? (1 - d / reach) ** 0.7 : 0; }, k = s.onGround ? 0 : share(s.pos), w = this.wing && !this.wing.down ? this.wing : null, two = w ? share(w.pos) : 0;
+    if (w && two > 0.1) w.hit(w.damage.burst(inside(w.body.att, sub(pos, w.pos)), two * 1.6, two * 0.35), this.roll());
+    if (k < 0.1) return;
+    const worse = this.damage.burst(inside(s.att, sub(pos, s.pos)), k * 1.6, k * 0.35);
+    this.struck++;
+    const news = this.damage.report(worse, this.roll());
+    if (this.damage.lost) { this.stop(s, 'You were too close to the explosion'); return; }
+    this.news = news ? `${news}. You are too close to the explosions` : 'You are too close to the explosions';
+    this.log.push('Hit by flying debris');
+  }
+
+  /** What smokes or burns, for the picture. */
+  get burning(): { x: number; y: number; z: number; size: number; heat?: number; solid?: number; tone?: number }[] { return this.targets.filter(t => t.gone ? true : t.frame.faults.length > 0).map(t => ({ ...t.pos, size: !t.gone ? 0.2 : this.fierce(t) ? 0.9 : 0.45 })); }
+  protected fierce(_t: Mark) { return false; }
+  /** What the last two minutes sound like. */
+  protected abstract get hurry(): string;
+  alert(s: Flight): string {
+    if (this.crew) return this.crew;
+    const m = this.threat(s), r = this.watched(s);
+    if (m) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, 'Get low, turn hard, drop chaff (H)')}`;
+    if (r && r.range < DEFENCE.range * 1.3) return `Radar sees you from ${r.clock} o'clock, ${(r.range / 1000).toFixed(1)} km. ${this.tip(s)}`;
+    if (this.phase === 'strike' && this.left < 120) return `${this.hurry} in ${Math.ceil(Math.max(0, this.left))} s`;
+    return s.onGround ? '' : this.plight;
+  }
+}

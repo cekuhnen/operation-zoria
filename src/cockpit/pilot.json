@@ -1,0 +1,9 @@
+{
+  "about": "The pilot's joints and bones in metres from the eye: x right, y up, z back. Used by the game and by tools/pilot, which sculpts the body in this pose. After a change, run tools/pilot/build.sh.",
+  "shoulder": [0.185, -0.255, 0.115], "upper": 0.325, "fore": 0.262,
+  "hip": [0.09, -0.645, 0.11], "ankle": [0.13, -0.77, -0.675], "thigh": 0.435, "shin": 0.43,
+  "onStick": [0.0627, 0.2206, 0.0436], "onThrottle": [-0.0125, 0.1066, 0.0536],
+  "elbow": { "right": [1, -0.65, 0.3], "left": [-0.44, -0.55, 0.7] }, "knee": [0.28, 1, 0],
+  "stick": [0, -0.61, -0.32], "pedal": { "at": [0.13, -0.735, -0.822], "tilt": -0.75 },
+  "rest": { "throttle": 0.6 }
+}

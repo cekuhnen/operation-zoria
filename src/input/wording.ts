@@ -1,0 +1,41 @@
+/** Whether the player uses the controls on the screen rather than the keyboard. */
+export const ways = { touch: false };
+
+/** Every sentence that names a key, said for a touch screen. Earlier rules win. */
+const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
+  // The tower, the wheels and the wingman
+  [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'],
+  [/\bPress G\b/g, 'Tap GEAR'], [/\bpress G\b/g, 'tap GEAR'], [/ \(G\)/g, ' (GEAR)'], [/\bPress J\b/g, 'Tap TWO'], [/\bJ brings\b/g, 'NEXT DRILL brings'], [/\bHold J\b/g, 'Hold TWO'], [/\bhold J\b/g, 'hold TWO'],
+  // The pages of the displays
+  [/\b[Pp]ress [06789] for ([^.(]*) \((\w+)\)/g, 'Tap $2 for $1'], [/\bPress Enter for the plan/g, 'Tap PLN for the plan'], [/\bPress 8 to\b/g, 'Tap THR to'], [/\bPress M to change the range of the map/g, 'Tap the map to change its range'],
+  [/changes on the AIR and GND pages: press 6 or 7/g, 'changes on the AIR and GND pages'],
+  [/\bPress Z\b/g, 'Tap the camera picture'], [/\bPress Tab\b/g, 'Tap x1'],
+  [/\bShift\+Q finds/g, 'A tap on the map finds'],
+  // Defence
+  [/\b(P|p)ress H\b/g, 'tap FLARES CHAFF'], [/\bPress O for the jammer/g, 'Tap JAM for the jammer'], [/press B for the afterburner/g, 'slide the throttle to BURN'],
+  // Power and brakes
+  [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],
+  [/hold W for more power/g, 'more throttle'], [/W gives more power, S less/g, 'set your power with the throttle on the left'],
+  [/Hold S for no power, and Space to brake/g, 'Throttle all the way down, and hold BRAKE'], [/hold S, and Space for the air brake/g, 'less throttle, and hold BRAKE'],
+  [/: hold S\b/g, ': less throttle'], [/Throttle back \(S\)/g, 'Throttle back'], [/with W and S\b/g, 'with the throttle'], [/A and D steer/g, 'the stick steers'],
+  // The stick. "Down arrow" and "Up arrow" are also the ways to move it.
+  [/\b(hold|tap) the (Down|Up) arrow/g, (_, how, way) => `${way === 'Down' ? 'pull the stick down' : 'push the stick up'}${how === 'tap' ? ' a little' : ''}`],
+  [/roll with (Left|Right)/g, (_, way) => `push the stick to the ${way.toLowerCase()}`], [/hold Left or Right/g, 'push the stick to one side'],
+  [/Let go of the arrow keys/g, 'Let go of the stick'],
+  // Weapons
+  [/U changes the weapon, Q the target/g, 'Tap WEAPON or TARGET to change'], [/Q changes the target, U the weapon/g, 'Tap TARGET or WEAPON to change'],
+  [/\bpress X for a picture/g, 'tap PHOTO for a picture'], [/\bPress X for a picture/g, 'Tap PHOTO for a picture'], [/\bX takes a picture/g, 'PHOTO takes a picture'],
+  [/\bhold X\b/g, 'hold LAUNCH'], [/LOCK: press X/g, 'LOCK: tap LAUNCH'], [/\bpress X\b/g, 'tap MARK'], [/ \(X\)/g, ' (MARK)'], [/\bX marks\b/g, 'MARK chooses'],
+  [/\bhold C\b/g, 'hold GUN'], [/ \(C\)/g, ' (GUN)'], [/ \(J\)/g, ' (TWO)'], [/ \(H\)/g, ''], [/ \(O\)/g, ' (JAM)'], [/ \(full stop\)/g, ' (on the AIR page)'],
+  [/\b(P|p)ress Q\b/g, 'tap TARGET'], [/\bQ switches between/g, 'STORE switches between'], [/\bQ (changes|for)\b/g, 'TARGET $1'],
+  [/\bPress E until STEER shows/g, 'Tap the steering window until it shows'], [/\bpress E to go home/g, 'tap the steering window to go home'],
+  [/Press any key or click/g, 'Tap'],
+];
+
+export function forTouch(text: string): string {
+  for (const [from, to] of RULES) text = text.replace(from, to as string);
+  // A rule may have put a small letter where a sentence begins.
+  return text.replace(/(^|[.\n] ?)(tap|pull|push)\b/g, (m: string) => m.replace(/[a-z]/, c => c.toUpperCase()));
+}
+/** The sentence as this player should read it. */
+export const said = (text: string) => ways.touch ? forTouch(text) : text;

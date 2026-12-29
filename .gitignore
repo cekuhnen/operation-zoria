@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+*.backup.*
+*.log
+
+# Study material from other games and makers: not ours to publish, and the game does not use it.
+Art/
+# Trial recordings. The game does not use them.
+voice-samples/
+# What a test once printed into a file by mistake.
+/undefined
+
+# This Mac only
+.claude/settings.local.json
+.claude/worktrees/

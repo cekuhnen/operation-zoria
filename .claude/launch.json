@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5199", "--strictPort"], "port": 5199 },
+    { "name": "built game", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview", "--", "--port", "5207", "--strictPort"], "port": 5207 },
+    { "name": "play", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--outDir", "node_modules/.play-build", "--port", "5210", "--strictPort"], "port": 5210 }
+  ]
+}

@@ -1,0 +1,191 @@
+import { type Quat, type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, qmul, qnorm, rotate, scale, smooth, v3 } from './math';
+import { FIELD, footing, landable, region } from './terrain';
+
+export const STEP = 1 / 60;
+export const G = 9.81;
+export const MASS = 16000;
+/** What fits into the tanks, as in a real Gripen E. */
+export const FUEL_MAX = 3400;
+/** Kilograms of fuel the engine burns each second. */
+export const fuelFlow = (power: number, burning: boolean) => 0.15 + power * 0.75 + (burning ? 5 : 0);
+const WING = 50, LIFT_SLOPE = 4.5, ALPHA_MAX = 0.4;
+/** How high the middle of the jet is when it stands on its wheels. */
+export const GEAR_HEIGHT = 2.4;
+/** Landing flaps come out by themselves with the gear, below about 270 knots: more lift at the same angle, a little more drag. */
+const FLAP_LIFT = 0.2, FLAP_DRAG = 0.012, FLAP_TIME = 3;
+export const FLAP_SPEED = 140;
+
+/** Seconds the landing gear takes to go in or to come out and lock. */
+export const GEAR_TIME = 6;
+
+/** Values the in-game tuning panel can change. */
+export const defaultTuning = {
+  rollRate: 3.2, maxG: 9, response: 3, dryThrust: 100, burnerThrust: 175, drag: 0.022, turnAssist: 1,
+};
+export type Tuning = typeof defaultTuning;
+
+export interface Controls {
+  pitch: number; roll: number; yaw: number; throttle: number;
+  burner: boolean; brake: boolean; gear: boolean;
+}
+/** Load and fuel: `mass` as a share of the jet without a load and with the usual fuel (that is 1, and less means lighter), `drag` as what the load adds to its drag (0 is none). */
+export interface Heft { mass: number; drag: number }
+export interface Flight {
+  time: number; pos: Vec3; vel: Vec3; att: Quat; rates: Vec3;
+  power: number; burning: boolean; fuel: number; heat: number;
+  alpha: number; g: number; stalled: boolean; onGround: boolean; flown: boolean;
+  /** Where the gear handle stands: true is down. */ gear: boolean; /** Where the wheels are, 0 locked in to 1 locked out. */ wheels: number; /** Landing flaps, 0 in to 1 out. */ flaps: number; crashed: string | null; touchdown: number;
+  /** Weight and drag. Without them the jet flies clean, whatever its fuel. */ load?: Heft;
+}
+
+export function createFlight(start: 'runway' | 'air'): Flight {
+  const air = start === 'air';
+  return {
+    time: 0,
+    pos: air ? v3(-4000, 1500, 14000) : v3(0, FIELD.elevation + GEAR_HEIGHT, FIELD.halfLength - 120),
+    vel: air ? v3(0, 0, -210) : v3(), att: fromHeadingPitch(0, 0), rates: v3(),
+    power: air ? 0.6 : 0, burning: false, fuel: FUEL_MAX, heat: 0.2,
+    alpha: 0, g: 1, stalled: false, onGround: !air, flown: air,
+    gear: !air, wheels: air ? 0 : 1, flaps: 0, crashed: null, touchdown: 0,
+  };
+}
+
+export type GearState = 'UP' | 'MOVING' | 'DOWN';
+/** UP and DOWN only once the gear is locked there. */
+export const gearState = (s: Pick<Flight, 'wheels'>): GearState => s.wheels >= 1 ? 'DOWN' : s.wheels <= 0 ? 'UP' : 'MOVING';
+
+export const axes = (q: Quat) => ({
+  right: rotate(q, v3(1)), up: rotate(q, v3(0, 1)), fwd: rotate(q, v3(0, 0, -1)),
+});
+export const headingOf = (f: Vec3) => (Math.atan2(f.x, -f.z) + Math.PI * 2) % (Math.PI * 2);
+
+/** The G that this stick, held centred, would keep: what holds the flight path. */
+export function neutralG(s: Flight, pitch: number, tune: Tuning = defaultTuning) {
+  const { up, fwd } = axes(s.att), speed = len(s.vel), climb = speed > 0.5 ? s.vel.y / speed : fwd.y, climbCos2 = 1 - clamp(climb, -1, 1) ** 2;
+  const assist = smooth(0.35, 0.55, up.y) * tune.turnAssist;
+  // Near level flight with the stick centred, ease the path back to horizontal. Not while coming down with the gear out: a landing keeps the descent you set.
+  const landing = s.gear && climb < -0.01;
+  // The nose is well above the path when slow. Counting that keeps a slow descent from flattening bit by bit.
+  const level = landing ? Math.sqrt(Math.max(0, climbCos2 * (1 - fwd.y ** 2))) : climbCos2;
+  const hold = Math.abs(pitch) < 0.02 && Math.abs(climb) < 0.05 && !landing ? -climb * 5 * assist : 0;
+  // Past 90 degrees of bank it still asks for G towards the canopy, so an inverted jet sinks unless you push.
+  return (assist > 0 ? up.y + (level / up.y - up.y) * assist : Math.abs(up.y)) + hold;
+}
+
+export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = STEP) {
+  if (s.crashed) return;
+  s.time += dt;
+  const heavy = s.load?.mass ?? 1, mass = MASS * heavy;
+  if (!s.onGround) s.gear = c.gear;
+  s.wheels = s.onGround ? 1 : clamp(s.wheels + (s.gear ? dt : -dt) / GEAR_TIME, 0, 1);
+
+  // Engines spool, burn fuel and heat up. Overheating or no fuel cuts the burner.
+  const lit = s.fuel > 0;
+  s.power += clamp((lit ? c.throttle : 0) - s.power, -dt * 0.5, dt * 0.5);
+  s.burning = lit && c.burner && s.power > 0.95 && s.heat < (s.burning ? 1 : 0.85);
+  const heatGoal = s.burning ? 1.15 : 0.2 + s.power * 0.45;
+  s.heat += (heatGoal - s.heat) * dt * (s.burning ? 0.035 : 0.07);
+  s.fuel = Math.max(0, s.fuel - fuelFlow(s.power, s.burning) * dt);
+
+  const { right, up, fwd } = axes(s.att);
+  const speed = len(s.vel);
+  const rho = 1.225 * Math.exp(-Math.max(s.pos.y, 0) / 9000);
+  const qS = 0.5 * rho * speed * speed * WING;
+  const forward = dot(s.vel, fwd);
+  const flapGoal = s.gear && !s.onGround && speed < FLAP_SPEED ? 1 : 0;
+  s.flaps += clamp(flapGoal - s.flaps, -dt / FLAP_TIME, dt / FLAP_TIME);
+  s.alpha = speed > 2 ? Math.atan2(-dot(s.vel, up), forward) : 0;
+  const beta = speed > 2 ? Math.atan2(dot(s.vel, right), Math.max(forward, 1)) : 0;
+
+  const over = Math.abs(s.alpha) - ALPHA_MAX;
+  const cl = FLAP_LIFT * s.flaps + (over <= 0 ? LIFT_SLOPE * s.alpha
+    : Math.sign(s.alpha) * LIFT_SLOPE * ALPHA_MAX * Math.max(0.3, 1 - over * 2.5));
+  const mach = speed / 320;
+  const cd = tune.drag * (1 + (s.load?.drag ?? 0)) + smooth(0.9, 1.15, mach) * 0.026 + 0.14 * cl * cl
+    + 0.025 * s.wheels + FLAP_DRAG * s.flaps + (c.brake && !s.onGround ? 0.07 : 0);
+  const thrust = lit
+    ? (s.burning ? tune.burnerThrust : s.power * tune.dryThrust) * 1000 * Math.pow(rho / 1.225, 0.7) : 0;
+
+  const dir = speed > 0.5 ? scale(s.vel, 1 / speed) : fwd;
+  const liftDir = norm(cross(right, dir));
+  const lift = qS * cl, side = -beta * qS;
+  const acc = v3();
+  for (const k of ['x', 'y', 'z'] as const) {
+    acc[k] = (liftDir[k] * lift + right[k] * side - dir[k] * qS * cd + fwd[k] * thrust) / mass;
+  }
+  s.g = s.onGround ? 1 : dot(acc, up) / G;
+  acc.y -= G;
+
+  if (s.onGround) { roll(s, c, acc, dt); return; }
+
+  // The wing carries only so much, so a heavy jet may pull fewer G and needs more speed to stay up. A light one may not pull more.
+  // Fly-by-wire: the stick asks for G. Centred, the jet holds its flight path.
+  const vSafe = Math.max(speed, 40);
+  const neutral = neutralG(s, c.pitch, tune);
+  // Full stick is the full limit at any bank: in a steep turn the wing holds up little of the weight, and that must not cost a whole G.
+  const wantG = neutral + c.pitch * (c.pitch > 0 ? Math.max(0, tune.maxG / Math.max(1, heavy) - neutral) : 3);
+  const wantAlpha = (wantG * mass * G - qS * FLAP_LIFT * s.flaps) / Math.max(qS * LIFT_SLOPE + thrust, 1);
+  const alphaCmd = clamp(wantAlpha, -0.15, ALPHA_MAX - 0.02);
+  s.stalled = speed < (58 - 4 * s.flaps) * Math.sqrt(heavy) || (wantAlpha > ALPHA_MAX * 1.02 && c.pitch < 0.3);
+
+  const pathPitch = dot(acc, liftDir) / vSafe;
+  const pathYaw = -dot(acc, right) / vSafe;
+  const goal = v3(
+    clamp(pathPitch + tune.response * (alphaCmd - s.alpha), -1.3, 1.3),
+    clamp(pathYaw - 2.5 * beta - c.yaw * 0.25, -0.8, 0.8),
+    -c.roll * tune.rollRate * clamp(speed / 160, 0.15, 1),
+  );
+  const blend = Math.min(1, dt * 8);
+  for (const k of ['x', 'y', 'z'] as const) {
+    s.rates[k] += (goal[k] - s.rates[k]) * blend;
+    s.vel[k] += acc[k] * dt;
+    s.pos[k] += s.vel[k] * dt;
+  }
+  s.att = qnorm(qmul(s.att, { x: s.rates.x * dt / 2, y: s.rates.y * dt / 2, z: s.rates.z * dt / 2, w: 1 }));
+
+  const ground = footing(s.pos.x, s.pos.z);
+  const reach = 1 + (GEAR_HEIGHT - 1) * s.wheels;
+  if (s.pos.y - reach <= ground) touch(s, ground);
+}
+
+function touch(s: Flight, ground: number) {
+  const { right, up, fwd } = axes(s.att);
+  const sink = -s.vel.y;
+  s.crashed = !landable(s.pos.x, s.pos.z) ? (ground <= 0 ? 'You hit the water' : 'You flew into terrain')
+    : s.wheels < 1 ? (s.gear ? 'Landed before the gear was locked' : 'Landed with the gear up')
+    : sink > 6 ? 'Touched down too hard'
+    : Math.abs(right.y) > 0.22 || up.y < 0 ? 'A wing hit the ground'
+    : fwd.y < -0.08 ? 'The nose hit first' : null;
+  if (s.crashed) { s.pos.y = Math.max(s.pos.y, ground + 1); s.vel = v3(); return; }
+  s.onGround = true;
+  // They fold at once on touchdown, so the jet stays down.
+  s.flaps = 0;
+  s.touchdown = sink;
+  s.pos.y = ground + GEAR_HEIGHT;
+  s.vel.y = 0;
+  s.rates = v3();
+}
+
+function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
+  const { fwd } = axes(s.att);
+  let speed = Math.hypot(s.vel.x, s.vel.z);
+  const steer = clamp(c.yaw + c.roll, -1, 1) * 0.6 * clamp(speed / 8, 0, 1) / (1 + speed / 25);
+  const heading = headingOf(fwd) + steer * dt;
+  const pitchGoal = speed > 45 && c.pitch > 0 ? c.pitch * 0.23 : 0;
+  const pitch = Math.asin(clamp(fwd.y, -1, 1));
+  s.att = fromHeadingPitch(heading, pitch + clamp(pitchGoal - pitch, -0.12 * dt, 0.16 * dt));
+
+  const hx = Math.sin(heading), hz = -Math.cos(heading);
+  const friction = (c.brake ? 4.5 : 0.2) * dt;
+  speed = Math.max(0, speed + (acc.x * hx + acc.z * hz) * dt - friction);
+  s.vel = v3(hx * speed, Math.max(0, acc.y * dt), hz * speed);
+  s.pos.x += s.vel.x * dt;
+  s.pos.z += s.vel.z * dt;
+  s.stalled = false;
+  if (!landable(s.pos.x, s.pos.z)) { s.crashed = region.road && Math.hypot(s.pos.x - region.road.x, s.pos.z - region.road.z) < 3000 ? 'Ran off the road' : 'Ran off the airfield'; s.vel = v3(); return; }
+  if (s.vel.y > 0) {
+    s.onGround = false;
+    s.flown = true;
+    s.pos.y += s.vel.y * dt + 0.01;
+  }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painted cockpit</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { background: #10201c; color: #e9e4d4; font: 14px/1.45 Menlo, Consolas, monospace; padding: 18px; display: grid; gap: 14px; }
+    button { font: inherit; font-weight: bold; padding: 9px 14px; border: 0; background: #8ff0c4; color: #10201c; cursor: pointer; justify-self: start; }
+    canvas { width: 100%; max-width: 1200px; display: block; background: repeating-conic-gradient(#2f6f80 0 25%, #3c8294 0 50%) 0 0 / 28px 28px; }
+    pre { white-space: pre-wrap; }
+    :focus-visible { outline: 3px solid #ffb84d; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <p>The painted cockpit is taken from the 3D one, so that both always have the same shapes. These are the pictures as they would be now.</p>
+  <button id="save" type="button">Save to the game</button>
+  <p id="status" role="status"></p>
+  <pre id="numbers"></pre>
+  <main id="views"></main>
+  <script type="module" src="/src/editor/painting.ts"></script>
+</body>
+</html>

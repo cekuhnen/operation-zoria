@@ -1,0 +1,62 @@
+# Operation Zoria
+
+A jet sim for the browser in the tradition of the flight sims of around 1990. You fly a Gripen E along
+Europe's northern and eastern edge: air policing, interceptions, escorts, raids and three campaigns, over
+real terrain from Lofoten to Odesa. Built with TypeScript, [three.js](https://threejs.org) and Vite.
+
+An independent game, not made or endorsed by Saab or any armed force. Not for navigation.
+
+## Play
+
+Use a current desktop browser with a keyboard, a gamepad or a tablet. Each region loads its map the first
+time you fly there, between about 5 and 30 MB. All controls are listed in the game under **Controls**.
+Pilots, logs and campaigns are saved in your own browser only.
+
+Head tracking is optional and off at the start. The camera picture never leaves your device.
+
+## Run it yourself
+
+You need Node 26.
+
+```bash
+npm ci
+npm run dev
+```
+
+Then open http://localhost:5199. `npm run build` writes the finished game to `dist/`, and
+`npm run ipad` serves it to a tablet in the same Wi-Fi.
+
+| Command | What it does |
+|---|---|
+| `npx tsc --noEmit` | Checks the types |
+| `npx vitest run --exclude 'tests/*Flown*'` | The quick tests, which GitHub runs too |
+| `npx vitest run` | All tests, with whole missions flown by a computer pilot |
+
+## Put it online
+
+`.github/workflows/pages.yml` checks every push to `main` and publishes it with GitHub Pages. Switch
+Pages on once: **Settings > Pages > Source: GitHub Actions**.
+
+## Where things are
+
+| Folder | Contents |
+|---|---|
+| `src/sim` | Flight, weapons, missions and campaigns. Needs no browser, so tests can fly it |
+| `src/render` | The 3D world, aircraft and rooms |
+| `src/cockpit`, `src/screens`, `src/input`, `src/audio` | Displays, menus, controls and sound |
+| `public/terrain` | Prepared terrain and maps, made with `tools/` |
+| `tests` | Tests |
+
+The design is described in [PROPOSAL.md](PROPOSAL.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
+
+## Data and credits
+
+- Terrain: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
+  2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations
+  in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of it.
+- Roads, railways, water, places and buildings: ©
+  [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License. The prepared
+  files `public/terrain/*-map.json`, `*-houses.bin`, `*-water.json` and `*-cover.bin` are under the same licence.
+- Land cover where OpenStreetMap has none: © ESA WorldCover project 2021, contains modified Copernicus Sentinel
+  data (2021) processed by the ESA WorldCover consortium, CC BY 4.0.
+- Head tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Face Landmarker model, Apache 2.0.

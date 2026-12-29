@@ -1,0 +1,256 @@
+import type { Airframe, Trail } from './airframe';
+import { heft } from './burden';
+import type { Flight } from './flight';
+import { LOAD_TIME, type Loadout, STORES, type Store } from './loadout';
+import { fighterAttitude } from './fighter';
+import { groundHeight, onWater } from './terrain';
+import { type Quat, type Vec3, len, scale, v3 } from './math';
+import { bent } from './trail';
+import type { Wisp } from './vapour';
+import { Radar } from './radar';
+import { type Help, SEEKERS, type Target, Weapons, keep } from './weapons';
+import type { Missile } from './weapons';
+import type { Hunt, Look, Wingman } from './wingman';
+import { CRASH, HOLE, type Scar, thin } from './scars';
+import { Structures } from './structures';
+import { type Loss, type Wreck, fall, wreckOf } from './wreck';
+
+export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean }
+/** Seconds until the last smoke of an explosion has gone. */
+const LINGER = { water: 14, air: 9, ground: 22 };
+/** Smoke, fuel or flames. `from` tells apart what streams from different places. */
+export interface Puff { pos: Vec3; age: number; kind: Trail['kind']; from: string }
+
+/** Aircraft with a crew that leave a wreck. Two and the pilot you escort have their own endings. */
+const MANNED = new Set<Wreck['kind']>(['su35', 'mig31', 'su24', 'su34', 'tp84', 'tu95', 'mig29', 'redmig29', 'f16', 'su25', 'redsu25', 'helo', 'hind']);
+
+/** Your own side's jets have their own fires. */
+const FRIENDS = new Set<Wreck['kind']>(['gripen', 'f35', 'f16', 'mig29', 'su25', 'hind']);
+
+/** Seconds that smoke hangs behind a damaged aircraft. */
+export const PLUME = 6;
+/** Leaking fuel: seconds that it is seen. */
+export const LEAK = { life: 1.6 };
+
+/** Seconds without Q after which it starts again with what your sensors hold. */
+const ROUND = 10;
+
+/** News in mid-mission: not yet known, going on, or over with a good or a bad end. */
+export type Twist = 'none' | 'waiting' | 'open' | 'won' | 'missed';
+
+// Its own, because border.ts leads back to this file.
+const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
+const a = (name: string) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+/** What every mission with weapons shares: choosing a target, launching, explosions and rearming on the ground. */
+export abstract class Armed {
+  readonly radar = new Radar();
+  readonly weapons: Weapons;
+  /** Plain sentences for the debrief. */
+  readonly log: string[] = [];
+  readonly blasts: Blast[] = [];
+  /** Smoke, fuel and flames behind damaged aircraft, yours included. */
+  readonly smoke: Puff[] = [];
+  /** What was shot down and has not reached the ground yet. */
+  readonly wrecks: Wreck[] = [];
+  /** Craters, burnt ground and crashed aircraft. They stay. */
+  readonly scars: Scar[] = [];
+  /** Buildings around that are not targets. */
+  readonly structures: Structures;
+  selected = 0;
+  /** Everyone who flies with you: Two, and on some missions Three. */
+  wings: Wingman[] = [];
+  /** Your wingman, if one flies with you. */
+  get wing(): Wingman | null { return this.wings[0] ?? null; }
+  set wing(w: Wingman | null) { this.wings = w ? [w] : []; }
+  /** Those still in the air. */
+  protected get flock() { return this.wings.filter(w => !w.down); }
+  /** One of them has destroyed something. */
+  protected scored(mate?: number) { const w = this.wings.find(q => q.who.mark === mate) ?? this.wing; if (w) w.kills++; }
+  time = 0;
+  /** A surprise in the air. It never decides the mission itself, only what the campaign gains or loses. */
+  twist: Twist = 'none';
+  failure = '';
+  /** Short news for the pilot, cleared when read. */
+  news = '';
+  private working = 0;
+  private blastId = 0;
+
+  constructor(load: Loadout, help: Help, protected what: string, private usual: Store = 'ir') { this.weapons = new Weapons(load, help, usual); this.weapons.tracks = this.radar.tracks; this.structures = new Structures(this.weapons); this.weapons.scenery.push(this.structures); }
+
+  /** Everything that can be attacked now, in order, with gaps for what is gone. */
+  protected abstract alive(): (Target | null)[];
+  /** How the wingman should rank a target: lower comes first. */
+  protected worth(_i: number) { return 1; }
+  get hunt(): Hunt { return { targets: this.alive(), yours: this.selected, one: i => this.one(i), menaces: s => this.menaces(s), worth: i => this.worth(i), flying: this.weapons.flying, rounds: this.weapons.bullets, kind: this.usual, seeker: SEEKERS[this.usual] }; }
+  /** Can Two attack this one if you say so? */
+  protected one(i: number): Target | null { const t = this.alive()[i]; return t && this.weapons.suits(this.usual, t) ? t : null; }
+  /** Who is attacking you now. */
+  protected menaces(_s: Flight): number[] { return []; }
+  /** What Two can recognise about your target, if anything is still open. */
+  inspect(): Look | null { return null; }
+  /** Which targets are still in the air, in order. */
+  protected abstract flying(): boolean[];
+  /** The target that is easiest to reach. */
+  protected abstract best(s: Flight): number;
+  protected refill() { return this.weapons.reload(); }
+  /** One more job for the ground crew once the weapons are loaded. Returns the news, or nothing when all is done. */
+  protected extraJob(): string { return ''; }
+  protected get ready() { return this.weapons.full; }
+
+  /** Where Q has been on this round, where it stopped, and when. */
+  private round = { been: new Set<number>(), at: -1, time: 0 };
+  /** Move to the next target: first those your own sensors hold, then those only reported. A pause, or a choice made another way, starts a new round. */
+  next() {
+    const up = this.flying(), n = up.length, r = this.round;
+    if (this.selected !== r.at || this.time - r.time > ROUND) r.been.clear();
+    const order = up.map((_, i) => (this.selected + 1 + i) % n).filter(i => up[i] && i !== this.selected);
+    if (order.every(i => r.been.has(i))) r.been.clear();
+    r.been.add(this.selected);
+    const left = order.filter(i => !r.been.has(i)), to = left.find(i => this.radar.tracks[i]) ?? left[0];
+    if (to !== undefined) this.select(to);
+    r.at = this.selected; r.time = this.time;
+  }
+  /** Choose one target directly, as on a radar page. False if it cannot be chosen now. */
+  pick(i: number): boolean { if (!this.flying()[i]) return false; this.select(i); return true; }
+  /** Can this target be chosen now? */
+  offers(i: number) { return !!this.flying()[i]; }
+  /** Something of yours is on its way to the chosen target. */
+  protected get chasing() { return this.weapons.flying.some(m => !m.spent && !m.wing && m.target === this.selected); }
+  /** What the weapons are pointed at. */
+  get aim(): Target | null { return this.alive()[this.selected] ?? null; }
+  protected select(i: number) { if (i >= 0 && i !== this.selected) { this.selected = i; this.weapons.lock = 0; } }
+
+  /** The next weapon on board that fits the target. */
+  switch(): string {
+    const w = this.weapons;
+    if (w.empty) return 'No missiles or bombs left. Use the cannon, or land to rearm';
+    return w.cycle(this.alive()[this.selected]) ? `${STORES[w.kind].name.replace(/,.*/, '')} selected` : `Nothing else on board fits this ${this.what}`;
+  }
+
+  launch(s: Flight): string {
+    const w = this.weapons, t = this.alive()[this.selected], k = w.seeker, name = STORES[w.kind].name.replace(/,.*/, '');
+    if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
+    if (s.onGround) return 'You can only launch in flight';
+    if (!w.locked && !k.free) {
+      if (t && !w.suits(w.kind, t)) return `${name}: not for this ${this.what}. U changes the weapon, Q the target`;
+      if (k.glide) return `${name}: out of reach. Climb or get closer, and point roughly at the ${this.what}`;
+      if (w.kind === 'rdr' && !w.held(this.selected)) return !this.radar.emits ? 'Radar missiles need the radar. Switch it on (full stop) or use a heat seeker' : 'Your radar does not see the target. Turn towards it';
+      return `No lock. Point at the ${this.what} ${k.min > 1000 ? `from ${k.min / 1000} to` : 'within'} ${k.max / 1000} km and wait for the ring to close`;
+    }
+    // Too far for a plain bomb to fall there: hold the key and throw it.
+    if (w.prepare(s)) return w.toss!.low ? `Toss: keep holding. Fly at the ${this.what} and pull up when told` : 'Keep holding. The bomb drops by itself';
+    w.launch(s, this.selected);
+    this.launched(w.flying.at(-1)!);
+    // Stay on the target: only the pilot moves on to another one, or its end.
+    return '';
+  }
+  protected launched(_m: Missile) {}
+
+  protected stop(s: Flight, why: string) { s.crashed = why; s.vel = v3(); }
+  protected blast(pos: Vec3, size: number, vel?: Vec3) { this.explode({ pos: { ...pos }, size, vel: vel && { ...vel } }); }
+  /** A hole in the ground that nothing of yours made. */
+  protected crater(pos: Vec3, size: number) { this.explode({ pos, size }, 'gbu'); }
+  private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water'>, by?: Store, of?: Wreck['kind']) {
+    const land = groundHeight(b.pos.x, b.pos.z), ground = !b.water && b.pos.y - land < 4, id = this.blastId++;
+    this.blasts.push({ ...b, id, age: 0, ground });
+    // Water closes over everything.
+    if (!ground || land <= 0) return;
+    const hole = by && by in HOLE ? HOLE[by as keyof typeof HOLE] : 0;
+    this.scars.push({ id, pos: v3(b.pos.x, land, b.pos.z), what: of ? 'wreck' : hole ? 'crater' : 'burnt', ...(of ? { of } : {}), size: of ? CRASH[of].burnt : hole || b.size * 0.3, way: b.vel ? Math.atan2(b.vel.x, -b.vel.z) : id * 2.4, age: 0 });
+    thin(this.scars);
+  }
+  /** Something is shot down: it blows up at once, or falls and burns where it lands. */
+  protected wreck(key: string, kind: Wreck['kind'], frame: Airframe, f: { pos: Vec3; vel: Vec3; bank?: number; att?: Quat }, how: 'blast' | Loss, size: number, /** Where something large gives way, and how large the burst is there. Without it the burst is in its middle. */ at?: { pos: Vec3; size: number }) {
+    // A warhead leaves nothing of a drone. Of an aircraft that blows up, a burning wreck still comes down.
+    if (at) { this.blast(at.pos, at.size, f.vel); if (how === 'blast') how = 'break'; }
+    else if (how === 'blast') { this.blast(f.pos, size * 1.6, f.vel); if (!MANNED.has(kind)) return; how = 'break'; }
+    else this.blast(f.pos, size * (how === 'break' ? 0.6 : 0.25), f.vel);
+    const bank = f.bank ?? 0;
+    const side = this.wrecks.length % 2 ? -1 : 1;
+    // Torn tanks and hot engines mostly burn. Foam decoys have next to nothing in them that could, and Two's jet has its own fire.
+    if (how !== 'guidance' && kind !== 'decoy' && !FRIENDS.has(kind)) frame.fire ??= 0;
+    this.wrecks.push(wreckOf({ key, kind, frame, pos: f.pos, vel: f.vel, bank, att: f.att ?? fighterAttitude({ ...f, bank }), how, side, size }));
+  }
+  protected ageBlasts(dt: number) {
+    const thrown = this.weapons.thrown;
+    if (thrown) {
+      this.weapons.thrown = null;
+      if (thrown === 'past') this.news = `No bomb dropped: the ${this.what} was too far to the side`; else { this.launched(thrown); this.news = 'Bomb away. Turn away'; }
+    }
+    if (this.weapons.faded) { this.weapons.faded = false; this.news = 'Your missile ran out of speed. Fire from closer'; }
+    for (const b of this.weapons.bangs.splice(0)) { this.structures.blast(b.pos, b.size); this.explode({ pos: b.pos, size: b.size, water: onWater(b.pos.x, b.pos.z) && b.pos.y - groundHeight(b.pos.x, b.pos.z) < 3 }, b.by); }
+    this.collapse(dt);
+    for (const s of this.scars) s.age += dt;
+    for (const b of this.blasts) b.age += dt;
+    keep(this.blasts, b => b.age < LINGER[b.water ? 'water' : b.ground ? 'ground' : 'air']);
+    for (const p of this.smoke) p.age += dt;
+    keep(this.smoke, p => p.age < (p.kind === 'fuel' ? LEAK.life : PLUME));
+    for (const w of this.wrecks) {
+      this.stream(`wreck ${w.key}`, w.frame, w.pos, w.att, dt);
+      if (!fall(w, dt)) continue;
+      this.explode({ pos: { ...w.pos }, size: w.size * 1.4, vel: w.vel, water: groundHeight(w.pos.x, w.pos.z) <= 0 }, undefined, w.kind);
+    }
+    keep(this.wrecks, w => !w.down);
+  }
+
+  /** Buildings that were hit, and those that did not stand it. */
+  private collapse(dt: number) {
+    const s = this.structures;
+    s.step(dt);
+    for (const b of s.struck.splice(0)) if (b.ours) this.news = `Cease fire! That is our own ${b.name}`; else if (b.home !== undefined) this.news = `Cease fire! That is ${a(b.name)}`;
+    let homes = 0, last = '';
+    for (const b of s.ruined.splice(0)) {
+      this.blast(v3(b.pos.x, b.pos.y + 3, b.pos.z), b.bang ?? (b.make === 'fuel' ? 38 : 16));
+      if (b.home !== undefined) { homes++; last = b.name; continue; }
+      this.news = b.make === 'fuel' ? `The ${b.name} has blown up` : b.bang ? `The ${b.name} is destroyed` : `The ${b.name} is in ruins`;
+      this.log.push(b.ours ? `You destroyed our own ${b.name}` : `${b.name.replace(/^./, c => c.toUpperCase())} destroyed`);
+    }
+    if (homes) this.log.push(this.news = homes > 1 ? `${homes} civilian buildings were destroyed` : `${a(last).replace(/^./, c => c.toUpperCase())} was destroyed`);
+  }
+
+  /** Leave behind what comes out of a damaged aircraft: puffs of smoke, and fuel often enough to look like one stream. */
+  protected stream(who: string, frame: Airframe, pos: Vec3, att: Quat, dt: number) {
+    if (!frame.faults.length && frame.fire === null) return;
+    const now = (rate: number) => Math.floor(this.time * rate) !== Math.floor((this.time - dt) * rate), puff = now(18);
+    for (const t of frame.trails(pos, att)) {
+      const from = who + t.part;
+      if (t.kind !== 'fuel') { if (puff) this.smoke.push({ pos: t.pos, kind: t.kind, from, age: 0 }); continue; }
+      this.smoke.push({ pos: t.pos, kind: 'fuel', from, age: 0 });
+      // From one step to the next the leak itself shows where it is heading, the roll of the wing included.
+      const last = this.leaks.get(from), gap = last ? this.time - last.at : 0, fresh = gap > 0 && gap < dt * 1.5, vel = fresh ? scale(sub(t.pos, last!.pos), 1 / gap) : v3();
+      this.leaks.set(from, { pos: t.pos, vel, was: fresh && len(last!.vel) ? last!.vel : vel, at: this.time, dt });
+    }
+  }
+  /** Where each leak is, and how it moves now and moved a step ago. */
+  private leaks = new Map<string, { pos: Vec3; vel: Vec3; was: Vec3; at: number; dt: number }>();
+  /** The streams of fuel in the air, each as a line of points that ends at the leak. `late`: seconds that the picture is behind. */
+  mist(late = 0, from?: Vec3 | null): Wisp[][] {
+    const lines = new Map<string, Puff[]>();
+    for (const p of this.smoke) if (p.kind === 'fuel') { const l = lines.get(p.from); if (l) l.push(p); else lines.set(p.from, [p]); }
+    for (const leak of this.leaks.keys()) if (!lines.has(leak)) this.leaks.delete(leak);
+    return [...lines].map(([leak, line]) => {
+      const k = this.leaks.get(leak)!, back = Math.min(1, late / k.dt), age = (i: number) => line[i]?.age ?? 0;
+      // Between two steps the heading is blended as well, or the stronger curve would tremble.
+      return bent(line.map(p => p.pos), sub(k.pos, scale(k.vel, late)), sub(k.vel, scale(sub(k.vel, k.was), back)), from)
+        .map(p => { const n = Math.floor(p.i); return { x: p.x, y: p.y, z: p.z, age: age(n) + (age(n + 1) - age(n)) * (p.i - n), much: 1 }; });
+    });
+  }
+
+  /** Standing still after a landing refills everything. Returns true when the mission is over instead. */
+  protected rearm(s: Flight, dt: number, over: boolean): boolean {
+    // What is launched or burnt no longer weighs anything, and what the crew puts back does again.
+    s.load = heft(this.weapons.burden, 'gripen', s.fuel);
+    if (!(s.flown && s.onGround && len(s.vel) === 0)) { this.working = 0; return false; }
+    if (over) return true;
+    if (this.ready) return false;
+    this.working += dt;
+    if (this.working < LOAD_TIME.missile) return false;
+    this.working = 0;
+    this.news = this.refill() || this.extraJob();
+    this.log.push(this.news);
+    if (this.ready) this.news += '. Ready to go';
+    return false;
+  }
+  /** What the ground crew is doing, if anything. */
+  protected get crew() { return this.working > 0 ? `Ground crew at work: next in ${Math.ceil(LOAD_TIME.missile - this.working)} s` : ''; }
+}

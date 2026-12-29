@@ -1,0 +1,1225 @@
+import { FOV, type View } from '../render/world';
+import { TANK, lowFuel } from '../sim/fuel';
+import { FLAP_SPEED, type Flight, axes, gearState, headingOf } from '../sim/flight';
+import { clamp, dot, len, rotate, v3, type Quat, type Vec3 } from '../sim/math';
+import { Damage } from '../sim/damage';
+import type { Jam } from '../sim/groundFire';
+import type { Threat } from '../sim/underFire';
+import { type Approach, NO_CUES, ON_SPEED, SAFE_REACH, approach, cues, lookAhead, needles, safeHeight, speedByAngle, steer, wrap180 } from '../sim/nav';
+import type { Fix, Other } from '../sim/intercept';
+import { type Throw, TOSS, cue } from '../sim/toss';
+import type { MissionPlan } from '../sim/plan';
+import { GUN, SPLASH, type Target, type Weapons, leadPath } from '../sim/weapons';
+import type { Radar } from '../sim/radar';
+import { groundHeight, heightSample, region, waypoints } from '../sim/terrain';
+import { Art } from './art';
+import { Room } from './room';
+import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onSight, sightGlass, straight, toScreen } from './seat';
+import { type Head, turned } from './head';
+import { type Ally, type Contact, type Spot, allies, gather, hueOf, marks, sourceWord, under } from './contacts';
+import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
+import { Sunbeam, sunInside } from './sunbeam';
+import { LAMPS, displayBox, displayPath, displayPoints, lampPositions, layout, onMirror } from './layout';
+import { Displays, EDGE, type Pane, SIZE, type Win, inner, pull, ringIn, room as roomFor } from './windows';
+import type { Waters } from '../render/waters';
+
+const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', GLASS = '#0b1a18';
+const FOCAL = 540 / Math.tan(FOV * Math.PI / 360);
+const DEG = 180 / Math.PI;
+export const MAP_KM = 200;
+const MAP_PX = 1000;
+const BOX = displayBox(layout.display.path);
+const GLASS_PATH = displayPath(displayPoints(layout.display.path));
+/** Spare rows above and below the panel, so it can shift under G without showing a gap. */
+const MARGIN = 24;
+const MAP_SCALES = [{ k: 0.0024, bar: 40 }, { k: 0.0048, bar: 20 }, { k: 0.0096, bar: 10 }, { k: 0.028, bar: 3 }];
+/** Where the foot of the throttle lever slides in the left view. The console is low, so at rest all of it is below the picture. */
+const LEVER = { from: [1159, 1469], to: [1756, 1469], size: 0.72 } as const;
+/** From the top of a window to the middle of its title. */
+const TITLE = 20;
+/** A hidden radar window stays this many seconds after you ask for one of its pages. */
+const CALLED = 10;
+const within = (p: Pane, x: number, y: number) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
+/** Where an arrow sits that points this way: between the numbers, below the heading scale and above the lowest lines. */
+const pointer = (a: number): [number, number] => [layout.hud.center[0] + Math.cos(a) * 104, layout.hud.center[1] + Math.sin(a) * (Math.sin(a) > 0 ? 140 : 84)];
+/** Sitting back makes everything smaller, so text grows a little where there is room for it. */
+let bigger = 1;
+const mono = (px: number) => `bold ${px * bigger}px Menlo, Consolas, monospace`;
+
+/** Draws scales and text of the head-up display in the plane of its glass, which leans. Takes the same stage coordinates as an upright display. */
+class Etched {
+  constructor(private c: CanvasRenderingContext2D) {}
+  at(x: number, y: number): [number, number] { const [cx, cy] = layout.hud.center, p = onSight(x - cx, y - cy); return [cx + p.x, cy + p.y]; }
+  move(x: number, y: number) { this.c.moveTo(...this.at(x, y)); }
+  line(x: number, y: number) { this.c.lineTo(...this.at(x, y)); }
+  arc(x: number, y: number, r: number, from: number, to: number) {
+    const n = Math.max(12, Math.ceil(Math.abs(to - from) * r / 8));
+    for (let i = 0; i <= n; i++) { const a = from + (to - from) * i / n, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (i) this.line(px, py); else this.move(px, py); }
+  }
+  box(x: number, y: number, w: number, h: number) { this.c.beginPath(); this.move(x, y); this.line(x + w, y); this.line(x + w, y + h); this.line(x, y + h); this.c.closePath(); this.c.stroke(); }
+  /** Letter by letter, so that each one leans as much as the glass does at its place. */
+  text(text: string, x: number, y: number) {
+    const { c } = this, [cx, cy] = layout.hud.center, step = c.measureText('0').width, wide = step * text.length;
+    const start = x - (c.textAlign === 'right' ? wide : c.textAlign === 'center' ? wide / 2 : 0) + step / 2;
+    c.save(); c.textAlign = 'center';
+    for (let i = 0; i < text.length; i++) if (text[i] !== ' ') {
+      const p = onSight(start + i * step - cx, y - cy);
+      c.save(); c.transform(p.size, 0, p.skew, p.tall, cx + p.x, cy + p.y); c.fillText(text[i], 0, 0); c.restore();
+    }
+    c.restore();
+  }
+}
+
+export interface Warnings { stall: boolean; terrain: boolean; gear: boolean }
+
+export function warnings(s: Flight): Warnings {
+  let terrain = false;
+  // Look along the flight path for ground in the next eight seconds.
+  if (!s.onGround && !s.gear) for (let t = 1; t <= 8 && !terrain; t++) {
+    terrain = s.pos.y + s.vel.y * t < groundHeight(s.pos.x + s.vel.x * t, s.pos.z + s.vel.z * t) + 25;
+  }
+  const height = s.pos.y - groundHeight(s.pos.x, s.pos.z);
+  return {
+    stall: s.stalled, terrain,
+    // Climbing away with the wheels in is right. With the handle down it only warns when there is no time left for the gear to lock.
+    gear: s.vel.y < 1 && (!s.gear || s.wheels < 1 && height < 60) && height < 250 && len(s.vel) < 110,
+  };
+}
+
+export type GearLamp = 'green' | 'red' | 'amber' | 'dark';
+/**
+ * The colour of the GEAR key: green when down, amber while it moves, dark when in, and red when it is down but should come up,
+ * because you climb away or fly too fast for it. `was` is the colour a moment ago: red stays until you come down slowly, so it never flickers.
+ */
+export function gearLamp(s: Flight, was: GearLamp): GearLamp {
+  const state = gearState(s);
+  if (state !== 'DOWN') return state === 'MOVING' ? 'amber' : 'dark';
+  if (s.onGround) return 'green';
+  const fast = len(s.vel) > FLAP_SPEED + (was === 'red' ? 5 : 10), climbing = was === 'red' ? s.vel.y > -1 : s.vel.y > 3 && s.pos.y - groundHeight(s.pos.x, s.pos.z) > 10;
+  return fast || climbing ? 'red' : 'green';
+}
+
+/** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
+export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
+
+export interface CockpitState { /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** The targets of this flight are on the ground or at sea. */ surface: boolean; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+  /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
+  fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
+    /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
+  /** Submarine hunt: buoys with the distance each has measured, the area to search, and where the next drop would land. */
+  sea?: { buoys: { pos: Vec3; heard: number | null }[]; area: { pos: Vec3; reach: number } | null; mark: Vec3 | null; store: 'buoy' | 'charge'; left: { buoy: number; charge: number }; friends: { pos: Vec3; vel: Vec3 }[] } | null;
+  /** Where a plain bomb or rocket would land, while one is selected, and for a rocket when. */
+  bomb?: Vec3 & { time?: number } | null;
+  /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
+  lens?: { wide: number; blind: string | null; late: boolean } | null;
+  /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
+  /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat;
+  /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
+  /** The sun as it reaches the jet: where it is, how strong, and its colour. */ sun?: { dir: Vec3; power: number; color: [number, number, number] } }
+
+const LEVEL: Quat = { x: 0, y: 0, z: 0, w: 1 };
+
+/** The painted panel with live instruments behind it and needles and lamps in front. */
+const SEA = [14, 42, 48], BRIGHT_SEA = [36, 78, 106];
+
+export class Cockpit {
+  private behind: CanvasRenderingContext2D;
+  private front: CanvasRenderingContext2D;
+  private panelCtx: CanvasRenderingContext2D;
+  private art = new Art(() => { this.panelFor = null; });
+  private map = drawMap(true);
+  private pixelated = true;
+  private panelFor: View | null = null;
+  /** The 3D cockpit. */
+  readonly room = new Room();
+  /** Use the 3D cockpit instead of the painting. The retro picture is too coarse for it and keeps the painting. */
+  deep = true;
+  /** True while the 3D cockpit is what you see from the seat. */
+  get seated() { return this.deep && !this.pixelated; }
+  /** How the pilot sees the stage: the scale, the height of the horizon, and how the head is turned. */
+  private seen = { zoom: 1, middle: layout.hud.center[1], q: LEVEL };
+  /** The point of the main display at this point of the stage, wherever the pilot looks. */
+  private onGlass(x: number, y: number): { x: number; y: number } | null {
+    if (!this.seated) return { x, y };
+    const p = straight(x, y, this.seen);
+    return p && toScreen(...p, this.room.head);
+  }
+  private gearKey: GearLamp = 'dark';
+  private cues = NO_CUES;
+  private beam = new Sunbeam();
+  private painted = '';
+  /** Where the mirrors are at this moment, on the 1920x1080 stage. Empty when you look elsewhere. */
+  mirrors: { x: number; y: number; w: number; h: number }[] = [];
+  /** Where the windows of the main display stand. */
+  readonly displays = new Displays();
+  private mapScale = 1;
+  private shift = 0;
+  /** Set to 1 when the jet is hit; the panel shakes and settles. */
+  jolt = 0;
+  /** How hard your own cannon shakes the cockpit around you, 0 to 1. The marks you aim with stay still. */
+  kick = 0;
+  waypoint = 0;
+  /** Steer to the mission contact instead of a waypoint. */
+  follow = false;
+  /** The page you chose for the left window. */
+  sensor: Page = 'air';
+  /** The page it shows now: a missile or damage brings up its own page for a while. */
+  shown: Page = 'air';
+  readonly pages = new Pages();
+  contacts: Contact[] = [];
+  /** Your own side, and the name of the one you want to find. It never changes what the weapons point at. */
+  allies: Ally[] = [];
+  ally: string | null = null;
+  private get found() { return this.allies.find(q => q.name === this.ally) ?? null; }
+  /** Whose call for help you have already followed. */
+  private answered = '';
+  /** Find the next of your own. The first press after a call for help goes to whoever called. After the last one, none. */
+  nextAlly(): Ally | null {
+    const caller = this.allies.find(q => q.trouble)?.name ?? '';
+    this.ally = caller && caller !== this.answered ? caller : this.allies[this.allies.findIndex(q => q.name === this.ally) + 1]?.name ?? null;
+    this.answered = caller;
+    return this.found;
+  }
+  /** Find this one, or stop if it is the one already. */
+  findAlly(name: string): Ally | null { this.ally = this.ally === name ? null : name; return this.found; }
+  /** Marks on the map that can be tapped. */
+  private onMap: Spot<Tap>[] = [];
+  private has: Record<Page, boolean> = { air: true, ground: true, threat: false, weapons: false, jet: true, ahead: true, plan: false };
+  private plan: MissionPlan | null = null;
+  /** The page to go back to from the plan. */
+  private left: Page = 'air';
+  /** Until when the threat page shows by itself, and whether you have put it away. */
+  private alarm = 0;
+  private hush = false;
+  /** A missile was on its way when the display was last drawn. */
+  private warned = false;
+  private whole = new Damage();
+  /** After a hit that breaks something, the damage page shows by itself until this time. */
+  private peek = 0;
+  private known = 0;
+  /** Where the panel is open for the target camera's picture, on the 1920x1080 stage. */
+  picture: { x: number; y: number; w: number; h: number } | null = null;
+  private lens: CockpitState['lens'] = null;
+  private lock = 0;
+  private contact: Fix | null = null;
+  private circles: { pos: Vec3; reach: number; deadly?: boolean }[] = [];
+  /** A hidden way in to the target. */
+  private lane: { x: number; z: number }[] | null = null;
+  private incoming: Threat[] = [];
+  private sea: NonNullable<CockpitState['sea']> | null = null;
+  private wings: { who: { voice: string }; pos: Vec3; vel: Vec3 }[] = [];
+  private convoy: { pos: Vec3; vel: Vec3 } | null = null;
+  private coast: CockpitState['coast'] = null;
+
+  constructor(behind: HTMLCanvasElement, panel: HTMLCanvasElement, front: HTMLCanvasElement) {
+    this.behind = behind.getContext('2d')!;
+    this.panelCtx = panel.getContext('2d')!;
+    this.front = front.getContext('2d')!;
+    panel.style.top = `${-MARGIN}px`;
+    panel.style.height = `${1080 + MARGIN * 2}px`;
+    this.setPixelated(true);
+  }
+
+  setPixelated(on: boolean) {
+    this.pixelated = on;
+    this.panelFor = null;
+    const size = (c: CanvasRenderingContext2D, w: number, h: number) => {
+      c.canvas.width = w; c.canvas.height = h * w / 1920;
+      c.setTransform(w / 1920, 0, 0, w / 1920, 0, 0);
+    };
+    size(this.behind, on ? 960 : 1920, 1080);
+    size(this.front, on ? 960 : 1920, 1080);
+    size(this.panelCtx, on ? 480 : 1920, 1080 + MARGIN * 2);
+  }
+
+  /** Call after the region changes. */
+  regionChanged(real: { mainRoads: number[][]; railways: number[][]; waters?: Waters | null; data: { places: [string, number, number, number][]; frontier?: number[][] } } | null) {
+    this.map = drawMap(true);
+    this.waypoint = 0;
+    this.places = real?.data.places.filter(p => p[1] < 2) ?? [];
+    const trace = (lines: number[][] = []) => { const p = new Path2D(); for (const [, ...r] of lines) for (let i = 0; i < r.length; i += 2) { if (i) p.lineTo(r[i], r[i + 1]); else p.moveTo(r[i], r[i + 1]); } return p; };
+    this.roads = trace(real?.mainRoads);
+    this.rails = trace(real?.railways);
+    this.frontier = trace(real?.data.frontier?.map(f => [0, ...f]));
+    this.waters = real?.waters ?? null;
+  }
+  private places: [string, number, number, number][] = [];
+  private roads = new Path2D();
+  private rails = new Path2D();
+  private frontier = new Path2D();
+  private waters: Waters | null = null;
+  /** Step through the waypoints, with the mission contact as one more stop when there is one. */
+  nextWaypoint(hasContact: boolean) {
+    if (this.follow) { this.follow = false; this.waypoint = 0; }
+    else if (hasContact && this.waypoint === waypoints().length - 1) { this.follow = true; return 'the contact'; }
+    else this.waypoint = (this.waypoint + 1) % waypoints().length;
+    return waypoints()[this.waypoint].name;
+  }
+  /** What the main display shows, for the training. */
+  get screen() { return { page: this.shown as string, map: this.mapScale, layout: this.displays.at }; }
+  nextMapScale() { this.mapScale = (this.mapScale + 1) % MAP_SCALES.length; }
+  /** The closest scale, for reading buoys. */
+  zoomIn(scale = MAP_SCALES.length - 1) { this.mapScale = scale; }
+
+  /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
+  edgeAt(x: number, y: number, reach = 18): Win | null {
+    const at = this.onGlass(x, y);
+    if (!at) return null;
+    ({ x, y } = at);
+    const now = this.displays.now;
+    return this.order.find(id => { const p = this.panes[id]; return p && now[id].on && Math.abs(BOX.x + inner(now[id]) - x) < reach && y > p.y - 10 && y < p.y + p.h + 10; }) ?? null;
+  }
+  /** Drag that edge to this point. */
+  dragEdge(id: Win, x: number, y: number) {
+    const at = this.onGlass(x, y);
+    if (!at) return;
+    ({ x } = at);
+    const a = pull(this.displays.now, id, x - BOX.x);
+    if (a) this.displays.set(a);
+  }
+  /** The window at this point of the display. The radar window may lie on top of others when it comes up by itself. */
+  private windowAt(x: number, y: number): Win | null { return this.order.find(id => { const p = this.panes[id]; return p && within(p, x, y); }) ?? null; }
+  /** What a tap at this point on the 1920x1080 stage touches: a part of the main display, or a mirror. */
+  partAt(x: number, y: number): Win | 'map' | 'mirror' | null {
+    const flat = this.seated ? straight(x, y, this.seen) : [x, y] as [number, number], glass = this.onGlass(x, y);
+    if (flat && onMirror(...this.seated ? fromRest(flat, this.room.head) : flat)) return 'mirror';
+    if (!glass) return null;
+    ({ x, y } = glass);
+    if (x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) return null;
+    return this.windowAt(x, y) ?? 'map';
+  }
+  /** What a tap on the main display chooses there: a page, a target or a weapon. */
+  touchAt(x: number, y: number): Tap | null {
+    const glass = this.onGlass(x, y);
+    if (!glass) return null;
+    ({ x, y } = glass);
+    const at = this.windowAt(x, y), inPage = at === 'page', tab = inPage && this.pages.tabAt(this.panes.page!, x, y);
+    if (tab) return { page: tab };
+    if (at && !inPage) return null;
+    if (inPage) this.called = true;
+    const hit = under(inPage ? this.pages.spots : this.onMap, x, y);
+    // On the map, a tap on the target you have already changes the range, as anywhere else.
+    return !hit || (!inPage && hit.chosen && !('ally' in hit.what)) ? null : hit.what;
+  }
+  /** Show a page of the left window. Returns why not, if this flight has no such page. */
+  show(page: Page): string {
+    if (!this.has[page]) return page === 'plan' ? 'This flight has no mission plan' : page === 'weapons' ? 'This flight carries no weapons' : 'Nobody shoots back on this flight';
+    // The same radar page again looks closely at the target.
+    if (page === 'air' || page === 'ground') this.pages.expand = this.shown === page && !this.pages.expand;
+    this.sensor = page; this.hush = this.warned; this.peek = 0; this.called = true;
+    return '';
+  }
+  /** Open the plan, or go back to the page before it. */
+  togglePlan(): string {
+    if (this.shown === 'plan' && this.panes.page) { this.show(this.left); this.pages.expand = false; return ''; }
+    if (this.sensor !== 'plan') this.left = this.sensor;
+    return this.show('plan');
+  }
+  nextPage() { const all = PAGES.filter(p => this.has[p.id]), i = all.findIndex(p => p.id === this.shown); this.pages.expand = false; this.show(all[(i + 1) % all.length].id); }
+  /** Change the range of the radar page that shows. Returns the new one in kilometres, or null if no radar page does. */
+  range(by: 1 | -1): number | null {
+    const page = this.shown;
+    if (!this.panes.page || page !== 'air' && page !== 'ground') return null;
+    this.pages.expand = false; this.called = true;
+    return this.pages.reach.step(page, by);
+  }
+  /** Is this point of the stage on the radar page? */
+  onRadar(x: number, y: number) { const at = this.onGlass(x, y); return !!at && (this.shown === 'air' || this.shown === 'ground') && this.windowAt(at.x, at.y) === 'page'; }
+  /** A new flight starts with the radar for its targets. */
+  fresh(page: Page) { this.sensor = this.shown = page; this.pages.expand = false; this.pages.reach.reset(); this.pages.ground.clear(); this.alarm = this.peek = this.known = this.stay = 0; this.hush = this.warned = this.called = false; }
+
+  /** How dark it is outside, 0 to 1. */
+  private dark = 0;
+  /** The windows as they were last drawn, on the 1920x1080 stage. Null while one does not show. */
+  private panes: Record<Win, Pane | null> = { page: null, steer: null, camera: null };
+  private readonly order: Win[] = ['page', 'steer', 'camera'];
+  /** You asked for a page while the radar window is hidden, and until when it stays. */
+  private called = false;
+  private stay = 0;
+  /** What the display showed last, so that it can be drawn again while you arrange it. */
+  private again: ((c: CanvasRenderingContext2D) => void) | null = null;
+  /** The main display on another canvas, with every window at its full size. The canvas shows only the glass. */
+  preview(c: CanvasRenderingContext2D) {
+    if (!this.again) return;
+    const k = c.canvas.width / BOX.w;
+    c.setTransform(k, 0, 0, k, -BOX.x * k, -BOX.top * k);
+    this.again(c);
+  }
+
+  /** One picture on the displays of the 3D cockpit, whatever cockpit the player has chosen. For the opening film. */
+  still(s: Flight, w: Warnings, o: CockpitState) {
+    const { deep, pixelated } = this; this.deep = true; this.pixelated = false;
+    try { this.draw(s, w, o); } finally { this.deep = deep; this.pixelated = pixelated; }
+  }
+  draw(s: Flight, w: Warnings, o: CockpitState) {
+    const room = this.seated ? this.room : null, away = room ? o.head.away * DEG : 0;
+    // In the 3D cockpit the head-up display fades into the helmet's own marks as the head turns.
+    const helmet = room ? clamp((away - 22) / 14, 0, 1) : 0, front = room ? away < 89 : o.view === 'front';
+    // The panel dips slightly under positive G and floats up under negative G.
+    const goal = clamp((s.g - 1) * 3 + this.jolt * 14 * Math.sin(s.time * 60), -20, 22);
+    this.jolt = Math.max(0, this.jolt - o.dt * 2.5);
+    this.shift += (goal - this.shift) * Math.min(1, o.dt * 6);
+    // Two beats that do not fit together, so that it trembles and does not swing.
+    const beat = this.kick * (0.6 * Math.sin(s.time * 101) + 0.4 * Math.sin(s.time * 163)), across = this.kick * (0.6 * Math.sin(s.time * 127 + 1) + 0.4 * Math.sin(s.time * 71));
+    const shift = room ? 0 : this.pixelated ? Math.round((this.shift + beat * 4) / 4) * 4 : this.shift + beat * 3;
+    const sun = o.sun && o.sun.power > 0.02 ? { ...o.sun, dir: sunInside(o.sun.dir, s.att) } : null;
+    if (!room) this.seen = { zoom: 1, middle: layout.hud.center[1], q: LEVEL };
+    this.panelCtx.canvas.style.display = room ? 'none' : '';
+    if (!room) this.paintPanel(o.view, o.throttle, sun);
+    this.mirrors = room ? front ? room.spots : [] : front ? (layout.mirrors ?? []).map(([x, y, w, h]) => ({ x, y: y + shift, w, h })) : [];
+    this.panelCtx.canvas.style.transform = `translateY(${shift}px)`;
+    this.picture = null;
+
+    const c = this.behind;
+    c.clearRect(0, 0, 1920, 1080);
+    this.front.clearRect(0, 0, 1920, 1080);
+    // At night the lettering on the panels glows.
+    const glow = this.art.glow(o.view), night = this.dark = clamp((0.75 - (o.light ?? 1)) / 0.3, 0, 1);
+    if (glow && night && !room) { this.front.globalAlpha = night; this.front.drawImage(glow, 0, shift, 1920, 1080); this.front.globalAlpha = 1; }
+    if (room) {
+      const middle = o.head.middle(layout.hud.center[1]), zoom = o.head.zoom, style = c.canvas.style;
+      this.seen = { zoom, middle, q: o.head.q };
+      style.transform = o.head.resting && zoom === 1 ? '' : turned(o.head.q, FOCAL, layout.hud.center[0], layout.hud.center[1], middle, FOCAL * zoom);
+      style.opacity = String(1 - helmet);
+      const marks = helmet * (1 - o.head.inside);
+      if (marks && o.gaze) { this.front.globalAlpha = marks; this.helmet(this.front, s, o, o.gaze, middle, FOCAL * zoom); this.front.globalAlpha = 1; }
+    } else if (c.canvas.style.transform || c.canvas.style.opacity) c.canvas.style.transform = c.canvas.style.opacity = '';
+    // The head sinks a little under G. The marks at infinity stay where they are; only the cockpit around them moves.
+    const sway = v3(o.head.lean.x + across * 0.0011, o.head.lean.y - this.shift * 0.0004 + beat * 0.002, o.head.lean.z), seat = { sway, sun, light: o.light ?? 1, throttle: o.throttle, stick: o.stick, firing: !!o.arms?.firing };
+    if (!front) {
+      if (room) room.update({ ...seat, picture: null, fresh: false });
+      else if (o.gaze) this.helmet(this.front, s, o, o.gaze);
+      return;
+    }
+    const heading = headingOf(axes(s.att).fwd);
+    // The ILS comes on by itself when HOME is selected, or when the gear is down on the approach.
+    const beam = s.onGround ? null : approach(s.pos, heading), land = beam && (s.gear || (!this.follow && this.waypoint === 0)) ? beam : null;
+    const contact = this.follow && !land ? o.fix : null;
+    this.contact = contact;
+    this.contacts = gather(o.radar, o.others, o.fix, o.selected, o.offers);
+    this.circles = o.circles ?? [];
+    this.lane = o.lane ?? null;
+    this.incoming = o.fight?.threats ?? [];
+    this.lens = land ? null : o.lens ?? null;
+    this.lock = o.arms?.lock ?? 0;
+    const onFire = o.fight?.damage.fire != null;
+    this.wings = (o.wings ?? []).filter(w => !w.down);
+    this.convoy = o.convoy ?? null;
+    this.allies = allies(this.wings, [...o.others, ...o.convoy ? [{ ...o.convoy, name: 'SHIP', side: 'friend' as const }] : [], ...(o.sea?.friends ?? []).map((h, i) => ({ ...h, name: `HELICOPTER ${i + 1}`, side: 'friend' as const }))], o.plan?.parties ?? []);
+    this.coast = o.coast ?? null;
+    this.again = c => { const { panes, onMap } = this, { spots } = this.pages; this.screens(c, s, heading, nav, null, o, 0, true); this.panes = panes; this.onMap = onMap; this.pages.spots = spots; };
+    const to = contact ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : waypoints()[land ? 0 : this.waypoint];
+    const nav = steer(s.pos, heading, to);
+    // In front of the posts of the glass, but behind the shield
+    const view = room ? c : this.front;
+    if (room) room.head = sway;
+    view.save(); view.beginPath(); view.rect(0, 0, 1920, room ? room.rim : lampPositions(layout.warningLamps)[0][1] - 12 + shift); view.clip();
+    // The marks are far away, but they are only seen through the glass.
+    view.beginPath(); for (const [x, y] of sightGlass(room ? sway : undefined)) view.lineTo(x, y + shift); view.closePath(); view.clip();
+    const back = room ? o.head.pose.back : 0;
+    bigger = 1 + 0.2 * back;
+    this.hud(view, s, nav.bearing, land);
+    if (o.arms) this.aim(view, s, o.arms, o.fix, o.bomb ?? null);
+    this.sea = o.sea ?? null;
+    if (o.sea) this.drop(view, s, o.sea, o.fix);
+    if (o.fight) this.fight(view, s, o.fight);
+    view.restore();
+    bigger = 1;
+
+    if (room) {
+      this.screens(room.main.c, s, heading, nav, land, o, back);
+      this.engine(room.engine.c, s, layout.sides!.engine); this.horizon(room.horizon.c, s, layout.sides!.horizon);
+      this.overlay(s, w, onFire, room);
+      room.update({ ...seat, picture: this.picture, fresh: true });
+      return;
+    }
+    c.save();
+    c.translate(0, shift);
+    // Slightly oversize: the painted bezel in front hides the edge, leaving no seam.
+    const glass = new Path2D(GLASS_PATH);
+    c.strokeStyle = c.fillStyle = GLASS; c.lineWidth = 16; c.stroke(glass); c.fill(glass);
+    c.clip(glass);
+    this.screens(c, s, heading, nav, land, o);
+    c.restore();
+    if (this.picture) (this.picture as { y: number }).y += shift;
+    if (layout.sides) { c.save(); c.translate(0, shift); this.engine(c, s, layout.sides.engine); this.horizon(c, s, layout.sides.horizon); c.restore(); }
+
+    this.front.save();
+    this.front.translate(0, shift);
+    this.overlay(s, w, onFire);
+    this.front.restore();
+  }
+
+  /** The main display: one map over the whole glass, and the windows on it where you have put them. While you arrange them, all show in full. */
+  private screens(c: CanvasRenderingContext2D, s: Flight, heading: number, nav: ReturnType<typeof steer>, land: Approach | null, o: CockpitState, back = 0, arranging = false) {
+    c.fillStyle = GLASS; c.fillRect(BOX.x, BOX.top, BOX.w, BOX.bottom - BOX.top); c.textBaseline = 'middle';
+    const damage = o.fight?.damage, harm = damage?.faults.reduce((n, p) => n + damage.state(p), 0) ?? 0;
+    if (harm > this.known) this.peek = s.time + 5;
+    this.known = harm;
+    // A missile on its way matters more than what it may break.
+    if (o.fight?.threats.length) this.alarm = s.time + 2; else if (s.time >= this.alarm) this.hush = false;
+    const soon = (until: number, most: number) => s.time < until && until - s.time <= most;
+    this.warned = soon(this.alarm, 2);
+    this.has.threat = !!o.fight; this.has.weapons = !!o.arms; this.plan = o.plan ?? null; this.has.plan = !!this.plan;
+    const shown = this.shown = o.fight && !this.hush && this.warned ? 'threat' : soon(this.peek, 5) ? 'jet' : this.has[this.sensor] ? this.sensor : 'air';
+    if (this.called) { this.called = false; this.stay = s.time + CALLED; }
+    const now = this.displays.now, onGlass = (p: Pane): Pane => ({ x: BOX.x + p.x, y: BOX.top + p.y, w: p.w, h: p.h });
+    // A hidden radar window comes up for a missile, after a bad hit, and when you ask for a page.
+    const page = now.page.on || (!arranging && (shown === 'threat' && this.warned || soon(this.peek, 5) || soon(this.stay, CALLED))) ? onGlass(now.page) : null;
+    if (page && !arranging) {
+      // Only as tall as its page needs to be. It stays at the edge of the glass where you have put it.
+      const tall = pageHeight(shown, page.w), low = tall === null ? page.h : Math.min(page.h, tall + TABS);
+      if (now.page.y > EDGE || now.page.y + now.page.h >= SIZE.h - EDGE) page.y += page.h - low;
+      page.h = low;
+    }
+    const data = now.steer.on ? onGlass(now.steer) : null, camera = now.camera.on && (arranging || this.lens || land) ? onGlass(now.camera) : null;
+    this.panes = { page, steer: data, camera };
+    bigger = 1 + 0.2 * back;
+    this.zone(c, { x: BOX.x, y: BOX.top, w: BOX.w, h: BOX.bottom - BOX.top }, () => this.mapZone(c, s, onGlass(roomFor(now)), heading, nav.bearing));
+    bigger = 1 + 0.06 * back;
+    if (data) this.pane(c, data, () => this.navZone(c, s, data, nav, land, o.throttle));
+    if (camera) this.pane(c, camera, () => { if (arranging) this.sample(c, camera); else if (land) this.ils(c, camera, land); else this.camera(c, this.lens!, camera, nav.turn); });
+    bigger = 1;
+    // The radar window comes last, because it may have to lie on top.
+    if (page) this.pane(c, page, () => {
+      const f = o.fight, pages = this.pages, found = this.contacts.some(q => q.chosen);
+      const state = { s, heading, radar: o.radar, lost: !!damage?.radarLost, contacts: this.contacts, friends: [...this.wings, ...o.sea?.friends ?? [], ...o.coast?.ships ?? []], allies: this.allies, ally: this.ally, arms: o.arms, aim: found ? o.aim : null, selected: o.selected ?? -1,
+        threats: f?.threats ?? [], watched: f?.watched ?? null, aimed: f?.aimed ?? 0, flares: f?.flares ?? null, jam: f?.jam ? { text: jamText(f.jam), state: f.jam.state } : null, damage: damage ?? this.whole, mates: (o.wings ?? []).flatMap(w => { const h = w.down ? { text: 'DOWN', bad: true } : w.damage.headline; return h ? [{ ...h, text: `${w.who.voice}: ${h.text}` }] : []; }) };
+      pages.spots = [];
+      if (shown === 'air' || shown === 'ground') pages.radar(c, page, state, shown, o.surface);
+      else if (shown === 'threat') pages.threat(c, page, state);
+      else if (shown === 'weapons') pages.weapons(c, page, state);
+      else if (shown === 'jet') pages.jet(c, page, state);
+      else if (shown === 'plan') pages.plan(c, page, this.plan!);
+      else this.profileZone(c, s, { ...page, h: page.h - TABS }, heading);
+      pages.tabs(c, page, shown, p => this.has[p]);
+    });
+    // A grip on the edge that can be dragged
+    c.fillStyle = MINT;
+    if (!arranging) for (const id of this.order) { const p = this.panes[id]; if (p && now[id].on) c.fillRect(BOX.x + inner(now[id]) - 3, p.y + p.h / 2 - 20, 6, 40); }
+  }
+  private pane(c: CanvasRenderingContext2D, p: Pane, body: () => void) {
+    c.fillStyle = '#0b1a18f2'; c.fillRect(p.x, p.y, p.w, p.h);
+    this.zone(c, p, body);
+    c.strokeStyle = DIM; c.lineWidth = 3; c.strokeRect(p.x, p.y, p.w, p.h);
+  }
+
+  /** Paint the frame, the throttle lever where your power is set, and the sun on top. Only when one of them has changed. */
+  private paintPanel(view: View, throttle: number, sun: CockpitState['sun'] | null) {
+    const at = view === 'left' ? Math.round(clamp(throttle, 0, 1) * 200) / 200 : 0, fine = (v: number) => Math.round(v * 150);
+    const key = [view, at, sun ? [fine(sun.dir.x), fine(sun.dir.y), fine(sun.dir.z), sun.power.toFixed(2), sun.color] : ''].join();
+    if (this.panelFor === view && key === this.painted) return;
+    const c = this.panelCtx, img = this.art.panel(view), lever = view === 'left' && this.art.get('lever');
+    c.clearRect(0, 0, 1920, 1080 + MARGIN * 2);
+    if (img) {
+      // The spare rows are a reflection of the painting's own edge.
+      const W = img.naturalWidth, H = img.naturalHeight, rows = MARGIN * H / 1080;
+      for (const [from, at] of [[0, MARGIN], [H - rows, 1080 + MARGIN * 2]]) { c.save(); c.translate(0, at); c.scale(1, -1); c.drawImage(img, 0, from, W, rows, 0, 0, 1920, MARGIN); c.restore(); }
+      c.drawImage(img, 0, MARGIN, 1920, 1080);
+    }
+    if (lever) {
+      c.save(); c.translate(LEVER.from[0] + (LEVER.to[0] - LEVER.from[0]) * at, LEVER.from[1] + (LEVER.to[1] - LEVER.from[1]) * at + MARGIN); c.rotate((at - 0.5) * 0.3);
+      c.drawImage(lever, -180 * LEVER.size, -430 * LEVER.size, 360 * LEVER.size, 460 * LEVER.size); c.restore();
+    }
+    if (sun) this.beam.paint(c, view, sun.dir, sun.power, sun.color, FOCAL, MARGIN);
+    this.panelFor = view;
+    this.painted = key;
+  }
+
+  /** Fuel and engine temperature as two bars. */
+  private engine(c: CanvasRenderingContext2D, s: Flight, [x, y, w, h]: [number, number, number, number]) {
+    c.fillStyle = GLASS; c.fillRect(x - 8, y - 8, w + 16, h + 16);
+    c.font = mono(20); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const fuel = s.fuel / TANK.full, tall = h - 72;
+    for (const [i, name, value, bad] of [[0, 'FUEL', fuel, lowFuel(s)], [1, 'TEMP', s.heat, s.heat > 0.85]] as const) {
+      const cx = x + w * (0.27 + i * 0.46), v = clamp(value, 0, 1);
+      c.fillStyle = MINT; c.fillText(name, cx, y + 18);
+      c.fillStyle = '#17342d'; c.fillRect(cx - 14, y + 34, 28, tall);
+      c.fillStyle = bad ? RED : MINT; c.fillRect(cx - 14, y + 34 + tall * (1 - v), 28, tall * v);
+      c.fillText(String(Math.round(v * 100)), cx, y + h - 18);
+    }
+  }
+
+  /** Backup horizon: sky, ground and a fixed jet symbol. */
+  private horizon(c: CanvasRenderingContext2D, s: Flight, [x, y, w, h]: [number, number, number, number]) {
+    const { right, up, fwd } = axes(s.att), k = 2.2, cx = x + w / 2, cy = y + h / 2;
+    const pitch = Math.asin(clamp(fwd.y, -1, 1)) * DEG, roll = Math.atan2(-right.y, up.y);
+    c.save(); c.beginPath(); c.rect(x - 8, y - 8, w + 16, h + 16); c.clip();
+    c.fillStyle = '#2f6f8f'; c.fillRect(x - 8, y - 8, w + 16, h + 16);
+    c.translate(cx, cy); c.rotate(-roll); c.translate(0, pitch * k);
+    c.fillStyle = '#7a5a38'; c.fillRect(-400, 0, 800, 800);
+    c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(-400, 0); c.lineTo(400, 0); c.stroke();
+    c.lineWidth = 3; c.beginPath();
+    for (const p of [-60, -40, -20, 20, 40, 60]) { c.moveTo(-18, -p * k); c.lineTo(18, -p * k); }
+    c.stroke(); c.restore();
+    c.strokeStyle = AMBER; c.lineWidth = 6; c.beginPath(); c.moveTo(cx - 48, cy); c.lineTo(cx - 18, cy); c.moveTo(cx + 18, cy); c.lineTo(cx + 48, cy); c.stroke();
+    c.fillStyle = AMBER; c.fillRect(cx - 4, cy - 4, 8, 8);
+  }
+
+  private zone(c: CanvasRenderingContext2D, p: Pane, body: () => void) {
+    c.save(); c.beginPath(); c.rect(p.x, p.y, p.w, p.h); c.clip(); body(); c.restore();
+  }
+
+  private hud(c: CanvasRenderingContext2D, s: Flight, steerTo: number, land: Approach | null) {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius;
+    const { right, up, fwd } = axes(s.att), g = new Etched(c);
+    const project = (d: Vec3): [number, number] | null => {
+      const depth = dot(d, fwd);
+      return depth < 0.2 ? null : [cx + FOCAL * dot(d, right) / depth, cy - FOCAL * dot(d, up) / depth];
+    };
+    const speed = len(s.vel) * 1.944, alt = s.pos.y * 3.281;
+    c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textBaseline = 'middle';
+
+    // Side arcs fill upward with speed (left) and altitude (right).
+    const arc = (left: boolean, fill: number) => {
+      const from = left ? 145 : 35, to = left ? 215 : -35, at = from + (to - from) * clamp(fill, 0, 1);
+      c.lineWidth = 3; c.beginPath(); g.arc(cx, cy, ARC, from / DEG, to / DEG); c.stroke();
+      c.lineWidth = 10; c.beginPath(); g.arc(cx, cy, ARC + 8, from / DEG, at / DEG); c.stroke();
+    };
+    arc(true, speed / 800); arc(false, alt / 40000);
+    c.font = mono(34);
+    c.textAlign = 'left'; g.text(speed.toFixed(0), cx - NUMBERS, cy - 62);
+    c.textAlign = 'right'; g.text(alt.toFixed(0), cx + NUMBERS, cy - 62);
+    c.font = mono(20);
+    g.text('FT', cx + NUMBERS, cy - 32); c.textAlign = 'left'; g.text('KT', cx - NUMBERS, cy - 32);
+    g.text(`${s.g.toFixed(1)} G`, cx - LINES, cy + 104);
+    c.textAlign = 'right'; g.text(`${(s.vel.y * 196.85 / 100 | 0) * 100} FPM`, cx + LINES, cy + 104);
+
+    // Heading arc along the top.
+    const heading = headingOf(fwd) * DEG, hy = cy + DIAL.down, r = DIAL.r;
+    c.textAlign = 'center'; c.lineWidth = 3;
+    for (let h = Math.ceil((heading - 40) / 10) * 10; h <= heading + 40; h += 10) {
+      const a = (h - heading - 90) / DEG, x = Math.cos(a), y = Math.sin(a), major = h % 30 === 0;
+      c.beginPath(); g.move(cx + x * r, hy + y * r); g.line(cx + x * (r + (major ? 16 : 8)), hy + y * (r + (major ? 16 : 8))); c.stroke();
+      if (major) g.text(String((h + 360) % 360).padStart(3, '0'), cx + x * (r + DIAL.label), hy + y * (r + DIAL.label));
+    }
+    // Amber bug: where to turn for the chosen waypoint. It rests at the arc's end when far off.
+    const bug = (clamp(wrap180(steerTo - heading), -42, 42) - 90) / DEG;
+    c.fillStyle = AMBER; c.beginPath(); g.arc(cx + Math.cos(bug) * (r + 4), hy + Math.sin(bug) * (r + 4), 9, 0, 7); c.fill();
+    c.fillStyle = MINT;
+    c.beginPath(); g.move(cx, hy - r + 4); g.line(cx - 9, hy - r + 18); g.line(cx + 9, hy - r + 18); c.fill();
+
+    // Horizon and pitch marks, conformal with the world, below the heading scale. Between the rows of numbers there is room for a long horizon.
+    c.save(); c.beginPath(); c.arc(cx, hy, r - 18, 0, Math.PI * 2); c.clip();
+    c.beginPath(); c.rect(cx - PITCH, cy - R, PITCH * 2, R * 2 - 50); c.rect(cx - 190, cy - 16, 380, 104); c.clip();
+    const flat = Math.hypot(fwd.x, fwd.z);
+    if (flat > 0.05) for (let p = -85; p <= 85; p += 5) {
+      const e = p / DEG, fx = fwd.x / flat, fz = fwd.z / flat;
+      const mid = project(v3(fx * Math.cos(e), Math.sin(e), fz * Math.cos(e)));
+      const side = project(v3(fx * Math.cos(e) - fz * 0.05, Math.sin(e), fz * Math.cos(e) + fx * 0.05));
+      if (!mid || !side) continue;
+      const a = Math.atan2(side[1] - mid[1], side[0] - mid[0]);
+      c.save(); c.translate(mid[0], mid[1]); c.rotate(a); c.lineWidth = p === 0 ? 4 : 3;
+      const inner = 34, outer = p === 0 ? 180 : p % 10 ? 48 : 60;
+      c.setLineDash(p < 0 ? [10, 8] : []); c.beginPath();
+      c.moveTo(-outer, 0); c.lineTo(-inner, 0); c.moveTo(inner, 0); c.lineTo(outer, 0); c.stroke();
+      if (p % 10 === 0 && p) c.fillText(String(Math.abs(p)), outer + 18, 0);
+      c.restore();
+    }
+    c.restore();
+    c.lineWidth = 3; c.beginPath(); c.moveTo(cx - 8, cy); c.lineTo(cx + 8, cy); c.moveTo(cx, cy - 8); c.lineTo(cx, cy + 8); c.stroke();
+    const path = len(s.vel) > 15 ? project(scaleTo(s.vel)) : null;
+    if (path) {
+      // Flight-path marker: a diamond with canard-like ticks.
+      const [x, y] = path; c.strokeStyle = AMBER; c.lineWidth = 4; c.beginPath();
+      c.moveTo(x, y - 11); c.lineTo(x + 11, y); c.lineTo(x, y + 11); c.lineTo(x - 11, y); c.closePath();
+      c.moveTo(x - 11, y); c.lineTo(x - 28, y + 6); c.moveTo(x + 11, y); c.lineTo(x + 28, y + 6); c.stroke();
+    }
+    this.attack(c, s, cx - 104, cy);
+    const { framed, plain } = marks(this.contacts, this.contact, !!land);
+    // A small open diamond on each contact in view, the same ones as on the radar page
+    for (const { pos: f } of this.wings) {
+      const m = project(scaleTo(v3(f.x - s.pos.x, f.y - s.pos.y, f.z - s.pos.z)));
+      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.strokeStyle = MINT; c.lineWidth = 3; c.beginPath(); c.arc(m[0], m[1], 14, 0, 7); c.stroke(); }
+    }
+    for (const f of plain) {
+      const m = project(scaleTo(v3(f.pos.x - s.pos.x, f.pos.y - s.pos.y, f.pos.z - s.pos.z)));
+      if (!m || Math.hypot(m[0] - cx, m[1] - cy) > R - 10) continue;
+      c.strokeStyle = hueOf(f); c.lineWidth = 3; c.beginPath();
+      if (f.side === 'friend') { c.arc(m[0], m[1], 14, 0, 7); c.stroke(); continue; }
+      c.moveTo(m[0], m[1] - 13); c.lineTo(m[0] + 13, m[1]); c.lineTo(m[0], m[1] + 13); c.lineTo(m[0] - 13, m[1]); c.closePath(); c.stroke();
+    }
+    // The one of your own you want to find: a ring with its name and range, or an arrow at the edge.
+    const mine = this.found;
+    if (mine) {
+      const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`;
+      c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textAlign = 'center';
+      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); }
+      else {
+        const a = Math.atan2(-dot(d, up), dot(d, right)), [x, y] = pointer(a);
+        c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(20, 0); c.lineTo(-8, 12); c.lineTo(-8, -12); c.closePath(); c.stroke(); c.restore();
+        c.font = mono(20); g.text(text, cx, cy + 165);
+      }
+    }
+    if (framed) {
+      // Open bracket around the contact, with its range in kilometres.
+      const d = v3(framed.pos.x - s.pos.x, framed.pos.y - s.pos.y, framed.pos.z - s.pos.z), mark = project(scaleTo(d));
+      if (mark && Math.hypot(mark[0] - cx, mark[1] - cy) < R - 10) {
+        const [x, y] = mark, small = ['DRONE', 'DECOY', 'JET'].includes(framed.name), k = Math.max(16, Math.min(small ? 34 : 70, (small ? 4 : 30) * FOCAL / len(d)));
+        c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3; c.beginPath();
+        for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); }
+        c.stroke(); c.textAlign = 'center'; c.fillText(`${(len(d) / 1000).toFixed(1)} KM`, x, y + k * 0.8 + 16);
+      }
+    } else if (land) {
+      const { localizer, glideslope, lined, sloped } = needles(land);
+      // Flight director: two separate bars, the upright one for left and right, the level one for up and down.
+      // Fly the small diamond to where they cross and it leads to the runway. Each turns green once the jet is on that part of the beam.
+      const ring = project(scaleTo(v3(land.target.x - s.pos.x, land.target.y - s.pos.y, land.target.z - s.pos.z)));
+      if (ring) {
+        // The nose rides high on approach, so the bars may go lower than the circle, down to the edge of the shield.
+        const x = clamp(ring[0], cx - 90, cx + 90), y = clamp(ring[1], cy - 78, cy + R + 40), heldX = x !== ring[0], heldY = y !== ring[1];
+        c.lineWidth = 5;
+        const bar = (on: boolean, off: boolean, x1: number, y1: number, x2: number, y2: number) => { c.strokeStyle = on ? MINT : AMBER; c.setLineDash(off ? [12, 8] : []); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+        // Each bar keeps its place along its own length, so only its own error moves it.
+        bar(lined, heldX, x, cy - 84, x, cy + R + 40);
+        bar(sloped, heldY, cx - PITCH, y, cx + PITCH, y);
+        c.setLineDash([]);
+      }
+      // Raw ILS: localizer below the middle, glideslope on the right. The diamonds show where the beam is.
+      const low = cy + 131, side = cx + 104;
+      c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 3;
+      for (const i of [-2, -1, 1, 2]) for (const [x, y] of [[cx + i * 40, low], [side, cy + i * 40]]) { c.beginPath(); g.arc(x, y, 5, 0, 7); c.stroke(); }
+      c.beginPath(); g.move(cx, low - 12); g.line(cx, low + 12); g.move(side - 12, cy); g.line(side + 12, cy); c.stroke();
+      for (const [x, y, on] of [[cx + localizer * 80, low, lined], [side, cy - glideslope * 80, sloped]] as const) { c.fillStyle = on ? MINT : AMBER; c.beginPath(); g.move(x, y - 11); g.line(x + 11, y); g.line(x, y + 11); g.line(x - 11, y); c.fill(); }
+      c.fillStyle = lined && sloped ? MINT : AMBER; c.textAlign = 'center'; g.text(`ILS ${land.sign} ${(land.distance / 1000).toFixed(1)} KM`, cx, cy - 95);
+    } else if (!s.onGround) {
+      const to = waypoints()[this.waypoint], ground = groundHeight(to.x, to.z);
+      const mark = project(scaleTo(v3(to.x - s.pos.x, ground - s.pos.y, to.z - s.pos.z)));
+      if (mark && Math.hypot(mark[0] - cx, mark[1] - cy) < R - 20) {
+        c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(mark[0] - 16, mark[1] + 10); c.lineTo(mark[0], mark[1] - 14); c.lineTo(mark[0] + 16, mark[1] + 10); c.closePath(); c.stroke();
+        c.fillText(to.name, mark[0], mark[1] + 26);
+      }
+    }
+  }
+
+  /** Angle of attack, only while it matters: a scale for landing, whose block is the right angle, and a bare number near the stall. */
+  private attack(c: CanvasRenderingContext2D, s: Flight, x: number, cy: number) {
+    const deg = s.alpha * DEG, g = new Etched(c);
+    const y = (d: number) => cy + 72 - clamp(d, 0, 24) / 24 * 120, show = this.cues = cues(s, this.cues);
+    c.textAlign = 'center';
+    if (show.stall) { c.fillStyle = RED; g.text(`AOA ${Math.round(deg)}`, x + 14, y(24) - 16); }
+    if (show.wheels) { c.fillStyle = AMBER; g.text('GEAR', x + 14, y(0) + 18); }
+    c.fillStyle = MINT;
+    if (!show.scale) return;
+    c.lineWidth = 3; c.strokeStyle = MINT; c.beginPath(); g.move(x, y(0)); g.line(x, y(ON_SPEED.high)); c.stroke();
+    c.strokeStyle = RED; c.beginPath(); g.move(x, y(ON_SPEED.high)); g.line(x, y(24)); c.stroke();
+    c.strokeStyle = MINT; g.box(x - 7, y(ON_SPEED.to), 14, y(ON_SPEED.from) - y(ON_SPEED.to));
+    const hue = deg > ON_SPEED.high ? RED : speedByAngle(deg) === 'good' ? MINT : AMBER, at = y(deg);
+    c.fillStyle = hue; c.beginPath(); g.move(x + 9, at); g.line(x + 25, at - 9); g.line(x + 25, at + 9); c.fill();
+    g.text(`AOA ${Math.round(deg)}`, x + 14, y(24) - 16);
+    if (s.flaps > 0) { c.fillStyle = s.flaps < 1 ? AMBER : MINT; g.text('FLAPS', x + 14, y(0) + 18); }
+    c.fillStyle = c.strokeStyle = MINT;
+  }
+
+  /** The map fills the glass. The jet is in the middle of `free`, the part between the windows. */
+  private mapZone(c: CanvasRenderingContext2D, s: Flight, free: Pane, heading: number, bearing: number) {
+    const panes = this.order.flatMap(id => this.panes[id] ?? []);
+    /** Lettering with a dark edge, so that it reads on land and on water. */
+    const label = (text: string, x: number, y: number) => {
+      // Names stay clear of the windows, and names of places under a window are left out.
+      const half = c.measureText(text).width / 2 + 6;
+      for (const p of c.textAlign === 'center' ? panes : []) {
+        if (y < p.y - 10 || y > p.y + p.h + 10 || x + half < p.x || x - half > p.x + p.w) continue;
+        if (x >= p.x && x <= p.x + p.w) return;
+        x = x < p.x ? p.x - half : p.x + p.w + half;
+      }
+      c.save(); c.strokeStyle = '#0b1a18'; c.lineWidth = 5; c.lineJoin = 'round'; c.setLineDash([]); c.strokeText(text, x, y); c.restore(); c.fillText(text, x, y); };
+    const { k, bar } = MAP_SCALES[this.mapScale], cx = free.x + free.w / 2, cy = free.y + free.h / 2;
+    const size = MAP_KM * 1000 * k, at = (x: number, z: number): [number, number] => [cx + (x - s.pos.x) * k, cy + (z - s.pos.z) * k];
+    const [mx, my] = at(-MAP_KM * 500, -MAP_KM * 500);
+    c.imageSmoothingEnabled = !this.pixelated;
+    // Beyond the surveyed square there is only open sea off Norway.
+    if (region.sea) { c.fillStyle = `rgb(${BRIGHT_SEA})`; c.fillRect(BOX.x, BOX.top, BOX.w, BOX.bottom - BOX.top); }
+    c.drawImage(this.map, mx, my, size, size);
+    c.save(); c.translate(cx - s.pos.x * k, cy - s.pos.z * k); c.scale(k, k);
+    if (this.waters) drawWaters(c, this.waters, 1 / k);
+    c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
+    c.strokeStyle = '#1c2422'; c.setLineDash([6 / k, 4 / k]); c.stroke(this.rails);
+    c.strokeStyle = '#c2452f'; c.lineWidth = 3 / k; c.setLineDash([14 / k, 5 / k, 3 / k, 5 / k]); c.stroke(this.frontier); c.setLineDash([]); c.restore();
+    // The scale stands in the lower right corner, or left of the windows that reach down there.
+    const len = bar * 1000 * k, low = panes.filter(p => p.y + p.h > BOX.bottom - 60).sort((a, b) => b.x - a.x);
+    let right = BOX.x + BOX.w - 20;
+    for (const p of low) if (p.x < right + 20 && p.x + p.w > right - Math.max(len, 70)) right = p.x - 20;
+    // At night the map is dimmed, so that it does not outshine the world outside.
+    if (this.dark) { c.fillStyle = `rgba(8, 18, 22, ${0.45 * this.dark})`; c.fillRect(BOX.x, BOX.top, BOX.w, BOX.bottom - BOX.top); }
+    // Towns always, villages only on the closest scale and only where there is room for the name.
+    c.font = mono(16); c.textAlign = 'center';
+    const taken: [number, number][] = waypoints().map(p => { const [x, y] = at(p.x, p.z); return [x, y + 24]; });
+    taken.push([right - len / 2, BOX.bottom - 32]);
+    for (const [name, size, px, pz] of this.places) {
+      const [x, y] = at(px, pz);
+      if (size > (this.mapScale >= 2 ? 1 : 0) || x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) continue;
+      c.fillStyle = '#fff'; c.fillRect(x - 3, y - 3, 6, 6);
+      if (this.mapScale === 0 || taken.some(([a, b]) => Math.abs(a - x) < 110 && Math.abs(b - y + 13) < 24) || waypoints().some(p => Math.hypot(p.x - px, p.z - pz) < 2500)) continue;
+      taken.push([x, y - 13]);
+      c.fillStyle = '#e9e4d4'; label(name.toUpperCase(), x, y - 13);
+    }
+    // A compass ring around the jet, with the same amber mark as the head-up display: where to turn.
+    const ring = ringIn(free);
+    c.strokeStyle = '#d9f5e8b0'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, ring, 0, 7);
+    for (let i = 1; i < 12; i++) { const u = Math.sin(i * Math.PI / 6), v = -Math.cos(i * Math.PI / 6); c.moveTo(cx + u * ring, cy + v * ring); c.lineTo(cx + u * (ring - (i % 3 ? 9 : 16)), cy + v * (ring - (i % 3 ? 9 : 16))); }
+    c.stroke();
+    const active = this.contact ? this.contact.pos : waypoints()[this.waypoint], [ax, ay] = at(active.x, active.z);
+    c.strokeStyle = AMBER; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(ax, ay); c.stroke(); c.setLineDash([]);
+    c.font = mono(20); c.textAlign = 'center';
+    waypoints().forEach((p, i) => {
+      const [x, y] = at(p.x, p.z);
+      c.fillStyle = !this.contact && i === this.waypoint ? AMBER : '#fff';
+      if (i === 0) c.fillRect(x - 4, y - 11, 8, 22);
+      else { c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x + 8, y); c.lineTo(x, y + 8); c.lineTo(x - 8, y); c.fill(); }
+      // Above its mark where the scale would cover it.
+      if (this.mapScale > 0 && Math.hypot(x - cx, y - cy) > 30) label(p.name, x, y + 24 > BOX.bottom - 62 && x + 60 > right - Math.max(len, 70) && x - 60 < right ? y - 24 : y + 24);
+    });
+    if (this.sea) {
+      const { area, buoys } = this.sea;
+      if (area) { const [x, y] = at(area.pos.x, area.pos.z); c.strokeStyle = AMBER; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(x, y, area.reach * k, 0, 7); c.stroke(); c.setLineDash([]); }
+      for (const b of buoys) {
+        const [x, y] = at(b.pos.x, b.pos.z);
+        c.fillStyle = c.strokeStyle = b.heard === null ? '#9fb3ad' : MINT; c.lineWidth = 3;
+        c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill();
+        if (b.heard !== null) { c.beginPath(); c.arc(x, y, b.heard * k, 0, 7); c.stroke(); }
+      }
+    }
+    if (this.lane) { c.strokeStyle = '#7cc4ff'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); this.lane.forEach((p, i) => { if (i) c.lineTo(...at(p.x, p.z)); else c.moveTo(...at(p.x, p.z)); }); c.stroke(); }
+    for (const o of this.circles) { const [x, y] = at(o.pos.x, o.pos.z); c.strokeStyle = o.deadly ? RED : AMBER; c.fillStyle = o.deadly ? '#ff6a4d1c' : '#ffb84d1c'; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(x, y, Math.max(13, o.reach * k), 0, 7); c.fill(); c.stroke(); c.setLineDash([]); }
+    if (this.coast) {
+      const { from, to } = this.coast.cable;
+      c.strokeStyle = '#7cc4ff'; c.lineWidth = 3; c.beginPath(); c.moveTo(...at(from.x, from.z)); c.lineTo(...at(to.x, to.z)); c.stroke();
+      for (const v of this.coast.ships) {
+        const [x, y] = at(v.pos.x, v.pos.z);
+        this.blip(c, x, y, v, MINT, 0.6);
+        // Names where there is room for them.
+        if (this.mapScale < 1 || Math.hypot(x - cx, y - cy) < 30 || taken.some(([a, b]) => Math.abs(a - x) < 100 && Math.abs(b - y - 22) < 22)) continue;
+        taken.push([x, y + 22]);
+        c.fillStyle = MINT; label(v.name, x, y + 22);
+      }
+    }
+    for (const h of this.sea?.friends ?? []) this.blip(c, ...at(h.pos.x, h.pos.z), h, MINT, 0.8);
+    // The one you steer to is drawn later, on top. While you steer elsewhere, the chosen target is still here, a little larger.
+    for (const f of marks(this.contacts, this.contact, true).plain) {
+      const [x, y] = at(f.pos.x, f.pos.z);
+      this.blip(c, x, y, f, hueOf(f), f.chosen ? 1 : 0.7);
+      if (f.trouble) { c.strokeStyle = AMBER; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 17, 0, 7); c.stroke(); }
+    }
+    const mine = this.found;
+    if (mine) {
+      const [x, y] = at(mine.pos.x, mine.pos.z);
+      c.strokeStyle = MINT; c.lineWidth = 3; c.setLineDash([3, 7]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(x, y, 19, 0, 7); c.stroke();
+    }
+    const own = this.allies.map(q => { const [x, y] = at(q.pos.x, q.pos.z); return { x, y, reach: 24, what: { ally: q.name }, chosen: q.name === this.ally }; });
+    this.onMap = this.contacts.flatMap((q): Spot<Tap>[] => { const [x, y] = at(q.pos.x, q.pos.z); return q.id === null || q.side === 'friend' ? [] : [{ x, y, reach: 24, what: { target: q.id }, chosen: q.chosen }]; }).concat(own);
+    for (const m of this.incoming) { const [x, y] = at(m.pos.x, m.pos.z); c.strokeStyle = RED; c.fillStyle = RED; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.lineTo(cx, cy); c.stroke(); c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+    if (this.convoy) {
+      const [x, y] = at(this.convoy.pos.x, this.convoy.pos.z);
+      this.blip(c, x, y, this.convoy, MINT);
+      if (this.mapScale > 0) { c.fillStyle = MINT; label('SHIP', x, y + 26); }
+    }
+    for (const w of this.wings) this.blip(c, ...at(w.pos.x, w.pos.z), w, MINT, 0.7);
+    // Who is who among your own side. The place to meet has its name too.
+    if (this.plan && this.mapScale > 0) {
+      const names = this.plan.parties.filter(q => q.side === 'friend' && q.pos && q.name !== 'SHIP').map((q): { name: string; pos: Vec3; trouble?: boolean } => ({ name: q.name, pos: q.pos!, trouble: q.trouble }));
+      if (this.contact?.source === 'FLY TO') names.unshift({ name: this.contact.name, pos: this.contact.pos });
+      c.font = mono(16); c.fillStyle = MINT; c.textAlign = 'center';
+      for (const q of names) {
+        const [x, y] = at(q.pos.x, q.pos.z), spot = [22, -22].map(d => y + d).find(v => !taken.some(([a, b]) => Math.abs(a - x) < 80 && Math.abs(b - v) < 18));
+        // Beside you there is no room for a name, and none is needed.
+        if (spot === undefined || Math.hypot(x - cx, y - cy) < 34 || x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) continue;
+        taken.push([x, spot]); c.fillStyle = q.trouble ? AMBER : MINT; label(q.name, x, spot);
+      }
+    }
+    // A place to search is a circle already, so it gets no mark that looks like a target.
+    if (this.contact && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }));
+    c.save(); c.translate(cx, cy); c.rotate(heading);
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -17); c.lineTo(11, 12); c.lineTo(0, 6); c.lineTo(-11, 12); c.fill(); c.restore();
+    c.fillStyle = '#e9fff5'; c.textAlign = 'center';
+    label('N', cx, cy - ring);
+    c.save(); c.translate(cx, cy); c.rotate(bearing / DEG); c.fillStyle = AMBER; c.strokeStyle = '#0b1a18'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(0, -ring - 13); c.lineTo(10, -ring + 7); c.lineTo(-10, -ring + 7); c.closePath(); c.stroke(); c.fill(); c.restore();
+    c.fillStyle = '#e9fff5'; c.textAlign = 'right'; label(`${bar} KM`, right, BOX.bottom - 40);
+    c.fillRect(right - len, BOX.bottom - 24, len, 4);
+  }
+
+  /** Ammunition, the lead circle for the cannon, and the missile seeker's ring. */
+  private aim(c: CanvasRenderingContext2D, s: Flight, arms: Weapons, target: Fix | null, bomb: Vec3 & { time?: number } | null) {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
+    c.font = mono(20); c.fillStyle = MINT;
+    c.textAlign = 'left'; g.text(`GUN ${arms.rounds}`, cx - LINES, cy + 165);
+    c.textAlign = 'right'; g.text(`${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
+    if (arms.toss) this.toss(c, s, arms.toss);
+    else if (bomb) {
+      // A rocket flies for a few seconds, so a moving target has to be led.
+      const { rocket, wide = 1 } = arms.seeker, t = bomb.time ?? 0, off = target && Math.hypot(target.pos.x + target.vel.x * t - bomb.x, target.pos.z + target.vel.z * t - bomb.z);
+      this.cross(c, s, bomb, off !== null && off < SPLASH.full * wide + (rocket ? 5 : 0), rocket ? 'FIRE' : 'DROP');
+    }
+    if (!target || s.onGround) return;
+    // Missiles lock; bombs are simply close enough to drop.
+    const word = arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
+    const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
+    const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
+    const [x, y] = view(d), ahead = dot(d, fwd) > 0;
+    if (!ahead || Math.hypot(x - cx, y - cy) > R - 10) {
+      // Off the display: an arrowhead shows which way to turn.
+      const a = Math.atan2(-dot(d, up), dot(d, right));
+      c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = good ? RED : AMBER;
+      c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.fill(); c.restore();
+      // The seeker sees further to the side than this display does.
+      if (arms.locked) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
+    } else if (arms.lock > 0) {
+      c.strokeStyle = c.fillStyle = good ? RED : AMBER; c.lineWidth = 5;
+      c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + arms.lock * Math.PI * 2); c.stroke();
+      if (arms.locked) { c.textAlign = 'center'; c.fillText(word, x, y - 62); }
+    }
+    if (range > GUN.range * 1.8 || target.source === 'GROUND' || target.source === 'SEARCH' || !arms.rounds) return;
+    const mark = arms.aimed(target), path = leadPath(s, arms.led(mark)), lead = path[path.length - 1], ready = arms.onTarget(s, target);
+    if (path.some(p => dot(p, fwd) < 0.5)) return;
+    const [lx, ly] = view(lead), size = clamp(FOCAL * Math.tan(arms.cone(range, mark.reach)), 14, 60);
+    // The way it will fly until the rounds arrive, from the target to the rim of the circle. It bends as the target turns.
+    if (Math.hypot(x - lx, y - ly) > size) {
+      c.save(); c.beginPath(); c.arc(cx, cy, R - 10, 0, 7); c.clip();
+      c.strokeStyle = ready ? RED : MINT; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath();
+      path.map(view).filter(([px, py]) => Math.hypot(px - lx, py - ly) > size).forEach(([px, py], i) => { if (i) c.lineTo(px, py); else c.moveTo(px, py); });
+      c.stroke(); c.restore();
+    }
+    if (Math.hypot(lx - cx, ly - cy) > R - 10) return;
+    c.strokeStyle = c.fillStyle = ready ? RED : MINT; c.lineWidth = 4; c.setLineDash(range < GUN.range ? [] : [8, 8]);
+    c.beginPath(); c.arc(lx, ly, size, 0, 7); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.arc(lx, ly, 3, 0, 7); c.fill();
+    // While the trigger is held and the jet still brings the nose onto the mark, the cannon waits.
+    if (ready || arms.steered) { c.textAlign = 'center'; g.text(ready ? 'FIRE' : 'AIMING', cx, cy + 92); }
+  }
+
+  /**
+   * Throwing a bomb: an upright line towards the target to steer along, a bar on it that sinks to the flight path and
+   * touches it when the bomb leaves, and what to do now in large letters.
+   */
+  private toss(c: CanvasRenderingContext2D, s: Flight, t: Throw) {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c), word = cue(t);
+    const at = (climb: number): [number, number] | null => { const d = v3(Math.sin(t.heading) * Math.cos(climb), Math.sin(climb), -Math.cos(t.heading) * Math.cos(climb)), z = dot(d, fwd); return z < 0.2 ? null : [cx + dot(d, right) * FOCAL / z, cy - dot(d, up) * FOCAL / z]; };
+    const on = Math.abs(t.beside) < TOSS.miss, a = at(t.climb - 4 / DEG), b = at(t.climb + 9 / DEG), bar = at(t.climb + 8 / DEG * clamp((t.gap ?? 0) / 2000, 0, 1));
+    c.save(); c.beginPath(); c.arc(cx, cy, R - 10, 0, 7); c.clip();
+    c.strokeStyle = on ? MINT : AMBER; c.lineWidth = 4;
+    if (a && b) { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); }
+    if (a && b && bar) {
+      const lean = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, x = Math.cos(lean) * 26, y = Math.sin(lean) * 26;
+      c.lineWidth = 6; c.beginPath(); c.moveTo(bar[0] - x, bar[1] - y); c.lineTo(bar[0] + x, bar[1] + y); c.stroke();
+    }
+    c.restore();
+    const now = word === 'PULL UP';
+    if (now && Math.floor(s.time * 6) % 3 === 2) return;
+    c.font = mono(now ? 34 : 26); c.textAlign = 'center'; c.fillStyle = now ? RED : word === 'HOLD' || word.startsWith('PULL') ? MINT : AMBER;
+    g.text(word, cx, cy + 162);
+    c.font = mono(20);
+  }
+
+  /** Submarine hunt: what the helicopters still carry, the marker on the target, and the cross that marks a spot for them. */
+  private drop(c: CanvasRenderingContext2D, s: Flight, o: NonNullable<CockpitState['sea']>, target: Fix | null) {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
+    c.font = mono(20); c.textAlign = 'right';
+    for (const [i, what, name] of [[0, 'buoy', 'BUOY'], [1, 'charge', 'CHG']] as const) {
+      const on = o.store === what, text = `${name} ${o.left[what]}`, y = cy + 165 + i * 35;
+      // The frame shows which one is chosen; a dimmer colour would be lost against the water.
+      c.fillStyle = MINT; g.text(text, cx + LINES, y);
+      if (on) { c.strokeStyle = MINT; c.lineWidth = 3; const w = c.measureText(text).width + 16; g.box(cx + LINES + 8 - w, y - 15, w, 30); }
+    }
+    c.textAlign = 'left'; c.fillStyle = MINT; g.text(`HGT ${this.height(s)}`, cx - LINES, cy + 165);
+    if (s.onGround) return;
+    const view = (p: Vec3): [number, number] | null => { const d = v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z), z = dot(d, fwd); return z < 1 ? null : [cx + dot(d, right) * FOCAL / z, cy - dot(d, up) * FOCAL / z]; };
+    const t = target && view(target.pos);
+    if (target && (!t || Math.hypot(t[0] - cx, t[1] - cy) > R - 10)) {
+      const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), a = Math.atan2(-dot(d, up), dot(d, right));
+      c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = AMBER;
+      c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.fill(); c.restore();
+    }
+    if (o.mark) this.cross(c, s, o.mark, target?.source === 'SONAR' && Math.hypot(target.pos.x - o.mark.x, target.pos.z - o.mark.z) < 100, 'MARK');
+  }
+  /** A cross on the ground or water, tied to the flight path. Red when it covers the target. */
+  private cross(c: CanvasRenderingContext2D, s: Flight, at: Vec3, on: boolean | null, word = 'DROP') {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), d = v3(at.x - s.pos.x, at.y - s.pos.y, at.z - s.pos.z), z = dot(d, fwd);
+    if (z < 1) return;
+    const px = cx + dot(d, right) * FOCAL / z, py = cy - dot(d, up) * FOCAL / z;
+    // Below the display it waits at the lower edge, dashed.
+    const low = py > cy + R - 24, y = Math.min(py, cy + R - 24), x = clamp(px, cx - R + 30, cx + R - 30);
+    c.strokeStyle = c.fillStyle = on ? RED : MINT; c.lineWidth = 4; c.setLineDash(low ? [6, 6] : []);
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y - 14); c.moveTo(x - 16, y); c.lineTo(x + 16, y); c.moveTo(x, y - 14); c.lineTo(x, y + 14); c.stroke(); c.setLineDash([]);
+    // On the left of the line, wherever it leans: the climb rate on the right is long in a dive, and the warnings are just above.
+    if (on) { const down = 102, beside = cx + (x - cx) * clamp(down / Math.max(y - 14 - cy, 1), 0, 1); c.textAlign = 'right'; c.fillText(word, beside - 14, cy + down); }
+  }
+
+  /** Height above the ground in feet, rounded so it can be read at a glance. */
+  private height(s: Flight) { return Math.max(0, Math.round((s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281 / 10) * 10); }
+
+  /** What the pilot's helmet shows when looking away from the front: the essentials, and where everything is. */
+  private helmet(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, gaze: Quat, cy = 540, focal = FOCAL) {
+    const cx = 960, R = 330, right = rotate(gaze, v3(1, 0, 0)), up = rotate(gaze, v3(0, 1, 0)), fwd = rotate(gaze, v3(0, 0, -1)), nose = axes(s.att).fwd;
+    const see = (d: Vec3) => { const z = dot(d, fwd), x = dot(d, right), y = dot(d, up); return { ahead: z > 0.05 * len(d), x: cx + focal * x / Math.max(z, 1e-3), y: cy - focal * y / Math.max(z, 1e-3), angle: Math.atan2(-y, x) }; };
+    /** Mark a direction: a drawing where it is in view, or an arrow at the rim that says which way to turn the head. */
+    const mark = (d: Vec3, color: string, name: string, draw: (x: number, y: number) => void, drop = 0) => {
+      const p = see(d);
+      c.strokeStyle = c.fillStyle = color; c.lineWidth = 4; c.textAlign = 'center';
+      if (p.ahead && Math.hypot(p.x - cx, p.y - cy) < R) { draw(p.x, p.y); return; }
+      const x = cx + Math.cos(p.angle) * R, y = cy + Math.sin(p.angle) * R;
+      c.save(); c.translate(x, y); c.rotate(p.angle); c.beginPath(); c.moveTo(22, 0); c.lineTo(-10, 14); c.lineTo(-10, -14); c.fill(); c.restore();
+      if (name) c.fillText(name, x - Math.cos(p.angle) * 62, y - Math.sin(p.angle) * 32 + drop * Math.abs(Math.cos(p.angle)));
+    };
+    const to = (p: Vec3) => v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z);
+    c.font = mono(24); c.textBaseline = 'middle'; c.fillStyle = MINT;
+    c.textAlign = 'left'; c.fillText(`${(len(s.vel) * 1.944).toFixed(0)} KT`, 700, 130);
+    c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
+    c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
+    c.font = mono(20);
+    const items = [`HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    c.fillText(items.join('   '), cx, 166);
+    // The real horizon, broken in the middle
+    const flat = Math.hypot(fwd.x, fwd.z);
+    if (flat > 0.15) {
+      const e = (a: number) => see(v3((fwd.x * Math.cos(a) - fwd.z * Math.sin(a)) / flat, 0, (fwd.z * Math.cos(a) + fwd.x * Math.sin(a)) / flat));
+      const [a, b, d, g] = [-0.32, -0.12, 0.12, 0.32].map(e);
+      c.strokeStyle = MINT; c.lineWidth = 3; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.moveTo(d.x, d.y); c.lineTo(g.x, g.y); c.stroke();
+    }
+    mark(nose, MINT, 'NOSE', (x, y) => { c.beginPath(); c.arc(x, y, 13, 0, 7); c.moveTo(x - 30, y); c.lineTo(x - 13, y); c.moveTo(x + 13, y); c.lineTo(x + 30, y); c.stroke(); });
+    const mine = this.found;
+    if (mine) { const d = to(mine.pos), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`; mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); }, -40); }
+    if (o.fix) {
+      const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
+      mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 18); });
+    }
+    const f = o.fight;
+    if (f?.threats.length) { if (Math.floor(s.time * 8) % 2 === 0) f.threats.slice(0, 2).forEach((t, i) => mark(to(t.pos), RED, i ? '' : 'MISSILE', (x, y) => { const k = i ? 11 : 18; c.strokeRect(x - k, y - k, k * 2, k * 2); if (!i) c.fillText('MISSILE', x, y - 34); })); }
+    else if (f?.watched) { const word = watchWord(f.watched, f.aimed); mark(to(f.watched.pos), AMBER, word, (x, y) => { c.strokeRect(x - 14, y - 14, 28, 28); c.fillRect(x - 14, y + 14 - 28 * f.aimed, 28, 28 * f.aimed); c.fillText(word, x, y - 28); }, 26); }
+  }
+
+  /** Flares and chaff left, the jammer, damage once there is some, an amber arrowhead towards a radar that fills until it fires, and red ones towards missiles. */
+  private fight(c: CanvasRenderingContext2D, s: Flight, o: NonNullable<CockpitState['fight']>) {
+    const [cx, cy] = layout.hud.center, g = new Etched(c);
+    c.font = mono(20); c.textAlign = 'right'; c.fillStyle = o.flares ? MINT : AMBER; g.text(`FLR+CHF ${o.flares}`, cx + LINES, cy + 200);
+    if (o.jam) { c.fillStyle = o.jam.state === 'out' ? RED : o.jam.state === 'rest' || o.jam.state === 'weak' ? AMBER : MINT; g.text(jamText(o.jam), cx + LINES, cy + 235); }
+    const hurt = o.damage.headline;
+    if (hurt) { c.textAlign = 'left'; c.fillStyle = hurt.bad ? RED : AMBER; g.text(hurt.text, cx - LINES, cy + 200); }
+    if (o.low) { c.textAlign = 'left'; c.fillStyle = MINT; g.text(`HGT ${this.height(s)}`, cx - LINES, cy + 235); }
+    // One warning at a time: a missile matters more than the radar behind it.
+    const arrow = (around: number, size: number, draw: () => void) => {
+      const a = around - Math.PI / 2;
+      c.save(); c.translate(...pointer(a)); c.rotate(a); c.scale(size, size); draw(); c.restore();
+      return a;
+    };
+    const head = () => { c.beginPath(); c.moveTo(30, 0); c.lineTo(-14, 20); c.lineTo(-14, -20); c.closePath(); };
+    if (o.watched && !o.threats.length) {
+      c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 4; c.textAlign = 'center'; g.text(watchWord(o.watched, o.aimed), cx, cy + (o.watched.air ? 120 : 62));
+      arrow(o.watched.around, 1.15, () => {
+        // Filled from the tail: when it is full, the missile comes.
+        const k = clamp(o.aimed, 0, 1), w = 20 * (1 - k), x = -14 + 44 * k;
+        c.beginPath(); c.moveTo(-14, -20); c.lineTo(x, -w); c.lineTo(x, w); c.lineTo(-14, 20); c.fill();
+        head(); c.stroke();
+      });
+    }
+    if (!o.threats.length || Math.floor(s.time * 8) % 2) return;
+    const [first, other] = o.threats;
+    c.fillStyle = RED; c.textAlign = 'center'; g.text(`MISSILE ${(first.range / 1000).toFixed(1)}`, cx, cy + 62);
+    if (other) arrow(other.around, 0.6, () => { head(); c.fill(); });
+    const a = arrow(first.around, 1, () => { head(); c.fill(); });
+    if (first.level) { const [x, y] = pointer(a); c.fillText(first.level.toUpperCase(), x, y + 42); }
+  }
+
+  /** Things that move are arrows; things on the ground are squares. */
+  private blip(c: CanvasRenderingContext2D, x: number, y: number, f: { vel: Vec3 }, color: string, size = 1, turn = 0) {
+    if (len(f.vel) > 1) { this.arrow(c, x, y, Math.atan2(f.vel.x, -f.vel.z) - turn, color, size); return; }
+    c.strokeStyle = '#0b1a18'; c.lineWidth = 4; c.strokeRect(x - 8 * size, y - 8 * size, 16 * size, 16 * size); c.fillStyle = color; c.fillRect(x - 8 * size, y - 8 * size, 16 * size, 16 * size);
+  }
+  private arrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number, color: string, size = 1) {
+    c.save(); c.translate(x, y); c.rotate(angle); c.scale(size, size); c.fillStyle = color;
+    c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.strokeStyle = '#0b1a18'; c.lineWidth = 4; c.stroke(); c.fill(); c.restore();
+  }
+
+  /** Side-on slice of the ground ahead. Height and distance share one scale, so slopes, the jet's nose and the dashed flight path have their real angles. */
+  private profileZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, heading: number) {
+    const { x: x0, w } = p, left = x0 + 40, wide = w - 40, base = p.y + p.h - 24, tall = base - p.y - 50;
+    const range = lookAhead(s.pos.y, wide / tall), hx = Math.sin(heading), hz = -Math.cos(heading);
+    // The safe height looks further than the picture, so a mountain beyond it is no surprise.
+    const reach = Math.max(range, SAFE_REACH), safe = safeHeight(s.pos, heading, reach);
+    const y = (h: number) => base - h / range * wide;
+    c.fillStyle = '#173a4d'; c.fillRect(x0, p.y, w, p.h);
+    c.beginPath(); c.moveTo(x0, base + 60);
+    for (let i = 0; i <= 60; i++) {
+      const x = x0 + w * i / 60, d = (x - left) / wide * range; // A little of the ground behind the jet as well.
+      c.lineTo(x, y(groundHeight(s.pos.x + hx * d, s.pos.z + hz * d)));
+    }
+    c.lineTo(x0 + w, base + 60); c.closePath(); c.fillStyle = '#2f6b52'; c.fill(); c.strokeStyle = MINT; c.lineWidth = 4; c.stroke();
+    const jy = y(s.pos.y), { fwd } = axes(s.att);
+    c.lineWidth = 3; c.strokeStyle = DIM; c.beginPath(); c.moveTo(left, y(safe)); c.lineTo(x0 + w, y(safe)); c.stroke();
+    c.font = mono(15); c.textAlign = 'right'; c.fillStyle = MINT; c.fillText(`${Math.round(reach / 1000)} KM`, x0 + w - 12, y(safe) - 11);
+    const path = Math.atan2(s.vel.y, Math.max(Math.hypot(s.vel.x, s.vel.z), 1)), nose = Math.atan2(fwd.y, Math.hypot(fwd.x, fwd.z));
+    c.lineWidth = 4; c.strokeStyle = AMBER; c.setLineDash([10, 8]); c.beginPath(); c.moveTo(left, jy);
+    c.lineTo(left + Math.cos(path) * w * 2, jy - Math.sin(path) * w * 2); c.stroke(); c.setLineDash([]);
+    c.save(); c.translate(left, jy); c.rotate(-nose);
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(16, 0); c.lineTo(-12, -9); c.lineTo(-12, 9); c.fill(); c.restore();
+    const ty = p.y + TITLE;
+    c.fillStyle = GLASS; c.fillRect(x0, p.y, w, TITLE + 14);
+    c.font = mono(20); c.textAlign = 'left'; c.fillStyle = MINT; c.fillText(`AHEAD ${Math.round(range / 1000)} KM`, x0 + 12, ty);
+    c.textAlign = 'right'; c.fillStyle = s.pos.y < safe ? AMBER : MINT;
+    c.fillText(`SAFE ${Math.ceil(safe * 3.281 / 100) * 100}`, x0 + w - 12, ty);
+  }
+
+  private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number) {
+    const { x: x0, w } = p;
+    // Six lines fill the window, so a larger window has larger letters.
+    const radar = (s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281, gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
+    c.font = mono(size); c.textAlign = 'left';
+    const row = (i: number, name: string, value: string, color = MINT) => {
+      c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
+      c.fillStyle = color; c.fillText(value, x0 + at, y0 + i * gap, w - at - 48); // Long names stay clear of the power bar.
+    };
+    if (this.contact) {
+      const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
+      const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
+      row(0, sourceWord(t.source), t.name, AMBER);
+      row(1, 'DIST', `${t.source === 'IR' ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
+      row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
+      if (len(t.vel) > 1) {
+        // Heat alone tells neither speed nor exact height.
+        const warm = t.source === 'IR';
+        row(3, 'LEVEL', `${warm ? '~' : ''}${(t.pos.y * 3.281 / (warm ? 1000 : 1)).toFixed(0)}${warm ? '000' : ''} FT`);
+        row(4, 'SPEED', warm ? '--' : `${(len(t.vel) * 1.944).toFixed(0)} KT`);
+        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${(closing * 1.944).toFixed(0)} KT`);
+      } else {
+        row(3, 'HEIGHT', `${this.height(s)} FT`);
+        row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
+        row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+      }
+    } else {
+    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', waypoints()[this.waypoint].name, AMBER);
+    row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
+    row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
+    row(3, 'HEIGHT', `${radar.toFixed(0)} FT`);
+    const wheels = gearState(s);
+    row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
+    const speed = len(s.vel);
+    if (land) row(5, 'LAND', speed > 90 ? 'TOO FAST' : speed < 66 ? 'TOO SLOW' : wheels === 'DOWN' ? 'SPEED OK' : 'GEAR!', speed > 90 || speed < 66 || wheels !== 'DOWN' ? AMBER : MINT);
+    else row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+    }
+
+    const px = x0 + w - 36, tall = p.h - 30, py = p.y + 15;
+    c.fillStyle = '#17342d'; c.fillRect(px, py, 18, tall);
+    c.fillStyle = s.burning ? AMBER : MINT; c.fillRect(px, py + tall * (1 - s.power), 18, tall * s.power);
+    c.fillStyle = '#fff'; c.fillRect(px - 6, py + tall * (1 - throttle) - 2, 30, 4);
+  }
+
+  /** The crossed needles on the approach, in the window of the target camera. */
+  private ils(c: CanvasRenderingContext2D, p: Pane, land: Approach) {
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2, r = Math.min(p.w, p.h) / 2 - 16, { localizer, glideslope, lined, sloped } = needles(land), x = cx + localizer * (r - 14), y = cy - glideslope * (r - 14);
+    c.font = mono(18); c.textAlign = 'left'; c.fillStyle = DIM; c.fillText('ILS', p.x + 10, p.y + 17);
+    c.strokeStyle = DIM; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+    for (const i of [-1, -0.5, 0.5, 1]) for (const [a, b] of [[i, 0], [0, i]]) { c.beginPath(); c.arc(cx + a * (r - 14), cy + b * (r - 14), 3, 0, 7); c.fill(); }
+    c.lineWidth = 4;
+    c.strokeStyle = lined ? MINT : AMBER; c.beginPath(); c.moveTo(x, cy - r + 10); c.lineTo(x, cy + r - 10); c.stroke();
+    c.strokeStyle = sloped ? MINT : AMBER; c.beginPath(); c.moveTo(cx - r + 10, y); c.lineTo(cx + r - 10, y); c.stroke();
+    c.fillStyle = '#fff'; c.fillRect(cx - 4, cy - 4, 8, 8);
+  }
+
+  /** Stands for the camera's picture while you arrange the display: a target with the weapon locked on. */
+  private sample(c: CanvasRenderingContext2D, { x, y, w, h }: Pane) {
+    const cx = x + w / 2, cy = y + h / 2, k = Math.min(w, h * 1.4) / 26, kx = w * 0.26, ky = h * 0.3, n = 16;
+    c.fillStyle = '#4c5553'; c.fillRect(x, y, w, h);
+    // A fighter from behind: wings, body, two fins and two hot engines.
+    c.save(); c.translate(cx, cy); c.scale(k, k); c.fillStyle = '#a9b3af';
+    c.beginPath(); c.moveTo(-7, 0.5); c.lineTo(-1.8, -0.5); c.lineTo(-2.3, -3.4); c.lineTo(-1.9, -3.4); c.lineTo(-1, -0.9); c.lineTo(1, -0.9); c.lineTo(1.9, -3.4); c.lineTo(2.3, -3.4); c.lineTo(1.8, -0.5); c.lineTo(7, 0.5); c.lineTo(1.8, 0.9); c.lineTo(-1.8, 0.9); c.closePath(); c.fill();
+    c.fillStyle = '#fff'; for (const i of [-1, 1]) { c.beginPath(); c.arc(i * 1.1, 0.2, 0.75, 0, 7); c.fill(); }
+    c.restore();
+    c.strokeStyle = AMBER; c.lineWidth = 5; c.beginPath();
+    for (const i of [-1, 1]) for (const j of [-1, 1]) { c.moveTo(cx + i * (kx - n), cy + j * ky); c.lineTo(cx + i * kx, cy + j * ky); c.lineTo(cx + i * kx, cy + j * (ky - n)); }
+    c.stroke();
+    c.font = mono(18); c.textAlign = 'left'; c.fillStyle = MINT; c.fillText('EXAMPLE', x + 10, y + 17); c.textAlign = 'right'; c.fillStyle = AMBER; c.fillText('LOCK', x + w - 10, y + 17);
+  }
+
+  /** Opens the panel for the target camera and draws its marks. Without a picture it says why, and which way to turn. */
+  private camera(c: CanvasRenderingContext2D, lens: NonNullable<CockpitState['lens']>, { x, y, w, h }: Pane, turn: number) {
+    const cx = x + w / 2, cy = y + h / 2, small = Math.min(1, h / 196);
+    c.font = mono(18); c.textAlign = 'left';
+    if (lens.blind) {
+      c.fillStyle = DIM; c.fillText('CAMERA', x + 10, y + 17);
+      c.textAlign = 'center'; c.fillStyle = AMBER; c.fillText(lens.blind, cx, y + h - 18);
+      c.strokeStyle = DIM; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, 58 * small, 0, 7); c.stroke();
+      c.save(); c.translate(cx, cy); c.rotate(turn / DEG); c.scale(small, small); c.beginPath(); c.moveTo(0, -50); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.fill(); c.restore();
+    } else {
+      c.clearRect(x, y, w, h);
+      this.picture = { x, y, w, h };
+      const label = (text: string, at: number, color: string) => { c.fillStyle = '#0b1a18b0'; const wide = c.measureText(text).width + 12, left = at < 0 ? x + 2 : x + w - wide - 2; c.fillRect(left, y + 2, wide, 26); c.textAlign = 'left'; c.fillStyle = color; c.fillText(text, left + 6, y + 16); };
+      label(`${Math.max(1, Math.round(w / 2 / Math.tan(lens.wide / 2) / FOCAL))}X`, -1, MINT);
+      if (lens.late) label('LAST TARGET', 1, AMBER);
+      else {
+        // Four corners close in while the weapon locks on, then turn amber.
+        const locked = this.lock >= 1, kx = w * (0.36 - 0.1 * this.lock), ky = h * (0.36 - 0.06 * this.lock), n = 16;
+        c.strokeStyle = locked ? AMBER : MINT; c.lineWidth = locked ? 5 : 3; c.beginPath();
+        for (const i of [-1, 1]) for (const j of [-1, 1]) { c.moveTo(cx + i * (kx - n), cy + j * ky); c.lineTo(cx + i * kx, cy + j * ky); c.lineTo(cx + i * kx, cy + j * (ky - n)); }
+        c.stroke();
+        if (locked) label(this.contact?.side === 'unknown' ? 'UNKNOWN' : 'LOCK', 1, AMBER);
+      }
+    }
+  }
+
+  private overlay(s: Flight, w: Warnings, fire: boolean, room: Room | null = null) {
+    const c = room?.lamps.c ?? this.front, l = layout.warningLamps, spots = lampPositions(l);
+    const blink = Math.floor(s.time * 4) % 2 === 0;
+    const lit = [w.stall && blink, w.terrain && blink, w.gear && blink, fire && blink], gear = this.gearKey = gearLamp(s, this.gearKey);
+    // The GEAR key has a colour of its own. Only with the wheels in does it blink red as a warning, like the others.
+    const hues: string[] = lit.map(on => on ? RED : '');
+    if (gear !== 'dark') hues[2] = gear === 'green' ? '#4fc08a' : gear === 'red' ? RED : blink ? AMBER : '';
+    if (room) {
+      const key = hues.join();
+      if (key === room.lampsLit) return;
+      room.lampsLit = key; room.lamps.map.needsUpdate = true;
+      c.fillStyle = '#0d1012'; c.fillRect(room.lamps.x, room.lamps.y, room.lamps.w, room.lamps.h);
+    }
+    c.font = mono(20); c.textAlign = 'center'; c.textBaseline = 'middle';
+    LAMPS.forEach((name, i) => {
+      const [x, y] = spots[i], img = this.art.get(`lamp-${i + 1}`);
+      if (hues[i] === RED && img) { c.drawImage(img, x, y, l.w, l.h); return; }
+      if (hues[i]) { c.fillStyle = hues[i]; c.fillRect(x, y, l.w, l.h); }
+      else if (layout.painted?.lampNames) return;
+      // Tall letters, and nearly dark until there is something to say
+      c.save(); c.translate(x + l.w / 2, y + l.h / 2 + 1); c.scale(1, 1.3);
+      c.fillStyle = hues[i] ? '#1a1205' : '#456e5c'; c.fillText(name, 0, 0); c.restore();
+    });
+    const values: Record<string, [string, number]> = { fuel: ['FUEL', s.fuel / TANK.full], heat: ['TEMP', s.heat] };
+    for (const d of layout.dials) {
+      const [x, y] = d.center, [name, value] = values[d.id], r = d.radius;
+      c.strokeStyle = '#c9c3b2'; c.lineWidth = 4;
+      if (!layout.painted?.dialMarks) for (let i = 0; i <= 8; i++) {
+        const a = (d.minAngle + (d.maxAngle - d.minAngle) * i / 8 - 90) / DEG, from = i % 4 ? r - 16 : r - 24;
+        c.beginPath(); c.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from); c.lineTo(x + Math.cos(a) * (r - 6), y + Math.sin(a) * (r - 6)); c.stroke();
+      }
+      if (!layout.painted?.dialMarks) { c.fillStyle = '#c9c3b2'; c.fillText(name, x, y + 46); }
+      const a = (d.minAngle + (d.maxAngle - d.minAngle) * clamp(value, 0, 1)) / DEG;
+      c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = AMBER;
+      const needle = this.art.get(`needle-${d.id}`);
+      if (needle) { c.drawImage(needle, -100, -100, 200, 200); c.restore(); continue; }
+      c.beginPath(); c.moveTo(-5, 12); c.lineTo(-2, -r + 18); c.lineTo(2, -r + 18); c.lineTo(5, 12); c.fill();
+      c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fill(); c.restore();
+    }
+  }
+}
+
+const scaleTo = (v: Vec3) => { const k = 1 / (len(v) || 1); return v3(v.x * k, v.y * k, v.z * k); };
+
+/** Main rivers and lakes on a map drawn in metres. `pixel` is the size of one pixel. */
+export function drawWaters(c: CanvasRenderingContext2D, w: Waters, pixel: number) {
+  c.fillStyle = c.strokeStyle = '#3f86a6'; c.lineWidth = 2.5 * pixel; c.lineJoin = 'round';
+  // Nothing past the edge of the surveyed square.
+  c.save(); c.beginPath(); c.rect(-MAP_KM * 500, -MAP_KM * 500, MAP_KM * 1000, MAP_KM * 1000); c.clip();
+  c.fill(w.paths.lakes, 'evenodd'); c.stroke(w.paths.rivers); c.restore();
+}
+/** `bright` is for the cockpit, where the map lies under windows and symbols and should look like a chart in daylight. */
+export function drawMap(bright = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = MAP_PX;
+  const c = canvas.getContext('2d')!, img = c.createImageData(MAP_PX, MAP_PX), m = MAP_KM * 1000 / MAP_PX;
+  for (let j = 0; j < MAP_PX; j++) for (let i = 0; i < MAP_PX; i++) {
+    const h = heightSample((i - MAP_PX / 2) * m, (j - MAP_PX / 2) * m);
+    const [a, b, d] = region.sea ? [120, 450, 1e9] : [420, 800, 1300];
+    const rgb = bright ? h <= 0 ? BRIGHT_SEA : h < a ? [84, 114, 84] : h < b ? [106, 130, 94] : h < d ? [126, 130, 124] : [188, 194, 190] : h <= 0 ? SEA : h < a ? [31, 78, 60] : h < b ? [62, 108, 78] : h < d ? [112, 142, 100] : [186, 200, 172];
+    const k = (j * MAP_PX + i) * 4;
+    img.data[k] = rgb[0]; img.data[k + 1] = rgb[1]; img.data[k + 2] = rgb[2]; img.data[k + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  return canvas;
+}

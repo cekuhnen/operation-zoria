@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare the music</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { background: #10201c; color: #e9e4d4; font: 16px/1.5 Menlo, Consolas, monospace; padding: 32px 18px; display: grid; gap: 18px; max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 22px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button { font: inherit; font-weight: bold; min-height: 44px; padding: 9px 16px; border: 2px solid #8ff0c4; background: transparent; color: #8ff0c4; cursor: pointer; }
+    button[aria-pressed="true"] { background: #8ff0c4; color: #10201c; }
+    button:disabled { opacity: .5; cursor: default; }
+    input { width: 100%; accent-color: #8ff0c4; }
+    :focus-visible { outline: 3px solid #ffb84d; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <h1>Compare the intro music</h1>
+  <p>Both versions last 80 seconds and start the same. You can switch while they play; the position stays the same. The biggest difference is between 0:40 and 1:07.</p>
+  <div class="row">
+    <button id="now" type="button" aria-pressed="false" disabled>Earlier version</button>
+    <button id="dramatic" type="button" aria-pressed="false" disabled>In the intro now</button>
+    <button id="stop" type="button" disabled>Stop</button>
+    <button id="peak" type="button" disabled>Go to 0:35</button>
+  </div>
+  <label>Position <span id="time">0:00</span><input id="seek" type="range" min="0" max="80" step="1" value="0" disabled></label>
+  <p id="status" role="status">Preparing the music…</p>
+  <script type="module" src="/src/audio/compare.ts"></script>
+</body>
+</html>

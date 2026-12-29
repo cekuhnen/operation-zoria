@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listen to the jet</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { background: #10201c; color: #e9e4d4; font: 16px/1.5 Menlo, Consolas, monospace; padding: 32px 18px; display: grid; gap: 18px; max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 22px; } h2 { font-size: 16px; margin-bottom: 8px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button { font: inherit; font-weight: bold; min-height: 44px; padding: 9px 16px; border: 2px solid #8ff0c4; background: transparent; color: #8ff0c4; cursor: pointer; touch-action: manipulation; }
+    button[aria-pressed="true"], button:active { background: #8ff0c4; color: #10201c; }
+    label { display: block; }
+    input { width: 100%; accent-color: #8ff0c4; }
+    :focus-visible { outline: 3px solid #ffb84d; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <h1>Listen to the jet</h1>
+  <p>The same mix as in the game. Press any button to start.</p>
+  <section><h2>Engine and wind</h2>
+    <label>Throttle <span id="power-now"></span><input id="power" type="range" min="0" max="100" value="60"></label>
+    <label>Speed <span id="speed-now"></span><input id="speed" type="range" min="0" max="400" value="210"></label>
+    <div class="row">
+      <button id="burner" type="button" aria-pressed="false">Afterburner</button><button id="turn" type="button" aria-pressed="false">Hard turn</button>
+      <button id="outside" type="button" aria-pressed="false">From outside</button><button id="pass" type="button">Fly past</button><button id="silent" type="button" aria-pressed="false">Engine off</button>
+    </div></section>
+  <section><h2>Weapons</h2><div class="row">
+    <button id="gun" type="button">Cannon (hold)</button><button id="launch" type="button">Missile</button><button id="rockets" type="button">Rockets</button><button id="flare" type="button">Flares</button>
+  </div></section>
+  <section><h2>Hits and explosions</h2><div class="row">
+    <button id="round" type="button">One round hits you</button><button id="rounds" type="button">A burst hits you</button><button id="missile" type="button">A missile hits you</button><button id="crash" type="button">Crash</button>
+    <button id="b200" type="button">Explosion at 200 m</button><button id="b1500" type="button">At 1.5 km</button><button id="b5000" type="button">At 5 km</button>
+  </div></section>
+  <section><h2>Landing</h2><div class="row">
+    <button id="soft" type="button">Soft landing</button><button id="hard" type="button">Hard landing</button><button id="gear" type="button">Gear up or down</button>
+  </div></section>
+  <script type="module" src="/src/audio/listen.ts"></script>
+</body>
+</html>
