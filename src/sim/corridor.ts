@@ -64,7 +64,7 @@ export class Corridor extends Beachhead {
     for (const p of spots.splice(0, r.sleepers)) put('radar', p, 'sleeper');
     put('radar', spots.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cz) - Math.hypot(q[0] - cx, q[1] - cz))[0], 'reserve');
     this.site = v3(cx, groundHeight(cx, cz), cz);
-    const meet = v3(place.meet[0], 2600, place.meet[1]), l = Math.hypot(meet.x, meet.z);
+    const meet = v3(place.meet[0], FALK.height, place.meet[1]), l = Math.hypot(meet.x, meet.z);
     // They come from the mainland in the south-east, across your own way out.
     this.guests = new Pair(FALK, meet, norm(v3(-0.55, 0, -0.84)), 160 + l / 210);
     if (edge.jets !== undefined) this.guests.short(edge.jets);

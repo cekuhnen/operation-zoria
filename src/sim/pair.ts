@@ -32,12 +32,12 @@ export const PAIR = {
 export interface Squad {
   key: 'falk' | 'yavir' | 'kalyna' | 'haukka' | 'korp'; voice: Voice; name: string; kind: 'f35' | 'mig29' | 'f16' | 'gripen'; plan: Plan;
   /** Weapons under each jet, kilograms of fuel, and what both do to it. */ load: number; fuel: number; weigh(weapons: number, fuel: number): Heft;
-  /** Metres above the ground at the target. */ height: number;
+  /** Metres above the ground at the target. It follows from the job: low for those whom radars see from far away or who come as a surprise, high for fighters on patrol and for the F-35s, whom radars hardly see. */ height: number;
   /** How far away a radar sees one, and how far just after a launch. */ hidden: number; open: number;
   /** When they go in, with you and without you. */ together: string; alone: string;
 }
 /** Two Norwegian F-35s. They carry their radar hunters inside, and a radar sees one from far only while its doors are open. */
-export const FALK: Squad = { key: 'falk', voice: 'FALK', name: 'Falk', kind: 'f35', plan: F35, load: 2, fuel: 6000, weigh: lightning, height: 3200, hidden: 7500, open: 12000, together: 'We see you. Going in. Stay behind us until we call the corridor open', alone: 'We cannot wait any longer. Going in now' };
+export const FALK: Squad = { key: 'falk', voice: 'FALK', name: 'Falk', kind: 'f35', plan: F35, load: 2, fuel: 6000, weigh: lightning, height: 5200, hidden: 7500, open: 12000, together: 'We see you. Going in. Stay behind us until we call the corridor open', alone: 'We cannot wait any longer. Going in now' };
 /** Two Ukrainian MiG-29s from a field further south. Every radar sees them from far away. */
 export const YAVIR: Squad = { key: 'yavir', voice: 'YAVIR', name: 'Yavir', kind: 'mig29', plan: MIG29, load: 2, fuel: 3000, weigh: fulcrum, height: 2600, hidden: 14000, open: 14000, together: 'We see you. We take the radars, you take the airfield. Stay low until they are down', alone: 'We cannot wait any longer. Going for the radars now' };
 /** Two Ukrainian F-16s with long-range missiles, for the fighters. */

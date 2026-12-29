@@ -12,7 +12,7 @@ import { groundHeight } from '../sim/terrain';
 import { type Threat, said } from '../sim/underFire';
 import { SEEKERS, type Target, type Weapons } from '../sim/weapons';
 import { OUTLINES } from '../render/forms';
-import { type Ally, type Contact, type Spot, aspect, hueOf, outside, sourceWord } from './contacts';
+import { type Ally, type Contact, type Spot, aspect, flies, hueOf, outside, sourceWord } from './contacts';
 import { OUTLINE, drawSystems } from './systems';
 
 const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', FINE = '#1d4338', GLASS = '#0b1a18';
@@ -199,8 +199,8 @@ export class Pages {
   }
 
   /** The nose radar from above. In the air it shows how high things are; on the ground it paints the land as well. */
-  radar(c: CanvasRenderingContext2D, p: Box, o: PageState, kind: 'air' | 'ground', surface: boolean) {
-    const { s, heading, radar } = o, right = kind === 'ground' === surface, list = right ? o.contacts : [], t = list.find(q => q.chosen) ?? null;
+  radar(c: CanvasRenderingContext2D, p: Box, o: PageState, kind: 'air' | 'ground') {
+    const { s, heading, radar } = o, here = (q: { pos: Vec3; vel: Vec3 }) => flies(q) === (kind === 'air'), list = o.contacts.filter(here), t = list.find(q => q.chosen) ?? null;
     const see = (q: { pos: Vec3 }) => steer(s.pos, heading, { name: '', x: q.pos.x, z: q.pos.z });
     const where = t && see(t), rows = p.y + p.h - TABS;
     if (this.expand && t && where) { this.close(c, p, o, t, list, kind); return; }
@@ -233,8 +233,9 @@ export class Pages {
       if (k > 1 || outside(at.turn)) return null;
       const [x, y] = ray(a, k); this.mark(c, x, y, q, heading, hue, held, size); return [x, y];
     };
-    for (const f of o.friends) if ((f.pos.y - Math.max(0, groundHeight(f.pos.x, f.pos.z)) > 30) === (kind === 'air')) put(f, MINT, true, 0.75);
-    if (right) for (const m of o.arms?.flying ?? []) if (!m.spent) { const at = see(m), k = at.distance / 1000 / scale; if (k < 1) { c.fillStyle = '#fff'; c.beginPath(); c.arc(...ray(at.turn / DEG, k), 3.5, 0, 7); c.fill(); } }
+    for (const f of o.friends) if (here(f)) put(f, MINT, true, 0.75);
+    // Your missiles and bombs belong to the page with the target.
+    if (t || !o.contacts.some(q => q.chosen)) for (const m of o.arms?.flying ?? []) if (!m.spent) { const at = see(m), k = at.distance / 1000 / scale; if (k < 1) { c.fillStyle = '#fff'; c.beginPath(); c.arc(...ray(at.turn / DEG, k), 3.5, 0, 7); c.fill(); } }
     for (const q of [...list].sort((a, b) => +a.chosen - +b.chosen)) {
       const at = put(q, hueOf(q), q.held, q.chosen ? 1 : 0.8);
       if (!at) continue;
@@ -249,7 +250,7 @@ export class Pages {
     // Your own can be tapped too. That finds them and leaves the target alone.
     for (const f of o.allies) {
       const to = see(f), k = to.distance / 1000 / scale;
-      if ((f.pos.y - Math.max(0, groundHeight(f.pos.x, f.pos.z)) > 30) !== (kind === 'air') || k > 1 || outside(to.turn)) continue;
+      if (!here(f) || k > 1 || outside(to.turn)) continue;
       const [x, y] = ray(to.turn / DEG, k), chosen = f.name === o.ally;
       if (chosen) this.corners(c, x, y, MINT);
       if (chosen || f.live) this.spots.push({ x, y, reach: 26, what: { ally: f.name }, chosen });
@@ -270,12 +271,22 @@ export class Pages {
     c.font = mono(19);
     if (o.lost) { c.textAlign = 'center'; c.fillStyle = RED; c.fillText('RADAR LOST', cx, cy - r * 0.3); if (!radar.dead) { c.fillStyle = AMBER; c.fillText('INFRARED ONLY', cx, cy - r * 0.3 + 24); } }
     else if (s.onGround) { c.textAlign = 'center'; c.fillStyle = DIM; c.fillText('STANDBY', cx, cy - r * 0.3); }
-    this.about(c, p, o, t, list.length, kind);
+    this.about(c, p, o, t, list.filter(q => q.side !== 'friend').length, kind);
   }
   /** Two lines about the chosen target, and what the selected weapon says to it. */
   private about(c: CanvasRenderingContext2D, p: Box, o: PageState, t: Contact | null, n: number, kind: 'air' | 'ground') {
     const y = p.y + p.h - TABS - 36;
-    if (!t) { this.row(c, p, y + 10, n ? `${n} CONTACT${n > 1 ? 'S' : ''}, NONE CHOSEN` : 'NO CONTACT', '', DIM); return; }
+    if (!t) {
+      const mate = o.allies.find(q => q.name === o.ally && flies(q) === (kind === 'air'));
+      if (mate) {
+        const at = steer(o.s.pos, o.heading, { name: '', x: mate.pos.x, z: mate.pos.z });
+        this.row(c, p, y, mate.name, `${(at.distance / 1000).toFixed(1)} KM`);
+        if (outside(at.turn)) this.row(c, p, y + 23, 'OUTSIDE RADAR');
+        return;
+      }
+      this.row(c, p, y + 10, n ? `${n} CONTACT${n > 1 ? 'S' : ''}, NONE CHOSEN` : 'NO CONTACT', '', DIM);
+      return;
+    }
     const d = Math.hypot(t.pos.x - o.s.pos.x, t.pos.y - o.s.pos.y, t.pos.z - o.s.pos.z) / 1000, speed = Math.round(len(t.vel) * 1.944);
     this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t.source)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
     const away = !o.s.onGround && outside(steer(o.s.pos, o.heading, { name: '', x: t.pos.x, z: t.pos.z }).turn);
@@ -299,7 +310,7 @@ export class Pages {
     c.restore();
     this.title(c, p, 'CLOSE LOOK', `${wide / 1000} KM  [EXP]`);
     this.spots.push({ x: p.x + p.w - 45, y: p.y + 20, reach: 42, what: { expand: true }, chosen: false });
-    this.about(c, p, o, t, list.length, kind);
+    this.about(c, p, o, t, list.filter(q => q.side !== 'friend').length, kind);
   }
 
   /** You in the middle, your nose up: missiles with their way to you, the radar that sees you and how far it shoots. */

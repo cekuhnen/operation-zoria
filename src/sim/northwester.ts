@@ -125,7 +125,8 @@ export class Guard extends Cover {
     j.shot = { missile: o.fire(j, t), at: t };
   }
 }
-const COAST: Squad = { ...KORP, load: 3, height: 4200, weigh: (n, fuel) => gripenWith(n, 'rdr', fuel) };
+/** On patrol against bombers at 6,500 m they fly as high as the other fighters. */
+const COAST: Squad = { ...KORP, load: 3, height: 5200, weigh: (n, fuel) => gripenWith(n, 'rdr', fuel) };
 
 /**
  * Four pairs against two waves of Tu-95s and their fighters. Falk holds the left, Haukka the right, Korp guards the coast, and you take the
@@ -172,7 +173,7 @@ export class Northwester extends Melee {
     const words = { fuel: 3400, height: K.high, alone: 'We cannot wait any longer. Going in now' };
     this.falk = this.join({ ...FALK, ...words, together: 'We see you. Stay with us on the way out. The left is ours, the bombers are yours' }, at(K.meet, -2500, 5200), v3(-0.55, 0, -0.84), K.due, jets('falk'), holder('left')) as Holder;
     this.haukka = this.join({ ...HAUKKA, ...words, together: 'We are going in with you. The right is ours' }, at(K.meet, 20000, 5200), v3(0.2, 0, -0.98), K.due, jets('haukka'), holder('right')) as Holder;
-    this.korp = this.join(COAST, at(K.coast, 0, 4200), v3(-0.72, 0, -0.69), 1, jets('korp'), Guard) as Guard;
+    this.korp = this.join(COAST, at(K.coast, 0, COAST.height), v3(-0.72, 0, -0.69), 1, jets('korp'), Guard) as Guard;
     for (const g of [this.falk, this.haukka]) if (!g.sent) { g.state = 'gone'; g.since = K.loose; }
     this.number(this.bears.length * r.carry);
     this.farewell = 'that was the last of them. We are joining you for the way home';

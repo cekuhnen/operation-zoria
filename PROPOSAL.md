@@ -687,6 +687,9 @@ radars out, and you and Two bomb the supplies behind them. The first mission wit
 Rules in `src/sim/corridor.ts`, the F-35s in `src/sim/pair.ts`, their model in `src/render/f35.ts`.
 
 - **Meeting**: STEER leads to MEET. Falk waits there for 90 seconds, then goes in without you. Loading takes time, and they do not wait for that either.
+- **How high the friendly groups fly** follows from their job. Falk works at 5,200 m: radars hardly see an F-35, and hunters reach further from up there. Fighters on
+  patrol fly at 5,200 m or higher too. Low, at about 2,600 m, fly Yavir, because radars see a MiG-29 from far away, and Korp in *Four from two fields*, because that attack is a surprise.
+  The high ones leave condensation trails; the low ones are found with Shift+Q, on AIR and on the map. Balance of Falk at 3,200 and then 5,200 m, 72 seeds: Pilot 68 won and 68, Veteran 49 and 46.
 - **Corridor**: once no radar works, height is safe for 7, 5.5 or 4.5 minutes by level. Then Falk goes home and a new radar arrives. On Pilot and Veteran
   a hidden radar switches on earlier. Two keeps the bombs until the corridor is open, unless Falk has given up.
 - **Falk can fail or be lost**: four radar hunters between them, which may miss a silent radar. Radars see an F-35 only from close by, or for a while after it opens
