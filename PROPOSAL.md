@@ -296,6 +296,12 @@ head slides towards the canopy, so you see the wing, the fin and the canopy fram
 or the right one if you were already looking right. Dragging and following a target stop at 150 degrees; for the rest there are the mirrors, or a turn.
 Changing shoulders swings past the nose. The painted cockpit still looks straight back.
 
+**Eyes on the target.** 5 (EYES on a touch screen, direction pad up) is a switch, so that in a dogfight there is one key to think of. While it is
+on, the head turns to the chosen target by itself and goes on to the next one; with none it looks ahead and waits (`src/cockpit/eyes.ts`). Within 10 degrees
+of the nose the pilot looks ahead through the head-up display, to aim, and the head turns again beyond 16. The eyes stop at the edge of the canopy, never down in the cockpit;
+with the target underneath the floor the pilot looks ahead. Targets beyond 20 km and places to fly to
+are followed only if they were there when it was switched on. Looking elsewhere is a glance; 1 looks ahead and switches it off. EYES on the displays shows that it is on.
+
 **The pilot's body.** Looking down (comma key, LOOK DOWN on a touch screen, direction pad down, or dragging) shows your legs, boots, arms
 and gloves (`src/cockpit/body.ts`). The hands hold the stick and the throttle and move with them, the boots push the pedals, and a finger
 pulls the trigger when the cannon fires. Nothing of it shows in the forward view. The helmet marks switch off while you look down into the cockpit.
@@ -320,7 +326,7 @@ Camera pictures stay on the device. The library would also report its use to Goo
 A readout shows the speed while the trial lasts. Safari gives the camera to an https page only: `npm run ipad` builds the game and serves it that way.
 
 **Looking around with a gamepad.** Every button is taken, so the direction pad does it while held: left, right, down at your hands and legs,
-up to follow the target. Down together with left or right looks over that shoulder (`src/input/pad.ts`). In the painted cockpit, which has
+up to switch eyes on the target on and off. Down together with left or right looks over that shoulder (`src/input/pad.ts`). In the painted cockpit, which has
 no view down, down alone looks behind.
 
 **Gripen E reference.** The shapes follow a video of Saab's Gripen E mock-up (https://www.youtube.com/watch?v=iC1YC_AyqeY):

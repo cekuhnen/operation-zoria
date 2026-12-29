@@ -25,6 +25,7 @@ import { LENS, lookThrough } from './sim/lens';
 import { Radar } from './sim/radar';
 import { type Ally, ahead } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
+import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
 import { OrderMenu } from './screens/orderMenu';
@@ -132,6 +133,8 @@ let start: 'runway' | 'air' = 'runway';
 /** Brightness of the cockpit frame now on the page. */
 let dimmed = 1;
 let view: View = 'front';
+/** Following the target with the eyes, once switched on. */
+const eyes = new Eyes();
 let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = false;
@@ -164,6 +167,11 @@ const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** What the camera watched last, so that it can stay a moment when the target is hit. */
 let watched: { key: string; pos: Vec3; size: number; until: number } | null = null;
+/** What the eyes can follow: the chosen target. */
+function inEyes(fix: Fix | null): Sight | null {
+  const chosen = mission instanceof Armed ? mission.selected : 0;
+  return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
+}
 /** The picture for the chosen target, if the pilot is steering to one. */
 function aimCamera(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) return watched = null;
@@ -401,7 +409,7 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   if (fog) input.controls.throttle = flight.power = 0.35;
   world.preload(flight.pos);
   landedShown = secondUp = closeMap = false;
-  view = 'front';
+  view = 'front'; eyes.stop();
   if (fog) say('ILS: fly the small diamond to where the two bars cross. Gear and flaps down (G) by 8 km, land at 130 to 170 knots', 12); else say(sortie ? 'Press Enter for the plan' : '', 7);
   sound.start();
   setMode('flying');
@@ -605,7 +613,7 @@ function park() {
   world.dawn = null;
   world.setSky(task ? task.sky ?? usualSky(task) : 'evening');
   world.preload(flight.pos);
-  view = 'front';
+  view = 'front'; eyes.stop();
   cockpit.follow = false;
   cockpit.waypoint = 0;
   say('');
@@ -798,7 +806,7 @@ input.onKey = code => {
   if (code === 'Enter' || code === 'NumpadEnter') {
     // The plan stands on the main display, so from anywhere else you look there first.
     const away = !isCockpit(view) || view === 'left' || view === 'right' || view === 'rear', no = away && cockpit.shown === 'plan' ? '' : cockpit.togglePlan();
-    say(no, 2); if (!no && away) view = 'front';
+    say(no, 2); if (!no && away) { view = 'front'; eyes.stop(); }
   }
   if (code === 'KeyF') cockpit.nextPage();
   const page = code.startsWith('Digit') ? PAGES['67890'.indexOf(code[5])] : undefined;
@@ -815,6 +823,8 @@ input.onKey = code => {
   // The tactical view needs something to show beside your jet.
   if (code === 'KeyV' && watching()) { view = view === 'chase' ? 'flyby' : 'chase'; return; }
   if (code === 'KeyV') { view = view === 'chase' ? opponent() ? 'tactical' : 'flyby' : view === 'tactical' ? 'flyby' : view === 'flyby' ? 'front' : 'chase'; if (view === 'tactical') say('Tactical view', 1); }
+  // 1 always gives the eyes back.
+  if (code === 'Digit1' && eyes.on) { eyes.stop(); view = 'front'; say('Eyes ahead', 1); return; }
   // Already looking ahead: lean forward to the head-up display, or sit back again.
   if (code === 'Digit1' && view === 'front') {
     if (!cockpit.seated) { say(`Sitting back needs the 3D cockpit: press ${pixels ? 'K' : 'I'}`, 3); return; }
@@ -827,9 +837,11 @@ input.onKey = code => {
   // The same key again looks ahead.
   if (look) view = view === look && code !== 'LookDown' ? 'front' : look;
   if (code === 'Digit5') {
-    if (view === 'track') view = 'front';
-    else if (mission?.fix(flight)) view = 'track';
-    else say('There is no target to follow', 2);
+    // From a glance or an outside view it brings the eyes back to the target first.
+    if (eyes.on && (view === 'front' || view === 'track')) { eyes.stop(); say('Eyes ahead', 1); }
+    else if (!mission) say('There is no target to follow', 2);
+    else { const s = inEyes(mission.fix(flight)); eyes.start(s); say(s ? 'Eyes on the target' : 'Eyes on the next target', 1); }
+    view = 'front';
   }
 };
 setUpFriend({
@@ -1406,8 +1418,8 @@ function frame(now: number) {
   if (view === 'down' && !cockpit.seated) view = 'front';
   if (watching() && isCockpit(view)) view = 'chase';
   const fix = mission?.fix(flight) ?? null, lens = aimCamera(fix, planes);
-  // Nothing left to follow: look ahead again.
-  if (view === 'track' && !fix && mode === 'flying') view = 'front';
+  // The eyes follow while there is something to follow away from the nose. A glance to the side or an outside view goes before it.
+  if (mode === 'flying' && (view === 'front' || view === 'track')) view = eyes.update(inEyes(fix), pos, axes(att).fwd, cockpit.seated ? axes(att).up : null) ? 'track' : 'front';
   if (view === 'tactical' && !opponent() && mode === 'flying') view = 'chase';
   const glass = () => {
     world.mirrors(cockpit.mirrors);
@@ -1419,7 +1431,7 @@ function frame(now: number) {
 
   if (ways.touch && mode === 'flying') touch.update({
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
-    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, target: !!fix, following: view === 'track', down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
+    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
   });
 
   if (now > warnAt) { warn = warnings(flight); warnAt = now + 100; }
@@ -1428,7 +1440,7 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, surface: onSurface(), gaze: world.gaze, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, surface: onSurface(), gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
