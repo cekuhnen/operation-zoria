@@ -21,6 +21,7 @@ import { fighterAttitude } from './sim/fighter';
 import { SubHunt } from './sim/hunt';
 import { CABLE, SilentShip } from './sim/silent';
 import { type Fix, Intercept } from './sim/intercept';
+import { Follow, callIt } from './sim/follow';
 import { LENS, lookThrough } from './sim/lens';
 import { Radar } from './sim/radar';
 import { type Ally, ahead } from './cockpit/contacts';
@@ -172,6 +173,8 @@ function inEyes(fix: Fix | null): Sight | null {
   const chosen = mission instanceof Armed ? mission.selected : 0;
   return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
 }
+/** The outside view behind a weapon you fired. */
+const rider = new Follow();
 /** The picture for the chosen target, if the pilot is steering to one. */
 function aimCamera(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) return watched = null;
@@ -822,6 +825,9 @@ input.onKey = code => {
   if (code === 'KeyV' || code.startsWith('Digit')) world.orbit = { yaw: 0, pitch: 0 };
   // The tactical view needs something to show beside your jet.
   if (code === 'KeyV' && watching()) { view = view === 'chase' ? 'flyby' : 'chase'; return; }
+  // A weapon you have just fired goes before the other views.
+  const fired = code === 'KeyV' && mission instanceof Armed ? rider.next(mission.weapons.flying) : null;
+  if (fired) { rider.start(fired, (mission as Armed).blasts); view = 'weapon'; say(`Following your ${callIt(fired)}`, 2); return; }
   if (code === 'KeyV') { view = view === 'chase' ? opponent() ? 'tactical' : 'flyby' : view === 'tactical' ? 'flyby' : view === 'flyby' ? 'front' : 'chase'; if (view === 'tactical') say('Tactical view', 1); }
   // 1 always gives the eyes back.
   if (code === 'Digit1' && eyes.on) { eyes.stop(); view = 'front'; say('Eyes ahead', 1); return; }
@@ -1082,7 +1088,7 @@ $('stage').addEventListener('wheel', e => {
 $('stage').addEventListener('pointerdown', e => {
   if (drag || e.button !== 0 || mouse.on) return;
   const finger = e.pointerType === 'touch', p = stagePoint(e), edge = view === 'front' ? cockpit.edgeAt(p.x, p.y, finger ? 30 : 18) : null;
-  if (view === 'flyby' || (mode !== 'flying' && mode !== 'paused' && edge === null && view !== 'chase')) return;
+  if (view === 'flyby' || view === 'weapon' || (mode !== 'flying' && mode !== 'paused' && edge === null && view !== 'chase')) return;
   drag = { id: e.pointerId, edge, head: edge === null && isCockpit(view) && cockpit.seated, tap: true, reach: finger ? 18 : 6, ...p };
   $('stage').setPointerCapture(e.pointerId);
 });
@@ -1388,7 +1394,7 @@ function frame(now: number) {
     rockets: [...armed.weapons.flying.filter(m => m.kind !== 'asm' && SEEKERS[m.kind ?? 'ir'].glide === undefined).map(m => ({ m, burn: SEEKERS[m.kind ?? 'ir'].burn, smoke: smokeOf(m), yours: !m.wing && !m.post })),
       ...(fight?.missiles ?? []).map(m => ({ m, burn: fight!.motor(m).burn, smoke: smokeAtYou(m, fight!.heat), yours: false }))]
       .map(({ m, burn, ...more }) => ({ ...more, pos: planes.find(p => p.key === `missile${m.id}`)?.pos ?? m.pos, vel: m.vel, lit: !m.spent && m.age < burn, trail: m.trail, from: m.from, age: m.age })),
-    trails: armed.mist(late, view === 'flyby' ? null : pos), blasts: armed.blasts, impacts: (fight ? [...armed.weapons.impacts, ...fight.marks] : armed.weapons.impacts).map(m => 'drift' in m && m.drift ? { ...m, pos: v3(m.pos.x - m.drift.x * late, m.pos.y - m.drift.y * late, m.pos.z - m.drift.z * late) } : m), scars: armed.scars, holes: armed.weapons.holes, buildings: armed.structures.list,
+    trails: armed.mist(late, view === 'flyby' || view === 'weapon' ? null : pos), blasts: armed.blasts, impacts: (fight ? [...armed.weapons.impacts, ...fight.marks] : armed.weapons.impacts).map(m => 'drift' in m && m.drift ? { ...m, pos: v3(m.pos.x - m.drift.x * late, m.pos.y - m.drift.y * late, m.pos.z - m.drift.z * late) } : m), scars: armed.scars, holes: armed.weapons.holes, buildings: armed.structures.list,
     fires: [...armed.structures.burning, ...(mission instanceof Lesson ? mission.hulks.filter(h => h.holed && h.sunk === null).map(h => ({ ...h.pos, y: 14, size: 0.2 })) : []), ...(mission instanceof Lesson ? mission.hulks.filter(h => h.sunk !== null && armed.time - h.sunk < 40).map(h => ({ ...h.pos, size: 0.9 })) : []),
       ...(raid?.arrived || low?.arrived ? [{ x: STATION.x + 25, y: groundHeight(STATION.x, STATION.z) + 30, z: STATION.z, size: 1 }] : []),
       ...(raid?.twist === 'missed' ? [{ x: STORE.x, y: groundHeight(STORE.x, STORE.z) + 12, z: STORE.z, size: 0.8 }] : []),
@@ -1421,13 +1427,17 @@ function frame(now: number) {
   // The eyes follow while there is something to follow away from the nose. A glance to the side or an outside view goes before it.
   if (mode === 'flying' && (view === 'front' || view === 'track')) view = eyes.update(inEyes(fix), pos, axes(att).fwd, cockpit.seated ? axes(att).up : null) ? 'track' : 'front';
   if (view === 'tactical' && !opponent() && mode === 'flying') view = 'chase';
+  // Once the explosion has been seen, you are back in the cockpit.
+  if (view !== 'weapon') rider.stop();
+  const shot = rider.weapon && rider.update(planes.find(p => p.key === `missile${rider.weapon!.id}`)?.pos ?? rider.weapon.pos, mode === 'flying' ? dt : 0, armed?.blasts);
+  if (view === 'weapon' && !shot) view = 'front';
   const glass = () => {
     world.mirrors(cockpit.mirrors);
     if (cockpit.picture && lens?.at) world.closeUp({ ...cockpit.picture, at: lens.at, wide: lens.wide });
   };
   world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : SHUT);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
-  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
+  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' || view === 'weapon' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, shot, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
 
   if (ways.touch && mode === 'flying') touch.update({
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
@@ -1447,7 +1457,7 @@ function frame(now: number) {
   if (mode === 'arrange') cockpit.preview(arrange.picture);
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
-  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : isCockpit(view) && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
+  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
   if (now > placeAt) {
     placeAt = now + 500;
     const low = flight.pos.y - groundHeight(flight.pos.x, flight.pos.z) < 2500;
