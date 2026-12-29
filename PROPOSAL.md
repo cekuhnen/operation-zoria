@@ -964,6 +964,21 @@ Enemies shoot back at Two: serious damage sends Two home, and in the campaign Tw
 mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text with a
 synthesised radio click; there are no recorded voices.
 
+### Two players (built for Dogfight and Wild geese)
+
+A friend on another computer flies the second Gripen in place of the computer's Two, with their own cockpit, radar, weapons and load. Lead chooses the
+mission, the level and the sky, and gets a room code of six signs and a link. Both read the orders, load their jets and press "I am ready"; both roll out together.
+
+- **Who decides what**: each computer flies its own jet and judges what is fired at it. Lead's computer flies everybody else, and the other one shows them from
+  reports 20 times a second (`src/sim/together.ts`). On a good line both see the same aircraft within about 10 metres. Your own hits count at once for both.
+- **What you share**: identifications, damage, losses and radio calls. You give no orders to a friend, but Lead can still send Three.
+- **Losing your jet** does not end the flight: you watch your friend from outside. The mission is lost when both are down.
+- **Pausing** holds both flights, and there is no fast speed. Only Lead can start the flight again.
+- **When the line breaks** or somebody leaves, the computer takes over the other jet and you fly on.
+- Both need the same version of the game; it is checked when they meet. Everything that comes in is checked before it is used.
+
+The other missions can follow once this plays well: each needs its own list of what to report. Campaigns stay for one pilot.
+
 ### The plan in flight (built)
 
 With several friendly groups in the air it was hard to remember who does what. Enter opens the page PLN on the

@@ -14,6 +14,17 @@ Pilots, logs and campaigns are saved in your own browser only.
 
 Head tracking is optional and off at the start. The camera picture never leaves your device.
 
+### With a friend
+
+**Dogfight** and **Wild geese** can be flown by two people, each on their own computer. Open the briefing and
+choose **Fly with a friend**: you get a room code and a link. Your friend types the code in Operations, under
+**Join a friend**, and flies as Two with their own cockpit, radar and weapons.
+
+The two browsers talk to each other directly (WebRTC), so each can see the other's internet address. The free
+service of [PeerJS](https://peerjs.com) brings them together and sees both addresses too; if no direct way can be found, it may also
+pass the data on. Nothing is sent before you open or join a room. Some company networks and
+mobile networks block such connections.
+
 ## Run it yourself
 
 You need Node 26.
@@ -43,6 +54,7 @@ Pages on once: **Settings > Pages > Source: GitHub Actions**.
 |---|---|
 | `src/sim` | Flight, weapons, missions and campaigns. Needs no browser, so tests can fly it |
 | `src/render` | The 3D world, aircraft and rooms |
+| `src/net` | The connection between two players |
 | `src/cockpit`, `src/screens`, `src/input`, `src/audio` | Displays, menus, controls and sound |
 | `public/terrain` | Prepared terrain and maps, made with `tools/` |
 | `tests` | Tests |
@@ -59,4 +71,5 @@ The design is described in [PROPOSAL.md](PROPOSAL.md) and [CAMPAIGNS.md](CAMPAIG
   files `public/terrain/*-map.json`, `*-houses.bin`, `*-water.json` and `*-cover.bin` are under the same licence.
 - Land cover where OpenStreetMap has none: © ESA WorldCover project 2021, contains modified Copernicus Sentinel
   data (2021) processed by the ESA WorldCover consortium, CC BY 4.0.
+- Connection for two players: [PeerJS](https://peerjs.com), MIT licence.
 - Head tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Face Landmarker model, Apache 2.0.

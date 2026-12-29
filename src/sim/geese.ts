@@ -150,6 +150,7 @@ export class WildGeese extends Melee {
     }
     for (const b of this.fighters) if (!this.loose.has(b.id) && able && !b.gone && b.plan === 'attack' && !s.onGround && far(b.pos, s.pos) < DUEL.notice / 2 && this.prey(b, s) === s) { this.loose.add(b.id); g.say('One got past us. It is coming for you', true); }
   }
+  inherit() { super.inherit(); this.many = this.rules.guards.map((_, w) => this.guards(w).length); }
   // Two players: what the F-35s have told you is told to both
   facts(): Shared { const all = super.facts(); all.set('called', [this.freed.map(f => f ?? ''), [...this.closer]]); return all; }
   fact(name: string, x: Json) {

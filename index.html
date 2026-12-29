@@ -72,6 +72,7 @@
           <p id="place-later" class="sub" hidden>This region is planned but not built yet.</p>
           <ul id="place-missions"></ul>
           <h3 id="place-free-title">Free flight</h3><div id="place-free" class="buttons"></div>
+          <form id="join"><h3>Join a friend</h3><label for="join-code">Room code</label> <input id="join-code" maxlength="9" size="8" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="join-go" class="quiet">Join</button><p id="join-text" class="key" role="status"></p></form>
         </div>
         <p id="europe-status" class="key" role="status"></p>
         <div class="buttons"><button id="to-campaign"></button><button id="to-lobby" class="quiet">Ready room</button></div>
@@ -136,8 +137,14 @@
           <h3>Your task</h3><ol id="brief-task"></ol>
           <h3>Rules</h3><p id="brief-rules"></p>
           <h3>What to expect</h3><p id="brief-expect"></p>
+          <div id="brief-pair" hidden>
+            <h3>Fly with a friend</h3><p id="pair-text" role="status"></p>
+            <div id="pair-room"><output id="pair-code" aria-label="Room code"></output><button id="pair-copy" class="quiet"></button></div>
+            <div class="buttons"><button id="pair-close" class="quiet"></button></div>
+            <p class="sub">The two computers talk to each other directly, so you can see each other's internet address. A free service, PeerJS, brings them together.</p>
+          </div>
         </div>
-        <div class="buttons"><button id="brief-next">Choose the load</button><button id="brief-sky" class="quiet"></button><button id="brief-back" class="quiet">Back to the map</button></div>
+        <div class="buttons"><button id="brief-next">Choose the load</button><button id="brief-sky" class="quiet"></button><button id="pair-open" class="quiet">Fly with a friend</button><button id="brief-back" class="quiet">Back to the map</button></div>
       </div>
     </section>
     <section id="arming" aria-labelledby="arm-title" hidden>
@@ -153,7 +160,7 @@
         </div>
         <div id="arm-side">
           <div class="buttons"><button id="arm-fuel" class="quiet"></button><button id="arm-wing" class="quiet"></button></div>
-          <p id="arm-time"></p>
+          <p id="arm-time"></p><p id="arm-friend" role="status"></p>
           <div class="buttons"><button id="arm-go">Go to the runway</button><button id="arm-back" class="quiet">Back to briefing</button></div>
         </div>
       </div>
@@ -168,7 +175,7 @@
       </div>
       <div id="debrief-paper" class="paper">
         <div class="sheet" tabindex="0" role="region" aria-labelledby="debrief-title">
-          <p id="debrief-grade"></p><h2 id="debrief-title"></h2><p id="debrief-saved" class="sub"></p>
+          <p id="debrief-grade"></p><h2 id="debrief-title"></h2><p id="debrief-saved" class="sub"></p><p id="debrief-friend" class="key" role="status"></p>
           <div id="debrief-campaign" hidden><h3>What this changes</h3><ul id="debrief-changes" class="notes"></ul></div>
           <h3>Result</h3><ul id="debrief-lines"></ul>
           <h3>Flight log</h3><ol id="debrief-events"></ol>

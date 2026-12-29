@@ -1,4 +1,6 @@
 import { SEEKERS } from './weapons';
+import { LEAD, Partner } from './partner';
+import type { Together } from './together';
 import { Strike } from './strike';
 import { HUNT, SubHunt } from './hunt';
 import { BOAT_LEVELS, Boats } from './boats';
@@ -97,22 +99,38 @@ export class Sortie {
   private readonly tanks = new Fuel();
   private landed = false;
 
-  constructor(readonly task: Task, load: Loadout) {
+  /** The line to the other player, if two fly this mission. */
+  link: Together | null = null;
+  /** You watch the other player, because your own jet is lost. */
+  get watching() { return this.mission instanceof UnderFire && this.mission.watching; }
+  /** Two players: this mission lets a friend fly in place of the first wingman. */
+  static shares(kind: Kind) { return kind === 'duel' || kind === 'geese'; }
+
+  /** `party`: two players. Whether this computer flies everybody without a player, and seconds until both jets are loaded. */
+  constructor(readonly task: Task, load: Loadout, readonly party: { leads: boolean; crew: number } | null = null) {
     const arms = task.setup?.arms;
     this.load = withinStock(allowed(task.kind, load), arms);
     useBase(AIRFIELD);
     this.mission = task.kind === 'rooks' ? new Rooks(task.seed, this.load, task.level) : task.kind === 'hornets' ? new Hornets(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'four' ? new Four(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'road' ? new RoadBase(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'depot' ? new Depot(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'train' ? new Train(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'command' ? new Command(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'airfield' ? new Airfield(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'glide' ? new GlideHunt(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'geese' ? new WildGeese(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'northwester' ? new Northwester(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'night' ? new LongNight(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'advance' ? new Advance(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'bridge' ? new Bridge(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'rescue' ? new Rescue(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'raid' ? new Raid(task.seed, this.load, task.level, task.setup?.drones, task.setup?.surprise) : task.kind === 'low' ? new LowRaid(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud', task.setup) : task.kind === 'bombers' || task.kind === 'transport' ? new Escort(task.seed, this.load, task.level, task.kind === 'transport' ? TRANSPORT : BOMBERS) : task.kind === 'defector' ? new Defection(task.seed, this.load, task.level) : task.kind === 'bear' ? new BearHunt(task.seed, this.load, task.level) : task.kind === 'duel' ? new Duel(task.seed, this.load, task.level, task.setup?.surprise) : task.kind === 'strike' || task.kind === 'ships' ? new Strike(task.seed, this.load, task.level, task.setup, task.kind === 'ships') : task.kind === 'boats' ? new Boats(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'column' ? new Column(task.seed, this.load, task.level) : task.kind === 'radars' ? new RadarHunt(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'corridor' ? new Corridor(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'silent' ? new SilentShip(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'sub' ? new SubHunt(task.seed, this.load, task.level, task.setup?.site) : new Intercept(task.seed, task.kind === 'escorts', this.load.pod, task.level, placeOf(task));
     if (arms && !(this.mission instanceof Intercept)) this.mission.weapons.store = afterLoading(this.load, arms);
     // The other side does not wait while the ground crew works.
-    this.mission.prepare(crewTime(task, this.load));
-    this.wings = task.wing ? crews(task.kind).map(who => new Wingman(this.radio, isArmed(task.kind), this.fuel, who)) : [];
+    this.mission.prepare(Math.max(party?.crew ?? 0, crewTime(task, this.load)));
+    this.wings = party ? crews(task.kind).map((who, i) => !i || !party.leads ? new Partner(this.radio, i ? who : party.leads ? who : LEAD, isArmed(task.kind), this.fuel, !i) : new Wingman(this.radio, isArmed(task.kind), this.fuel, who)) : task.wing ? crews(task.kind).map(who => new Wingman(this.radio, isArmed(task.kind), this.fuel, who)) : [];
     if (this.mission instanceof Intercept) this.mission.wing = this.wing; else this.mission.wings = [...this.wings];
     this.mission.radar.overcast = (task.sky ?? usualSky(task)) === 'cloud';
     this.paths = [{ who: 'you', points: [] }, ...this.targets().map(t => ({ who: t.who, points: [], ...(t.craft ? { craft: t.craft } : {}) }))];
   }
 
   /** Before you roll: on this mission your wingmen stand beside you, and you take off together. */
-  lineUp(s: Flight) { if (s.onGround && (this.mission instanceof WildGeese || this.mission instanceof Northwester)) for (const w of this.wings) w.park(s); }
+  lineUp(s: Flight) {
+    if (this.party && s.onGround) {
+      // The second player's jet stands where Two always stands.
+      if (!this.party.leads) { const two = new Wingman(this.radio, true); two.park(s); s.pos = { ...two.pos, y: s.pos.y }; }
+      this.wings.forEach((w, i) => w.park(i && !this.party!.leads ? { ...s, pos: { ...this.wings[0].pos } } : s));
+      return;
+    }
+    if (s.onGround && (this.mission instanceof WildGeese || this.mission instanceof Northwester)) for (const w of this.wings) w.park(s);
+  }
 
   /** Kilograms on board when you roll out. */
   get fuel() { return startFuel(this.task.level, this.load); }
@@ -153,10 +171,10 @@ export class Sortie {
   }
   /** Who your orders go to where two fly with you, or nobody in particular: then both. */
   private chosen: Wingman | null = null;
-  private get called() { const up = this.wings.filter(w => !w.down); return this.chosen && up.includes(this.chosen) ? [this.chosen] : up; }
+  private get called() { const up = this.wings.filter(w => !w.down && !w.remote); return this.chosen && up.includes(this.chosen) ? [this.chosen] : up; }
   /** What you can order now. The numbers stay the same on every mission; what makes no sense on this one is left out. */
   orders(s: Flight): OrderList {
-    const m = this.mission, all = this.called, w = all[0] ?? this.wing, choices: Choice[] = [], fit = all.filter(q => !q.hurt), hurt = !!w && !fit.length, both = all.length > 1, name = both ? 'They' : w?.who.name;
+    const m = this.mission, all = this.called, w = all[0] ?? this.wings.find(q => !q.remote) ?? null, choices: Choice[] = [], fit = all.filter(q => !q.hurt), hurt = !!w && !fit.length, both = all.length > 1, name = both ? 'They' : w?.who.name;
     const rails = w && !fit.some(q => q.missiles) ? 'No missiles left' : '', spare = !(m instanceof Intercept) && !!m.hunt.gun && fit.some(q => q.rounds > 0);
     /** Without missiles the cannon is left, where there is something for it. */
     const cannon = (can: boolean) => !rails || can ? '' : spare ? 'Only the cannon left, for cruise missiles' : rails;
@@ -178,14 +196,14 @@ export class Sortie {
       if (m instanceof Rooks) add(8, 'search', m.circles.length > 1 ? 'Search the other area' : 'Search with me', m.sweep() ? '' : m.called ? 'Nothing to search now' : 'No report yet', m.circles.length > 1 ? `${name} looks where you do not` : `${name} takes the other half of the area`);
       ask = (m instanceof SubHunt || m instanceof SilentShip) && m.phase === 'search';
       if (ask) add(8, 'ask', m instanceof SubHunt ? 'Suggest a spot for a buoy' : 'Tell me what you see', '', m instanceof SubHunt ? 'A helicopter flies there' : 'Two reads the name of a ship near you');
-      if (this.wings.filter(q => !q.down).length > 1) add(9, 'whom', both ? 'Speak to Two only' : w === this.wings[0] ? `Speak to ${this.wings[1].who.name} only` : 'Speak to both', '', both ? 'Now both listen' : `Now only ${name} listens`);
+      if (this.wings.filter(q => !q.down && !q.remote).length > 1) add(9, 'whom', both ? 'Speak to Two only' : w === this.wings[0] ? `Speak to ${this.wings[1].who.name} only` : 'Speak to both', '', both ? 'Now both listen' : `Now only ${name} listens`);
       const can = (o: Bidding) => choices.some(c => c.order === o && c.can);
       usual = ask ? 'ask' : all.some(q => q.order !== 'join') ? 'join' : can('attack') ? 'attack' : can('search') ? 'search' : !w.armed && can('look') ? 'look' : 'join';
     }
     if (m instanceof Hornets && m.phase === 'strike') add(9, 'helos', m.down ? 'Helicopters: go on' : 'Helicopters: land and wait', '', m.down ? 'They stand on the ground' : 'Hidden from fighters');
     if (m instanceof Northwester && m.korp.sent) add(9, 'korp', m.korp.forward ? 'Korp: back to the coast' : 'Korp: come forward to me', m.onCall ? '' : 'Korp is out of the fight', m.korp.forward ? 'It guards the coast again' : 'Then nobody guards the coast');
     const state = (q: Wingman) => `${q.doing}${q.down || !q.armed ? '' : `. ${q.missiles === 1 ? '1 missile' : `${q.missiles || 'No'} missiles`} left${!q.missiles && q.rounds > 0 && spare ? ', but the cannon' : ''}`}`;
-    return { title: all.length ? `Orders for ${all.map(q => q.who.name).join(' and ')}` : 'Orders', state: !w ? 'You are flying alone' : both ? all.map(q => `${q.who.name}: ${state(q)}`).join('\n') : state(w), choices, usual };
+    return { title: all.length ? `Orders for ${all.map(q => q.who.name).join(' and ')}` : 'Orders', state: !w ? this.party ? 'Your friend decides alone' : 'You are flying alone' : both ? all.map(q => `${q.who.name}: ${state(q)}`).join('\n') : state(w), choices, usual };
   }
   /** Carry out an order from the menu. */
   give(order: Bidding) {
@@ -253,12 +271,22 @@ export class Sortie {
     this.cue -= dt;
     if (this.cue <= 0) { this.cue = 0.2; m.radar.cue = m.radar.mode === 'narrow' ? m.fix(s)?.pos ?? null : null; }
     m.step(s, dt);
+    this.link?.overhear();
     this.last = s;
+    this.escort(s, dt);
+    this.offer(m);
+    this.log(s, dt, { was, twist, phase, left, hits });
+    this.link?.step(s, dt);
+  }
+  private escort(s: Flight, dt: number) {
+    const m = this.mission;
     for (const w of this.wings) {
       const rest = this.wings.filter(q => q !== w && !q.down), h = m instanceof Intercept ? null : m.hunt;
       w.step(s, h && rest.length ? { ...h, taken: rest.filter(q => q.engaged).map(q => q.target) } : h, [...this.others(), ...rest.map(q => ({ who: q, radius: 40 }))], dt);
     }
-    this.offer(m);
+  }
+  private log(s: Flight, dt: number, { was, twist, phase, left, hits }: { was: number; twist: Twist; phase: string; left: number; hits: number }) {
+    const m = this.mission;
     if (!s.onGround && !this.airborne) { this.airborne = true; this.note(s, 'Took off'); }
     if (this.tanks.step(s, m.phase === 'done' || m.phase === 'failed', dt)) {
       this.radio.say('GROUND', Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 10000 ? 'You are low on fuel. Land now' : `You have just enough fuel to get ${base === AIRFIELD ? 'home' : 'to the road'}. Come back now`, true, 30);
@@ -274,6 +302,37 @@ export class Sortie {
     if (this.airborne && s.onGround && len(s.vel) === 0) { if (!this.landed) this.note(s, 'Landed'); this.landed = true; }
     else if (!s.onGround) this.landed = false;
     if (m.time >= this.next || s.crashed || m.phase === 'done' || m.phase === 'failed') { this.record(s); this.next = m.time + 2; }
+  }
+
+  /** Your own jet is lost, but the other player is still in the air: from now on you watch. False if there is nobody to watch. */
+  bailOut(s: Flight) {
+    const m = this.mission;
+    if (!this.link || this.watching || !(m instanceof Duel) || m.phase !== 'defend') return false;
+    this.note(s, s.crashed ?? 'Your jet was lost');
+    this.record(s);
+    m.bailOut(s);
+    const alone = this.link.partner.down || !this.link.partner.met;
+    if (alone) this.bothLost(m);
+    this.link.finish();
+    return !alone;
+  }
+  private bothLost(m: Duel) { m.phase = 'failed'; m.failure = 'Both of you were shot down'; }
+  /** One step while you watch. Everybody sees the other player's jet where yours would be. */
+  watch(s: Flight, dt: number) {
+    const m = this.mission, p = this.link?.partner;
+    if (!(m instanceof Duel) || !p) return;
+    const { phase, twist } = m, was = m.log.length;
+    m.step(p.body, dt);
+    this.link!.overhear();
+    this.escort(p.body, dt);
+    this.listen(p.body, phase, 0, 0);
+    this.surprise(twist);
+    this.radio.step(dt);
+    for (const text of m.log.slice(was)) this.note(p.body, text);
+    if (m.time >= this.next) { this.targets().forEach((t, i) => { if (!t.gone) this.paths[i + 1].points.push({ x: t.pos.x, z: t.pos.z, y: t.pos.y, time: m.time }); }); this.next = m.time + 2; }
+    this.link!.step(s, dt);
+    // Nobody is left in the air.
+    if (p.down && m.phase === 'defend') { this.bothLost(m); this.link!.finish(); }
   }
 
   /** Aircraft the wingman must not fly into. */
@@ -332,7 +391,7 @@ export class Sortie {
     if (m instanceof Boats && m.arrived > hits) ground(`The ${m.ship.name} is hit`, true);
     if (phase !== 'home' && m.phase === 'home') ground('Well done. Come home, and call the tower (L) to land');
     // Your wingman watches your back: one call for each missile.
-    const eyes = this.wings.find(w => !w.hurt);
+    const eyes = this.watching ? null : this.wings.find(w => !w.hurt && !w.human);
     if (m instanceof UnderFire && eyes) {
       const t = m.threat(s), n = m.missiles.reduce((a, x) => x.target === 0 && !x.spent ? Math.max(a, x.id) : a, -1);
       if (t && n > this.warned) { this.warned = n; this.radio.say(eyes.who.voice, `Missile on you, ${said(t)}`, true, 0); }
@@ -355,7 +414,8 @@ export class Sortie {
     const m = this.mission, success = m.phase === 'done', lines: Report['lines'] = [], facts: Report['facts'] = [];
     const add = (text: string, points: number) => lines.push({ text, points: Math.round(points) });
     const events = [...this.events];
-    if (s.crashed) events.push({ time: m.time, text: s.crashed, pos: { ...s.pos } });
+    // Whoever watched to the end has this in the log already.
+    if (s.crashed && !this.watching) events.push({ time: m.time, text: s.crashed, pos: { ...s.pos } });
     else if (m.failure) events.push({ time: m.time, text: m.failure, pos: { ...s.pos } });
 
     if (m instanceof Raid) {
@@ -574,7 +634,7 @@ export class Sortie {
     // Lost missions pay for them too, but no score falls below zero.
     if (homes) add(homes === 1 ? 'A civilian building was destroyed' : `${homes} civilian buildings were destroyed`, -Math.min(Math.max(0, earned), homes * HOME_COST));
     const score = lines.reduce((n, l) => n + l.points, 0);
-    const headline = success ? 'Mission complete' : s.crashed ? `Mission lost. ${s.crashed}` : `Mission lost. ${m.failure}`;
+    const headline = success ? 'Mission complete' : this.watching && m.phase !== 'failed' && m.phase !== 'defend' ? 'Your jet was lost, but your friend finished the job' : s.crashed ? `Mission lost. ${s.crashed}` : `Mission lost. ${m.failure}`;
     return { success, headline, score, grade: success ? GRADES.find(([n]) => score >= n)![1] : 'Not completed', lines, facts, events, paths: this.paths, duration: m.time };
   }
 

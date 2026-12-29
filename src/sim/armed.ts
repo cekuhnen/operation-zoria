@@ -148,6 +148,8 @@ export abstract class Armed {
 
   protected stop(s: Flight, why: string) { s.crashed = why; s.vel = v3(); }
   protected blast(pos: Vec3, size: number, vel?: Vec3) { this.explode({ pos: { ...pos }, size, vel: vel && { ...vel } }); }
+  /** Something exploded that belongs to the other player's computer. */
+  goOff(pos: Vec3, size: number) { this.blast(pos, size); }
   /** A hole in the ground that nothing of yours made. */
   protected crater(pos: Vec3, size: number) { this.explode({ pos, size }, 'gbu'); }
   private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water'>, by?: Store, of?: Wreck['kind']) {
