@@ -961,8 +961,9 @@ What a mission has no use for is left out, and what is impossible now is grey an
 Two carries two missiles and says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
 ground control gives the first bearing. Two is drawn in green on the map and head-up display.
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
-mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text with a
-synthesised radio click; there are no recorded voices.
+mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text; there are no
+recorded voices. Around them you hear the radio: the button, a faint hiss as long as the words would take, and a burst as the other side lets go.
+Jets sound clean, troops and helicopters rough, and of your own calls you hear only the button (`src/audio/radio.ts`). Calls close together are only a click.
 
 ### Two players (built for Dogfight and Wild geese)
 

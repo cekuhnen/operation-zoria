@@ -1,5 +1,6 @@
 import { GEAR_TIME, createFlight } from '../sim/flight';
 import { fromHeadingPitch, v3 } from '../sim/math';
+import type { Voice } from '../sim/radio';
 import { Sound } from './engine';
 
 /** /sounds.html: every sound of the jet at the press of a button, through the mix of the game. Not part of the built game. */
@@ -23,6 +24,17 @@ press('crash', () => { flight.crashed = 'You flew into terrain'; setTimeout(() =
 const land = (hard: number) => () => { down = 0; setTimeout(() => { sink = hard; down = 6; }, 200); };
 press('soft', land(0.8)); press('hard', land(4.5));
 press('gear', () => { flight.gear = !flight.gear; });
+/** As on the screen in flight: the words, and the radio around them. */
+const say = (from: Voice, text: string) => { $('call').textContent = `${from}: ${text}`; sound.radio(from, text); };
+let later: number[] = [];
+const calls = (...all: [Voice, string][]) => () => { later.forEach(clearTimeout); later = all.map(([from, text], i) => window.setTimeout(() => say(from, text), i * 2200)); };
+press('call-you', calls(['YOU', 'Coming home, asking to land']));
+press('call-falk', calls(['FALK', 'We see you. We take their fighters, the bombers are yours']));
+press('call-two', calls(['TWO', 'Missile away']));
+press('call-ground', calls(['GROUND', 'You are low on fuel. Land now']));
+press('call-troops', calls(['TROOPS', 'We are through. Thank you up there']));
+press('call-leleka', calls(['LELEKA', 'We have your pilot. We are coming out']));
+press('call-many', calls(['FALK', 'We see you. We go ahead and take their fighters'], ['TWO', 'On your left wing'], ['GROUND', 'Bombers still coming'], ['TROOPS', 'We see you above us. We are moving']));
 
 function frame(now: number) {
   requestAnimationFrame(frame);

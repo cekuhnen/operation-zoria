@@ -76,7 +76,7 @@ describe('sounds of the jet', () => {
   it('come in several versions that really differ, so that nothing repeats like a machine', () => {
     const kinds = new Map<string, Float32Array[]>();
     for (const [name, [b]] of once) if (/\d$/.test(name)) kinds.set(name.slice(0, -1), [...kinds.get(name.slice(0, -1)) ?? [], b]);
-    expect([...kinds.keys()].sort()).toEqual(['blast', 'boom', 'hit', 'launch', 'near', 'rocket', 'squeak']);
+    expect([...kinds.keys()].sort()).toEqual(['baseClose', 'baseOpen', 'blast', 'boom', 'fieldClose', 'fieldOpen', 'hit', 'jetClose', 'jetOpen', 'launch', 'near', 'own', 'rocket', 'rotorClose', 'rotorOpen', 'squeak']);
     for (const [kind, all] of kinds) for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) expect(loud(all[i].map((v, k) => v - all[j][k])), kind).toBeGreaterThan(0.5 * loud(all[i]));
   });
   it('keep the deep part of every bang in the middle, and give the high part some width', () => {

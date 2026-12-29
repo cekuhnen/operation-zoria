@@ -516,7 +516,7 @@ function film(now: number, dt: number) {
     if (filmed >= INTRO_SECONDS) roll(0);
   }
   const f = introAt(still.matches ? TITLE_AT + 9 : filmed ?? 0), was = filmHeard, line = filmed === null ? '' : f.line, dark = filmed === null ? 1 : still.matches ? 0 : f.dark;
-  if ($('intro-line').textContent !== line) { $('intro-line').textContent = line; if (line && filmed! < TITLE_AT) sound.radio(); }
+  if ($('intro-line').textContent !== line) { $('intro-line').textContent = line; if (line && filmed! < TITLE_AT) sound.radio('GROUND', line); }
   $('fade').style.opacity = String(dark);
   $('intro-title').style.opacity = filmed === null ? '0' : String(f.title);
   $('intro').classList.toggle('titled', f.title > 0);
@@ -774,7 +774,7 @@ input.onKey = code => {
   if (code === 'KeyQ' && input.shift) { sayAlly(cockpit.allies.length ? cockpit.nextAlly() : null); return; }
   if (code === 'KeyC' || code === 'KeyX' || code === 'KeyQ') {
     if (!(mission instanceof Armed)) say('This flight carries no weapons', 2);
-    else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.radio(); }
+    else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
     else if (code === 'KeyQ') { mission.next(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
@@ -1382,7 +1382,7 @@ function frame(now: number) {
   $('objective').textContent = mode === 'flying' ? said([mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
-  if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; sound.radio(); }
+  if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
   const faster = mode === 'flying' && pace > 1 ? `x${pace}` : '';
   if ($('pace').textContent !== faster) $('pace').textContent = faster;
   const wheels = mode === 'flying' && !isCockpit(view) ? `GEAR ${gearState(flight)}` : '';
