@@ -190,7 +190,8 @@ const FRAGMENT = /* glsl */`
     }
     #endif
     // The sky in it. Rough water never becomes a full mirror, not even towards the horizon.
-    float face = clamp(-dot(v, n), 0.0, 1.0); face = sqrt(face * face + 0.03 * (1.0 - strong * strong)); float mirror = 0.02 + 0.60 * pow(1.0 - face, 5.0) * (1.0 - 0.3 * gust);
+    // Never above 1, or the powers below get a negative number and the triangle turns black when seen from straight above.
+    float face = clamp(-dot(v, n), 0.0, 1.0); face = min(1.0, sqrt(face * face + 0.03 * (1.0 - strong * strong))); float mirror = 0.02 + 0.60 * pow(1.0 - face, 5.0) * (1.0 - 0.3 * gust);
     // Calm water is the better mirror.
     mirror = mix(mirror, 0.04 + 0.80 * pow(1.0 - face, 3.6), calm);
     if (fogFar > 0.0) mirror = banded(mirror, 14.0);
