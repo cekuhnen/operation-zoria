@@ -4,7 +4,18 @@ A jet sim for the browser in the tradition of the flight sims of around 1990. Yo
 Europe's northern and eastern edge: air policing, interceptions, escorts, raids and three campaigns, over
 real terrain from Lofoten to Odesa. Built with TypeScript, [three.js](https://threejs.org) and Vite.
 
-An independent game, not made or endorsed by Saab or any armed force. Not for navigation.
+**About this project.** Operation Zoria is a research project by Claas Kuhnen. It explores how a flight simulation
+can be created entirely with Anthropic's Claude Opus 5.6: code, game planning, visuals, 3D models, animations and
+sound. Claas Kuhnen directs, tests and judges the work. The insights also apply to other 3D web applications.
+Map data and libraries from others are listed under [Data and credits](#data-and-credits).
+
+An independent game, not made or endorsed by Saab, Anthropic or any armed force. Not for navigation.
+
+![The ready room, where every flight starts: lockers, notice board, television, operations and the simulator](docs/pictures/1-ready-room.webp)
+
+![The briefing for Northwester: a map table with both bomber waves and your own groups, and the orders beside it](docs/pictures/2-briefing.webp)
+
+![The cockpit over Gotland, with a ground missile on its way to an armoured vehicle](docs/pictures/3-cockpit.webp)
 
 ## Play
 
@@ -58,6 +69,7 @@ Pages on once: **Settings > Pages > Source: GitHub Actions**.
 | `src/cockpit`, `src/screens`, `src/input`, `src/audio` | Displays, menus, controls and sound |
 | `public/terrain` | Prepared terrain and maps, made with `tools/` |
 | `tests` | Tests |
+| `docs/pictures` | The pictures on this page |
 
 The design is described in [PROPOSAL.md](PROPOSAL.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
 
@@ -71,5 +83,6 @@ The design is described in [PROPOSAL.md](PROPOSAL.md) and [CAMPAIGNS.md](CAMPAIG
   files `public/terrain/*-map.json`, `*-houses.bin`, `*-water.json` and `*-cover.bin` are under the same licence.
 - Land cover where OpenStreetMap has none: © ESA WorldCover project 2021, contains modified Copernicus Sentinel
   data (2021) processed by the ESA WorldCover consortium, CC BY 4.0.
+- 3D graphics: [three.js](https://threejs.org), MIT licence.
 - Connection for two players: [PeerJS](https://peerjs.com), MIT licence.
 - Head tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Face Landmarker model, Apache 2.0.
