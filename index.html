@@ -35,11 +35,12 @@
     <div id="tracking" hidden></div>
     <form id="tuning" hidden></form>
     <div id="fade" hidden></div>
-    <section id="intro" aria-label="Intro" hidden>
+    <!-- The first thing on the page, until the terrain is loaded. -->
+    <section id="intro" class="waiting" aria-label="Intro">
       <canvas id="intro-scope" aria-hidden="true" hidden></canvas>
-      <h1 id="intro-title">Operation Zoria</h1>
+      <h1 id="intro-title" style="opacity: 0">Operation Zoria</h1>
       <p id="intro-line"></p>
-      <p id="intro-skip">Press any key or click</p>
+      <p id="intro-skip">Loading...</p>
     </section>
     <section id="lobby" class="desk" aria-labelledby="lobby-title" hidden>
       <h1 id="lobby-title">Operation Zoria</h1>
@@ -188,7 +189,7 @@
       <p class="sub by-key">In flight, Z goes through the four layouts. Each keeps your changes.</p>
       <p class="sub by-touch">In flight, tap the camera picture for the large camera, and again to go back. Each layout keeps your changes.</p>
     </section>
-    <main id="menu">
+    <main id="menu" hidden>
       <h1>Operation Zoria</h1>
       <p id="reason"></p>
       <div class="buttons">

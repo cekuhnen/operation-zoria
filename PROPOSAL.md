@@ -63,7 +63,7 @@ proportions in our low-poly style; sensors and weapons are simplified.
    Then a radar scope with the true coast and one unknown contact (`src/screens/scope.ts`), the shelter whose lamps come on row by row and whose door rolls up on
    a snowy night, with white ground whatever the region's season (`film()` in `src/render/bay.ts`), the cockpit waking with your hand on the throttle, the take-off with the flame on the wet runway, and the
    climb into the cloud. Above it a Tu-95 in the last of the night with you coming up beside it, and the sunrise behind both, with the title on the loudest bar of
-   the music, 42 seconds after the key. Every cut falls on a bar. A second key leaves at any time; who has seen it gets only the sunrise. With less motion wished
+   the music, 42 seconds after the key. Every cut falls on a bar. It plays in full at every start, and a second key leaves at any time. With less motion wished
    for, it is a still picture.
    After it you stand in the **ready room** (built, `src/render/lobby.ts`), from which everything else is reached: a door to
    the lockers (pilot log), a door to operations (missions and campaigns), a television (the intro), a notice board (the

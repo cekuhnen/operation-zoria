@@ -86,7 +86,7 @@ import { aftermath } from './sim/campaign';
 import { Scope, passes } from './screens/scope';
 import { fovAt } from './render/world';
 import { BACK } from './cockpit/seat';
-import { INTRO_SECONDS, MUSIC_FROM, SHORT_FROM, SUN_SIDE, TITLE_AT, FILM_CUTS, type Frame, introAt, musicAt } from './sim/intro';
+import { INTRO_SECONDS, MUSIC_FROM, SUN_SIDE, TITLE_AT, FILM_CUTS, type Frame, introAt, musicAt } from './sim/intro';
 import { best } from './sim/pilots';
 import { safeHeight } from './sim/nav';
 import { TANK } from './sim/fuel';
@@ -461,13 +461,13 @@ function roll(from: number) {
   sound.cue(musicAt(from), MUSIC_FROM);
   $('intro').classList.remove('waiting');
   $('intro-skip').textContent = said('Press any key or click to start');
-  try { localStorage.setItem('intro', 'seen'); } catch { /* storage is optional */ }
   playMusic();
 }
-const filmSeen = () => { try { return localStorage.getItem('intro') === 'seen'; } catch { return false; } };
-/** The first key or click brings sound and picture, the next one leaves. Who knows the film gets its sunrise only. */
+/** The first key or click brings sound and picture, the whole film every time, and the next one leaves. */
 function introKey() {
-  if (filmed === null) roll(still.matches ? TITLE_AT : filmSeen() ? SHORT_FROM : 0);
+  // The page already shows while the terrain is loading.
+  if (mode !== 'intro') return;
+  if (filmed === null) roll(still.matches ? TITLE_AT : 0);
   // The second half of a double click is not a wish to skip.
   else if (performance.now() - filmFrom > 500) leaveIntro();
 }
@@ -892,7 +892,7 @@ function setTouch(on: boolean) {
   if (ways.touch === on && document.body.classList.contains('touch') === on) return;
   ways.touch = on;
   document.body.classList.toggle('touch', on);
-  $('intro-skip').textContent = said(filmed !== null ? 'Press any key or click to start' : 'Press any key or click');
+  if (mode !== 'loading') $('intro-skip').textContent = said(filmed !== null ? 'Press any key or click to start' : 'Press any key or click');
   $('boarding-skip').textContent = said('Press any key or click to go straight to the runway');
   if (!on) touch.update(null);
 }

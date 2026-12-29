@@ -16,8 +16,6 @@ const LEAD = 12 * STEP_SECONDS;
 const FIRST = 0, PEAK = 12, LAST = 24;
 const bar = (n: number) => LEAD + (n - FIRST) * BAR;
 export const TITLE_AT = bar(PEAK);
-/** Who has seen the film starts here: the last look before the sun. */
-export const SHORT_FROM = bar(PEAK - 2);
 /** The film and the music end together, and both begin again. */
 export const INTRO_SECONDS = bar(LAST);
 /** Where the music stands at a moment of the film, in seconds from its beginning, and the first moment at which it is heard. */
@@ -38,7 +36,7 @@ interface Shot { from: number; /** The camera rides with the bomber, or with you
 const SHOTS: Shot[] = [
   { from: ABOVE_FROM, on: 'own', eye: [[-34, 9, 7], [-25, -7, 3]], look: [[200, -8, 5], [200, -34, 4]], fov: [46, 40] },
   { from: bar(8), on: 'bear', eye: [[46, -30, 0], [35, -38, 6]], look: [[2, 6, 0], [14, 10, 0]], fov: [44, 42] },
-  { from: SHORT_FROM, on: 'bear', eye: [[-60, 130, -5], [-76, 152, -8]], look: [[7, 0, 9], [7, 0, 9]], fov: [38, 38] },
+  { from: bar(PEAK - 2), on: 'bear', eye: [[-60, 130, -5], [-76, 152, -8]], look: [[7, 0, 9], [7, 0, 9]], fov: [38, 38] },
 ];
 const LINES: { from: number; to: number; text: string }[] = [
   { from: 1.9, to: bar(1) - 0.1, text: 'Unknown aircraft, heading south. No answer.' },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLACES, isLand, project } from '../src/screens/europe';
 import { DRAMATIC, STEP_SECONDS } from '../src/audio/theme';
 import { dawnLook } from '../src/render/sky';
-import { ABOVE_FROM, BAR, INTRO_SECONDS, SHORT_FROM, SUN_SIDE, TITLE_AT, introAt, musicAt } from '../src/sim/intro';
+import { ABOVE_FROM, BAR, INTRO_SECONDS, SUN_SIDE, TITLE_AT, introAt, musicAt } from '../src/sim/intro';
 import { contactAt, passes } from '../src/screens/scope';
 import type { Vec3 } from '../src/sim/math';
 import { cloudBase, cloudTop } from '../src/sim/skies';
@@ -116,10 +116,8 @@ describe('opening film', () => {
     expect(dawnLook(introAt(TITLE_AT - 1).dawn, SUN_SIDE).light.y).toBeLessThan(-0.05);
     expect(dawnLook(introAt(TITLE_AT + 15).dawn, SUN_SIDE).light.y).toBeGreaterThan(0);
   });
-  it('ends with the music, and the short version starts on a bar', () => {
+  it('ends with the music', () => {
     expect(musicAt(INTRO_SECONDS)).toBeCloseTo(DRAMATIC.length * 16 * STEP_SECONDS);
-    const bars = musicAt(SHORT_FROM) / 16 / STEP_SECONDS;
-    expect(bars).toBeCloseTo(Math.round(bars)); expect(TITLE_AT - SHORT_FROM).toBeLessThan(8);
   });
 });
 
