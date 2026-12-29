@@ -410,7 +410,7 @@ export abstract class Heavies extends Joint {
     const all = super.facts();
     all.set('places', this.places.map(p => p.hits));
     this.bears.forEach((b, i) => { all.set(`bear${i}`, [b.state === 'home', b.load, b.launched, b.gone === 'left', b.doomed, Math.round(b.spilled / 100) * 100]); all.set(`hull${i}`, packFrame(b.frame)); });
-    this.flyers.forEach((f, i) => { all.set(`flyer${i}`, [f.what, f.place, round(f.from, 1), f.known, ...three(f.pos, 0), ...three(f.vel, 0)].slice(0, 4).concat(this.sent[i] ??= [...three(f.pos), ...three(f.vel)])); all.set(`unit${i}`, packFrame(f.unit)); });
+    this.flyers.forEach((f, i) => { all.set(`flyer${i}`, [f.what, f.place, round(f.from, 1), f.known, ...(this.sent[i] ??= [...three(f.pos), ...three(f.vel)])]); all.set(`unit${i}`, packFrame(f.unit)); });
     return all;
   }
   /** Where each one without a crew set out, so that this is told only once. */
@@ -436,6 +436,7 @@ export abstract class Heavies extends Joint {
       if (x[0] === 'cruise') this.log.push('A bomber launched a cruise missile');
     }
   }
+  inherit() { super.inherit(); for (const b of this.bears) b.next = BEAR.cruise.gap[this.level]; }
   /** Decoys that somebody has recognised, together with what is known about the rest. */
   knowledge(): Json { return [super.knowledge(), this.flyers.map(f => +f.known)]; }
   learn(x: Json) { if (!Array.isArray(x)) return; super.learn(x[0]); const all = x[1]; if (Array.isArray(all)) this.flyers.forEach((f, i) => { f.known ||= all[i] === 1; }); }

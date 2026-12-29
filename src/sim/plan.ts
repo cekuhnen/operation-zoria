@@ -192,7 +192,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
   // Your wingman comes first: it is the one you can give orders to.
   for (const w of [...run.wings].reverse()) {
     const rails = w.armed ? w.missiles ? `${plural(w.missiles, 'missile')} left` : w.rounds > 0 && 'hunt' in m && m.hunt.gun ? 'only the cannon left' : 'no missiles left' : 'unarmed', high = !s.onGround;
-    parties.unshift({ name: w.who.voice, what: `your wingman, ${rails}`, does: w.down || w.hurt || w.order !== 'join' ? w.doing : w.grounded ? 'Takes off with you' : !high && !w.climbing ? 'Circling, waiting for you' : Math.hypot(w.pos.x - s.pos.x, w.pos.z - s.pos.z) > 1500 ? 'Coming to your wing' : 'On your wing', where: w.down ? '' : where(w.pos), pos: w.down ? null : { ...w.pos }, side: 'friend', bad: w.hurt || w.down });
+    parties.unshift({ name: w.who.voice, what: `${w.human ? 'your friend' : 'your wingman'}, ${rails}`, does: w.remote ? w.doing : w.down || w.hurt || w.order !== 'join' ? w.doing : w.grounded ? 'Takes off with you' : !high && !w.climbing ? 'Circling, waiting for you' : Math.hypot(w.pos.x - s.pos.x, w.pos.z - s.pos.z) > 1500 ? 'Coming to your wing' : 'On your wing', where: w.down ? '' : where(w.pos), pos: w.down ? null : { ...w.pos }, side: 'friend', bad: w.hurt || w.down });
   }
   if (home) { now = 'home'; limit = null; } else if (off) now = 'off';
   const at = drafts.findIndex(d => d[0] === now), steps = drafts.map(([key, text, more], i): PlanStep => ({ key, text, more, state: i === at ? 'now' : i > at ? 'next' : missed.has(key) ? 'missed' : 'done' }));

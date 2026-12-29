@@ -861,7 +861,7 @@ export class Duel extends UnderFire {
     const led = this.shadow;
     this.link = null;
     for (const m of [...this.weapons.flying, ...this.weapons.bullets]) delete m.far;
-    if (led) for (const b of this.fighters) b.doom = (b.frame.fire ?? 0) + 6;
+    if (led) for (const b of this.fighters) { b.doom = (b.frame.fire ?? 0) + 6; b.nextMissile = this.time + 8; }
   }
   /** Your jet is lost, but the other player fights on. */
   bailOut(s: Flight) {

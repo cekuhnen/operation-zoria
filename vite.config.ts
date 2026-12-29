@@ -54,4 +54,7 @@ function cockpitSaver(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [cockpitSaver()], worker: { format: 'es' }, build: { chunkSizeWarningLimit: 800 } });
+/** Two players need the same version of the game. */
+const build = (process.env.GITHUB_SHA ?? 'dev').slice(0, 10);
+
+export default defineConfig({ define: { __BUILD__: JSON.stringify(build) }, plugins: [cockpitSaver()], worker: { format: 'es' }, build: { chunkSizeWarningLimit: 800 } });

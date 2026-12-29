@@ -39,6 +39,7 @@ import { TANK, kilos, startFuel } from '../sim/fuel';
 import { withinStock } from '../sim/valley';
 import { POD_AT } from '../render/bay';
 import { chiefSays } from './chief';
+import { paint, paired } from './friend';
 import { Signs } from './signs';
 import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPosts } from './map';
 
@@ -58,6 +59,7 @@ export function showBriefing(task: Task) {
   const b = briefing(task), m = new Sortie(task, loadout(0)).mission;
   $('brief-sky').textContent = `Sky: ${SKY_NAMES[task.sky ?? 'evening']}`;
   $('brief-title').textContent = b.title;
+  paint();
   $('brief-place').textContent = b.place;
   $('brief-situation').textContent = b.situation;
   $('brief-notes').replaceChildren(...(task.setup?.notes ?? []).map(n => el('li', n)));
@@ -177,10 +179,10 @@ function paintArming() {
     t.setAttribute('aria-pressed', String(topic === 'station' && picked === i));
     t.setAttribute('aria-label', t.title = `${name}: ${pod ? l.pod ? 'sensor pod' : 'no pod' : w ? STORES[w].name : 'empty'}`);
   }
-  const repair = task.setup?.wing === false, many = crews(task.kind).length > 1, two = $<HTMLButtonElement>('arm-wing');
-  two.disabled = repair || !!orders;
-  two.setAttribute('aria-pressed', String(withWing(task)));
-  two.textContent = repair ? orders && orders.two !== 'with' ? 'Wingman: on another task' : 'Wingman: no jet today' : `${many ? 'Wingmen' : 'Wingman'}: ${wingman || orders ? many ? 'fly with you' : 'flies with you' : many ? 'stay home' : 'stays home'}`;
+  const pair = paired(), repair = task.setup?.wing === false, many = crews(task.kind).length > 1, two = $<HTMLButtonElement>('arm-wing');
+  two.disabled = repair || !!orders || pair;
+  two.setAttribute('aria-pressed', String(pair || withWing(task)));
+  two.textContent = pair ? `With you: your friend${many ? ' and Three' : ''}` : repair ? orders && orders.two !== 'with' ? 'Wingman: on another task' : 'Wingman: no jet today' : `${many ? 'Wingmen' : 'Wingman'}: ${wingman || orders ? many ? 'fly with you' : 'flies with you' : many ? 'stay home' : 'stays home'}`;
   const more = $<HTMLButtonElement>('arm-fuel');
   more.disabled = always;
   more.setAttribute('aria-pressed', String(full));
@@ -221,6 +223,7 @@ function paintArming() {
   ]);
   $('arm-says').textContent = chiefSays(kind, l, full, hardest(h));
   $('arm-time').textContent = timeLeft(task, l);
+  paint();
 }
 /** Keep the labels on their stations, and mark the ones the crew still works on. */
 export function placeTags(at: { x: number; y: number }[], busy: (i: number) => boolean) {
@@ -248,6 +251,7 @@ export function showDebrief(r: Report, saved: string, changes: string[] | null =
   $('to-menu').classList.toggle('quiet', !!changes);
   $('debrief-changes').replaceChildren(...(changes ?? []).map(t => el('li', t)));
   $('debrief-saved').textContent = saved;
+  paint();
   report = r;
   $('debrief').classList.toggle('lost', !r.success);
   $('debrief-title').textContent = r.headline;

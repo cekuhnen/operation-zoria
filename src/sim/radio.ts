@@ -11,6 +11,8 @@ export class Radio {
   sent = 0;
   /** How much faster than normal the game runs. Calls stay on the screen just as long. */
   pace = 1;
+  /** Hears everything that is said, for somebody on another computer. */
+  onSay: ((from: Voice, text: string, urgent: boolean) => void) | null = null;
   private queue: { from: Voice; text: string; age: number }[] = [];
   private quiet = 0;
   private said = new Map<string, number>();
@@ -23,6 +25,7 @@ export class Radio {
     this.said.set(text, this.time);
     const call = { from, text, age: 0 };
     this.log.push({ from, text, time: this.time });
+    this.onSay?.(from, text, urgent);
     if (this.log.length > 40) this.log.shift();
     if (urgent) { this.queue = []; this.quiet = 0; }
     this.queue.push(call);
