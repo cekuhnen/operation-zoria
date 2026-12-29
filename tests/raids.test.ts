@@ -106,7 +106,7 @@ describe('the depot', () => {
     expect(chained).toBeGreaterThan(4); expect(all).toBeLessThan(20);
   }, 30000);
   it('counts bombs on empty bunkers', () => { const m = new Depot(1); hit(m, m.targets.find(t => t.what === 'bunker' && !m.full.has(t.id))!, 'gbu'); expect(m.wasted).toBe(1); expect(m.standing).toBe(3); });
-  it('is lost when the time is up', () => { const m = new Depot(1), s = createFlight('runway'); m.left = 1; wait(m, s, 2); expect(m.phase).toBe('failed'); });
+  it('have no time limit at the depot and the command post', () => { for (const m of [new Depot(1), new Command(1)]) { const s = createFlight('runway'); wait(m, s, 1800); expect(m.phase).toBe('strike'); expect(m.objective(s) + m.alert(s)).not.toMatch(/Infinity|NaN/); } }, 30000);
 });
 
 describe('the train', () => {

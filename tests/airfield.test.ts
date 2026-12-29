@@ -80,7 +80,7 @@ describe('the parked jets', () => {
     hit(m, f); wait(m, 7);
     expect(f.gone).toBe(true); expect(m.burnt).toBe(2);
   });
-  it('leave when the time is up', () => { const m = new Airfield(1); m.left = 1; wait(m, 1.5); expect(m.phase).toBe('failed'); });
+  it('stay where they are, however long you take', () => { const m = new Airfield(1); wait(m, 1800); expect(m.phase).toBe('strike'); expect(m.toGo).toBe(m.rules.need); }, 30000);
   it('are shot by Yavir without a word about Two, even when you fly alone', () => {
     const m = new Airfield(1);
     hit(m, all(m, 'radar')[0], 'gbu', { wing: true, pair: true });
@@ -92,10 +92,10 @@ describe('the parked jets', () => {
 });
 
 describe('the alarm', () => {
-  it('sounds when something burns, shortens the time and brings the fighters up', () => {
+  it('sounds when something burns and brings the fighters up', () => {
     const m = new Airfield(1); m.pair.stage = 'home';
     hit(m, all(m, 'bomber')[0]); wait(m, 0.1);
-    expect(m.alarm).not.toBeNull(); expect(m.left).toBeLessThanOrEqual(m.rules.hurry);
+    expect(m.alarm).not.toBeNull();
     wait(m, m.rules.scramble - 5); expect(m.started).toBe(0);
     wait(m, 5 + ALARM.off / ALARM.push + ALARM.apart + 3);
     expect(m.started).toBe(m.alerts.length); expect(m.scramble.up.length).toBe(m.alerts.length);
@@ -105,9 +105,8 @@ describe('the alarm', () => {
     for (const what of ['runway', 'alert'] as const) {
       const m = new Airfield(1); m.pair.stage = 'home';
       for (const t of all(m, what)) hit(m, t);
-      const left = m.left;
       wait(m, m.rules.scramble + 60);
-      expect(m.started, what).toBe(0); expect(m.cut).toBe(what === 'runway'); expect(left).toBeGreaterThan(m.left);
+      expect(m.started, what).toBe(0); expect(m.cut).toBe(what === 'runway');
     }
   });
   it('lets the fighters be chosen and shot down like any other', () => {

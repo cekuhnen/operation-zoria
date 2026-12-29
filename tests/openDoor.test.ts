@@ -72,7 +72,7 @@ describe('the door', () => {
   });
   it('stays open when you keep the helicopters there, at every place', () => {
     for (const site of [0, 1, 2]) {
-      const m = opened(site); m.left = Infinity; m.shelter(); expect(m.asked).toBe(true);
+      const m = opened(site); m.shelter(); expect(m.asked).toBe(true);
       fly(m, 260, { calm: true, until: () => m.spare.gone });
       expect([m.spare.gone, m.byThem], DOORS[site].name).toEqual([true, 3]);
       fly(m, 1, { calm: true }); expect([m.door, m.up.length, m.state]).toEqual(['open', 0, 'back']);
@@ -114,8 +114,8 @@ describe('the helicopters', () => {
 });
 
 describe('the depot', () => {
-  it('is lost when the shells leave', () => {
-    const m = make(); fly(m, 1100, { calm: true }); expect(m.phase).toBe('failed'); expect(m.failure).toMatch(/three full bunkers/);
+  it('waits for you: there is no time limit', () => {
+    const m = make(); fly(m, 1100, { calm: true }); expect([m.phase, m.standing]).toEqual(['strike', 3]);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Flight } from './flight';
-import { type Edge, BorderRaid, type Mark, type Spot, clock, sub, radarsLeft } from './border';
+import { type Edge, BorderRaid, type Mark, type Spot, sub, radarsLeft } from './border';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, len, v3 } from './math';
@@ -11,11 +11,10 @@ export const CLEARINGS: { camps: Spot[]; radars: Spot[] }[] = [
   { camps: [[37500, -54250], [34500, -56500], [35750, -55500], [35750, -54000], [37000, -56000]], radars: [[33000, -60250], [38000, -60250], [40000, -56750], [34750, -58000]] },
   { camps: [[28500, -54750], [26000, -57250], [26000, -54750], [27000, -56250], [29750, -56000]], radars: [[27500, -61000], [30750, -58750], [25250, -57500], [32250, -60000]] },
 ];
-/** `time`: seconds until they pack up. */
-export const COMMAND_LEVELS: Record<Level, { camps: number; radars: number; guns: number; time: number }> = {
-  cadet: { camps: 3, radars: 1, guns: 1, time: 1020 },
-  pilot: { camps: 4, radars: 2, guns: 1, time: 900 },
-  veteran: { camps: 5, radars: 2, guns: 2, time: 780 },
+export const COMMAND_LEVELS: Record<Level, { camps: number; radars: number; guns: number }> = {
+  cadet: { camps: 3, radars: 1, guns: 1 },
+  pilot: { camps: 4, radars: 2, guns: 1 },
+  veteran: { camps: 5, radars: 2, guns: 2 },
 };
 /** The same at a place that earlier days of a campaign have changed. */
 export const commandRules = (level: Level, edge?: Edge) => ({ ...COMMAND_LEVELS[level], radars: radarsLeft(COMMAND_LEVELS[level].radars, edge) });
@@ -55,7 +54,6 @@ export class Command extends BorderRaid {
   constructor(seed: number, load: Loadout = loadout(4, false, 'gbu'), level: Level = 'pilot', edge: Edge = {}) {
     super(seed, load, level, 'gbu', edge);
     const r = this.rules = commandRules(level, edge), place = CLEARINGS[Math.floor(this.roll() * CLEARINGS.length)], spots = this.shuffled(place.camps).slice(0, r.camps), real = Math.floor(this.roll() * spots.length);
-    this.left = r.time;
     spots.forEach((p, i) => this.put(i === real ? 'post' : 'camp', p, undefined, false));
     this.post = this.targets[real];
     const a = this.roll() * Math.PI * 2;
@@ -130,18 +128,14 @@ export class Command extends BorderRaid {
   protected fierce(t: Mark) { return t === this.post; }
 
   protected judge() {
-    if (this.confirmed) { this.phase = 'home'; return; }
-    if (this.left > 0) return;
-    this.phase = 'failed';
-    this.failure = this.post.gone ? 'Nobody saw whether the command post was destroyed' : 'The command post packed up and moved';
+    if (this.confirmed) this.phase = 'home';
   }
-  protected get hurry() { return 'The post moves'; }
   objective(s: Flight): string {
     if (this.phase === 'home') return 'The command post is destroyed. Return home and land';
     if (this.phase !== 'strike') return '';
-    if (s.onGround && !s.flown) return `The post moves in ${clock(this.left)}. Take off and follow STEER`;
+    if (s.onGround && !s.flown) return 'Take off and follow STEER to the camps';
     const wait = SMOKE - (this.time - this.hitAt), open = this.camps.filter(t => this.maybe(t) && this.inside(t)).map(t => t.id + 1), names = open.length > 1 ? `camps ${open.slice(0, -1).join(', ')} or ${open.at(-1)}` : `camp ${open[0]}`;
-    return `The post moves in ${clock(this.left)}\n${this.unclear ? wait > 0 ? `Smoke over the post. You can see something in ${Math.ceil(wait)} s` : 'Look at the post again, through the camera or close by'
+    return `Find and destroy the command post\n${this.unclear ? wait > 0 ? `Smoke over the post. You can see something in ${Math.ceil(wait)} s` : 'Look at the post again, through the camera or close by'
       : this.post.known ? 'Drop a heavy bomb on the post' : `It could be ${names}. ${this.hears ? 'You hear its radio: the circle is getting smaller' : 'Look through the camera (Q changes the camp), or climb and listen for the radio'}`}`;
   }
 }

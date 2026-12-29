@@ -70,10 +70,10 @@ describe('the troops', () => {
     step(m, 620); expect(m.phase).toBe('home'); expect(m.arrived).toBeGreaterThanOrEqual(m.rules.need);
     for (const a of m.troops) for (const b of m.troops) if (a.id < b.id) expect(Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)).toBeGreaterThan(9);
   });
-  it('turn back after too many losses, or when the reserves arrive', () => {
+  it('turn back after too many losses, but not because of the time', () => {
     const m = new Advance(1); off(m); for (let i = 0; i < 60; i++) for (const t of m.able) m['shell'](t, true);
     step(m, 0.1); expect(m.phase).toBe('failed'); expect(m.failure).toMatch(/lost too many/);
-    const late = new Advance(1); late.left = 0.5; step(late, 1); expect(late.failure).toMatch(/reserves/);
+    const late = new Advance(1); step(late, 1800); expect(late.failure).not.toMatch(/reserves/);
   });
 });
 

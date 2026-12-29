@@ -33,14 +33,12 @@ export const HORNETS = {
   need: 2,
   /** The hidden gun: how far it reaches them, how far back they stay, seconds until they have found a way round it, and how far round they go. */
   gun: { range: 1300, back: 1750, wait: 40, wide: 1800, long: 1900 },
-  /** Once nobody has missiles left, the last site is yours, for this many seconds. */
-  yours: 240,
 };
-/** `waves`: fighters that come after they set off, and after each site that falls. `quiet`: this site switches on only once the first is gone. `slack`: seconds of fuel to spare. `lurk`: seconds a fighter stays over its radar between two attacks. `darts`: missiles each carries for the helicopters, besides the one or two for you. */
-export const HORNET_LEVELS: Record<Level, { sites: number; waves: number[]; quiet: boolean; gun: boolean; slack: number; flares: number; lurk: number; darts: number }> = {
-  cadet: { sites: 2, waves: [1, 1], quiet: false, gun: false, slack: 480, flares: 0.35, lurk: 50, darts: 4 },
-  pilot: { sites: 3, waves: [1, 2], quiet: false, gun: true, slack: 360, flares: 0.45, lurk: 40, darts: 4 },
-  veteran: { sites: 3, waves: [1, 2], quiet: true, gun: true, slack: 270, flares: 0.5, lurk: 40, darts: 3 },
+/** `waves`: fighters that come after they set off, and after each site that falls. `quiet`: this site switches on only once the first is gone. `lurk`: seconds a fighter stays over its radar between two attacks. `darts`: missiles each carries for the helicopters, besides the one or two for you. */
+export const HORNET_LEVELS: Record<Level, { sites: number; waves: number[]; quiet: boolean; gun: boolean; flares: number; lurk: number; darts: number }> = {
+  cadet: { sites: 2, waves: [1, 1], quiet: false, gun: false, flares: 0.35, lurk: 50, darts: 4 },
+  pilot: { sites: 3, waves: [1, 2], quiet: false, gun: true, flares: 0.45, lurk: 40, darts: 4 },
+  veteran: { sites: 3, waves: [1, 2], quiet: true, gun: true, flares: 0.5, lurk: 40, darts: 3 },
 };
 /** The same as earlier days of a campaign have changed it. */
 export const hornetRules = (level: Level, edge?: Edge) => ({ ...HORNET_LEVELS[level], sites: radarsLeft(HORNET_LEVELS[level].sites, edge) });
@@ -99,7 +97,6 @@ export class Hornets extends Shershen {
   }
   protected dry() {
     const n = this.sites.length;
-    this.left = Math.min(this.left, HORNETS.yours * n);
     this.call(`We have no missiles left. ${n > 1 ? `The last ${count(n)} sites are` : 'The last site is'} yours, with the cannon`);
   }
 
@@ -122,7 +119,6 @@ export class Hornets extends Shershen {
   // ---- What happens ----
   protected events(s: Flight, dt: number) {
     this.escort(s, dt);
-    if (this.state === 'back') this.left = Infinity;
     // A gun that fires at you gives itself away.
     for (const t of this.targets) if (this.maybe(t) && t.burst > 0) this.recognise(t);
     this.prefer(s);
@@ -145,11 +141,7 @@ export class Hornets extends Shershen {
       this.call(this.living.length === k.count ? 'We are over our own side, all four of us. Thank you' : `We are over our own side, ${count(this.living.length)} of us. Thank you for those`);
       return;
     }
-    if (this.left > 0) return;
-    this.phase = 'failed';
-    this.failure = this.empty ? 'The last radar was still working when time ran out' : 'The helicopters ran low on fuel and had to turn back';
   }
-  protected get hurry() { return this.empty ? 'The chance is gone' : 'Shershen has to turn back'; }
   objective(s: Flight): string {
     if (this.phase === 'home') return 'All the radars are down and Shershen is back. Return home and land';
     if (this.phase !== 'strike') return '';
@@ -158,6 +150,6 @@ export class Hornets extends Shershen {
     const them = `Shershen: ${this.living.length} of ${HORNETS.count}. `;
     const air = foes ? `${big(count(foes))} fighter${foes > 1 ? 's' : ''} in the air. ${this.jet(this.selected) && this.inside(this.jet(this.selected)!.pos) ? 'It hides in a circle. Wait outside, or go in low' : 'Keep them off Shershen'}` : '';
     const doing = this.down ? 'They stand on the ground. Hold J to send them on' : this.held > 0 ? `A gun stops them. They go round it in ${Math.ceil(this.held)} s` : this.empty ? `The ${this.sites.length > 1 ? 'other radars are' : 'last radar is'} yours. Fly low and use the cannon` : this.state === 'fire' ? 'Shooting at the radar' : this.state === 'back' ? 'On their way home' : `${((this.ends[this.leg] - this.road) / 1000).toFixed(1)} km to the next radar`;
-    return `${them}Radars left: ${n}${this.left < 600 ? `. Fuel for ${clock(this.left)}` : ''}\n${air || doing}${foes && !this.down && this.state !== 'back' ? '. Hold J: they land and wait' : foes && this.down ? '. Hold J: they go on' : ''}`;
+    return `${them}Radars left: ${n}\n${air || doing}${foes && !this.down && this.state !== 'back' ? '. Hold J: they land and wait' : foes && this.down ? '. Hold J: they go on' : ''}`;
   }
 }

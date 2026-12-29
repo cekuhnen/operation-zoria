@@ -206,12 +206,12 @@ Plan of 28 December 2026. Working title. Shershen destroys the two radars that g
 - **The door closes again.** A spare radar drives up and switches on 80 seconds later on Pilot. The radio warns you 45 seconds ahead, and the PLN page will count down.
 - **Helicopters you saved help you.** If three or four are left at the second radar, one climbs and marks a full bunker for you.
 
-**Won** when every full bunker is destroyed and two helicopters are back. **Lost** when the shells leave the depot, fewer than two helicopters are left, or you are shot down.
+**Won** when every full bunker is destroyed and two helicopters are back. **Lost** when fewer than two helicopters are left, or you are shot down.
 
 #### Your decisions
 
 1. **Load:** bombs for the depot or missiles for the fighters. The wingtips always carry two heat seekers. Radar hunters and glide bombs are not offered, because with them you could do it without the helicopters.
-2. **Go or hide:** hold J, as in *Hornets*. Hiding costs time before the shells leave.
+2. **Go or hide:** hold J, as in *Hornets*. Since 29 December there is no time limit, so hiding costs no time.
 3. **Keep them or send them home:** once the door is open, holding J asks Shershen to stay. If they still have missiles, they shoot the spare radar when it switches on, and the door stays open. But they stand there longer while fighters look for them.
 4. **Two:** bomb with you, or keep the fighters away while you bomb. Both orders exist.
 
@@ -229,7 +229,6 @@ Helicopters fly at 68 m/s and you at about 250 m/s. The times are those of the p
 | 9:00 | **Radar 2 falls: the door is open.** One climbs and marks a full bunker | Go in, about a minute to the depot |
 | 9:35 | Fly home, or stay if you ask them to | Warning: a new radar in 45 seconds. The third fighter comes, for you or for them |
 | 10:20 | Those that stayed shoot at it | **The door closes**, unless they stop it |
-| 12:40 | | The shells leave what still stands |
 
 **What the door means.** As long as a radar covers the depot, its missiles shoot down most bombs, yours and those of Two: 80 of 100, on Veteran 85. Without this rule, whoever ignored the helicopters
 and bombed at once won 17 of 24 battles.
@@ -245,9 +244,8 @@ and bombed at once won 17 of 24 battles.
 | Empty bunkers with a lorry as bait | 0 | 1 | 2 |
 | Guns at the depot | 1 | 1 | 2 |
 | The door stays open | 150 s | 80 s | 75 s |
-| The shells leave, counted from the alarm | 17:00 | 15:00 | 14:15 |
 
-At the place in the east the way is longer, so the shells leave 60 seconds later there, and 40 seconds earlier in the west. There is no hidden gun on the way: the depot is enough to think about.
+There is no hidden gun on the way: the depot is enough to think about.
 Four fighters were too many in *Hornets*, so Veteran has three here too.
 
 #### How it plays (measured on 28 December 2026)

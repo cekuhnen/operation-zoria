@@ -31,7 +31,7 @@ export const ADVANCE = {
   lines: [1300, 2600, 3900], hold: 1000, mark: 2700, fire: 1250,
   /** Seconds the troops wait for you once they are ready, and how near you have to be. */
   wait: 90, near: 17000,
-  /** What one hit does to a vehicle, and the chance of a hit for your own side. */
+  /** What one hit does to a vehicle, and the chance of a hit for your own side while you are near: alone they only keep their heads down, or time would win the battle for them. */
   hurt: 0.5, ours: 0.06,
   /** Attack helicopters: from how far they shoot, seconds between two missiles, how many they have, and the chance of a hit. */
   helo: { stand: 3600, rest: 21, load: 6, hit: 0.42, ...HUNTER },
@@ -40,12 +40,12 @@ export const ADVANCE = {
 };
 /**
  * `armour`: dug-in vehicles in each of the three lines. `helos`: helicopters in each wave, `raiders`: bombers, one after the other. `troops`: vehicles, of which `need` have to arrive.
- * `start`: seconds until they are ready, `time`: seconds until the other side's reserves arrive. `hit`: chance that a dug-in gun hits.
+ * `start`: seconds until they are ready. There is no time limit. `hit`: chance that a dug-in gun hits.
  */
-export const ADVANCE_LEVELS: Record<Level, { armour: number[]; helos: number[]; raiders: number; radars: number; guns: number; troops: number; need: number; start: number; time: number; hit: number; reload: number; flares: number }> = {
-  cadet: { armour: [1, 2, 2], helos: [1], raiders: 1, radars: 1, guns: 1, troops: 7, need: 4, start: 300, time: 1140, hit: 0.2, reload: 14, flares: 0.1 },
-  pilot: { armour: [2, 2, 2], helos: [2], raiders: 1, radars: 1, guns: 1, troops: 8, need: 4, start: 270, time: 1140, hit: 0.24, reload: 13, flares: 0.2 },
-  veteran: { armour: [2, 2, 2], helos: [2, 1], raiders: 1, radars: 1, guns: 2, troops: 9, need: 4, start: 250, time: 1020, hit: 0.24, reload: 12, flares: 0.25 },
+export const ADVANCE_LEVELS: Record<Level, { armour: number[]; helos: number[]; raiders: number; radars: number; guns: number; troops: number; need: number; start: number; hit: number; reload: number; flares: number }> = {
+  cadet: { armour: [1, 2, 2], helos: [1], raiders: 1, radars: 1, guns: 1, troops: 7, need: 4, start: 300, hit: 0.2, reload: 14, flares: 0.1 },
+  pilot: { armour: [2, 2, 2], helos: [2], raiders: 1, radars: 1, guns: 1, troops: 8, need: 4, start: 270, hit: 0.24, reload: 13, flares: 0.2 },
+  veteran: { armour: [2, 2, 2], helos: [2, 1], raiders: 1, radars: 1, guns: 2, troops: 9, need: 4, start: 250, hit: 0.24, reload: 12, flares: 0.25 },
 };
 /** So many vehicles more or fewer, spread over the lines from the last one back. A line never falls below one. */
 const dugIn = (lines: number[], more: number) => { const out = [...lines]; for (let i = 0; i < Math.abs(more); i++) { const at = out.length - 1 - i % out.length; out[at] = clamp(out[at] + Math.sign(more), 1, 4); } return out; };
@@ -86,7 +86,6 @@ export class Advance extends Flown {
     const r = this.rules = advanceRules(level, edge);
     const place = LANES[edge.site ?? Math.floor(this.roll() * LANES.length)], a = this.lie = place.turn * Math.PI / 180;
     this.goal = v3(place.at[0], groundHeight(...place.at), place.at[1]);
-    this.left = r.time;
     this.due = r.start;
     r.armour.forEach((n, i) => {
       for (let k = 0; k < n; k++) {
@@ -169,8 +168,8 @@ export class Advance extends Flown {
     });
   }
   /** Both sides shoot at each other whenever they are near enough. */
-  private duel(dt: number) {
-    const r = this.rules;
+  private duel(s: Flight, dt: number) {
+    const r = this.rules, covered = !s.onGround && flat(s.pos, this.lead.pos) < ADVANCE.near;
     for (const t of this.dug) {
       const to = this.able.filter(q => flat(q.pos, t.pos) < ADVANCE.fire);
       if (!to.length || (t.ready -= dt) > 0) continue;
@@ -184,7 +183,7 @@ export class Advance extends Flown {
       t.ready = 14;
       const [x, z] = [at.pos.x + (this.roll() - 0.5) * 40, at.pos.z + (this.roll() - 0.5) * 40];
       this.blast(v3(x, groundHeight(x, z), z), 5);
-      if (this.roll() < ADVANCE.ours && at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) this.lose(at, 'the troops');
+      if (this.roll() < ADVANCE.ours && covered && at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) this.lose(at, 'the troops');
     }
   }
   /** A shell or a missile lands on a vehicle, or beside it. */
@@ -308,7 +307,7 @@ export class Advance extends Flown {
   protected events(s: Flight, dt: number) {
     this.drive(s, dt);
     this.pointOut();
-    if (this.phase === 'strike') this.duel(dt);
+    if (this.phase === 'strike') this.duel(s, dt);
     this.air(s, dt);
     this.lure();
     const now = this.flyers[this.selected - this.targets.length];
@@ -324,13 +323,9 @@ export class Advance extends Flown {
   protected judge() {
     const r = this.rules;
     if (this.arrived >= r.need) { this.phase = 'home'; this.calls.push({ from: 'TROOPS', text: 'We are through. Thank you up there', urgent: true }); return; }
-    if (this.able.length < r.need) { this.phase = 'failed'; this.failure = 'The troops lost too many vehicles and had to turn back'; return; }
-    if (this.left > 0) return;
-    this.phase = 'failed';
-    this.failure = 'Russian reserves arrived before the troops were through';
+    if (this.able.length < r.need) { this.phase = 'failed'; this.failure = 'The troops lost too many vehicles and had to turn back'; }
   }
   protected fierce(t: Mark) { return this.line.has(t.id); }
-  protected get hurry() { return 'Russian reserves arrive'; }
   get burning() { return [...super.burning, ...this.troops.filter(t => t.gone).map(t => ({ ...t.pos, size: 0.45 }))]; }
   alert(s: Flight): string {
     const m = this.threat(s);

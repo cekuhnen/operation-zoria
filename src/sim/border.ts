@@ -83,8 +83,8 @@ export const radarsLeft = (radars: number, edge?: Edge) => edge?.deaf ? Math.max
 export abstract class BorderRaid extends Allied {
   phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
   readonly targets: Mark[] = [];
-  /** Seconds left for the job. */
-  left = 0;
+  /** Seconds left for the job, where something is on its way. Most raids have no time limit: getting past the radars takes as long as it takes. */
+  left = Infinity;
   shot = { gun: 0, missile: 0, wing: 0, pair: 0 };
   /** Weapons that hit something not worth it. */
   wasted = 0;
@@ -261,8 +261,8 @@ export abstract class BorderRaid extends Allied {
   /** What smokes or burns, for the picture. */
   get burning(): { x: number; y: number; z: number; size: number; heat?: number; solid?: number; tone?: number }[] { return this.targets.filter(t => t.gone ? true : t.frame.faults.length > 0).map(t => ({ ...t.pos, size: !t.gone ? 0.2 : this.fierce(t) ? 0.9 : 0.45 })); }
   protected fierce(_t: Mark) { return false; }
-  /** What the last two minutes sound like. */
-  protected abstract get hurry(): string;
+  /** What the last two minutes sound like, where there is a time limit. */
+  protected get hurry() { return ''; }
   alert(s: Flight): string {
     if (this.crew) return this.crew;
     const m = this.threat(s), r = this.watched(s);

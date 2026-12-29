@@ -15,11 +15,11 @@ import type { Hunt } from './wingman';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z), flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** At each of the two sites: `dumps`. `need`: how many of all of them must burn. `radars` and `guns` at yours; the other has one of each. `time`: seconds until they are hidden anyway, `drive`: after the first hit. */
-export const FOUR_LEVELS: Record<Level, { dumps: number; need: number; radars: number; guns: number; time: number; drive: number }> = {
-  cadet: { dumps: 3, need: 5, radars: 1, guns: 1, time: 960, drive: 240 },
-  pilot: { dumps: 4, need: 7, radars: 2, guns: 2, time: 840, drive: 150 },
-  veteran: { dumps: 4, need: 7, radars: 3, guns: 3, time: 780, drive: 130 },
+/** At each of the two sites: `dumps`. `need`: how many of all of them must burn. `radars` and `guns` at yours; the other has one of each. There is no time limit: finding a way past the radars takes as long as it takes. */
+export const FOUR_LEVELS: Record<Level, { dumps: number; need: number; radars: number; guns: number }> = {
+  cadet: { dumps: 3, need: 5, radars: 1, guns: 1 },
+  pilot: { dumps: 4, need: 7, radars: 2, guns: 2 },
+  veteran: { dumps: 4, need: 7, radars: 3, guns: 3 },
 };
 export const FOUR = {
   /** Metres from your site at which they go in too. */ signal: 16000,
@@ -29,14 +29,12 @@ export const FOUR = {
 
 /**
  * Two landing sites, too far apart for one pair of jets. Two Swedish Gripens from another field meet you, take the second site and go in when you do:
- * after the first hit both sites are warned, and whatever does not burn soon is driven into the forest. The situation is invented.
+ * the air defence cannot look at both groups at once. The supplies stay where they are, so fuel and weapons are the only limits, and you can land for more. The situation is invented.
  */
 export class Four extends Beachhead {
-  phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
+  phase: 'strike' | 'home' | 'done' = 'strike';
   readonly rules: (typeof FOUR_LEVELS)[Level];
   readonly calls: { from: Voice; text: string; urgent: boolean }[] = [];
-  /** Seconds until whatever is left has been driven off. */
-  left: number;
   readonly total: number;
   /** The middle of your site and of theirs. */
   readonly sites: [Vec3, Vec3];
@@ -52,7 +50,6 @@ export class Four extends Beachhead {
   constructor(seed: number, load: Loadout = loadout(4, false, 'gbu'), level: Level = 'pilot', edge: Pick<Edge, 'jets'> = {}) {
     super(seed, load, level);
     const r = this.rules = FOUR_LEVELS[level], mine = Math.floor(this.roll() * SHORES.length), other = (mine + 1 + Math.floor(this.roll() * (SHORES.length - 1))) % SHORES.length, places = [SHORES[mine], SHORES[other]];
-    this.left = r.time;
     this.total = r.dumps * 2;
     this.shots = this.skill.stock;
     places.forEach((p, k) => {
@@ -75,7 +72,7 @@ export class Four extends Beachhead {
     if (edge.jets !== undefined) this.guests.short(edge.jets);
   }
 
-  prepare(seconds: number) { this.left -= seconds; this.pair.prepare(seconds); }
+  prepare(seconds: number) { this.pair.prepare(seconds); }
   /** Dumps that burn, and dumps standing at one of the sites. */
   get burnt() { return this.total - this.dumps; }
   standing(side: number) { return this.targets.filter(t => t.what === 'dump' && !t.gone && this.side[t.id] === side); }
@@ -114,9 +111,8 @@ export class Four extends Beachhead {
   }
 
   step(s: Flight, dt: number) {
-    if (this.phase === 'done' || this.phase === 'failed') return;
+    if (this.phase === 'done') return;
     this.upkeep(s, dt);
-    if (this.phase === 'strike') this.left -= dt;
     this.near = !s.onGround && this.pair.met && flat(s.pos, this.sites[0]) < FOUR.signal;
     this.choose(s, dt);
     this.defend(s, dt);
@@ -138,15 +134,13 @@ export class Four extends Beachhead {
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase !== 'strike') return;
     if (this.burnt >= this.rules.need) { this.phase = 'home'; this.log.push('Enough supplies are burning'); this.pair.leave('That is enough. We are going home. Good work'); }
-    else if (this.left <= 0) { this.phase = 'failed'; this.failure = `${this.dumps === 1 ? 'One supply dump was' : `${big(count(this.dumps))} supply dumps were`} driven off. ${this.burnt ? `Only ${count(this.burnt)}` : 'None'} of ${count(this.total)} burned, and ${count(this.rules.need)} were needed`; }
   }
   /** The first hit is seen and heard at both sites. */
   private warn() {
     this.alarm = this.time;
     this.log.push('Both sites were warned');
     if (this.phase !== 'strike') return;
-    this.left = Math.min(this.left, this.rules.drive);
-    this.calls.push({ from: 'GROUND', text: `Both sites are warned. They drive the rest away in ${clock(this.left)}`, urgent: true });
+    this.calls.push({ from: 'GROUND', text: `Both sites are warned, but the supplies cannot leave.${this.up.length ? ' Take your time with the radars' : ''}`, urgent: true });
   }
 
   alert(s: Flight): string {
@@ -154,7 +148,6 @@ export class Four extends Beachhead {
     const m = this.threat(s), r = this.watched(s);
     if (m) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, 'Get low or behind a hill, turn hard, drop chaff (H)')}`;
     if (r && r.range < DEFENCE.range * 1.3) return `Radar sees you from ${r.clock} o'clock, ${(r.range / 1000).toFixed(1)} km. ${this.tip(s)}`;
-    if (this.phase === 'strike' && this.left < 60) return `The supplies are driven off in ${Math.ceil(this.left)} s`;
     return s.onGround ? '' : this.plight;
   }
   /** What Korp is doing, for the line of text at the top. */
@@ -170,6 +163,6 @@ export class Four extends Beachhead {
     if (this.phase !== 'strike') return '';
     if (s.onGround && !s.flown) return `${this.status}. Take off and follow STEER`;
     const n = this.rules.need - this.burnt;
-    return `${this.status}\n${big(count(n))} more dump${n === 1 ? '' : 's'} must burn, ${count(this.standing(0).length)} left at your site. ${this.alarm === null ? 'Not warned yet' : 'Driven off'}${this.alarm === null ? `. ${clock(this.left)} left` : ` in ${clock(this.left)}`}`;
+    return `${this.status}\n${big(count(n))} more dump${n === 1 ? '' : 's'} must burn, ${count(this.standing(0).length)} left at your site. ${this.alarm === null ? 'Not warned yet' : 'Both sites are warned'}`;
   }
 }
