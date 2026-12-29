@@ -13,7 +13,7 @@ import { REGIONS, type Region } from './terrain';
 export type Phase = 'find' | 'identify' | 'signal' | 'turning' | 'escort' | 'home' | 'done' | 'failed';
 /** Something else you can see or have on radar. With an `id` the pilot can choose it as the target. */
 export interface Other { pos: Vec3; vel: Vec3; id?: number; name?: string; /** Where aircraft have to be identified. */ side?: Side; /** One of your own that needs help now. */ trouble?: boolean }
-export interface Fix { source: 'GROUND' | 'RADAR' | 'IR' | 'VISUAL' | 'CAMERA' | 'SONAR' | 'SEARCH' | 'FLY TO'; name: string; pos: Vec3; vel: Vec3; side?: Side; /** Its size for the gunsight, if it is much bigger than a fighter. */ reach?: number }
+export interface Fix { source: 'GROUND' | 'RADAR' | 'IR' | 'VISUAL' | 'CAMERA' | 'SONAR' | 'SEARCH' | 'FLY TO'; name: string; pos: Vec3; vel: Vec3; side?: Side; /** Its size for the gunsight, if it is much bigger than a fighter. */ reach?: number; /** From memory: seconds since you last heard or saw it, and whether you hear it now without knowing the exact place. */ mark?: { age: number; live: boolean } }
 
 export const RULES = {
   start: 100000, border: 20000, inbound: 150, outbound: 165,

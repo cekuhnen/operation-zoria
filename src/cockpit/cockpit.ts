@@ -1,3 +1,5 @@
+import { COVER, type Cover, ago } from '../sim/listening';
+import type { Trace } from '../sim/radarHunt';
 import { FOV, type View } from '../render/world';
 import { TANK, lowFuel } from '../sim/fuel';
 import { FLAP_SPEED, type Flight, axes, gearState, headingOf } from '../sim/flight';
@@ -102,7 +104,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** The targets of this flight are on the ground or at sea. */ surface: boolean; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** The targets of this flight are on the ground or at sea. */ surface: boolean; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -203,6 +205,9 @@ export class Cockpit {
   private lock = 0;
   private contact: Fix | null = null;
   private circles: { pos: Vec3; reach: number; deadly?: boolean }[] = [];
+  private memory: CockpitState['memory'] = null;
+  /** The safe ground as a picture, and which version of it. */
+  private shade: { canvas: HTMLCanvasElement; of: Cover; version: number } | null = null;
   /** A hidden way in to the target. */
   private lane: { x: number; z: number }[] | null = null;
   private incoming: Threat[] = [];
@@ -397,7 +402,7 @@ export class Cockpit {
     const contact = this.follow && !land ? o.fix : null;
     this.contact = contact;
     this.contacts = gather(o.radar, o.others, o.fix, o.selected, o.offers);
-    this.circles = o.circles ?? [];
+    this.circles = o.circles ?? []; this.memory = o.memory ?? null;
     this.lane = o.lane ?? null;
     this.incoming = o.fight?.threats ?? [];
     this.lens = land ? null : o.lens ?? null;
@@ -656,8 +661,15 @@ export class Cockpit {
       // Open bracket around the contact, with its range in kilometres.
       const d = v3(framed.pos.x - s.pos.x, framed.pos.y - s.pos.y, framed.pos.z - s.pos.z), mark = project(scaleTo(d));
       if (mark && Math.hypot(mark[0] - cx, mark[1] - cy) < R - 10) {
-        const [x, y] = mark, small = ['DRONE', 'DECOY', 'JET'].includes(framed.name), k = Math.max(16, Math.min(small ? 34 : 70, (small ? 4 : 30) * FOCAL / len(d)));
-        c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3; c.beginPath();
+        const [x, y] = mark, old = 'mark' in framed ? framed.mark : undefined, small = ['DRONE', 'DECOY', 'JET'].includes(framed.name), k = Math.max(16, Math.min(small ? 34 : 70, (small ? 4 : 30) * FOCAL / len(d)));
+        c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3;
+        if (old) {
+          // From memory: a dashed ring, never the bracket of something you see. Its name and age say how good it is.
+          c.setLineDash([7, 6]); c.beginPath(); c.arc(x, y, 26, 0, 7); c.stroke(); c.setLineDash([]);
+          c.textAlign = 'center'; c.fillText(framed.name, x, y - 40); c.fillText(`~${(len(d) / 1000).toFixed(0)} KM`, x, y + 42); c.fillText(ago(old), x, y + 64);
+          return;
+        }
+        c.beginPath();
         for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); }
         c.stroke(); c.textAlign = 'center'; c.fillText(`${(len(d) / 1000).toFixed(1)} KM`, x, y + k * 0.8 + 16);
       }
@@ -733,6 +745,7 @@ export class Cockpit {
     // Beyond the surveyed square there is only open sea off Norway.
     if (region.sea) { c.fillStyle = `rgb(${BRIGHT_SEA})`; c.fillRect(BOX.x, BOX.top, BOX.w, BOX.bottom - BOX.top); }
     c.drawImage(this.map, mx, my, size, size);
+    if (this.memory) this.safe(c, this.memory.cover, at, k);
     c.save(); c.translate(cx - s.pos.x * k, cy - s.pos.z * k); c.scale(k, k);
     if (this.waters) drawWaters(c, this.waters, 1 / k);
     c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
@@ -748,6 +761,8 @@ export class Cockpit {
     c.font = mono(16); c.textAlign = 'center';
     const taken: [number, number][] = waypoints().map(p => { const [x, y] = at(p.x, p.z); return [x, y + 24]; });
     taken.push([right - len / 2, BOX.bottom - 32]);
+    // The names and ages of the radars you remember come before those of towns.
+    for (const m of this.memory?.traces ?? []) if (!m.fixed) { const [x, y] = at(m.pos.x, m.pos.z); taken.push([x, y - 22]); }
     for (const [name, size, px, pz] of this.places) {
       const [x, y] = at(px, pz);
       if (size > (this.mapScale >= 2 ? 1 : 0) || x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) continue;
@@ -784,6 +799,7 @@ export class Cockpit {
     }
     if (this.lane) { c.strokeStyle = '#7cc4ff'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); this.lane.forEach((p, i) => { if (i) c.lineTo(...at(p.x, p.z)); else c.moveTo(...at(p.x, p.z)); }); c.stroke(); }
     for (const o of this.circles) { const [x, y] = at(o.pos.x, o.pos.z); c.strokeStyle = o.deadly ? RED : AMBER; c.fillStyle = o.deadly ? '#ff6a4d1c' : '#ffb84d1c'; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(x, y, Math.max(13, o.reach * k), 0, 7); c.fill(); c.stroke(); c.setLineDash([]); }
+    if (this.memory) this.recall(c, this.memory, at, k, cx, cy, label);
     if (this.coast) {
       const { from, to } = this.coast.cable;
       c.strokeStyle = '#7cc4ff'; c.lineWidth = 3; c.beginPath(); c.moveTo(...at(from.x, from.z)); c.lineTo(...at(to.x, to.z)); c.stroke();
@@ -809,7 +825,7 @@ export class Cockpit {
       c.strokeStyle = MINT; c.lineWidth = 3; c.setLineDash([3, 7]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(x, y, 19, 0, 7); c.stroke();
     }
     const own = this.allies.map(q => { const [x, y] = at(q.pos.x, q.pos.z); return { x, y, reach: 24, what: { ally: q.name }, chosen: q.name === this.ally }; });
-    this.onMap = this.contacts.flatMap((q): Spot<Tap>[] => { const [x, y] = at(q.pos.x, q.pos.z); return q.id === null || q.side === 'friend' ? [] : [{ x, y, reach: 24, what: { target: q.id }, chosen: q.chosen }]; }).concat(own);
+    this.onMap = this.contacts.flatMap((q): Spot<Tap>[] => { const [x, y] = at(q.pos.x, q.pos.z); return q.id === null || q.side === 'friend' ? [] : [{ x, y, reach: 24, what: { target: q.id }, chosen: q.chosen }]; }).concat((this.memory?.traces ?? []).filter(t => !this.contacts.some(q => q.id === t.id)).map(t => { const [x, y] = at(t.pos.x, t.pos.z); return { x, y, reach: 24, what: { target: t.id }, chosen: t.chosen }; }), own);
     for (const m of this.incoming) { const [x, y] = at(m.pos.x, m.pos.z); c.strokeStyle = RED; c.fillStyle = RED; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.lineTo(cx, cy); c.stroke(); c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
     if (this.convoy) {
       const [x, y] = at(this.convoy.pos.x, this.convoy.pos.z);
@@ -830,7 +846,7 @@ export class Cockpit {
       }
     }
     // A place to search is a circle already, so it gets no mark that looks like a target.
-    if (this.contact && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }));
+    if (this.contact && !this.contact.mark && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }));
     c.save(); c.translate(cx, cy); c.rotate(heading);
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -17); c.lineTo(11, 12); c.lineTo(0, 6); c.lineTo(-11, 12); c.fill(); c.restore();
     c.fillStyle = '#e9fff5'; c.textAlign = 'center';
@@ -839,6 +855,38 @@ export class Cockpit {
     c.beginPath(); c.moveTo(0, -ring - 13); c.lineTo(10, -ring + 7); c.lineTo(-10, -ring + 7); c.closePath(); c.stroke(); c.fill(); c.restore();
     c.fillStyle = '#e9fff5'; c.textAlign = 'right'; label(`${bar} KM`, right, BOX.bottom - 40);
     c.fillRect(right - len, BOX.bottom - 24, len, 4);
+  }
+
+  /** Ground where the radars you know of do not see you, at the height above it that you have now. */
+  private safe(c: CanvasRenderingContext2D, cover: Cover, at: (x: number, z: number) => [number, number], k: number) {
+    const { n } = cover;
+    if (this.shade?.of !== cover || this.shade.version !== cover.version) {
+      const canvas = this.shade?.of === cover ? this.shade.canvas : document.createElement('canvas'), x = (canvas.width = canvas.height = n, canvas.getContext('2d')!), img = x.createImageData(n, n);
+      cover.cells.forEach((v, i) => { if (v === 1) img.data.set([70, 190, 255, 105], i * 4); });
+      x.putImageData(img, 0, 0);
+      this.shade = { canvas, of: cover, version: cover.version };
+    }
+    c.save(); c.imageSmoothingEnabled = true; c.drawImage(this.shade!.canvas, ...at(cover.corner.x, cover.corner.z), n * COVER.cell * k, n * COVER.cell * k); c.restore();
+  }
+  /** What you hear now as a narrow beam, and what you remember as an outline that fades and grows, with its name and age. */
+  private recall(c: CanvasRenderingContext2D, m: NonNullable<CockpitState['memory']>, at: (x: number, z: number) => [number, number], k: number, cx: number, cy: number, label: (text: string, x: number, y: number) => void) {
+    c.save(); c.lineJoin = 'round';
+    for (const b of m.bearings) {
+      const far = 45000 * k, end = (a: number): [number, number] => [cx + Math.sin(a) * far, cy - Math.cos(a) * far];
+      c.fillStyle = '#ffb84d59'; c.beginPath(); c.moveTo(cx, cy); c.lineTo(...end(b.angle - b.half)); c.lineTo(...end(b.angle + b.half)); c.fill();
+    }
+    c.font = mono(16); c.textAlign = 'center';
+    for (const t of m.traces) {
+      const [x, y] = at(t.pos.x, t.pos.z), hue = t.chosen ? RED : AMBER;
+      c.globalAlpha = t.fixed || t.live ? 1 : clamp(1 - t.age / 300, 0.45, 1);
+      c.strokeStyle = c.fillStyle = hue; c.lineWidth = t.chosen ? 4 : 3;
+      if (t.reach * k > 12) { c.setLineDash(t.live ? [] : [6, 7]); c.beginPath(); t.shape.forEach((p, i) => { if (i) c.lineTo(...at(p.x, p.z)); else c.moveTo(...at(p.x, p.z)); }); c.closePath(); c.stroke(); c.globalAlpha *= 0.13; c.fill(); c.globalAlpha /= 0.13; c.setLineDash([]); }
+      // Hollow, unlike something you see at this moment.
+      const w = t.fixed ? 5 : 8; c.strokeRect(x - w, y - w, w * 2, w * 2);
+      // The names of guns only where there is room for them.
+      if (this.mapScale > 0 && (!t.fixed || this.mapScale > 1)) label(t.fixed ? t.name : `${t.name} ${ago(t)}`, x, y - 22);
+    }
+    c.restore();
   }
 
   /** Ammunition, the lead circle for the cannon, and the missile seeker's ring. */
@@ -862,8 +910,9 @@ export class Cockpit {
     if (!ahead || Math.hypot(x - cx, y - cy) > R - 10) {
       // Off the display: an arrowhead shows which way to turn.
       const a = Math.atan2(-dot(d, up), dot(d, right));
-      c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = good ? RED : AMBER;
-      c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.fill(); c.restore();
+      c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = c.strokeStyle = good ? RED : AMBER; c.lineWidth = 3;
+      // Hollow for a place from memory.
+      c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.closePath(); if (target.mark && !good) c.stroke(); else c.fill(); c.restore();
       // The seeker sees further to the side than this display does.
       if (arms.locked) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
     } else if (arms.lock > 0) {
@@ -983,7 +1032,9 @@ export class Cockpit {
     if (mine) { const d = to(mine.pos), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`; mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); }, -40); }
     if (o.fix) {
       const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
-      mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 18); });
+      const old = o.fix.mark, words = old ? `${o.fix.name} ~${(len(d) / 1000).toFixed(0)} KM  ${ago(old)}` : '';
+      if (old) mark(d, AMBER, words, (x, y) => { c.setLineDash([8, 7]); c.beginPath(); c.arc(x, y, 30, 0, 7); c.stroke(); c.setLineDash([]); c.fillText(words, x, y + 50); });
+      else mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 18); });
     }
     const f = o.fight;
     if (f?.threats.length) { if (Math.floor(s.time * 8) % 2 === 0) f.threats.slice(0, 2).forEach((t, i) => mark(to(t.pos), RED, i ? '' : 'MISSILE', (x, y) => { const k = i ? 11 : 18; c.strokeRect(x - k, y - k, k * 2, k * 2); if (!i) c.fillText('MISSILE', x, y - 34); })); }
@@ -1075,8 +1126,8 @@ export class Cockpit {
     if (this.contact) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
-      row(0, sourceWord(t.source), t.name, AMBER);
-      row(1, 'DIST', `${t.source === 'IR' ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
+      row(0, t.mark ? 'MEMORY' : sourceWord(t.source), t.name, AMBER);
+      row(1, 'DIST', `${t.source === 'IR' || t.mark ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
       row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
       if (len(t.vel) > 1) {
         // Heat alone tells neither speed nor exact height.
@@ -1086,7 +1137,7 @@ export class Cockpit {
         row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${(closing * 1.944).toFixed(0)} KT`);
       } else {
         row(3, 'HEIGHT', `${this.height(s)} FT`);
-        row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
+        if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
         row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
       }
     } else {

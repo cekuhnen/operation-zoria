@@ -13,11 +13,13 @@ import { GlideHunt } from './glideHunt';
 import { Heavies } from './heavies';
 import { HORNETS, Hornets } from './hornets';
 import { SubHunt } from './hunt';
+import { ago } from './listening';
 import type { Kind } from './loadout';
 import { NORTHWESTER, Northwester } from './northwester';
 import { LongNight } from './longNight';
 import type { Vec3 } from './math';
 import { type Group, PAIR } from './pair';
+import { RadarHunt } from './radarHunt';
 import { RESCUE, Rescue } from './rescue';
 import { RoadBase } from './roadBase';
 import { Rooks } from './rooks';
@@ -142,6 +144,16 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     if (foes.length) foe('FIGHTERS', `${foes.length} in the air`, true, foes[0].pos);
     // Whoever needs you has the least time.
     limit = open ? { text: `${open.squad.name} can hold`, seconds: Math.max(0, open.left) } : { text: 'Next launch', seconds: m.toLine };
+  } else if (m instanceof RadarHunt) {
+    const known = m.standing.filter(u => u.mark).length, out = m.total - m.standing.length;
+    drafts.push(['area', 'Find the radars', 'Follow STEER to AREA. Climb above the ridges for a moment: your receiver gives the direction of the radar that is on. Fly across that direction, and its mark gets smaller.'],
+      ['job', `Destroy ${plural(m.total, 'radar')}`, `Q chooses a mark, also from memory. Hide on the blue ground of the map, climb, fire and hide again. J sends Two. ${out ? big(count(out)) : 'None'} destroyed so far.`]);
+    now = known || out ? 'job' : 'area';
+    for (const u of m.units) if (u.what === 'radar') {
+      const t = u.gone ? null : m.trace(u);
+      foe(u.name, u.gone ? 'Out of action' : !t ? 'Not found yet' : t.live ? t.reach > 1000 ? 'Heard now, place unsure' : 'Heard now' : `Last known ${ago(t).toLowerCase()}`, !u.gone, t?.pos ?? null);
+    }
+    limit = { text: 'Helicopters wait', seconds: m.left };
   } else if (m instanceof Rooks) {
     const near = m.coming.filter(b => m.found(b.id) || m.shared(b.id)), areas = m.circles.length, more = m.rules.allow - m.drops;
     drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines. Two or three minutes may pass.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);

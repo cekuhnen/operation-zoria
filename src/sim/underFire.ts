@@ -23,7 +23,7 @@ export const ROUND = { reach: 5, power: 0.095, life: 1.2 };
 const WARHEAD = { spread: 1 / 25, shock: 1 / 110 };
 export interface Flare { pos: Vec3; vel: Vec3; age: number }
 /** Something that wants to hurt you, seen from the cockpit. */
-export interface Threat { clock: number; /** The same direction exactly: radians clockwise from the nose. */ around: number; /** Clearly above or below the wings. */ level: '' | 'high' | 'low'; range: number; pos: Vec3; /** A fighter's radar, not one on the ground. */ air?: boolean; /** A missile with its own way of finding you. */ heat?: boolean; /** Seconds until it arrives if nothing changes, or null while it is not getting closer. */ time?: number | null; /** It is so far away that you can turn round and outrun it. */ outrun?: boolean }
+export interface Threat { /** Its distance is only a guess. */ rough?: boolean; clock: number; /** The same direction exactly: radians clockwise from the nose. */ around: number; /** Clearly above or below the wings. */ level: '' | 'high' | 'low'; range: number; pos: Vec3; /** A fighter's radar, not one on the ground. */ air?: boolean; /** A missile with its own way of finding you. */ heat?: boolean; /** Seconds until it arrives if nothing changes, or null while it is not getting closer. */ time?: number | null; /** It is so far away that you can turn round and outrun it. */ outrun?: boolean }
 /** What to do about a missile: run while it is far enough away, or else `close`. */
 export const escape = (t: Threat, close: string) => !t.outrun ? close : t.clock >= 5 && t.clock <= 7 ? 'It is far behind: keep straight on, full power' : 'It is far away: turn round and run';
 export const said = (t: Threat) => `${t.clock} o'clock${t.level ? ` ${t.level}` : ''}`;
