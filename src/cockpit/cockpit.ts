@@ -903,7 +903,7 @@ export class Cockpit {
     }
     if (!target || s.onGround) return;
     // Missiles lock; bombs are simply close enough to drop.
-    const word = arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
+    const word = arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
     const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
     const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
     const [x, y] = view(d), ahead = dot(d, fwd) > 0;
@@ -914,7 +914,8 @@ export class Cockpit {
       // Hollow for a place from memory.
       c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.closePath(); if (target.mark && !good) c.stroke(); else c.fill(); c.restore();
       // The seeker sees further to the side than this display does.
-      if (arms.locked) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
+      if (arms.locked || arms.close) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
+    } else if (arms.close) { c.fillStyle = AMBER; c.textAlign = 'center'; g.text(word, x, y - 62);
     } else if (arms.lock > 0) {
       c.strokeStyle = c.fillStyle = good ? RED : AMBER; c.lineWidth = 5;
       c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + arms.lock * Math.PI * 2); c.stroke();
