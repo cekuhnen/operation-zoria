@@ -121,7 +121,7 @@ export class Sortie {
     this.paths = [{ who: 'you', points: [] }, ...this.targets().map(t => ({ who: t.who, points: [], ...(t.craft ? { craft: t.craft } : {}) }))];
   }
 
-  /** Before you roll: on this mission your wingmen stand beside you, and you take off together. */
+  /** Before you roll: your wingmen stand beside you on every mission, and you take off together. */
   lineUp(s: Flight) {
     if (this.party && s.onGround) {
       // The second player's jet stands where Two always stands.
@@ -129,7 +129,7 @@ export class Sortie {
       this.wings.forEach((w, i) => w.park(i && !this.party!.leads ? { ...s, pos: { ...this.wings[0].pos } } : s));
       return;
     }
-    if (s.onGround && (this.mission instanceof WildGeese || this.mission instanceof Northwester)) for (const w of this.wings) w.park(s);
+    if (s.onGround) for (const w of this.wings) w.park(s);
   }
 
   /** Kilograms on board when you roll out. */

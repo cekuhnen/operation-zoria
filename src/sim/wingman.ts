@@ -27,8 +27,8 @@ export const WING = {
 /** Two's cannon, for cruise missiles once the rails are empty. Two flies in behind one, `behind` metres back and as low as it is, and never lower than `floor` metres above the ground. */
 export const CANNON = { /** Opens fire from here, with the nose this near to the lead, in radians. */ range: 800, cone: 0.05, /** How far a round may leave the nose. */ fixed: 0.026, /** Aiming error in radians. */ aim: 0.019, /** Seconds of a burst, and between two. */ burst: 0.6, rest: 1.6, behind: 400, floor: 60, /** Metres a second on the way there. */ dash: 320 };
 
-/** Taking off beside you: how far beside you and behind you Two stands, how fast you roll before Two does, seconds Two takes to react, metres a second gained each second, the speed at which the nose comes up, and the height at which the gear is in. */
-export const PAIRED = { beside: 15, back: 7, begins: 1.5, reacts: 0.4, push: 13, lift: 80, gear: 45 };
+/** Taking off beside you: how far beside you and behind you Two stands, how fast you roll before Two does, seconds Two takes to react, metres a second gained each second, the speed at which the nose comes up, and the metres of climb in which the gear comes in. */
+export const PAIRED = { beside: 15, back: 7, begins: 1.5, reacts: 0.4, push: 13, lift: 80, gear: 45, /** Low beside you: metres above the ground at least, how hard Two turns there, in metres a second squared, and how far from the field the takeoff is over. */ floor: 45, turn: 40, out: 7000 };
 
 /** Who sits in it: the name, the voice on the radio, the number that enemy missiles at this jet carry, and on which side of you it flies. */
 export interface Crew { name: 'Two' | 'Three' | 'Lead'; voice: 'TWO' | 'THREE' | 'LEAD'; mark: number; side: -1 | 1 }
@@ -132,12 +132,16 @@ export class Wingman implements Fighter {
     this.mirror();
   }
   private way = v3(0, 0, -1);
+  /** How high the runway was. */
+  private lifted = 0;
   /** Still standing or rolling on the runway. */
   get grounded() { return this.start === 'stand' || this.start === 'roll'; }
   /** Off the ground with you, on the way to your wing. */
   get climbing() { return this.start === 'climb'; }
   /** Where the landing gear is, from 0 (in) to 1 (out). */
-  get gear() { return this.grounded ? 1 : this.start === 'climb' ? clamp(1 - (this.pos.y - base.elevation - 12) / PAIRED.gear, 0, 1) : 0; }
+  get gear() { return this.grounded ? 1 : this.start === 'climb' ? this.tucked : 0; }
+  /** The gear once off the ground: it only goes in, also where the ground falls away again. */
+  private tucked = 1;
   get att() { return this.start && this.start !== 'climb' ? fromHeadingPitch(Math.atan2(this.way.x, -this.way.z), this.pitch) : fighterAttitude(this); }
   /** Down the runway beside you: Two rolls when you do, stays a little behind, and stops if you stop. An order sends Two off at once. */
   private takeoff(s: Flight, dt: number) {
@@ -155,6 +159,8 @@ export class Wingman implements Fighter {
     // Never into the air before you, unless ordered or far too fast to stay down.
     if (speed < PAIRED.lift + 5 || s.onGround && !ordered && speed < PAIRED.lift + 75) return;
     this.start = 'climb';
+    this.tucked = 1;
+    this.lifted = this.pos.y;
     this.vel = v3(this.way.x * speed, 2, this.way.z * speed);
   }
 
@@ -312,17 +318,15 @@ export class Wingman implements Fighter {
   }
 
   private follow(s: Flight, near: { who: Mover; radius: number }[], dt: number) {
-    const low = s.pos.y - groundHeight(s.pos.x, s.pos.z) < 200, home = Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 7000;
+    const low = s.pos.y - groundHeight(s.pos.x, s.pos.z) < 200, home = Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < PAIRED.out;
     // Straight up beside you after taking off together, whatever is usual this near the field.
-    if (this.start === 'climb' && (this.hurt || this.order === 'home' || s.onGround && len(s.vel) < 30 || s.pos.y - base.elevation > 600)) this.start = null;
+    if (this.start === 'climb' && (this.hurt || this.order === 'home' || s.onGround && len(s.vel) < 30 || s.pos.y - base.elevation > 600 || !home)) this.start = null;
     if (this.start === 'climb') {
       const slot = beside(s, -PAIRED.back, this.who.side * 62, 8), v = clamp(Math.max(len(s.vel), 90) + dot(sub(slot, this.pos), norm(s.vel)) * 0.1, 90, 280);
-      // Near the ground Two climbs as you do. The usual steering would pull up steeply here.
-      if (this.pos.y - Math.max(0, groundHeight(this.pos.x, this.pos.z)) < 160) {
-        const rise = clamp(s.vel.y + (slot.y - this.pos.y) * 0.5, 3, 45), along = Math.sqrt(v * v - rise * rise), now = this.vel.y + clamp(rise - this.vel.y, -12 * dt, 12 * dt);
-        this.vel = v3(this.way.x * along, now, this.way.z * along);
-        this.pos = add(this.pos, scale(this.vel, dt));
-      } else this.go(norm(sub(add(slot, scale(s.vel, 5)), this.pos)), v, near, dt);
+      this.tucked = Math.min(this.tucked, clamp(1 - (this.pos.y - this.lifted - 12) / PAIRED.gear, 0, 1));
+      // Near the ground Two climbs and turns as you do. The usual steering would pull up steeply here.
+      if (this.pos.y - Math.max(0, groundHeight(this.pos.x, this.pos.z)) < 160) this.skim(s, slot, v, near, dt);
+      else this.go(norm(sub(add(slot, scale(s.vel, 5)), this.pos)), v, near, dt);
       return;
     }
     if (this.hurt || this.order === 'home' || s.onGround || (home && low) || len(s.vel) < 95) {
@@ -336,6 +340,34 @@ export class Wingman implements Fighter {
     const slot = beside(s, -12, this.who.side * 62, 5), off = len(sub(slot, this.pos));
     this.steer(slot, s.vel, near, dt);
     if (off < 60 && !this.joined) { this.joined = true; this.radio.say(this.who.voice, `On your ${this.who.side < 0 ? 'left' : 'right'} wing${this.armed && this.who === TWO ? '. Press J for my orders' : ''}`, false, 90); }
+  }
+
+  /** Low beside you after taking off: up with you and round with you, and over whatever lies ahead. */
+  private skim(s: Flight, slot: Vec3, v: number, near: { who: Mover; radius: number }[], dt: number) {
+    const P = PAIRED, clean = this.tucked === 0, to = sub(add(slot, scale(s.vel, 5)), this.pos), heading = Math.atan2(this.vel.x, -this.vel.z);
+    let side = 0;
+    // Straight on until the wheels are in.
+    if (clean) {
+      const off = Math.atan2(to.x, -to.z) - heading;
+      side = clamp(Math.atan2(Math.sin(off), Math.cos(off)) * v * 0.8, -P.turn, P.turn);
+      // Never into anybody: a push to the side where there is room.
+      for (const { who, radius } of near) {
+        const d = sub(this.pos, who.pos), far = len(d);
+        if (far < radius) side += Math.sign(d.x * Math.cos(heading) + d.z * Math.sin(heading) || this.who.side) * (1 - far / radius) * P.turn;
+      }
+      side = clamp(side, -P.turn, P.turn);
+    }
+    const h = heading + side / v * dt;
+    // Over the ground ahead, along the turn as well as straight on. The margin grows as the wheels come in.
+    let least = clean ? -15 : 3;
+    for (const bend of side ? [0, side / v] : [0]) for (let t = 0.5, x = this.pos.x, z = this.pos.z, q = h; t <= 8; t += 0.5) {
+      q += bend * 0.5; x += Math.sin(q) * v * 0.5; z -= Math.cos(q) * v * 0.5;
+      least = Math.max(least, (Math.max(0, groundHeight(x, z)) + P.floor * (1 - this.tucked) - this.pos.y) / t);
+    }
+    const rise = clamp(s.vel.y + (slot.y - this.pos.y) * 0.5, Math.min(least, 60), 60), along = Math.sqrt(v * v - rise * rise), now = this.vel.y + clamp(rise - this.vel.y, -12 * dt, (rise > 45 ? 25 : 12) * dt);
+    this.vel = v3(Math.sin(h) * along, now, -Math.cos(h) * along);
+    this.pos = add(this.pos, scale(this.vel, dt));
+    this.bank += clamp((Math.atan2(side, G) - this.bank) * 3, -2, 2) * dt;
   }
 
   /** The most useful target nobody else is dealing with, or yours if it is the last one. */
