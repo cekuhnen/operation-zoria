@@ -6,7 +6,7 @@ import { type Loadout, RAILS, type Rails, type Store } from './loadout';
 import { type Vec3, len, v3 } from './math';
 import { type Hind, SHERSHEN, Shershen, flat } from './shershen';
 import { groundHeight } from './terrain';
-import { SEEKERS, type Target } from './weapons';
+import { type Target } from './weapons';
 import type { Hunt, Wingman } from './wingman';
 
 /**
@@ -204,13 +204,13 @@ export class OpenDoor extends withBunkers(Shershen) {
     if (!w || w.hurt) return;
     this.racks[this.rack] = w.missiles;
     this.rack = this.fits(w);
-    w.missiles = this.racks[this.rack];
+    w.load({ [this.rack]: this.racks[this.rack] });
   }
   /** Two does not follow a fighter into a circle, and bombs only what is certainly full. */
   private fair(i: number, t: Target | null) { return !t ? null : i >= this.targets.length ? this.inside(t.pos) ? null : t : t.is && this.targets[i].known && this.wanted(this.targets[i]) && this.door !== 'shut' ? t : null; }
   get hunt(): Hunt {
     const n = this.targets.length, ir = this.rack === 'ir';
-    return { ...super.hunt, kind: this.rack, seeker: SEEKERS[this.rack], none: this.phase === 'strike' ? this.idle : undefined, targets: this.alive().map((t, i) => (i >= n) === ir && !(i < n && this.enough(this.targets[i])) ? this.fair(i, t) : null) };
+    return { ...super.hunt, carries: { [this.rack]: this.racks[this.rack] }, none: this.phase === 'strike' ? this.idle : undefined, targets: this.alive().map((t, i) => (i >= n) === ir && !(i < n && this.enough(this.targets[i])) ? this.fair(i, t) : null) };
   }
   protected one(i: number) { return this.fair(i, this.alive()[i] ?? null); }
 

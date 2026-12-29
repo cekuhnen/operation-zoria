@@ -975,7 +975,7 @@ come back while Two is busy. So J twice does what J once did before. The list cl
 
 8 asks Two for help in the submarine hunt and with the silent ship, and 9 speaks to the helicopters in Hornets.
 What a mission has no use for is left out, and what is impossible now is grey and says why.
-Two carries two missiles and says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
+What Two carries depends on the mission (`WING_LOADS` in `src/sim/loadout.ts`): radar missiles and heat seekers against aircraft, radar hunters with ground missiles or guided bombs against defended targets, anti-ship missiles against ships. Two takes whichever fits the target, a radar hunter first, and fires radar missiles only at what is certainly an enemy, from about 8 km. The night and Northwester stay at two heat seekers: the night is to stay as hard as it is, and in Northwester radar missiles won no more flights. In *Bring them home* Two shoots at helicopters only on your word. Nobody rearms Two on the way. Two says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
 ground control gives the first bearing. Two is drawn in green on the map and head-up display.
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
 mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text; there are no

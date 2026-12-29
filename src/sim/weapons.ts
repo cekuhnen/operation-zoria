@@ -768,8 +768,8 @@ export class Weapons {
       const need = (m.pos.y - low) / Math.max(300, l - SKIM.level), slope = need > SKIM.steep ? need : SKIM.gentle + (SKIM.steep - SKIM.gentle) * ease, y = Math.max(low, m.pos.y - 500 * slope);
       return { vel: v3(), pos: v3(m.pos.x + p.x / l * 500, y, m.pos.z + p.z / l * 500) };
     }
-    // An ally's missile is guided by the ally's own radar, on another jet or on the ground.
-    if (m.kind === 'rdr' && !m.pair && !m.post && d > ACTIVE && !this.held(m.target)) return null;
+    // The missile of a wingman or an ally is guided by their own radar, on another jet or on the ground.
+    if (m.kind === 'rdr' && !m.wing && !m.pair && !m.post && d > ACTIVE && !this.held(m.target)) return null;
     return k.loft ? { vel: t.vel, pos: add(t.pos, v3(0, Math.max(0, d - 700) * k.loft, 0)) } : t;
   }
 

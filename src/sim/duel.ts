@@ -244,6 +244,7 @@ export class Duel extends UnderFire {
   protected flying() { return this.known.map((k, i) => { const t = this.contact(i); return !!t && !t.gone && k.side !== 'friend'; }); }
   /** Two looks for itself before it fires, so it never goes for one of yours. */
   get hunt() { const h = super.hunt; return { ...h, targets: h.targets.map((t, i) => i >= this.mate ? null : t) }; }
+  protected certain(i: number) { return this.sideOf(i) !== 'unknown'; }
   protected one(i: number) { return this.sideOf(i) === 'friend' ? null : super.one(i); }
   /** Whoever attacks you, and whoever is so close that it soon will. */
   protected menaces(s: Flight) {

@@ -14,7 +14,7 @@ import { TOWER_AIM, watchtower } from './solid';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
 import { VEHICLES } from './column';
-import { type Hit, SEEKERS, type Target, force } from './weapons';
+import { type Hit, type Target, force } from './weapons';
 import type { Hunt, Look } from './wingman';
 
 export const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -93,7 +93,7 @@ export abstract class BorderRaid extends Allied {
   private bounced = -Infinity;
   protected get posts() { return this.targets; }
 
-  constructor(seed: number, load: Loadout, readonly level: Level, private arm: Store, edge: Edge = {}) {
+  constructor(seed: number, load: Loadout, readonly level: Level, arm: Store, edge: Edge = {}) {
     super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: 'anti-aircraft fire' }, arm);
     this.shots = Math.ceil(this.skill.stock * (edge.stock ?? 1));
   }
@@ -121,11 +121,12 @@ export abstract class BorderRaid extends Allied {
   get destroyed() { return this.targets.filter(t => t.gone && t.what !== 'dummy' && t.what !== 'camp').length; }
   protected alive(): (Target | null)[] { return this.targets.map(t => this.there(t) ? { pos: t.pos, vel: t.vel, reach: PARTS[t.what].reach, is: 'ground' as const, emits: t.radar, ...(t.what === 'tower' ? { solid: watchtower(t.heading) } : {}) } : null); }
   protected flying(): boolean[] { return this.targets.map(t => this.there(t)); }
-  protected worth(i: number): number { const t = this.targets[i]; return !t ? 9 : this.wanted(t) ? 0.2 : t.what === 'radar' ? 0.8 : 3; }
+  protected worth(i: number): number { const t = this.targets[i]; return !t ? 0.3 : this.wanted(t) ? 0.2 : t.what === 'radar' ? 0.8 : 3; }
   protected get idle() { return 'Nothing certain to attack yet. Staying with you'; }
   get hunt(): Hunt {
     const h = super.hunt;
-    return { ...h, seeker: SEEKERS[this.arm], none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && this.targets[i] && this.free(this.targets[i]) && !this.enough(this.targets[i]) ? t : null) };
+    // After everything on the ground come those in the air.
+    return { ...h, none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && (!this.targets[i] || this.free(this.targets[i]) && !this.enough(this.targets[i])) ? t : null) };
   }
   /** What is on its way will finish it. */
   enough(t: Mark) {

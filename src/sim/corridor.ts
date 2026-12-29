@@ -12,7 +12,6 @@ import { FALK, PAIR, Pair } from './pair';
 import type { Voice } from './radio';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
-import { SEEKERS } from './weapons';
 import type { Hunt } from './wingman';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -85,7 +84,7 @@ export class Corridor extends Beachhead {
   /** Two carries bombs, and keeps them until there is a corridor or the F-35s have given up. */
   get hunt(): Hunt {
     const h = super.hunt, hold = this.openedAt === null && this.pair.working && this.up.length > 0;
-    return { ...h, seeker: SEEKERS.gbu, ...(hold ? { targets: h.targets.map(() => null), none: 'The corridor is not open yet. Staying with you' } : {}) };
+    return { ...h, ...(hold ? { targets: h.targets.map(() => null), none: 'The corridor is not open yet. Staying with you' } : {}) };
   }
   /** STEER leads to the meeting point until the F-35s go in. Q chooses a target before that. */
   get meeting() { return this.phase === 'strike' && this.awaits(this.picked); }

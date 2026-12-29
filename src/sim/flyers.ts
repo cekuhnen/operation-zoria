@@ -98,6 +98,8 @@ export abstract class Flown extends BorderRaid {
   }
 
   protected alive(): (Target | null)[] { return [...super.alive(), ...this.flyers.map(f => f.gone ? null : f)]; }
+  /** Two lets those go that are on their way home. */
+  get hunt() { const h = super.hunt, n = this.targets.length; return { ...h, targets: h.targets.map((t, i) => this.flyers[i - n]?.state === 'home' ? null : t) }; }
   protected get airArms() { return this.weapons.count('ir') + this.weapons.count('rdr') > 0; }
   protected called(f: Flyer) { return f.what === 'helo' ? 'HELICOPTER' : 'SU-24'; }
   fix(s: Flight): Fix | null {

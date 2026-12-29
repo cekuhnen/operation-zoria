@@ -123,10 +123,10 @@ describe('Two', () => {
   const withTwo = (m: OpenDoor) => { const w = new Wingman(new Radio(), true); m.wings = [w]; return w; };
   it('carries missiles for the fighters and bombs for the depot, and neither turns into the other', () => {
     const m = make(), w = withTwo(m); fly(m, 1, { calm: true });
-    expect([m.hunt.kind, w.missiles]).toEqual(['ir', OPEN.two.ir]);
+    expect([Object.keys(m.hunt.carries)[0], w.missiles]).toEqual(['ir', OPEN.two.ir]);
     w.missiles = 1; fly(m, 900, { calm: true, until: () => m.marked >= 0 }); fly(m, 1, { calm: true });
-    expect([m.hunt.kind, w.missiles]).toEqual(['gbu', OPEN.two.gbu]); expect(m.hunt.targets.map((t, i) => t ? i : -1).filter(i => i >= 0)).toEqual([m.marked]);
-    w.order = 'cover'; fly(m, 1, { calm: true }); expect([m.hunt.kind, w.missiles]).toEqual(['ir', 1]);
+    expect([Object.keys(m.hunt.carries)[0], w.missiles]).toEqual(['gbu', OPEN.two.gbu]); expect(m.hunt.targets.map((t, i) => t ? i : -1).filter(i => i >= 0)).toEqual([m.marked]);
+    w.order = 'cover'; fly(m, 1, { calm: true }); expect([Object.keys(m.hunt.carries)[0], w.missiles]).toEqual(['ir', 1]);
   });
   it('bombs nothing while the door is shut', () => {
     const m = make(); withTwo(m); full(m).forEach(t => { t.known = true; }); fly(m, 2, { calm: true });
