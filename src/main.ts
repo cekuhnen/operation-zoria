@@ -21,6 +21,7 @@ import { fighterAttitude } from './sim/fighter';
 import { SubHunt } from './sim/hunt';
 import { CABLE, SilentShip } from './sim/silent';
 import { type Fix, Intercept } from './sim/intercept';
+import { Aftermath } from './sim/aftermath';
 import { LENS, lookThrough } from './sim/lens';
 import { Radar } from './sim/radar';
 import { type Ally, ahead } from './cockpit/contacts';
@@ -167,9 +168,27 @@ const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** What the camera watched last, so that it can stay a moment when the target is hit. */
 let watched: { key: string; pos: Vec3; size: number; until: number } | null = null;
-/** What the eyes can follow: the chosen target. */
+/** What stands or flies where the target is reported. */
+function bodyOf(wanted: Fix, planes: Plane[]): Plane | undefined {
+  // A report by radio is enough for something that stands on the ground, but not for an aircraft.
+  const far = (p: Plane) => Math.hypot(p.pos.x - wanted.pos.x, p.pos.y - wanted.pos.y, p.pos.z - wanted.pos.z);
+  // The infrared sensor only guesses the distance, so the camera looks along a longer stretch.
+  const near = 900 + (wanted.source === 'IR' ? 0.2 * Math.hypot(wanted.pos.x - flight.pos.x, wanted.pos.z - flight.pos.z) : 0);
+  if (wanted.name === 'RUNWAY') return { key: 'runway', kind: 'depot', pos: wanted.pos, att: flight.att };
+  if (wanted.source === 'GROUND' && !(mission instanceof GroundFire || mission instanceof SubHunt || mission instanceof SilentShip)) return undefined;
+  return planes.filter(p => SIZES[p.kind] && p.key !== 'two' && p.key !== 'three' && !p.dead && far(p) < near).sort((a, b) => far(a) - far(b))[0];
+}
+/** Keeps the tactical view and the view that follows a target there for a moment after it was destroyed. */
+const impact = new Aftermath();
+function linger(fix: Fix | null, planes: Plane[]) {
+  if (!mission || flight.onGround || flight.crashed) { impact.clear(); return; }
+  const target = fix && fix.name !== 'RUNWAY' && !['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? bodyOf(fix, planes) : null;
+  impact.watch(flight.time, target ?? null, planes, mission instanceof Armed ? mission.wrecks.map(w => w.key) : []);
+}
+/** What the eyes can follow: the target, or for a moment what is left of it. */
 function inEyes(fix: Fix | null): Sight | null {
   const chosen = mission instanceof Armed ? mission.selected : 0;
+  if (impact.at) return { key: chosen, place: false, at: impact.at };
   return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
 }
 /** The picture for the chosen target, if the pilot is steering to one. */
@@ -187,11 +206,7 @@ function aimCamera(fix: Fix | null, planes: Plane[]) {
     } else watched = null;
   }
   if (!wanted) return null;
-  // A report by radio is enough for something that stands on the ground, but not for an aircraft.
-  const far = (p: Plane) => Math.hypot(p.pos.x - wanted.pos.x, p.pos.y - wanted.pos.y, p.pos.z - wanted.pos.z);
-  // The infrared sensor only guesses the distance, so the camera looks along a longer stretch.
-  const near = 900 + (wanted.source === 'IR' ? 0.2 * Math.hypot(wanted.pos.x - flight.pos.x, wanted.pos.z - flight.pos.z) : 0);
-  const found: Plane | undefined = wanted.name === 'RUNWAY' ? { key: 'runway', kind: 'depot', pos: wanted.pos, att: flight.att } : wanted.source === 'GROUND' && !(mission instanceof GroundFire || mission instanceof SubHunt || mission instanceof SilentShip) ? undefined : planes.filter(p => SIZES[p.kind] && p.key !== 'two' && p.key !== 'three' && !p.dead && far(p) < near).sort((a, b) => far(a) - far(b))[0];
+  const found = bodyOf(wanted, planes);
   // Close behind or ahead of a ship, the camera looks at that end of it.
   const part = found && mission instanceof SilentShip ? mission.detail(flight) : null;
   const size = part?.size ?? (found ? SIZES[found.kind]! : 1), spot = part?.pos ?? found?.pos ?? null, look = lookThrough(flight, spot, size, world.overcast);
@@ -368,7 +383,7 @@ function snapshot() { const { pos, att } = seat(); return { planes: traffic(), p
 function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, school: { course: CourseId; part: Part } | null = null, drill: DrillId | null = null) {
   start = from;
   practice = fog;
-  watched = null;
+  watched = null; impact.clear();
   flight = createFlight(from);
   drops.length = 0; legs.reset();
   vapour.clear(); contrails.clear(); gunSmoke.clear(); flareSmoke.clear();
@@ -785,7 +800,7 @@ input.onKey = code => {
     if (!(mission instanceof Armed)) say('This flight carries no weapons', 2);
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
-    else if (code === 'KeyQ') { mission.next(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
+    else if (code === 'KeyQ') { mission.next(); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
   }
@@ -800,7 +815,7 @@ input.onKey = code => {
     else { const no = mission.jam(flight), weak = !no && mission.jammer(flight).state === 'weak'; say(no || (weak ? 'Jammer on, but too close to the radar to help' : 'Jammer on'), 2); }
   }
   if (code === 'KeyJ') {
-    if (mission instanceof Range) { mission.cycle(flight); cockpit.fresh(onSurface() ? 'ground' : 'air'); cockpit.follow = true; }
+    if (mission instanceof Range) { mission.cycle(flight); impact.clear(); cockpit.fresh(onSurface() ? 'ground' : 'air'); cockpit.follow = true; }
     else { askOrders(); if (mission instanceof Hornets && mission.phase === 'strike' || mission instanceof Northwester && mission.phase === 'defend') ordering = performance.now(); }
   }
   if (code === 'Enter' || code === 'NumpadEnter') {
@@ -1042,6 +1057,7 @@ function sayAlly(a: Ally | null) {
 function choose(id: number) {
   if (!(mission instanceof Armed)) return;
   if (!mission.pick(id)) { say('That one cannot be chosen now', 2); return; }
+  impact.clear();
   cockpit.follow = true;
   cockpit.pages.reach.fit(id);
   const name = mission.fix(flight)?.name;
@@ -1159,8 +1175,8 @@ function afterStep() {
 const onSurface = () => (mission instanceof Lesson ? mission.atSea : mission instanceof Range ? mission.surface : mission instanceof GroundFire && !((mission instanceof Airfield || mission instanceof Flown || mission instanceof Hornets) && (mission.selected < 0 || mission.selected >= mission.targets.length))) || mission instanceof Boats || mission instanceof SubHunt || mission instanceof SilentShip;
 /** Does somebody shoot back? In training only while that is being taught. */
 const defending = () => mission instanceof UnderFire && (!(mission instanceof Lesson) || mission.defending);
-/** What the tactical view shows beside your jet: the nearest missile, or else the target. */
-const opponent = () => (mission instanceof UnderFire ? mission.threat(flight)?.pos : null) ?? mission?.fix(flight)?.pos ?? null;
+/** What the tactical view shows beside your jet: the nearest missile, or else what was just destroyed, or else the target. */
+const opponent = () => (mission instanceof UnderFire ? mission.threat(flight)?.pos : null) ?? impact.at ?? mission?.fix(flight)?.pos ?? null;
 /** Holding the cannon key near an aircraft brings the nose onto the mark. Never towards a friend, the ground or a ship. */
 const gunAim = new GunAim();
 let guided: Controls | null = null;
@@ -1418,6 +1434,7 @@ function frame(now: number) {
   if (view === 'down' && !cockpit.seated) view = 'front';
   if (watching() && isCockpit(view)) view = 'chase';
   const fix = mission?.fix(flight) ?? null, lens = aimCamera(fix, planes);
+  linger(fix, planes);
   // The eyes follow while there is something to follow away from the nose. A glance to the side or an outside view goes before it.
   if (mode === 'flying' && (view === 'front' || view === 'track')) view = eyes.update(inEyes(fix), pos, axes(att).fwd, cockpit.seated ? axes(att).up : null) ? 'track' : 'front';
   if (view === 'tactical' && !opponent() && mode === 'flying') view = 'chase';
@@ -1427,7 +1444,7 @@ function frame(now: number) {
   };
   world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : SHUT);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
-  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
+  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: impact.at ?? fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
 
   if (ways.touch && mode === 'flying') touch.update({
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
