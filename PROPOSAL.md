@@ -606,17 +606,16 @@ or more away from every mapped house. What stands there is invented.
 - **High or low.** Low down or behind a mountain the radars lose you. Low down, guns guard the meadows, and a pickup fires
   shoulder-fired heat seekers, as in the column mission. Guns and the pickup only count for the score.
 
-| Level | Radars | Guns | Shoulder-fired missiles | Another radar takes over after | Folds its antenna in | Time |
-|---|---|---|---|---|---|---|
-| Cadet | 2 | 1 | 1 | 8 s | 10 s | 15 min |
-| Pilot | 3 | 2 | 2 | 5 s | 6 s | 14 min |
-| Veteran | 3 | 3 | 2 | 4 s | 4 s | 12 min |
+| Level | Radars | Guns | Shoulder-fired missiles | Another radar takes over after | Folds its antenna in |
+|---|---|---|---|---|---|
+| Cadet | 2 | 1 | 1 | 8 s | 10 s |
+| Pilot | 3 | 2 | 2 | 5 s | 6 s |
+| Veteran | 3 | 3 | 2 | 4 s | 4 s |
 
 A simulated pilot who knows only what the displays show, with two radar hunters and two ground missiles, won of 24 missions each:
 Cadet 24, alone or with Two; Pilot 21 alone and 22 with Two; Veteran 11 alone and 20 with Two. On Pilot with other loads, of 12
 each, alone and with Two: four radar hunters 9 and 10, radar hunters and guided bombs 9 and 11, four ground missiles 8 and 10, the
-cannon alone 1 and 7. No win took longer than 9 minutes from the air, so the time limits stayed as they were. A
-person will miss more. The rules are in `src/sim/radarHunt.ts`.
+cannon alone 1 and 7. There is no time limit any more. A person will miss more. The rules are in `src/sim/radarHunt.ts`.
 
 ### Bomber escort (built)
 
@@ -689,15 +688,37 @@ radars out, and you and Two bomb the supplies behind them. The first mission wit
 Rules in `src/sim/corridor.ts`, the F-35s in `src/sim/pair.ts`, their model in `src/render/f35.ts`.
 
 - **Meeting**: STEER leads to MEET. Falk waits there for 90 seconds, then goes in without you. Loading takes time, and they do not wait for that either.
+- **How high the friendly groups fly** follows from their job. Falk works at 5,200 m: radars hardly see an F-35, and hunters reach further from up there. Fighters on
+  patrol fly at 5,200 m or higher too. Low, at about 2,600 m, fly Yavir, because radars see a MiG-29 from far away, and Korp in *Four from two fields*, because that attack is a surprise.
+  The high ones leave condensation trails; the low ones are found with Shift+Q, on AIR and on the map. Balance of Falk at 3,200 and then 5,200 m, 72 seeds: Pilot 68 won and 68, Veteran 49 and 46.
 - **Corridor**: once no radar works, height is safe for 7, 5.5 or 4.5 minutes by level. Then Falk goes home and a new radar arrives. On Pilot and Veteran
   a hidden radar switches on earlier. Two keeps the bombs until the corridor is open, unless Falk has given up.
 - **Falk can fail or be lost**: four radar hunters between them, which may miss a silent radar. Radars see an F-35 only from close by, or for a while after it opens
   its weapon doors. They are hit, damaged and shot down by the same rules as Two. The distances are our own estimates, not published figures.
-- **Task**: all supply dumps, before they are moved off the beach. Falk never attacks them, so staying at home loses. The landing ship is extra.
+- **Task**: all supply dumps. Falk never attacks them, so staying at home never wins. The landing ship is extra.
 - **Places**: three real shores, chosen by the seed. Supplies lie more than 1.2 km from every mapped house, radars more than 700 m.
 - **Balance** with a simulated pilot that flies the real controls, 24 seeds each: with Falk: Cadet 24 won, Pilot 23, Veteran 20.
   Without Falk: 23, 13 and 10.
 - **Speed**: the rules take about 0.025 ms of the 16.7 ms a frame has. The things on the shore are drawn from 30 km. Not yet measured on an iPad.
+
+### No time limits against air defences (29 December 2026)
+
+Hunting radars and using the hills takes time, and a countdown turned that into an arcade game. So the clock is gone from *Ground strike*, *Radar hunt*, *Clear the way*, *Four from two fields*,
+*The depot*, *The command post*, *The airfield*, *Cover the advance*, *Hornets* and *Open door*. Fuel, weapons and the defences are the limits; landing for more and going back is allowed.
+
+- **Still timed, because something is really on its way**: landing ships, the column, the train, the convoys at *The bridge*, the searchers in *Bring them home*, and everything that flies.
+- **Still there, but it does not end the mission**: friends wait 90 seconds at MEET, a new radar closes the corridor or the door, and an alarm brings up fighters.
+- **Balance** without the clocks, simulated pilot, 12 seeds each, so only a rough picture:
+
+| Mission | Pilot | Veteran |
+|---|---|---|
+| Clear the way | 12 won | 9 |
+| Depot | 12 | 8 |
+| Command post | 11 | 7 |
+| Airfield | 12 | 6 |
+| Cover the advance | 8 | 7 |
+| Hornets | 8 | 7 |
+| Hornets, landing the helicopters whenever fighters are near | 11 | 4 |
 
 ### Raids across the border (built)
 
@@ -726,10 +747,10 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 Two single missions north of Sumy, step 3 of the plan in `CAMPAIGNS.md`. In both, a Ukrainian pair from another field meets you and goes in with you, or without you
 after 90 seconds. The pair flies, breaks and can be lost by the same rules as Two. The situations and the airfield are invented.
 
-- **The airfield** (`src/sim/airfield.ts`, scenery in `src/render/field.ts`): Su-34s are being loaded for an attack. Two MiG-29s ("Yavir") take the radars with four hunters,
+- **The airfield** (`src/sim/airfield.ts`, scenery in `src/render/field.ts`): the Su-34s that attack Sumy are parked there. Two MiG-29s ("Yavir") take the radars with four hunters,
   you and Two take the bombers. Pilot has two and Veteran three wooden jets among them: flat sides, no wheels, no bombs. Two attacks only jets you have looked at.
-  - *Alarm*: once a radar has followed you for five seconds, or something burns, less time is left and Su-35s take off. Burn them on the ground first, or cut the runway with a heavy bomb:
-    nobody takes off then, and the bombers lose four minutes.
+  - *Alarm*: once a radar has followed you for five seconds, or something burns, Su-35s take off. Burn them on the ground first, or cut the runway with a heavy bomb:
+    nobody takes off then.
   - *Fuel store*: its fire spreads to the two jets beside it.
   - *Places*: three level fields in Russia, more than 1.8 km from every mapped house. No airfield stands there in reality.
 - **The glide bombers** (`src/sim/glideHunt.ts`): Su-34s come in at 9,000 m and drop from 46 km. The troops can stand one drop, not two. Two F-16s ("Kalyna") take on the Su-35s with four missiles.
@@ -747,9 +768,9 @@ Staying at home in the glide bomber mission lost all 24 on Pilot. Speed on an iP
 
 ### Cover the advance (built)
 
-Step 4 of the plan in `CAMPAIGNS.md`, rules in `src/sim/advance.ts`, models in `src/render/gunship.ts`. Ukrainian troops cross 4.6 km of open fields in occupied land; at least four vehicles have to get through before reserves arrive.
+Step 4 of the plan in `CAMPAIGNS.md`, rules in `src/sim/advance.ts`, models in `src/render/gunship.ts`. Ukrainian troops cross 4.6 km of open fields in occupied land; at least four vehicles have to get through.
 
-- *Three lines* of dug-in tanks and carriers lie under nets. The troops mark a line when they are near and stop until it is silent. The cannon does nothing to a dug-in tank.
+- *Three lines* of dug-in tanks and carriers lie under nets. The troops mark a line when they are near and stop until it is silent. Their own fire destroys armour only while you are within 17 km, so waiting at home never wins. The cannon does nothing to a dug-in tank.
 - *Helicopters* stop 3.6 km away and guide their missiles all the way: one that has to run, or falls, misses. A bomber comes in low and drops once.
 - *Places*: four in Ukraine, more than 1.5 km from every mapped house.
 - **Balance**, simulated pilot, 24 seeds: Cadet 23 won, Pilot 18 (8 without Two), Veteran 11. Staying at home lost all 24 on every level.
@@ -784,9 +805,9 @@ A single mission over the Sumy border (`src/sim/hornets.ts`, model in `src/rende
 - *The ground*: three sets of real open land. Radars stand 2.2 km or more from every mapped house. The helicopters fly 18 m high on ways where radars see them for a few hundred metres at most; tests check both.
 - *Circles*: each radar guides missiles inside 8.5 km. The fighters wait in there between attacks when you are near. A circle goes with its radar.
 - *Fighters*: two Su-35s on Cadet, three otherwise, never more than two at a time on the helicopters, and announced more than 40 seconds before the first shot. They attack in passes, turn on you within 8 km, and go home after five minutes or without missiles.
-- *J*: a short press orders Two, holding it tells Shershen to land or to go on. On the ground they are hard to find, but the time runs. Two does not follow fighters into a circle.
-- *Hidden gun* on Pilot and Veteran, beside the last part of the way: destroy it, or they need about a minute to go round.
-- *Without missiles* the helicopters leave the remaining radars to you, with four minutes for each.
+- *J*: a short press orders Two, holding it tells Shershen to land or to go on. On the ground they are hard to find. Two does not follow fighters into a circle.
+- *Hidden gun* on Pilot and Veteran, beside the last part of the way: destroy it, or they need about 40 seconds to find a way round.
+- *Without missiles* the helicopters leave the remaining radars to you.
 - *Won* when every radar is down and two helicopters are back.
 - *Changed from the plan*: Veteran has three fighters instead of four, because with four the simulated pilot won only about 1 in 5.
 - **Balance**, simulated pilot, 24 seeds: Cadet 23 won, Pilot 17 (15 without Two), Veteran 9. Staying at home won 2, 0 and 2. With crude, late key presses: Cadet 15, Pilot 2. The same hands won 8 and 6 of 12 in *Wild geese* and 1 of 12 in *Road base* on Pilot, so Pilot is hard on a keyboard.
@@ -824,10 +845,10 @@ A large air battle over Lofoten (`src/sim/northwester.ts`). Falk holds the left,
 
 ### Four from two fields and Road base (built)
 
-- *Four from two fields* (Lofoten, `src/sim/four.ts`): two landing sites that warn each other. Two Swedish Gripens, Korp, meet you and wait 90 seconds. They go for the second site when you are 16 km from yours, or alone after two and a half minutes. After the first hit there are 130 to 240 seconds left. What Korp misses you may finish. Rules shared with *Clear the way* are in `src/sim/beachhead.ts`.
+- *Four from two fields* (Lofoten, `src/sim/four.ts`): two landing sites under one air defence, which cannot look at both groups at once. Two Swedish Gripens, Korp, meet you and wait 90 seconds. They go for the second site when you are 16 km from yours, or alone after two and a half minutes. There is no time limit (removed on 2026-12-29: it left no time to hunt the radars and use the hills): the supplies stay, also after the first hit, and you may land for more weapons and fuel and go back. Only the loss of your jet ends the mission. What Korp misses you may finish. Rules shared with *Clear the way* are in `src/sim/beachhead.ts`.
 - *Road base* (Lapland, `src/sim/roadBase.ts`): bombers in two waves. Soon after take-off your runway is hit, and a 2.5 km straight of a real road, 28 m wide, becomes your base: STEER, landing guidance, tower and ground crew move there. A drone looks for the road; once it has found it, every third missile goes there. If the road is lost, half of the runway at home opens again.
 - *The road strip* (`ROAD` in `src/sim/terrain.ts`, `src/render/roadStrip.ts`) can be used in free flight too.
-- **Balance**, simulated pilot, 24 seeds: *Four* Cadet 24 won, Pilot 18, Veteran 11; *Road base* Cadet 24, Pilot 24 (20 without Two), Veteran 12, before one missile hit was enough for a bomber (newer numbers under *Wild geese*). Staying at home lost every mission measured. Without Korp, *Four* was not won in 12 tries.
+- **Balance**, simulated pilot, 24 seeds: *Four* Cadet 24 won, Pilot 18, Veteran 11; *Road base* Cadet 24, Pilot 24 (20 without Two), Veteran 12, before one missile hit was enough for a bomber (newer numbers under *Wild geese*). Staying at home lost every mission measured. Without Korp, *Four* was not won in 12 tries. Since its time limit is gone, 24 seeds each: Cadet 24, Pilot 24, Veteran 15, and every loss is a jet shot down.
 - On Pilot the first wave of *Road base* is one bomber, not two. With late, key-like steering that raised the wins from 14 to 29 of 32.
 
 ### The North campaign (built)
@@ -1161,8 +1182,7 @@ fires. Missiles are red arrows, with HIGH or LOW beside the nearest and a smalle
 Heat-seekers send nothing out, so there is no warning before their launch, as in reality.
 Damage goes part by part, for you and for them (see "Damage" below). Landing
 at home repairs and rearms. The Norway intercepts stay unarmed.
-In the ground strike you destroy three drone launchers on open Carpathian farmland before they
-fire, and an ammunition depot if you dare. A radar guides missiles at you and guns cover the
+In the ground strike you destroy three drone launchers on open Carpathian farmland, and an ammunition depot if you dare. A radar guides missiles at you and guns cover the
 targets; flying low or behind hills hides you. Three of the eight launch sites stand behind
 ridges of 110 to 320 m. Each has a valley the radar cannot see into, drawn in blue on the terrain table
 and the cockpit map, and it ends where a plain bomb can be thrown over the ridge. The targets are invented and stand at least

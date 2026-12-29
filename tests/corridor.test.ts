@@ -59,7 +59,7 @@ describe('the F-35s', () => {
       const { m } = idle(seed, 'pilot', 940);
       expect(m.pair.met).toBe(false);
       expect(m.dumps).toBe(m.total);
-      expect(m.phase).toBe('failed');
+      expect(m.phase).toBe('strike');
       if (m.openedAt !== null) opened++;
     }
     expect(opened).toBeGreaterThan(4);

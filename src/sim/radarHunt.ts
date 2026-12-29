@@ -61,12 +61,12 @@ export const RADARS = {
 };
 /**
  * What each level changes: radars, guns, shoulder-fired missiles, seconds to fold the antenna, seconds until another radar takes over,
- * how long one stays on before it hands over by itself, metres above the ground below which they lose you, and seconds the helicopters can wait.
+ * how long one stays on before it hands over by itself, and metres above the ground below which they lose you. There is no time limit.
  */
-export const RADAR_LEVELS: Record<Level, { radars: number; guns: number; missiles: number; pack: number; cover: number; watch: number; low: number; time: number }> = {
-  cadet: { radars: 2, guns: 1, missiles: 1, pack: 10, cover: 8, watch: Infinity, low: 260, time: 900 },
-  pilot: { radars: 3, guns: 2, missiles: 2, pack: 6, cover: 5, watch: 75, low: 180, time: 840 },
-  veteran: { radars: 3, guns: 3, missiles: 2, pack: 4, cover: 4, watch: 45, low: 180, time: 720 },
+export const RADAR_LEVELS: Record<Level, { radars: number; guns: number; missiles: number; pack: number; cover: number; watch: number; low: number }> = {
+  cadet: { radars: 2, guns: 1, missiles: 1, pack: 10, cover: 8, watch: Infinity, low: 260 },
+  pilot: { radars: 3, guns: 2, missiles: 2, pack: 6, cover: 5, watch: 75, low: 180 },
+  veteran: { radars: 3, guns: 3, missiles: 2, pack: 4, cover: 4, watch: 45, low: 180 },
 };
 
 type What = 'radar' | 'flak' | 'pickup';
@@ -133,8 +133,6 @@ export class RadarHunt extends GroundFire {
   readonly units: Unit[] = [];
   readonly rules: (typeof RADAR_LEVELS)[Level];
   readonly total: number;
-  /** Seconds the helicopters can still wait. */
-  left: number;
   shot = { gun: 0, missile: 0, wing: 0 };
   /** What the ground crew says over the radio. */
   readonly calls: { from?: Voice; text: string; urgent: boolean }[] = [];
@@ -153,7 +151,6 @@ export class RadarHunt extends GroundFire {
     super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: 'anti-aircraft fire' }, 'ag');
     this.rules = RADAR_LEVELS[level];
     this.total = this.rules.radars;
-    this.left = this.rules.time;
     this.shots = this.skill.stock;
     const any = Math.floor(this.roll() * NETS.length), ways = [...NETS[net ?? any]];
     for (let i = ways.length - 1; i > 0; i--) { const j = Math.floor(this.roll() * (i + 1)); [ways[i], ways[j]] = [ways[j], ways[i]]; }
@@ -179,7 +176,7 @@ export class RadarHunt extends GroundFire {
   }
 
   /** The helicopters wait while the jet is still being loaded. */
-  prepare(seconds: number) { this.left -= seconds; }
+  prepare(_seconds: number) {}
 
   // ---- The crews ----
   private get up() { return this.units.filter(u => !u.gone); }
@@ -378,7 +375,6 @@ export class RadarHunt extends GroundFire {
     if (this.phase === 'done' || this.phase === 'failed') return;
     this.at = s;
     this.upkeep(s, dt);
-    if (this.phase === 'strike') this.left -= dt;
     if (!this.told && !s.onGround && this.time > 20 && this.active) { this.told = true; this.report(s, this.active); }
     this.crews(s, dt);
     this.defend(s, dt);
@@ -400,7 +396,6 @@ export class RadarHunt extends GroundFire {
     if (this.phase !== 'strike') return;
     const n = this.standing.length;
     if (!n) this.phase = 'home';
-    else if (this.left <= 0) { this.phase = 'failed'; this.failure = `The helicopters could not fly: ${n === 1 ? 'one radar was' : `${n} radars were`} still in action`; }
   }
   /** A radar hunter needs only to hear its target. Everything else needs the exact place. */
   private get aimable() { const u = this.units[this.selected]; return !!u && (this.found(u.id) || this.weapons.kind === 'arm' && this.hears(u)); }
@@ -465,24 +460,22 @@ export class RadarHunt extends GroundFire {
 
   /** What still burns or smokes. */
   get smoking() { return this.units.filter(u => u.gone || u.frame.faults.length > 0); }
-  private get clock() { const t = Math.max(0, this.left); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; }
   alert(s: Flight): string {
     if (this.crew) return this.crew;
     const m = this.threat(s), r = this.watched(s);
     if (m) return `${m.heat ? 'Heat seeker' : 'Radar missile'}, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, m.heat ? 'Drop flares (H), afterburner off, turn hard' : 'Get behind a mountain, turn hard, drop chaff (H)')}`;
     if (r && (r.rough || r.range < 11000)) return `Radar ${this.number(this.active!)} sees you from ${r.clock} o'clock${r.rough ? '' : `, ${(r.range / 1000).toFixed(1)} km`}. ${this.tip(s)}`;
-    if (this.phase === 'strike' && this.left < 120) return `The helicopters must give up in ${Math.ceil(this.left)} s`;
     return s.onGround ? '' : this.plight;
   }
   objective(s: Flight): string {
     if (this.phase === 'home') return 'Every radar is out, and the helicopters are on their way. Return home and land';
     if (this.phase !== 'strike') return '';
-    if (s.onGround) return `The helicopters can wait ${this.clock}. Take off and follow STEER to the search area`;
+    if (s.onGround) return 'Take off and follow STEER to the search area';
     const u = this.units[this.selected], name = !u ? '' : u.what === 'radar' ? `Radar ${this.number(u)}` : KINDS[u.what].long, heard = this.standing.filter(r => r.mark);
     const what = !u ? this.standing.some(r => this.hears(r)) ? 'You hear a radar: Q chooses it. Fly across its direction to find its distance' : heard.length ? 'Q chooses a radar from memory. Climb for a moment to listen' : 'Fly to the area. Climb above the ridges for a moment to listen'
       : u.what !== 'radar' ? `${name}: guards the radars` : this.found(u.id) ? u.radar ? `${name} is on, and you know where: it moves when you fire` : `${name} is in sight and switched off: use a missile, a bomb or the cannon`
       : this.hears(u) ? `You hear ${name.toLowerCase()}. Fly across its direction to find its distance, or fire a radar hunter` : `${name} is off or behind a mountain. Search its mark, or climb and listen`;
-    return `Radars left: ${this.standing.length}. The helicopters can wait ${this.clock}\n${what}`;
+    return `Radars left: ${this.standing.length}\n${what}`;
   }
 }
 /** Metres from the ground to the aiming point of each vehicle. */

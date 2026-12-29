@@ -146,6 +146,7 @@ export abstract class Armed {
     if (s.onGround) return 'You can only launch in flight';
     if (!w.locked && !k.free) {
       if (t && !w.suits(w.kind, t)) return `${name}: not for this ${this.what}. U changes the weapon, Q the target`;
+      if (w.close) return `${name}: too close, it would fly over the ${this.what}. Fly out, come back and drop as soon as DROP shows`;
       if (k.glide) return `${name}: out of reach. Climb or get closer, and point roughly at the ${this.what}`;
       if (w.kind === 'rdr' && !w.held(this.selected)) return !this.radar.emits ? 'Radar missiles need the radar. Switch it on (full stop) or use a heat seeker' : 'Your radar does not see the target. Turn towards it';
       return `No lock. Point at the ${this.what} ${k.min > 1000 ? `from ${k.min / 1000} to` : 'within'} ${k.max / 1000} km and wait for the ring to close`;

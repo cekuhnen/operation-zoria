@@ -14,14 +14,14 @@ import type { Hunt, Wingman } from './wingman';
  * stays 18 m above the ground. What stands there is invented. `spare`: where another radar arrives later. `wait`: from here they can shoot at it. `see`: how high one of them must climb to see the depot. `late`: seconds by which the way
  * is longer than in the centre: the shells leave so much later.
  */
-export const DOORS: { name: string; depot: Spot; radars: [Spot, Spot]; spare: Spot; wait: Spot; exit: Spot; see: number; late: number; legs: [Spot[], Spot[]] }[] = [
-  { name: 'west', depot: [24000, -48750], radars: [[20250, -42250], [20750, -50500]], spare: [18250, -49250], wait: [21000, -46250], exit: [21750, -39250], see: 10, late: -40, legs: [
+export const DOORS: { name: string; depot: Spot; radars: [Spot, Spot]; spare: Spot; wait: Spot; exit: Spot; see: number; legs: [Spot[], Spot[]] }[] = [
+  { name: 'west', depot: [24000, -48750], radars: [[20250, -42250], [20750, -50500]], spare: [18250, -49250], wait: [21000, -46250], exit: [21750, -39250], see: 10, legs: [
     [[24250, -33000], [21000, -36250], [21000, -37000], [22000, -38000], [22000, -38750]],
     [[22000, -38750], [22000, -39750], [21750, -40000], [21750, -40250], [21500, -40500], [21500, -44750], [21000, -45250], [21000, -46250]]] },
-  { name: 'centre', depot: [47500, -43500], radars: [[43250, -41250], [53250, -39250]], spare: [51750, -40500], wait: [51250, -36250], exit: [54250, -30000], see: 100, late: 0, legs: [
+  { name: 'centre', depot: [47500, -43500], radars: [[43250, -41250], [53250, -39250]], spare: [51750, -40500], wait: [51250, -36250], exit: [54250, -30000], see: 100, legs: [
     [[38250, -36500], [38500, -36750], [41500, -36750], [41750, -37000], [42500, -37000], [42750, -37250], [43000, -37250], [43500, -37750], [45250, -37750]],
     [[45250, -37750], [46000, -37750], [48250, -35500], [49000, -35500], [49750, -34750], [50500, -34750], [51500, -35750]]] },
-  { name: 'east', depot: [58250, -32750], radars: [[54000, -34500], [62000, -37500]], spare: [53750, -38250], wait: [57750, -37500], exit: [54000, -29750], see: 10, late: 60, legs: [
+  { name: 'east', depot: [58250, -32750], radars: [[54000, -34500], [62000, -37500]], spare: [53750, -38250], wait: [57750, -37500], exit: [54000, -29750], see: 10, legs: [
     [[41500, -32250], [41750, -32500], [45000, -32500], [46750, -34250], [49000, -34250], [49500, -33750], [49750, -33750], [50000, -34000]],
     [[50000, -34000], [50250, -34000], [50750, -34500], [50750, -34750], [51000, -35000], [51000, -36250], [51750, -37000], [52500, -37000], [52750, -37250], [53000, -37250], [53250, -37500], [57750, -37500]]] },
 ];
@@ -34,12 +34,12 @@ export const OPEN = {
 };
 /**
  * `bunkers`, `full`, `bait`: as in the depot mission. `guns`: at the depot. `waves`: fighters after the helicopters set off, and after each radar. `open`: seconds until the spare radar closes the door again.
- * `stop`: chance that a bomb is shot down while a radar covers the depot. `time`: seconds from the alarm until the shells leave. `flares`, `lurk`, `darts`: as in Hornets.
+ * `stop`: chance that a bomb is shot down while a radar covers the depot. `flares`, `lurk`, `darts`: as in Hornets.
  */
-export const OPEN_LEVELS: Record<Level, { bunkers: number; full: number; bait: number; guns: number; waves: number[]; open: number; stop: number; time: number; flares: number; lurk: number; darts: number }> = {
-  cadet: { bunkers: 6, full: 2, bait: 0, guns: 1, waves: [1, 1], open: 150, stop: 0.8, time: 1020, flares: 0.35, lurk: 50, darts: 4 },
-  pilot: { bunkers: 8, full: 3, bait: 1, guns: 1, waves: [1, 1, 1], open: 80, stop: 0.8, time: 900, flares: 0.45, lurk: 40, darts: 4 },
-  veteran: { bunkers: 10, full: 3, bait: 2, guns: 2, waves: [1, 1, 1], open: 75, stop: 0.85, time: 855, flares: 0.5, lurk: 40, darts: 3 },
+export const OPEN_LEVELS: Record<Level, { bunkers: number; full: number; bait: number; guns: number; waves: number[]; open: number; stop: number; flares: number; lurk: number; darts: number }> = {
+  cadet: { bunkers: 6, full: 2, bait: 0, guns: 1, waves: [1, 1], open: 150, stop: 0.8, flares: 0.35, lurk: 50, darts: 4 },
+  pilot: { bunkers: 8, full: 3, bait: 1, guns: 1, waves: [1, 1, 1], open: 80, stop: 0.8, flares: 0.45, lurk: 40, darts: 4 },
+  veteran: { bunkers: 10, full: 3, bait: 2, guns: 2, waves: [1, 1, 1], open: 75, stop: 0.85, flares: 0.5, lurk: 40, darts: 3 },
 };
 const fit = (belly: Store | null, inner: Store | null, outer: Store | null): Rails => [belly, belly, inner, inner, outer, outer, 'ir', 'ir'];
 /** Suggested loads. No radar hunters and no glide bombs: with them you could do it without the helicopters. */
@@ -83,8 +83,7 @@ export class OpenDoor extends withBunkers(Shershen) {
     for (let i = 0; i < r.guns; i++) this.put('gun', at(Math.sin(a + i * 2.1) * 470, Math.cos(a + i * 2.1) * 330));
     this.total = r.full;
     this.site = v3(cx, groundHeight(cx, cz), cz);
-    this.muster(seed, load, level, { legs: place.legs, exit: place.exit, waves: r.waves, lurk: r.lurk, darts: r.darts, flares: r.flares, slack: 0 });
-    this.left = r.time + place.late;
+    this.muster(seed, load, level, { legs: place.legs, exit: place.exit, waves: r.waves, lurk: r.lurk, darts: r.darts, flares: r.flares });
   }
 
   // ---- The door ----
@@ -238,25 +237,20 @@ export class OpenDoor extends withBunkers(Shershen) {
       this.call(n === SHERSHEN.count ? 'We are over our own side, all four of us. Thank you' : `We are over our own side, ${count(n)} of us. Thank you for those`, true);
     }
     if (!this.standing) {
-      this.left = Infinity;
       if (this.state === 'wait') { this.state = 'safe'; this.backAt = this.time; }
       if (this.state === 'safe') { this.phase = 'home'; this.hunters.goHome(); }
       else { this.down = false; this.leave('The depot is burning. We are coming home'); }
       return;
     }
-    if (this.left > 0) return;
-    this.phase = 'failed';
-    this.failure = `The lorries left with the shells from ${this.standing === 1 ? 'the last full bunker' : `${count(this.standing)} full bunkers`}`;
   }
-  protected get hurry() { return 'The lorries leave with the shells'; }
   objective(s: Flight): string {
     if (this.phase === 'home') return 'The depot is destroyed and Shershen is back. Return home and land';
     if (this.phase !== 'strike') return '';
-    const n = this.living.length, them = `Shershen: ${n} of ${SHERSHEN.count}`, shells = Number.isFinite(this.left) ? `. The shells leave in ${clock(this.left)}` : '';
+    const n = this.living.length, them = `Shershen: ${n} of ${SHERSHEN.count}`;
     if (this.state === 'wait') return `${s.onGround && !s.flown ? 'Take off and follow' : 'Follow'} STEER to our helicopters, Shershen\nThey set off when you are there${this.due > 0 ? `, or without you in ${clock(this.due)}` : ''}`;
-    if (this.door === 'shut') return `Guard Shershen. ${big(count(this.bolts.length))} radar${this.bolts.length > 1 ? 's' : ''} left before the door opens\n${them}${shells}. Hold J: they ${this.down ? 'go on' : 'land and wait'}`;
+    if (this.door === 'shut') return `Guard Shershen. ${big(count(this.bolts.length))} radar${this.bolts.length > 1 ? 's' : ''} left before the door opens\n${them}. Hold J: they ${this.down ? 'go on' : 'land and wait'}`;
     if (!this.standing) return `The depot is burning. Guard Shershen on the way home\n${them}`;
     const found = this.targets.filter(t => this.wanted(t) && t.known).length;
-    return `Bomb the depot. Full bunkers left: ${this.standing}, found: ${found}${shells}\n${this.closing < Infinity ? `The door closes in ${clock(this.closing)}` : this.door === 'closed' ? 'A radar watches the depot. Stay low' : 'The door stays open'}. ${them}${this.state === 'safe' ? ', back home' : this.asked ? '. Hold J: they go home' : this.shooter && !this.spare.gone ? '. Hold J: they stay for the next radar' : ''}`;
+    return `Bomb the depot. Full bunkers left: ${this.standing}, found: ${found}\n${this.closing < Infinity ? `The door closes in ${clock(this.closing)}` : this.door === 'closed' ? 'A radar watches the depot. Stay low' : 'The door stays open'}. ${them}${this.state === 'safe' ? ', back home' : this.asked ? '. Hold J: they go home' : this.shooter && !this.spare.gone ? '. Hold J: they stay for the next radar' : ''}`;
   }
 }

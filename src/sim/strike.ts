@@ -63,11 +63,11 @@ const SEEN: Partial<Record<Part, [string, string]>> = {
 export interface Site extends Post { what: What; vel: Vec3; reach: number; heading: number; /** A landing ship without its engine never gets there. */ adrift: boolean; /** When it was destroyed. */ goneAt: number; /** The surprise truck: not there yet, on its way, or at the launchers. */ trip?: 'later' | 'moving' | 'over' }
 const there = (t: Site) => !t.gone && (!t.trip || t.trip === 'moving');
 
-/** Stop drone launchers on Ukrainian ground before they fire, past an air defence radar and guns. The situation is invented. */
+/** Destroy drone launchers on Ukrainian ground, past an air defence radar and guns. The situation is invented. */
 export class Strike extends GroundFire {
   phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
   readonly sites: Site[] = [];
-  /** Seconds until the launchers fire. */
+  /** Seconds until the landing ships reach the beach. The launchers have no time limit: getting past the radar takes as long as it takes. */
   left: number;
 
   protected get posts() { return this.sites; }
@@ -85,7 +85,7 @@ export class Strike extends GroundFire {
     super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: WORDS[sea ? 'sea' : 'land'].gun }, 'ag');
     this.words = WORDS[sea ? 'sea' : 'land'];
     this.total = setup.launchers ?? 3;
-    this.left = this.skill.deadline - (setup.early ?? 0);
+    this.left = sea ? this.skill.deadline - (setup.early ?? 0) : Infinity;
     this.shots = Math.ceil(this.skill.stock * (setup.stock ?? 1));
     const any = Math.floor(this.roll() * (sea ? BEACHES : SITES).length), place = SITES[setup.site ?? (sea ? 0 : any)], a = this.roll() * Math.PI * 2;
     const put = (what: What, [x, z]: [number, number], out: number, angle: number) => {
@@ -140,7 +140,7 @@ export class Strike extends GroundFire {
     if (this.road <= 0) { this.twist = 'missed'; t.trip = 'over'; t.vel = v3(); this.news = 'The truck has arrived with a new launcher'; this.log.push(this.news); }
   }
 
-  /** The launchers get ready while the jet is still being loaded. */
+  /** The ships sail on while the jet is still being loaded. */
   prepare(seconds: number) { this.left -= seconds; this.sail(seconds); }
   private sail(dt: number) { if (this.sea) for (const t of this.sites) if (!t.gone && !t.adrift) { t.pos.x += t.vel.x * dt; t.pos.z += t.vel.z * dt; } }
 
@@ -247,6 +247,7 @@ export class Strike extends GroundFire {
     if (this.phase === 'home') return this.second ? `${this.sea ? 'Every ship is stopped' : 'Both targets destroyed'}. Return home and land` : `${this.sea ? 'Landing ships stopped' : 'Launchers destroyed'}. STEER now shows the ${this.words.other}. Hit it too, or press E to go home`;
     if (this.phase !== 'strike') return '';
     const t = `${Math.floor(this.left / 60)}:${String(Math.floor(this.left % 60)).padStart(2, '0')}`;
-    return s.onGround ? `${this.words.ground} in ${t}. Take off, stay low and follow STEER` : `${this.sea ? 'Landing ships' : 'Launchers'} left: ${this.launchers}. They ${this.words.act} in ${t}${truck ? `\nAlso: ${truck}` : ''}`;
+    if (!this.sea && s.onGround) return 'Take off, stay low and follow STEER to the launchers';
+    return s.onGround ? `${this.words.ground} in ${t}. Take off, stay low and follow STEER` : `${this.sea ? 'Landing ships' : 'Launchers'} left: ${this.launchers}${this.sea ? `. They ${this.words.act} in ${t}` : ''}${truck ? `\nAlso: ${truck}` : ''}`;
   }
 }

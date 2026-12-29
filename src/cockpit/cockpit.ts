@@ -104,7 +104,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** The targets of this flight are on the ground or at sea. */ surface: boolean; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -492,7 +492,7 @@ export class Cockpit {
       const state = { s, heading, radar: o.radar, lost: !!damage?.radarLost, contacts: this.contacts, friends: [...this.wings, ...o.sea?.friends ?? [], ...o.coast?.ships ?? []], allies: this.allies, ally: this.ally, arms: o.arms, aim: found ? o.aim : null, selected: o.selected ?? -1,
         threats: f?.threats ?? [], watched: f?.watched ?? null, aimed: f?.aimed ?? 0, flares: f?.flares ?? null, jam: f?.jam ? { text: jamText(f.jam), state: f.jam.state } : null, damage: damage ?? this.whole, mates: (o.wings ?? []).flatMap(w => { const h = w.down ? { text: 'DOWN', bad: true } : w.damage.headline; return h ? [{ ...h, text: `${w.who.voice}: ${h.text}` }] : []; }) };
       pages.spots = [];
-      if (shown === 'air' || shown === 'ground') pages.radar(c, page, state, shown, o.surface);
+      if (shown === 'air' || shown === 'ground') pages.radar(c, page, state, shown);
       else if (shown === 'threat') pages.threat(c, page, state);
       else if (shown === 'weapons') pages.weapons(c, page, state);
       else if (shown === 'jet') pages.jet(c, page, state);
@@ -903,7 +903,7 @@ export class Cockpit {
     }
     if (!target || s.onGround) return;
     // Missiles lock; bombs are simply close enough to drop.
-    const word = arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
+    const word = arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
     const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
     const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
     const [x, y] = view(d), ahead = dot(d, fwd) > 0;
@@ -914,7 +914,8 @@ export class Cockpit {
       // Hollow for a place from memory.
       c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.closePath(); if (target.mark && !good) c.stroke(); else c.fill(); c.restore();
       // The seeker sees further to the side than this display does.
-      if (arms.locked) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
+      if (arms.locked || arms.close) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
+    } else if (arms.close) { c.fillStyle = AMBER; c.textAlign = 'center'; g.text(word, x, y - 62);
     } else if (arms.lock > 0) {
       c.strokeStyle = c.fillStyle = good ? RED : AMBER; c.lineWidth = 5;
       c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + arms.lock * Math.PI * 2); c.stroke();

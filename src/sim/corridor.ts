@@ -17,11 +17,11 @@ import type { Hunt } from './wingman';
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
 
-/** `time`: seconds until the supplies are off the beach. `stay`: how long the corridor holds. `sleepers`: radars that stay silent until it is open. */
-export const CORRIDOR_LEVELS: Record<Level, { dumps: number; guns: number; radars: number; sleepers: number; time: number; stay: number }> = {
-  cadet: { dumps: 3, guns: 1, radars: 2, sleepers: 0, time: 1080, stay: 420 },
-  pilot: { dumps: 4, guns: 2, radars: 2, sleepers: 1, time: 930, stay: 330 },
-  veteran: { dumps: 4, guns: 3, radars: 3, sleepers: 1, time: 840, stay: 270 },
+/** There is no time limit. `stay`: how long the corridor holds before a new radar comes. `sleepers`: radars that stay silent until it is open. */
+export const CORRIDOR_LEVELS: Record<Level, { dumps: number; guns: number; radars: number; sleepers: number; stay: number }> = {
+  cadet: { dumps: 3, guns: 1, radars: 2, sleepers: 0, stay: 420 },
+  pilot: { dumps: 4, guns: 2, radars: 2, sleepers: 1, stay: 330 },
+  veteran: { dumps: 4, guns: 3, radars: 3, sleepers: 1, stay: 270 },
 };
 /** Seconds after the corridor opens until a sleeper switches on by itself, and from how close it cannot resist. */
 const SLEEP = { least: 50, more: 90, near: 6000 };
@@ -31,12 +31,10 @@ const SLEEP = { least: 50, more: 90, near: 6000 };
  * The corridor closes again after a while, and sooner if a radar wakes that nobody knew of. The situation is invented.
  */
 export class Corridor extends Beachhead {
-  phase: 'strike' | 'home' | 'done' | 'failed' = 'strike';
+  phase: 'strike' | 'home' | 'done' = 'strike';
   protected get theirs() { return 'the F-35s'; }
   get pair() { return this.guests as Pair; }
   readonly rules: (typeof CORRIDOR_LEVELS)[Level];
-  /** Seconds until the supplies are gone from the beach. */
-  left: number;
   readonly total: number;
   readonly site: Vec3;
   /** When the corridor opened for the first time, or null. */
@@ -52,7 +50,6 @@ export class Corridor extends Beachhead {
   constructor(seed: number, load: Loadout = loadout(4, false, 'gbu'), level: Level = 'pilot', edge: Pick<Edge, 'jets'> = {}) {
     super(seed, load, level);
     const r = this.rules = CORRIDOR_LEVELS[level], place = SHORES[Math.floor(this.roll() * SHORES.length)];
-    this.left = r.time;
     this.total = r.dumps;
     this.shots = this.skill.stock;
     this.nap = SLEEP.least + this.roll() * SLEEP.more;
@@ -67,14 +64,14 @@ export class Corridor extends Beachhead {
     for (const p of spots.splice(0, r.sleepers)) put('radar', p, 'sleeper');
     put('radar', spots.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cz) - Math.hypot(q[0] - cx, q[1] - cz))[0], 'reserve');
     this.site = v3(cx, groundHeight(cx, cz), cz);
-    const meet = v3(place.meet[0], 2600, place.meet[1]), l = Math.hypot(meet.x, meet.z);
+    const meet = v3(place.meet[0], FALK.height, place.meet[1]), l = Math.hypot(meet.x, meet.z);
     // They come from the mainland in the south-east, across your own way out.
     this.guests = new Pair(FALK, meet, norm(v3(-0.55, 0, -0.84)), 160 + l / 210);
     if (edge.jets !== undefined) this.guests.short(edge.jets);
   }
 
-  /** The other side does not wait while the ground crew works, and neither do the F-35s. */
-  prepare(seconds: number) { this.left -= seconds; this.pair.prepare(seconds); }
+  /** The F-35s do not wait while the ground crew works. */
+  prepare(seconds: number) { this.pair.prepare(seconds); }
 
   /** Nothing guides missiles at you. */
   get open() { return this.openedAt !== null && !this.up.length; }
@@ -131,9 +128,8 @@ export class Corridor extends Beachhead {
   }
 
   step(s: Flight, dt: number) {
-    if (this.phase === 'done' || this.phase === 'failed') return;
+    if (this.phase === 'done') return;
     this.upkeep(s, dt);
-    if (this.phase === 'strike') this.left -= dt;
     this.choose(s, dt);
     this.defend(s, dt);
     this.assist(s, this.site, dt);
@@ -154,14 +150,12 @@ export class Corridor extends Beachhead {
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase !== 'strike') return;
     if (!this.dumps) { this.phase = 'home'; if (this.pair.stage !== 'home') this.pair.leave('All supplies are burning. Good work. We are going home'); }
-    else if (this.left <= 0) { this.phase = 'failed'; this.failure = `${this.dumps === 1 ? 'One supply dump was' : `${this.dumps} supply dumps were`} moved off the beach before you could stop it`; }
   }
   alert(s: Flight): string {
     if (this.crew) return this.crew;
     const m = this.threat(s), r = this.watched(s);
     if (m) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, 'Get low or behind a hill, turn hard, drop chaff (H)')}`;
     if (r && r.range < DEFENCE.range * 1.3) return `Radar sees you from ${r.clock} o'clock, ${(r.range / 1000).toFixed(1)} km. ${this.tip(s)}`;
-    if (this.phase === 'strike' && this.left < 120) return `The supplies leave the beach in ${Math.ceil(this.left)} s`;
     return s.onGround ? '' : this.plight;
   }
   /** What the F-35s are doing, for the line of text at the top. */
@@ -178,6 +172,6 @@ export class Corridor extends Beachhead {
     if (this.phase === 'home') return this.ship.gone ? 'Supplies and landing ship destroyed. Return home and land' : 'Supplies destroyed. STEER now shows the landing ship. Hit it too, or press E to go home';
     if (this.phase !== 'strike') return '';
     if (s.onGround && !s.flown) return `${this.status}. Take off and follow STEER`;
-    return `${this.status}\nSupply dumps left: ${this.dumps}. They are moved in ${clock(this.left)}`;
+    return `${this.status}\nSupply dumps left: ${this.dumps}`;
   }
 }

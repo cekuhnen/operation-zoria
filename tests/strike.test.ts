@@ -126,10 +126,12 @@ describe('air defences', () => {
 
 describe('the strike mission', () => {
   const task = { kind: 'strike', seed: 4, level: 'pilot' } as const;
-  it('is lost when the launchers fire', () => {
+  it('has no time limit: the launchers stay, but landing ships still arrive', () => {
     const m = new Strike(1), s = createFlight('runway');
-    for (let i = 0; i < 60 * 700 && m.phase === 'strike'; i++) m.step(s, STEP);
-    expect([m.phase, m.failure]).toEqual(['failed', '3 launchers fired before you could stop them']);
+    for (let i = 0; i < 60 * 1800; i++) m.step(s, STEP);
+    expect([m.phase, m.launchers]).toEqual(['strike', 3]); expect(m.objective(s)).not.toMatch(/\d:\d\d|Infinity|NaN/);
+    const ships = new Strike(1, undefined, 'pilot', {}, true); for (let i = 0; i < 60 * 700 && ships.phase === 'strike'; i++) ships.step(s, STEP);
+    expect([ships.phase, ships.failure]).toEqual(['failed', '3 landing ships reached the beach before you could stop them']);
   });
   it('stays on a launcher after a shot, hit or miss, and keeps a target you picked', () => {
     const m = new Strike(1), s = createFlight('air'), what = () => m.sites[m.selected].what;
@@ -153,10 +155,9 @@ describe('the strike mission', () => {
     const r = sortie.report(s);
     expect([r.score, r.success, sortie.result(r).ground]).toEqual([100, true, 4]);
   });
-  it('is briefed, and a longer load leaves less time', () => {
+  it('is briefed, and says that there is no time limit', () => {
     expect(briefing(task).task).toHaveLength(3);
-    expect(timeLeft(task, loadout(0))).toBe('The launchers fire 11:00 after you roll out.');
-    expect(timeLeft(task, loadout(4, false, 'ag'))).toBe('The launchers fire 10:00 after you roll out.');
+    expect(timeLeft(task, loadout(0))).toBe('There is no time limit.');
   });
   it('rearms and repairs at home before the job is done', () => {
     const m = new Strike(1), s = createFlight('runway');

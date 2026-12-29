@@ -241,12 +241,10 @@ describe('the mission', () => {
   it('can be won with the standard load on Cadet and Pilot', () => {
     for (const [level, seed] of [['cadet', 1], ['cadet', 4], ['pilot', 1], ['pilot', 2]] as const) { const r = fly(seed, level); expect(r.m.phase, `${level} ${seed}: ${say(r)}`).toBe('home'); }
   }, 60000);
-  it('is lost when the helicopters can wait no longer', () => {
+  it('has no time limit', () => {
     const m = make('cadet'), s = idle();
-    m.prepare(RADAR_LEVELS.cadet.time - 2);
-    wait(m, s, 3);
-    expect(m.phase).toBe('failed');
-    expect(m.failure).toContain('2 radars were still in action');
+    m.prepare(60); wait(m, s, 1800);
+    expect(m.phase).toBe('strike'); expect(m.standing).toHaveLength(2);
   });
   it('sends you home when every radar is out, and scores at most 100', () => {
     useRegion('carpathians');
@@ -265,10 +263,10 @@ describe('the mission', () => {
     for (const level of LEVELS) {
       const b = briefing({ kind: 'radars', level }), l = RADAR_LEVELS[level];
       expect(b.situation).toContain(`${word(l.radars)} air defence radars`);
-      expect(b.situation).toContain(`${l.time / 60} minutes`);
+      expect(b.situation).toContain('no time limit');
       expect(b.expect.toLowerCase()).toContain(`${l.guns === 1 ? 'a' : word(l.guns)} gun`);
       expect(b.rules).toContain('far from any house');
     }
-    expect(timeLeft({ kind: 'radars', seed: 1, level: 'pilot' }, standardLoad('radars'))).toMatch(/can wait \d+:\d\d/);
+    expect(timeLeft({ kind: 'radars', seed: 1, level: 'pilot' }, standardLoad('radars'))).toMatch(/no time limit/);
   });
 });

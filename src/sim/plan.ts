@@ -73,17 +73,15 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     drafts.push(['job', `Burn ${plural(m.total, 'supply dump')}`, `Drop from above 1,500 m while the corridor is open. J sends Two, who has two guided bombs. ${m.dumps} of ${m.total} still stand.`]);
     now = meets ? 'meet' : p.sent && m.openedAt === null && p.working && n ? 'wait' : 'job';
     foe('RADARS', n ? `${n} on. Stay low` : m.closes! > 0 ? `Silent for ${clock(m.closes!)} more` : 'All silent', n > 0);
-    limit = { text: 'Supplies leave', seconds: m.left };
   } else if (m instanceof Four) {
     const p = m.pair, meets = group(p, 'They attack the other site at the same moment as you attack yours.', p.going ? 'Attacking their site' : 'Goes in when you do');
     const there = m.alarm !== null || Math.hypot(s.pos.x - m.sites[0].x, s.pos.z - m.sites[0].z) < FOUR.signal;
     drafts.push(['site', 'Fly to your site', `Come within ${FOUR.signal / 1000} km of it${p.sent ? ', and Korp goes in too' : ''}. Stay low until you attack.`],
-      ['job', `Burn ${m.rules.need} of ${m.total} dumps`, `The first hit warns both sites: then you have ${clock(m.rules.drive)} before the rest is driven away. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
+      ['job', `Burn ${m.rules.need} of ${m.total} dumps`, `There is no time limit. Use the hills, deal with the radars, and land for more weapons if you need them. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
     now = meets ? 'meet' : there ? 'job' : 'site';
     const left = (n: number) => n ? `${plural(n, 'dump')} left` : 'All burnt';
     foe('YOUR SITE', left(m.standing(0).length), false, m.sites[0]);
     foe('OTHER SITE', left(m.standing(1).length), false, m.sites[1]);
-    limit = { text: m.alarm === null ? 'Supplies hidden' : 'Driven away', seconds: m.left };
   } else if (m instanceof Airfield) {
     const p = m.pair, n = m.up.length, meets = group(p, 'They destroy the radars, you and Two take the bombers.', n ? 'Attacking the radars' : 'Radars are down');
     if (p.sent) drafts.push(['wait', 'Stay low', 'Yavir destroys the radars first. Stay below their view until they are down.']);
@@ -91,7 +89,6 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     now = meets ? 'meet' : p.sent && p.working && n ? 'wait' : 'job';
     foe('RADARS', n ? `${n} on. Stay low` : 'All silent', n > 0);
     foe('FIGHTERS', m.scramble.up.length ? `${m.scramble.up.length} in the air` : m.alarm === null ? 'No alarm yet' : m.cut ? 'Runway is cut' : 'Alarm! Getting ready', m.alarm !== null && !m.cut);
-    limit = { text: 'Bombers leave', seconds: m.left };
   } else if (m instanceof Advance) {
     const meets = group(m.pair, 'They take on the radars, you help the troops.', m.up.length ? 'Attacking the radars' : 'Radars are down'), marked = m.dug.filter(t => t.known).length, air = m.flown.filter(f => f.state !== 'home'), hurt = m.able.length - m.rules.need;
     drafts.push(['troops', 'Join the troops', `They wait for you ${ADVANCE.wait} seconds once they are ready, then set off alone.`],
@@ -101,7 +98,6 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     add('TROOPS', plural(m.able.length, 'vehicle'), !m.rolling ? m.due > 0 ? `Ready in ${clock(m.due)}` : 'Waiting for you' : m.held ? 'Held up by armour' : `${Math.max(0, (ADVANCE.long - m.lead.road) / 1000).toFixed(1)} km to go`, m.lead.pos, m.held || hurt <= 0);
     foe('ARMOUR', marked ? `${marked} marked for you` : m.dug.length ? 'Nothing marked yet' : 'All destroyed', marked > 0);
     if (air.length) foe('AIRCRAFT', `${air.length} going for the troops`, true, air[0].pos);
-    limit = { text: 'Reserves arrive', seconds: m.left };
   } else if (m instanceof Rescue) {
     const h = m.helo, air = m.flown.filter(f => f.state !== 'home'), n = m.searchers.length;
     drafts.push(['meet', 'Meet Leleka', 'The rescue helicopter waits behind our lines and does not go in without you.'],
@@ -125,7 +121,6 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     add('SHERSHEN', `${m.living.length} of ${HORNETS.count} helicopters`, m.state === 'wait' ? m.due > 0 ? `Sets off in ${clock(m.due)}` : 'Setting off' : m.state === 'safe' ? 'Safe' : m.down ? 'Landed. Hold J to go on' : m.held > 0 ? 'Held up by a gun' : m.state === 'back' ? 'Flying home' : m.empty ? 'No missiles: radars are yours' : m.state === 'fire' ? 'Shooting at a radar' : 'Flying to the next radar', m.lead.pos, gone > 0 || m.held > 0 || m.empty);
     foe('RADARS', n ? `${n} on` : 'All silent', n > 0);
     foe('FIGHTERS', foes.length ? `${foes.length} after Shershen` : 'None in the air', foes.length > 0, foes[0]?.pos);
-    if (Number.isFinite(m.left)) limit = { text: 'They turn back', seconds: m.left };
   } else if (m instanceof Northwester) {
     const g = m.cover, n = m.coming.length, foes = m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), k = m.places[0], more = k.stands - k.hits, open = m.holders.find(q => q.state === 'trouble'), early = (g.stage === 'inbound' || g.stage === 'wait') && g.able.length > 0;
     if (g.sent) drafts.push(['meet', 'Meet Falk', `Follow STEER to MEET. Falk waits there for ${PAIR.wait} seconds, then you fly out together.`]);
@@ -153,7 +148,6 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
       const t = u.gone ? null : m.trace(u);
       foe(u.name, u.gone ? 'Out of action' : !t ? 'Not found yet' : t.live ? t.reach > 1000 ? 'Heard now, place unsure' : 'Heard now' : `Last known ${ago(t).toLowerCase()}`, !u.gone, t?.pos ?? null);
     }
-    limit = { text: 'Helicopters wait', seconds: m.left };
   } else if (m instanceof Rooks) {
     const near = m.coming.filter(b => m.found(b.id) || m.shared(b.id)), areas = m.circles.length, more = m.rules.allow - m.drops;
     drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines. Two or three minutes may pass.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);

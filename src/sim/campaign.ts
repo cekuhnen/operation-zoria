@@ -149,7 +149,7 @@ export function stateOf(c: Campaign): State {
     setup.drones = [2, 2];
   }
   if (n === 3) {
-    setup.story = 'The drones came from launchers that invading Russian troops have set up in open fields. Destroy them before they fire again.';
+    setup.story = 'The drones came from launchers that invading Russian troops have set up in open fields. Destroy them, so that they never fire again.';
     notes.push('Every launcher you destroy means one drone fewer in the next raid. Without the depot, the last launch site gets half as many air defence missiles.');
   }
   if (n === 4) {

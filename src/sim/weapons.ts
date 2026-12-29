@@ -287,6 +287,31 @@ export function rocketMark(s: Flight): Vec3 & { time: number } | null {
 /** Distance along the ground that a guided bomb covers from here, with a little in hand. */
 export const bombReach = (s: Pick<Flight, 'pos' | 'vel'>, t: Vec3, by: Seeker) => 0.85 * (len(s.vel) * 2.2 + Math.max(0, s.pos.y - t.y) * by.glide!);
 
+/** Seconds before the last moment for a guided bomb at which the sign already says so. */
+const EDGE = 0.35;
+/** What becomes of a guided bomb dropped now: it hits, it falls short, it flies over the target because it cannot turn down that steeply, or a hill is in its way. */
+export type Fall = 'HIT' | 'TOO FAR' | 'TOO CLOSE' | 'HIDDEN';
+export function bombFall(s: Pick<Flight, 'pos' | 'vel'>, t: Target, by: Seeker): Fall {
+  const dt = 1 / 30, b = { pos: { ...s.pos }, vel: { ...s.vel }, age: 0 }, at: Target = { pos: { ...t.pos }, vel: t.vel }, good = SPLASH.full * (by.wide ?? 1);
+  const x = t.pos.x - s.pos.x, z = t.pos.z - s.pos.z;
+  for (let i = 0; b.age < by.life; i++) {
+    b.age += dt;
+    at.pos = add(at.pos, scale(at.vel, dt));
+    fallBomb(b, at, by, dt);
+    const off = Math.hypot(b.pos.x - at.pos.x, b.pos.z - at.pos.z);
+    // It goes off beside the target too, as in `step`, here with a little in hand.
+    if (closestPass(b, at, dt) < (MISSILE.fuse + 5) * 0.7) return 'HIT';
+    // Sometimes it comes round and hits after all, but nobody can count on that.
+    const past = (b.pos.x - at.pos.x) * x + (b.pos.z - at.pos.z) * z > 0;
+    if (past && b.pos.y - at.pos.y > good) return 'TOO CLOSE';
+    // Far from the target, the ground only matters where it rises into the way.
+    if (off > 600 && i % 6) continue;
+    const land = groundHeight(b.pos.x, b.pos.z);
+    if (b.pos.y <= land) return off < good * 0.6 ? 'HIT' : past ? 'TOO CLOSE' : land > at.pos.y + 40 ? 'HIDDEN' : 'TOO FAR';
+  }
+  return 'TOO FAR';
+}
+
 export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
 /** Cannon, missiles and bombs for one jet. */
 export class Weapons {
@@ -503,6 +528,18 @@ export class Weapons {
   doubt = false;
   /** Locked, but the target could still outrun it. */
   long = false;
+  /** Too close for the selected guided bomb: it would fly over the target. */
+  close = false;
+  /** The last answer about a bomb's fall, good for as long as hardly anything has changed. */
+  private fell: { kind: Store; pos: Vec3; vel: Vec3; at: Vec3; way: Vec3; is: Fall } | null = null;
+  private falls(s: Flight, t: Target): Fall {
+    const f = this.fell, near = (a: Vec3, b: Vec3, m: number) => len(sub(a, b)) < m;
+    if (f && f.kind === this.kind && near(f.pos, s.pos, 25) && near(f.vel, s.vel, 4) && near(f.at, t.pos, 5) && near(f.way, t.vel, 1)) return f.is;
+    // At the near edge metres decide, so the sign changes a moment early.
+    const now = bombFall(s, t, this.seeker), is = now === 'HIT' && bombFall({ pos: add(s.pos, scale(s.vel, EDGE)), vel: s.vel }, t, this.seeker) === 'TOO CLOSE' ? 'TOO CLOSE' : now;
+    this.fell = { kind: this.kind, pos: { ...s.pos }, vel: { ...s.vel }, at: { ...t.pos }, way: { ...t.vel }, is };
+    return is;
+  }
   private check = 0;
   /** In a word or two: why the selected weapon can or cannot be launched. */
   status(s: Flight, t: Target | null, i = -1): Status {
@@ -519,7 +556,10 @@ export class Weapons {
     if (range >= max) return 'TOO FAR';
     if (range <= min) return 'TOO CLOSE';
     if (k.glide && d.y >= -100) return 'CLIMB';
+    const fall = k.glide ? this.falls(s, t) : 'HIT';
+    if (fall === 'TOO CLOSE') return fall;
     if (dot(d, axes(s.att).fwd) / slant <= Math.cos(k.cone)) return 'TURN';
+    if (fall !== 'HIT') return fall;
     if (this.kind === 'rdr' && !this.held(i)) return 'NO RADAR';
     return this.sees(s, t, i) ? 'LOCKING' : 'HIDDEN';
   }
@@ -528,7 +568,7 @@ export class Weapons {
     const d = sub(t.pos, s.pos), range = len(d), k = this.seeker;
     if (s.onGround || !this.suits(this.kind, t) || dot(d, axes(s.att).fwd) / range <= Math.cos(k.cone)) return false;
     if (k.free) return false;
-    if (k.glide) return Math.hypot(d.x, d.z) < Math.min(k.max, bombReach(s, t.pos, k)) && s.pos.y - t.pos.y > 100;
+    if (k.glide) return Math.hypot(d.x, d.z) < Math.min(k.max, bombReach(s, t.pos, k)) && s.pos.y - t.pos.y > 100 && this.falls(s, t) === 'HIT';
     if (this.kind === 'rdr' && !this.held(i)) return false;
     return range > k.min && range < (k.energy ? this.reach(s, t)![1] : k.max) && (!!k.skim || clearLine(s.pos, t.pos));
   }
@@ -633,6 +673,7 @@ export class Weapons {
     const hits: Hit[] = [], chosen = targets[selected] ?? null;
     this.offer(s, chosen);
     this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
+    this.close = !!chosen && !!this.seeker.glide && !this.locked && this.status(s, chosen, selected) === 'TOO CLOSE';
     this.check -= dt;
     if (this.check <= 0 || !this.locked) { this.check = 0.2; const sure = chosen && this.locked ? this.sure(s, chosen) : null; this.long = sure !== null && len(sub(chosen!.pos, s.pos)) > sure; }
     this.measure(chosen, selected, dt);

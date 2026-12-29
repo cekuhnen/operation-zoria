@@ -81,12 +81,12 @@ describe('the helicopters', () => {
   });
   it('leave the radars to you once they have no missiles', () => {
     const m = new Hornets(1); fly(m, 60, { alone: true }); m.hinds.forEach(h => { h.load = 0; }); m['road'] = m['ends'][0] - 40;
-    fly(m, 60, { alone: true }); expect(m['empty']).toBe(true); expect(m.left).toBeLessThanOrEqual(HORNETS.yours * 3);
+    fly(m, 60, { alone: true }); expect(m['empty']).toBe(true);
     lose(m, 'radar'); fly(m, 400, { alone: true }); expect(m.phase).toBe('home');
   });
-  it('give you time for each radar when they run out early', () => {
+  it('say that the radars are yours when they run out early', () => {
     const m = new Hornets(1); fly(m, 60, { alone: true }); m.hinds.forEach(h => { h.load = 0; }); m['road'] = m['ends'][0] - 40; fly(m, 30, { alone: true });
-    expect(m.left).toBeGreaterThan(HORNETS.yours * 2); m['lose'](m.sites[0], 'a test'); fly(m, 20, { alone: true }); expect(m.state).toBe('fire'); expect(m.objective(createFlight('air'))).toMatch(/yours/);
+    m['lose'](m.sites[0], 'a test'); fly(m, 20, { alone: true }); expect(m.state).toBe('fire'); expect(m.objective(createFlight('air'))).toMatch(/yours/);
   });
 });
 
@@ -104,9 +104,9 @@ describe('the fighters', () => {
     fly(m, 900, { each: () => { m.hinds.forEach(h => { h.frame.faults.length = 0; }); m['roll'] = () => 0.01; turned ||= m.hunters.up.some(b => b.plan === 'leave'); } });
     expect(turned).toBe(true);
   }, 30000);
-  it('win if you stay home', () => {
+  it('seldom win if you stay home', () => {
     let won = 0;
-    for (const level of levels) for (let seed = 1; seed < 7; seed++) { const m = new Hornets(seed, undefined, level), s = createFlight('air'); s.flown = true; for (let i = 0; i < 60 * 1800 && m.phase === 'strike'; i++) { s.pos = v3(0, 900, 0); s.vel = v3(0, 0, -200); m.step(s, STEP); } if (m.phase === 'home') won++; else expect(m.failure).toBeTruthy(); }
+    for (const level of levels) for (let seed = 1; seed < 7; seed++) { const m = new Hornets(seed, undefined, level), s = createFlight('air'); s.flown = true; for (let i = 0; i < 60 * 1800 && m.phase === 'strike'; i++) { s.pos = v3(0, 900, 0); s.vel = v3(0, 0, -200); m.step(s, STEP); } if (m.phase === 'home') won++; else if (m.phase === 'failed') expect(m.failure).toBeTruthy(); }
     expect(won).toBeLessThan(5);
   }, 60000);
 });

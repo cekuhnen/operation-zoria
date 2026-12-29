@@ -30,9 +30,9 @@ export const SHERSHEN = {
 /**
  * What a mission asks of them. `legs`: their way, each leg up to where the next radar is just hidden. `exit`: back over their own side. `waves`: fighters that come after they set off, and after each
  * site that falls. `lurk`: seconds a fighter stays over its radar between two attacks. `darts`: missiles each carries for the helicopters, besides the one or two for you. `flares`: chance that these
- * save a helicopter. `slack`: seconds of fuel to spare.
+ * save a helicopter.
  */
-export interface Terms { legs: Spot[][]; exit: Spot; waves: number[]; lurk: number; darts: number; flares: number; slack: number }
+export interface Terms { legs: Spot[][]; exit: Spot; waves: number[]; lurk: number; darts: number; flares: number }
 /** Fighters: how far from Shershen they come from, how high, and how many go for the helicopters at the same time. */
 const COMING = { from: 28000, height: 3300, after: [55, 45, 45], most: 2, /** They turn on you when you are this near, and let go beyond the other. */ turn: 8000, let: 13000, /** With you further away than this they need no shelter. */ fear: 32000, /** Closer than this to a helicopter it has flown past: it swings out as far as the last one says, and comes again. */ past: 1800, swing: 9000, again: 7000, /** Seconds of fuel each has for the fight. */ stay: 300 };
 const SIDES = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -164,7 +164,6 @@ export abstract class Shershen extends BorderRaid {
     for (const l of legs) { long += l.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0); this.ends.push(long); }
     const [x, z] = this.line[0];
     this.due = 75 + Math.hypot(x, z) / 230 + SHERSHEN.patience;
-    this.left = this.due + long / SHERSHEN.speed + legs.length * 65 + terms.slack;
     for (let i = 0; i < SHERSHEN.count; i++) {
       const [px, pz] = this.slot(i);
       this.hinds.push({ id: i, pos: v3(px, groundHeight(px, pz) + 1.95, pz), vel: v3(), heading: Math.atan2(this.line[1][0] - x, z - this.line[1][1]), bank: 0, frame: new Airframe(HIND), load: SHERSHEN.load, lost: false, safe: false });

@@ -22,24 +22,24 @@ export const FIELDS: { at: Spot; turn: number; radars: Spot[]; /** Where you mee
 ];
 /** The runway, and where things stand on the field: metres along the runway from its middle, and to the side. */
 export const PLAN = { long: 1800, wide: 46, taxi: 105, apron: { side: 175, gap: 92, deep: 95 }, fuel: 236, ready: [-700, -655], aim: -150, tower: [538, 165], /** Along, to the side, half width, half depth. */ sheds: [[-538, 230, 9, 14], [-120, 330, 8, 20], [60, 335, 7, 12], [180, 322, 10, 9]] };
-/** `parked`: real bombers, `mock`: wooden ones between them, `need`: how many must burn. `time`: seconds until they leave for their attack; after the alarm at most `hurry`. `scramble`: seconds from the alarm until the first fighter rolls. */
-export const FIELD_LEVELS: Record<Level, { parked: number; mock: number; need: number; radars: number; guns: number; time: number; hurry: number; scramble: number }> = {
-  cadet: { parked: 4, mock: 0, need: 3, radars: 1, guns: 1, time: 1020, hurry: 420, scramble: 170 },
-  pilot: { parked: 5, mock: 2, need: 4, radars: 2, guns: 2, time: 900, hurry: 340, scramble: 120 },
-  veteran: { parked: 5, mock: 3, need: 5, radars: 3, guns: 3, time: 810, hurry: 280, scramble: 85 },
+/** `parked`: real bombers, `mock`: wooden ones between them, `need`: how many must burn. The bombers stay: there is no time limit. `scramble`: seconds from the alarm until the first fighter rolls. */
+export const FIELD_LEVELS: Record<Level, { parked: number; mock: number; need: number; radars: number; guns: number; scramble: number }> = {
+  cadet: { parked: 4, mock: 0, need: 3, radars: 1, guns: 1, scramble: 170 },
+  pilot: { parked: 5, mock: 2, need: 4, radars: 2, guns: 2, scramble: 120 },
+  veteran: { parked: 5, mock: 3, need: 5, radars: 3, guns: 3, scramble: 85 },
 };
 /** The same at a place that earlier days of a campaign have changed. */
 export function fieldRules(level: Level, edge?: Edge) {
   const base = FIELD_LEVELS[level], late = edge?.deaf ? 80 : 0, parked = Math.max(1, Math.min(base.parked, edge?.bombers ?? base.parked));
-  return { ...base, parked, need: Math.min(base.need, parked), radars: radarsLeft(base.radars, edge), hurry: base.hurry + late, scramble: base.scramble + late };
+  return { ...base, parked, need: Math.min(base.need, parked), radars: radarsLeft(base.radars, edge), scramble: base.scramble + late };
 }
-/** Seconds a radar must follow you before they sound the alarm, seconds between two fighters, how they speed up on the runway, and what a hole in it costs the bombers. */
-export const ALARM = { seen: 5, apart: 9, push: 5.5, off: 88, repair: 240, /** Without their tower the fighters start this much later. */ silent: 45 };
+/** Seconds a radar must follow you before they sound the alarm, seconds between two fighters and how they speed up on the runway. */
+export const ALARM = { seen: 5, apart: 9, push: 5.5, off: 88, /** Without their tower the fighters start this much later. */ silent: 45 };
 /** Burning fuel reaches this far. */
 const FIRE = 105;
 
 /**
- * An airfield with bombers that are about to leave. Two MiG-29s from another field take the radars, you and Two take the bombers.
+ * An airfield with parked bombers. Two MiG-29s from another field take the radars, you and Two take the bombers.
  * Some of the parked jets are made of wood. The alarm brings two fighters into the air, unless you burn them first or cut the runway.
  */
 export class Airfield extends BorderRaid {
@@ -60,7 +60,6 @@ export class Airfield extends BorderRaid {
   constructor(seed: number, load: Loadout = loadout(4, false, 'gbu'), level: Level = 'pilot', edge: Edge = {}) {
     super(seed, load, level, 'ag', edge);
     const r = this.rules = fieldRules(level, edge), place = FIELDS[Math.floor(this.roll() * FIELDS.length)], [cx, cz] = place.at;
-    this.left = r.time;
     this.lie = (place.turn + (this.roll() < 0.5 ? 180 : 0)) * DEG;
     this.site = v3(cx, groundHeight(cx, cz), cz);
     const n = r.parked + r.mock, wood = new Set(this.shuffled(Array.from({ length: n }, (_, i) => i)).slice(0, r.mock)), known = !r.mock;
@@ -123,9 +122,8 @@ export class Airfield extends BorderRaid {
     this.followed = this.sees ? this.followed + dt : Math.max(0, this.followed - dt * 0.5);
     if (this.alarm === null && (this.followed > ALARM.seen || this.targets.some(t => t.gone))) {
       this.alarm = this.time;
-      this.left = Math.min(this.left, this.rules.hurry);
       this.log.push('The airfield sounded the alarm');
-      this.calls.push({ text: `They have sounded the alarm. The bombers leave in ${Math.round(this.left / 60)} minutes${this.alerts.some(t => this.there(t)) ? `, and their fighters start sooner` : ''}`, urgent: true });
+      this.calls.push({ text: `They have sounded the alarm.${this.alerts.some(t => this.there(t)) ? ' Their fighters are getting ready' : ''}`, urgent: true });
     }
     if (this.alarm !== null) this.taxi(dt);
     this.scramble.run(s, dt);
@@ -159,7 +157,7 @@ export class Airfield extends BorderRaid {
       for (const q of this.targets) if (!q.gone && q !== t && len(sub(q.pos, t.pos)) < FIRE) this.fuses.push({ id: q.id, at: this.time + 1.5 + this.roll() * 4 });
       return 'The fuel is burning, and it is spreading to the jets beside it';
     }
-    if (t.what === 'runway') { this.left += ALARM.repair; return 'There is a hole in the runway. Nobody takes off until it is filled'; }
+    if (t.what === 'runway') return 'There is a hole in the runway. Nobody takes off from there now';
     if (t.what === 'tower') return this.alerts.some(q => this.there(q)) ? 'Their control tower is wrecked. Their fighters will start later' : 'Their control tower is wrecked';
     if (t.what === 'alert') return 'An Su-35 is burning on the runway';
     if (t.what !== 'bomber') return super.after(t, name);
@@ -168,10 +166,7 @@ export class Airfield extends BorderRaid {
   }
   protected fierce(t: Mark) { return t.what === 'fuel' || t.what === 'bomber'; }
   protected judge() {
-    if (!this.toGo) { this.phase = 'home'; return; }
-    if (this.left > 0) return;
-    this.phase = 'failed';
-    this.failure = 'The bombers took off for their attack';
+    if (!this.toGo) this.phase = 'home';
   }
 
   // ---- Fighters in the air come after everything on the ground ----
@@ -193,7 +188,6 @@ export class Airfield extends BorderRaid {
   others(s: Flight): Other[] { const n = this.targets.length; return [...super.others(s), ...this.friends(s), ...this.scramble.up.filter(b => n + b.id !== this.selected).map(b => ({ id: n + b.id, name: this.scramble.title(b.id), side: 'hostile' as const, pos: b.pos, vel: b.vel }))]; }
   watched(s: Flight) { return super.watched(s) ?? this.scramble.watched(s); }
 
-  protected get hurry() { return 'The bombers take off'; }
   alert(s: Flight): string {
     const m = this.threat(s);
     if (!this.crew && m?.heat) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, 'Turn hard and drop flares (H)')}`;
@@ -205,8 +199,8 @@ export class Airfield extends BorderRaid {
     if (this.phase === 'home') return `Enough bombers are burning. Return home and land${up ? `\n${big(count(up))} ${up > 1 ? 'fighters are' : 'fighter is'} in the air. They turn back before your own side` : ''}`;
     if (this.phase !== 'strike') return '';
     const g = this.pair, waits = this.awaits(this.picked);
-    if (s.onGround && !s.flown) return `The bombers leave in ${clock(this.left)}. Take off and follow STEER${g.sent ? ` to ${g.called}` : ''}`;
-    const first = `Bombers to destroy: ${this.toGo}. They leave in ${clock(this.left)}`;
+    if (s.onGround && !s.flown) return `Take off and follow STEER${g.sent ? ` to ${g.called}` : ''}`;
+    const first = `Bombers to destroy: ${this.toGo}`;
     if (waits) return `${first}\nMeet ${g.called} at MEET. ${g.stage === 'wait' ? `${g.sent > 1 ? 'They are' : 'It is'} waiting for you` : `${g.sent > 1 ? 'They are' : 'It is'} there in ${clock(g.due)}`}`;
     if (g.working && this.up.length) return `${first}\n${big(g.called)} ${g.sent > 1 ? 'are' : 'is'} after the radars. Stay low until they are down`;
     return `${first}\n${this.targets.some(t => t.known && this.wanted(t)) ? 'Attack a jet marked SU-34' : 'Look at the parked jets through the camera'}${!this.cut && this.alerts.some(t => this.there(t)) ? '. A guided bomb on RUNWAY keeps their fighters down' : ''}`;

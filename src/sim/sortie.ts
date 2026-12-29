@@ -270,7 +270,7 @@ export class Sortie {
 
   step(s: Flight, dt: number) {
     const m = this.mission, was = m.log.length;
-    const twist = m instanceof Intercept ? 'none' : m.twist, phase = m.phase, left = m instanceof Strike || m instanceof Column || m instanceof RadarHunt || m instanceof Corridor || m instanceof Four || m instanceof BorderRaid ? m.left : 0, hits = m instanceof Raid || m instanceof LowRaid || m instanceof Boats ? m.arrived : m instanceof Column ? m.through : 0;
+    const twist = m instanceof Intercept ? 'none' : m.twist, phase = m.phase, left = m instanceof Strike || m instanceof Column || m instanceof BorderRaid ? m.left : 0, hits = m instanceof Raid || m instanceof LowRaid || m instanceof Boats ? m.arrived : m instanceof Column ? m.through : 0;
     // The narrow search looks where the chosen target is thought to be.
     this.cue -= dt;
     if (this.cue <= 0) { this.cue = 0.2; m.radar.cue = m.radar.mode === 'narrow' ? m.fix(s)?.pos ?? null : null; }
@@ -374,17 +374,15 @@ export class Sortie {
     }
     if (m instanceof RadarHunt) {
       for (const c of m.calls.splice(0)) if (this.airborne) this.radio.say(c.from ?? 'GROUND', c.text, c.urgent, 60);
-      if (m.phase === 'strike') for (const [t, words] of [[180, 'three more minutes'], [60, 'one more minute']] as const) if (left > t && m.left <= t) ground(`The helicopters can wait ${words}`);
     }
     if (m instanceof SubHunt && phase === 'search' && m.phase === 'identify') this.radio.say(this.wing ? 'TWO' : 'GROUND', 'Submarine on the surface', true, 60);
     if (m instanceof Escort) for (const c of m.calls.splice(0)) this.radio.say(c.from, c.text, c.urgent, 8);
     if (m instanceof Corridor || m instanceof Four) {
       for (const c of m.calls.splice(0)) this.radio.say(c.from, c.text, c.urgent, 8);
-      if (m.phase === 'strike') for (const [t, words] of [[120, 'two minutes'], [60, 'one minute']] as const) if (left > t && m.left <= t) ground(`The supplies ${m instanceof Four ? 'are driven off' : 'leave the beach'} in ${words}`);
     }
     if (m instanceof BorderRaid) {
       for (const c of m.calls.splice(0)) if (c.from) this.radio.say(c.from, c.text, c.urgent, 8); else if (this.airborne) ground(c.text, c.urgent);
-      if (m.phase === 'strike') for (const [t, words] of [[120, 'two minutes'], [60, 'one minute']] as const) if (left > t && m.left <= t) ground(`${m instanceof Hornets ? 'Shershen has to turn back' : m instanceof Advance ? 'Russian reserves arrive' : m instanceof Bridge ? 'The second convoy reaches the bridge' : m instanceof Rescue ? `${m.searchers.length ? 'The searchers' : 'Others'} reach the pilot` : m instanceof Airfield ? 'The bombers take off' : m instanceof Depot ? 'The lorries leave' : m instanceof Command ? 'The post moves' : m instanceof Train && m.rolling ? 'The train reaches the town' : 'The other engine arrives'} in ${words}`);
+      if (m.phase === 'strike') for (const [t, words] of [[120, 'two minutes'], [60, 'one minute']] as const) if (left > t && m.left <= t) ground(`${m instanceof Bridge ? 'The second convoy reaches the bridge' : m instanceof Rescue ? `${m.searchers.length ? 'The searchers' : 'Others'} reach the pilot` : m instanceof Train && m.rolling ? 'The train reaches the town' : 'The other engine arrives'} in ${words}`);
     }
     if (m instanceof SilentShip) for (const c of m.calls.splice(0)) this.radio.say('SHIP', c);
     if (m instanceof GlideHunt || m instanceof Heavies) for (const c of m.calls.splice(0)) this.radio.say(c.from ?? 'GROUND', c.text, c.urgent, 8);
@@ -715,10 +713,10 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
   }
   if (kind === 'strike') return {
     title: 'Ground strike', place: 'Carpathians, Ukraine',
-    situation: 'Invading Russian troops have set up three drone launchers in open fields near your airfield. If they fire, another raid begins.',
-    task: [setup?.launchers === 1 ? 'Destroy the last launcher before it fires' : setup?.launchers === 2 ? 'Destroy both launchers before they fire' : 'Destroy all three launchers before they fire', 'If you dare: destroy the ammunition depot nearby as well', 'Return and land. Landing early rearms, refuels and repairs you'],
+    situation: 'Invading Russian troops have set up three drone launchers in open fields near your airfield, for the next raid on our towns. Our scouts watch them: there is no time limit.',
+    task: [setup?.launchers === 1 ? 'Destroy the last launcher' : setup?.launchers === 2 ? 'Destroy both launchers' : 'Destroy all three launchers', 'If you dare: destroy the ammunition depot nearby as well', 'Return and land. Landing early rearms, refuels and repairs you'],
     rules: 'The targets stand in open farmland, far from any house. Fire only at the marked vehicles and the depot.',
-    expect: 'A radar guides missiles at you, and guns fire at anything close. The radar cannot see you low down or behind a hill, so fly low and climb only to shoot. A radar hunter silences it, which makes height safe for bombs. Chaff (H) helps a little. Switch on the jammer (O) when it starts aiming: it slows it for 12 seconds, then has to cool down, and does nothing within 3 km.',
+    expect: 'A radar guides missiles at you, and guns fire at anything close. The radar cannot see you low down or behind a hill, so fly low and climb only to shoot. Take your time to find a way in behind the hills. A radar hunter silences it, which makes height safe for bombs. Chaff (H) helps a little. Switch on the jammer (O) when it starts aiming: it slows it for 12 seconds, then has to cool down, and does nothing within 3 km.',
   };
   if (kind === 'ships') return {
     title: 'Ship strike', place: 'Gotland, Sweden',
@@ -749,40 +747,40 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'radars') {
-    const { radars, guns, missiles, time } = RADAR_LEVELS[level], n = (k: number) => ['no', 'one', 'two', 'three'][k];
+    const { radars, guns, missiles } = RADAR_LEVELS[level], n = (k: number) => ['no', 'one', 'two', 'three'][k];
     return {
       title: 'Radar hunt', place,
-      situation: `Invading Russian troops have put ${n(radars)} air defence radars on high meadows in the Gorgany mountains. Two rescue helicopters with medicine for a village that is cut off cannot fly while a radar is on. They can wait ${time / 60} minutes.`,
-      task: ['Follow STEER to the search area, climb above the ridges for a moment and listen', 'Fly across the direction of a radar until its mark is small. Q chooses a mark', `Put ${radars === 2 ? 'both' : `all ${n(radars)}`} out of action before the helicopters must give up`, 'Return and land. Landing early rearms, refuels and repairs you'],
+      situation: `Invading Russian troops have put ${n(radars)} air defence radars on high meadows in the Gorgany mountains. Two rescue helicopters with medicine for a village that is cut off cannot fly while a radar is on. They wait until you are done: there is no time limit.`,
+      task: ['Follow STEER to the search area, climb above the ridges for a moment and listen', 'Fly across the direction of a radar until its mark is small. Q chooses a mark', `Put ${radars === 2 ? 'both' : `all ${n(radars)}`} out of action`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'The meadows are far from any house. Fire only at the vehicles. Guns and pickups count for your score.',
       expect: `Nobody knows where they stand. One is nearly always on, and your warning receiver gives its direction if no mountain is in between: a narrow beam on the map. Directions from two places cross and give the distance. What you find stays on the map with its age, and grows while the radar may have moved. Blue ground on the map hides you from the radars you know of, at your present height. Fire a missile at a radar and it switches off, folds its antenna and drives to another place${radars > 2 ? ', while the next one takes over' : ', and the other one takes over'}. From close by, your missile usually gets there before it leaves. A radar hunter can lose a radar that has switched off, a ground missile does not. Find one that is off with your eyes or the target camera, inside its mark. A radar hunter only needs to hear its target, everything else needs the exact place. Behind a mountain they cannot see you, but you do not hear them either. ${guns === 1 ? 'A gun guards' : `${n(guns).replace(/^./, c => c.toUpperCase())} guns guard`} the meadows, and a pickup has ${missiles === 1 ? 'one shoulder-fired heat seeker' : `${n(missiles)} shoulder-fired heat seekers`}: flares (H), afterburner off. The jammer (O) works against radars only.`,
     };
   }
   if (kind === 'four') {
-    const { dumps, need, radars, guns, time, drive } = FOUR_LEVELS[level], korp = Math.min(2, setup?.edge?.jets ?? 2), all = dumps * 2;
+    const { dumps, need, radars, guns } = FOUR_LEVELS[level], korp = Math.min(2, setup?.edge?.jets ?? 2), all = dumps * 2;
     return {
       title: 'Four from two fields', place,
-      situation: `An invented crisis: Russian troops have landed on two empty shores north-east of your airfield. The two places warn each other, so they have to be hit at the same time. ${korp ? `${korp > 1 ? 'Two Swedish Gripens, call sign Korp, come' : 'One Swedish Gripen, call sign Korp, comes'} over the mountains from another airfield. You and Two take one place, and Korp takes the other.` : 'The Swedish Gripens cannot come today, so you and Two have to manage both.'}`,
-      task: [korp ? 'Take off and follow STEER to the meeting point. Korp waits 90 seconds, then goes without you' : 'Take off and follow STEER to the first site', ...(korp ? ['Fly on to your site. Korp goes in when you are 16 km from it'] : []), `${big(count(need))} of the ${count(all)} supply dumps must burn, ${count(dumps)} stand at each place. J sends Two, who carries two guided bombs and two radar hunters`, `Be quick: ${drive} seconds after the first hit, whatever is left has been driven away`, 'Return and land. Landing early rearms, refuels and repairs you'],
+      situation: `An invented crisis: Russian troops have landed on two empty shores north-east of your airfield. One air defence protects both, and it cannot look everywhere at once, so they are attacked at the same time. ${korp ? `${korp > 1 ? 'Two Swedish Gripens, call sign Korp, come' : 'One Swedish Gripen, call sign Korp, comes'} over the mountains from another airfield. You and Two take one place, and Korp takes the other.` : 'The Swedish Gripens cannot come today, so you and Two have to manage both.'}`,
+      task: [korp ? 'Take off and follow STEER to the meeting point. Korp waits 90 seconds, then goes without you' : 'Take off and follow STEER to the first site', ...(korp ? ['Fly on to your site. Korp goes in when you are 16 km from it'] : []), `${big(count(need))} of the ${count(all)} supply dumps must burn, ${count(dumps)} stand at each place. J sends Two, who carries two guided bombs and two radar hunters`, 'Take the time you need: the supplies cannot leave. Landing rearms, refuels and repairs you, and then you can go back', 'Return and land when enough is burning'],
       rules: `The shores are far from any house. Fire only at the marked targets.${korp ? ` Korp ${korp > 1 ? '1 and Korp 2 are' : '1 is'} green on your displays.` : ''}`,
-      expect: `${radars > 1 ? 'Two radars guard' : 'A radar guards'} your site, with ${guns > 1 ? `${count(guns)} guns` : 'a gun'}. ${radars > 1 ? 'They guide' : 'It guides'} missiles at whoever comes high, so fire a radar hunter first or stay low between the hills until you are close. Then drop your bombs from above 1,500 m, out of reach of the guns. Without any hit the supplies stay for ${time / 60} minutes after you roll out.${korp ? ` While the radars look at you, they do not look at Korp. Korp has only two bombs ${korp > 1 ? 'in each jet' : ''}: if they miss, STEER takes you to what is left over there.`.replace(' :', ':') : ''}`,
+      expect: `${radars > 1 ? 'Two radars guard' : 'A radar guards'} your site, with ${guns > 1 ? `${count(guns)} guns` : 'a gun'}. ${radars > 1 ? 'They guide' : 'It guides'} missiles at whoever comes high, so fire a radar hunter first or stay low between the hills until you are close. Then drop your bombs from above 1,500 m, out of reach of the guns. There is no time limit, so hunt the radars from behind the hills and come in from where they cannot see you. Watch your fuel.${korp ? ` While the radars look at you, they do not look at Korp. Korp has only two bombs ${korp > 1 ? 'in each jet' : ''}: if they miss, STEER takes you to what is left over there.`.replace(' :', ':') : ''}`,
     };
   }
   if (kind === 'corridor') {
-    const { dumps, radars, sleepers, time, stay } = CORRIDOR_LEVELS[level], n = (k: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][k], falk = Math.min(2, setup?.edge?.jets ?? 2);
+    const { dumps, radars, sleepers, stay } = CORRIDOR_LEVELS[level], n = (k: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][k], falk = Math.min(2, setup?.edge?.jets ?? 2);
     return {
       title: 'Clear the way', place,
-      situation: `An invented crisis: Russian troops have landed on an empty shore north-east of your airfield. ${n(radars).replace(/^./, c => c.toUpperCase())} air defence radars protect the place. Two Norwegian F-35s, call sign Falk, are on their way from another airfield to put them out of action. You and Two carry the bombs. In ${time / 60} minutes everything on the beach will be hidden under trees.`,
+      situation: `An invented crisis: Russian troops have landed on an empty shore north-east of your airfield. ${n(radars).replace(/^./, c => c.toUpperCase())} air defence radars protect the place. Two Norwegian F-35s, call sign Falk, are on their way from another airfield to put them out of action. You and Two carry the bombs. The supplies cannot leave the beach: there is no time limit.`,
       task: [...(falk ? ['Take off and follow STEER to the meeting point. Falk waits 90 seconds, then goes in without you', 'Stay behind Falk, out of the radars\' reach, until you hear that the corridor is open'] : ['Take off and follow STEER. No F-35 comes today, so the radars are yours too: bring radar hunters, or stay low between the hills']), `Destroy all ${n(dumps)} supply dumps. J sends Two, who carries two guided bombs and two radar hunters. If you dare: sink the landing ship too, which takes two bombs`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'The shore is far from any house. Fire only at the marked targets.' + (falk > 1 ? ' Falk 1 and Falk 2 are green on your displays.' : falk ? ' Falk 1 is green on your displays.' : ''),
-      expect: `Drop your bombs from above 1,500 m, out of reach of the guns. ${falk ? 'The corridor makes' : 'Once every radar is down,'} that height ${falk ? '' : 'is '}safe for about ${stay === 330 ? 'five and a half' : stay === 270 ? 'four and a half' : 'seven'} minutes, then a new radar arrives. ${sleepers ? 'A radar nobody knows of may switch on earlier: get low at once. ' : ''}${falk ? `Falk has only ${falk > 1 ? 'four' : 'two'} radar hunters. If they miss, go in low between the hills, or bring hunters of your own.` : ''}`,
+      expect: `Drop your bombs from above 1,500 m, out of reach of the guns. ${falk ? 'The corridor makes' : 'Once every radar is down,'} that height ${falk ? '' : 'is '}safe for about ${stay === 330 ? 'five and a half' : stay === 270 ? 'four and a half' : 'seven'} minutes, then a new radar arrives. You can go on after that, but low down, or destroy that one too. ${sleepers ? 'A radar nobody knows of may switch on earlier: get low at once. ' : ''}${falk ? `Falk has only ${falk > 1 ? 'four' : 'two'} radar hunters. If they miss, go in low between the hills, or bring hunters of your own.` : ''}`,
     };
   }
   if (kind === 'depot') {
-    const { bunkers, full, radars, guns, bait, time } = depotRules(level, setup?.edge);
+    const { bunkers, full, radars, guns, bait } = depotRules(level, setup?.edge);
     return {
       title: 'The depot', place,
-      situation: `Russian glide bombs and shells for the attack on Sumy come from a depot in open fields across the border. It has ${count(bunkers)} bunkers under earth, but only ${count(full)} are full. In ${time / 60} minutes lorries will take the shells to the front.`,
+      situation: `Russian glide bombs and shells for the attack on Sumy come from a depot in open fields across the border. It has ${count(bunkers)} bunkers under earth, but only ${count(full)} are full. There is no time limit.`,
       task: ['Take off, stay low and follow STEER to the depot', 'Find the full bunkers: look at them through the camera, or fly past. Q changes the bunker', `Destroy all ${count(full)}. Fly at the bunker low, hold X, and pull up when told: the bomb flies on by itself while you turn away`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'The depot is military and lies almost two kilometres or more from any house. Bombs on empty bunkers cost you points.',
       expect: `Full bunkers have closed doors and crates outside, empty ones stand open. ${bait ? `A lorry is no proof: ${bait === 1 ? 'one stands' : `${count(bait)} stand`} beside an empty bunker. ` : ''}The camera can tell from 6 km, with the sensor pod from 10 km. When a full bunker goes up, shells fly for half a minute: stay 500 m away. It may take the next one with it. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the place, and there are few hills: below about 100 m the radars lose you. Two (J) attacks only bunkers that you have found.`,
@@ -799,10 +797,10 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'command') {
-    const { camps, radars, guns, time } = commandRules(level, setup?.edge);
+    const { camps, radars, guns } = commandRules(level, setup?.edge);
     return {
       title: 'The command post', place,
-      situation: `A buried command post across the border directs the radars and guns in front of Sumy. We know the area, but there are ${count(camps)} camps with aerials and lorries in clearings there, and only one of them hides the post. In ${time / 60} minutes it packs up and moves.`,
+      situation: `A buried command post across the border directs the radars and guns in front of Sumy. We know the area, but there are ${count(camps)} camps with aerials and lorries in clearings there, and only one of them hides the post. There is no time limit.`,
       task: ['Take off and follow STEER to the camps. Q changes the camp', 'Find the post: listen for its radio, or look at each camp through the camera', 'Hit it with two heavy bombs, then come back and look: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'The clearings are more than a kilometre from any house. Bomb only the post. Bombs on empty camps cost you points.',
       expect: `The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. If you are high enough to hear it, the circle on your map gets smaller, but then the radars see you too. The post has many aerials and a ramp into the ground. After a hit, smoke hides it for ${SMOKE} seconds. Only heavy bombs get through the roof: drop them from above 1,500 m once the radars are gone, or throw plain bombs from low down. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it. Two (J) carries two heavy bombs and attacks the post once you have found it.`,
@@ -835,17 +833,17 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
       situation: `${big(count(sites))} Russian air defence radars close the sky across the border. Four of our Mi-24 attack helicopters, call sign Shershen, the hornets, will creep in below their view and destroy them one after the other. Russian fighters will come for the helicopters. Keeping them away is your job.`,
       task: ['Take off, follow STEER and meet Shershen behind the border', 'Turn on the fighters that come for them. Driving one off is as good as shooting it down', 'Hold J to tell Shershen to land and wait, and again to go on. A short press still gives Two its order', `Bring at least ${count(HORNETS.need)} of the four back, with every radar destroyed`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'The radars stand on open land, 2.2 km or more from the nearest house. Shershen is green on your displays, and your weapons cannot be pointed at it. The blue line on the map is its way.',
-      expect: `Each radar guides missiles inside a red circle of ${(DEFENCE.range / 1000).toFixed(1)} km. The fighters know that and wait inside the circles between their attacks, so fight them outside, or go in below the radar's view. Each radar that falls opens that sky for you. ${big(count(fighters))} Su-35s come in ${count(waves.length)} groups, and you hear of each more than 40 seconds before it can shoot. On the ground the helicopters are hard to find, but their fuel runs on. Each helicopter carries missiles for one radar${sites === 3 ? ', so there is only one to spare' : ''}. ${gun ? 'A hidden gun may stand near the last part of their way: destroy it, or they lose a minute going round. ' : ''}${quiet ? `Only ${count(known)} radars are known. There may be another that is still silent. ` : ''}Shershen sets off when you are there, or ${HORNETS.patience} seconds after you could have been. Two (J) hunts the fighters, but does not follow them into a circle.`,
+      expect: `Each radar guides missiles inside a red circle of ${(DEFENCE.range / 1000).toFixed(1)} km. The fighters know that and wait inside the circles between their attacks, so fight them outside, or go in below the radar's view. Each radar that falls opens that sky for you. ${big(count(fighters))} Su-35s come in ${count(waves.length)} groups, and you hear of each more than 40 seconds before it can shoot. On the ground the helicopters are hard to find. There is no time limit. Each helicopter carries missiles for one radar${sites === 3 ? ', so there is only one to spare' : ''}. ${gun ? 'A hidden gun may stand near the last part of their way: destroy it, or they have to go round it. ' : ''}${quiet ? `Only ${count(known)} radars are known. There may be another that is still silent. ` : ''}Shershen sets off when you are there, or ${HORNETS.patience} seconds after you could have been. Two (J) hunts the fighters, but does not follow them into a circle.`,
     };
   }
   if (kind === 'airfield') {
-    const { parked, mock, need, radars, guns, time, hurry, scramble } = fieldRules(level, setup?.edge), yavir = Math.min(2, setup?.edge?.jets ?? 2);
+    const { parked, mock, need, radars, guns, scramble } = fieldRules(level, setup?.edge), yavir = Math.min(2, setup?.edge?.jets ?? 2);
     return {
       title: 'The airfield', place,
-      situation: `Su-34 bombers are being loaded at an airfield across the border. In ${time / 60} minutes they leave to bomb Sumy. ${big(count(radars))} radar${radars === 1 ? ' protects' : 's protect'} the place. ${yavir ? `${yavir > 1 ? 'Two Ukrainian MiG-29s' : 'A Ukrainian MiG-29'}, call sign Yavir, ${yavir > 1 ? 'come' : 'comes'} from another field to put ${radars === 1 ? 'it' : 'them'} out of action. You and Two take the bombers.` : `The MiG-29s have no jet left, so the ${radars === 1 ? 'radar is' : 'radars are'} yours as well.`}`,
+      situation: `The Su-34 bombers that attack Sumy stand at an airfield across the border. There is no time limit. ${big(count(radars))} radar${radars === 1 ? ' protects' : 's protect'} the place. ${yavir ? `${yavir > 1 ? 'Two Ukrainian MiG-29s' : 'A Ukrainian MiG-29'}, call sign Yavir, ${yavir > 1 ? 'come' : 'comes'} from another field to put ${radars === 1 ? 'it' : 'them'} out of action. You and Two take the bombers.` : `The MiG-29s have no jet left, so the ${radars === 1 ? 'radar is' : 'radars are'} yours as well.`}`,
       task: [yavir ? `Take off and follow STEER to the meeting point. Yavir waits ${PAIR.wait} seconds, then goes in without you` : 'Take off, stay low and follow STEER to the airfield', yavir ? 'Stay low until the radars are down' : `Destroy the ${radars === 1 ? 'radar' : 'radars'} first, or stay below ${radars === 1 ? 'its' : 'their'} view`, `Destroy ${count(need)} of the ${count(parked)} bombers. Q changes the target. Two (J) has four ground missiles and keeps them for jets you have looked at`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: `The airfield is military, and no house stands within 1,800 m of it.${yavir ? ` Yavir ${yavir > 1 ? '1 and Yavir 2 are' : '1 is'} green on your displays.` : ''}`,
-      expect: `${mock ? `${big(count(mock))} of the parked jets ${mock === 1 ? 'is' : 'are'} made of wood. Look at them through the camera first: a real one stands on wheels and has bombs under its wings. ` : ''}The alarm sounds when a radar has followed you for a few seconds, or when something burns. Then the bombers leave within ${Math.round(hurry / 60 * 2) / 2} minutes, and ${foes === 1 ? 'an Su-35 takes' : 'two Su-35s take'} off ${scramble} seconds later. Burn ${foes === 1 ? 'it' : 'them'} at the end of the runway first, or put a heavy bomb on RUNWAY: then nobody takes off for a while. Burning fuel spreads to the jets beside it. ${big(count(guns))} gun${guns === 1 ? ' stands' : 's stand'} on the field, so drop from above 1,500 m once the radars are gone.`,
+      expect: `${mock ? `${big(count(mock))} of the parked jets ${mock === 1 ? 'is' : 'are'} made of wood. Look at them through the camera first: a real one stands on wheels and has bombs under its wings. ` : ''}The alarm sounds when a radar has followed you for a few seconds, or when something burns. Then ${foes === 1 ? 'an Su-35 takes' : 'two Su-35s take'} off ${scramble} seconds later. Burn ${foes === 1 ? 'it' : 'them'} at the end of the runway first, or put a heavy bomb on RUNWAY: then nobody takes off. Burning fuel spreads to the jets beside it. ${big(count(guns))} gun${guns === 1 ? ' stands' : 's stand'} on the field, so drop from above 1,500 m once the radars are gone.`,
     };
   }
   if (kind === 'rooks') {
@@ -909,13 +907,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'advance') {
-    const { helos: waves, raiders, radars, guns, troops, need, time, armour } = advanceRules(level, setup?.edge), last = !!setup?.edge?.last, dug = armour.reduce((a, b) => a + b, 0), n = waves.reduce((a, b) => a + b, 0);
+    const { helos: waves, raiders, radars, guns, troops, need, armour } = advanceRules(level, setup?.edge), last = !!setup?.edge?.last, dug = armour.reduce((a, b) => a + b, 0), n = waves.reduce((a, b) => a + b, 0);
     return {
       title: 'Cover the advance', place,
-      situation: `Ukrainian troops are going to free a piece of occupied land near the border. ${big(count(troops))} vehicles have to cross ${(ADVANCE.long / 1000).toFixed(1)} km of open fields, and about ${count(dug)} tanks and carriers are dug in across their way, in three lines. ${time / 60} minutes after you roll out, Russian reserves arrive.${last && setup?.edge?.jets ? ` ${setup.edge.jets > 1 ? 'The MiG-29s of Yavir come' : 'A MiG-29 of Yavir comes'} too and ${setup.edge.jets > 1 ? 'take' : 'takes'} on the radars.` : ''}`,
+      situation: `Ukrainian troops are going to free a piece of occupied land near the border. ${big(count(troops))} vehicles have to cross ${(ADVANCE.long / 1000).toFixed(1)} km of open fields, and about ${count(dug)} tanks and carriers are dug in across their way, in three lines. There is no time limit.${last && setup?.edge?.jets ? ` ${setup.edge.jets > 1 ? 'The MiG-29s of Yavir come' : 'A MiG-29 of Yavir comes'} too and ${setup.edge.jets > 1 ? 'take' : 'takes'} on the radars.` : ''}`,
       task: [`Take off and follow STEER to ${last && setup?.edge?.jets ? 'the meeting point, then to ' : ''}the troops. They wait for you ${ADVANCE.wait} seconds once they are ready`, 'Destroy the armour that the troops mark for you. They stop in front of each line until it is silent', n ? 'Keep the attack helicopters and the bombers off them' : 'Keep the bombers off them', `At least ${count(need)} vehicles have to get through`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'No house stands within 1,500 m of these fields. The troops are green on your displays, and your weapons cannot be pointed at them.',
-      expect: `Each line lies under nets. You see it only from close by, so wait until the troops mark it. ${n ? `${big(count(n))} helicopter${n > 1 ? 's' : ''} will come in very low from the far side${waves.length > 1 ? ', in two waves' : ''}. They stop about ${(ADVANCE.helo.stand / 1000).toFixed(1)} km away and fire missiles that need them all the way: if a helicopter has to run, its missile misses. Each has one heat seeker for you, so do not fly straight at it from the front. Heat seekers and the cannon work well against them. ` : ''}${raiders > 1 ? 'Two bombers come' : 'A bomber comes'} in low and fast. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the lines, so stay low until you attack, or destroy the radar first. The cannon does nothing to a dug-in tank. Two (J) attacks marked armour and leaves the aircraft to you.`,
+      expect: `Each line lies under nets. You see it only from close by, so wait until the troops mark it. Without you near them, the troops cannot break a line. ${n ? `${big(count(n))} helicopter${n > 1 ? 's' : ''} will come in very low from the far side${waves.length > 1 ? ', in two waves' : ''}. They stop about ${(ADVANCE.helo.stand / 1000).toFixed(1)} km away and fire missiles that need them all the way: if a helicopter has to run, its missile misses. Each has one heat seeker for you, so do not fly straight at it from the front. Heat seekers and the cannon work well against them. ` : ''}${raiders > 1 ? 'Two bombers come' : 'A bomber comes'} in low and fast. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the lines, so stay low until you attack, or destroy the radar first. The cannon does nothing to a dug-in tank. Two (J) attacks marked armour and leaves the aircraft to you.`,
     };
   }
   if (kind === 'sub') return {
@@ -986,6 +984,7 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
   };
 }
 
+const NO_LIMIT = 'There is no time limit.';
 /** Minutes on the clock after rolling out with this load, in words for the arming screen. */
 export function timeLeft(task: Task, load: Loadout): string {
   const m = new Sortie(task, load).mission;
@@ -994,25 +993,25 @@ export function timeLeft(task: Task, load: Loadout): string {
     return `The first drone reaches the power station ${clock(first)} after you roll out.`;
   }
   if (m instanceof LowRaid) return `The first drone reaches the power station ${clock(Math.min(...m.flyers.filter(f => !f.gone && f.what !== 'decoy').map(f => m.timeTo(f))))} after you roll out.`;
-  if (m instanceof Strike) return `${m.words.soon} ${clock(m.left)} after you roll out.`;
-  if (m instanceof Four) return `${m.pair.sent ? `Korp reaches the meeting point ${clock(m.pair.due)} after you roll out, and waits 90 seconds. ` : ''}The supplies are hidden after ${clock(m.left)}.`;
-  if (m instanceof Corridor && !m.pair.sent) return `The supplies leave the beach ${clock(m.left)} after you roll out.`;
+  if (m instanceof Strike) return m.sea ? `${m.words.soon} ${clock(m.left)} after you roll out.` : NO_LIMIT;
+  if (m instanceof Four) return `${m.pair.sent ? `Korp reaches the meeting point ${clock(m.pair.due)} after you roll out, and waits 90 seconds. ` : ''}The supplies stay where they are: no time limit.`;
+  if (m instanceof Corridor && !m.pair.sent) return NO_LIMIT;
   if (m instanceof Corridor) return `The F-35s reach the meeting point ${clock(m.pair.due)} after you roll out, and wait 90 seconds.`;
-  if (m instanceof Advance) return `The troops are ready ${clock(m.due)} after you roll out, and wait ${ADVANCE.wait} seconds for you. Russian reserves arrive after ${clock(m.left)}.`;
-  if (m instanceof Airfield) return `${m.pair.sent ? `${big(m.pair.called)} ${m.pair.sent > 1 ? 'reach' : 'reaches'} the meeting point ${clock(m.pair.due)} after you roll out. ` : ''}The bombers leave after ${clock(m.left)}.`;
+  if (m instanceof Advance) return `The troops are ready ${clock(m.due)} after you roll out, and wait ${ADVANCE.wait} seconds for you. There is no time limit after that.`;
+  if (m instanceof Airfield) return `${m.pair.sent ? `${big(m.pair.called)} ${m.pair.sent > 1 ? 'reach' : 'reaches'} the meeting point ${clock(m.pair.due)} after you roll out. ` : ''}${NO_LIMIT}`;
   if (m instanceof LongNight) return `The first drone arrives ${clock(Math.min(...m.danger.map(f => m.arrives(f))))} after you roll out.`;
   if (m instanceof Northwester) return `Falk reaches the meeting point ${clock(m.falk.due)} after you roll out, and waits 90 seconds. The first bomber reaches its launch line after ${clock(m.toLine)}.`;
   if (m instanceof Heavies) return `The first bomber reaches its launch line ${clock(m.toLine)} after you roll out.`;
   if (m instanceof Rooks) return `They can be over our troops ${clock(m.reaches)} after you roll out.`;
   if (m instanceof GlideHunt) return `The first bomber can drop its bombs ${clock(m.toLine)} after you roll out.`;
-  if (m instanceof Depot) return `The lorries leave with the shells ${clock(m.left)} after you roll out.`;
+  if (m instanceof Depot) return NO_LIMIT;
   if (m instanceof Bridge) return `The second convoy reaches the bridge ${clock(m.left)} after you roll out, the first one after ${clock(m.ahead)}.`;
-  if (m instanceof Hornets) return `Shershen sets off without you ${clock(m.due)} after you roll out. Its fuel lasts for ${clock(m.left)}.`;
+  if (m instanceof Hornets) return `Shershen sets off without you ${clock(m.due)} after you roll out. ${NO_LIMIT}`;
   if (m instanceof Rescue) return `The searchers reach the pilot ${clock(m.left)} after you roll out.`;
   if (m instanceof Train) return `The train reaches the next town ${clock(m.left)} after you roll out.`;
-  if (m instanceof Command) return `The post moves ${clock(m.left)} after you roll out.`;
+  if (m instanceof Command) return NO_LIMIT;
   if (m instanceof Column) return `The first armoured vehicle gets through ${clock(m.left)} after you roll out.`;
-  if (m instanceof RadarHunt) return `The helicopters can wait ${clock(m.left)} after you roll out.`;
+  if (m instanceof RadarHunt) return NO_LIMIT;
   if (m instanceof Boats) return `The first boat reaches the ${m.ship.name} ${clock(Math.min(...m.boats.map(b => m.timeTo(b))))} after you roll out.`;
   if (m instanceof SubHunt) return `The submarine slips away ${clock(m.left)} after you roll out.`;
   if (m instanceof SilentShip) return `The silent ship reaches the cable ${clock(m.left)} after you roll out.`;
