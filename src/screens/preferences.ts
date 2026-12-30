@@ -5,7 +5,7 @@ import { canKeepFolder } from './backup';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** One thing to choose. What is chosen lives in the game itself, so a key pressed in flight and the board never disagree. */
-export interface Choice { id: string; name: string; options: readonly (readonly [value: string, label: string])[]; now(): string; set(value: string): void; /** What to know about it. */ note(): string }
+export interface Choice { id: string; name: string; options: readonly (readonly [value: string, label: string])[]; now(): string; set(value: string): void; /** What to know about it. */ note(): string; /** More to set, under the note. */ more?: { box: HTMLElement; show(): void } }
 export interface Group { name: string; choices: Choice[] }
 
 /** A setting kept in this browser, or `usual` when there is none that fits. */
@@ -29,7 +29,7 @@ export function setUpPreferences(all: Group[], keeper: Keeper, act: { handOver()
       row.className = 'choice'; name.id = `pref-${c.id}-name`; name.textContent = c.name; note.id = `pref-${c.id}-note`; note.className = 'sub';
       set.className = 'options'; set.setAttribute('role', 'group'); set.setAttribute('aria-labelledby', name.id); set.setAttribute('aria-describedby', note.id);
       set.append(...c.options.map(([value, label]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'quiet'; b.id = `pref-${c.id}-${value}`; b.textContent = label; b.onclick = () => { c.set(value); showPreferences(); }; return b; }));
-      row.append(name, set, note); return row;
+      row.append(name, set, note); if (c.more) row.append(c.more.box); return row;
     })];
   }));
   const say = (text: string) => { $('backup-status').textContent = text; };
@@ -55,6 +55,7 @@ export function showPreferences() {
     const now = c.now();
     for (const [value] of c.options) $(`pref-${c.id}-${value}`).setAttribute('aria-pressed', String(value === now));
     $(`pref-${c.id}-note`).textContent = c.note();
+    c.more?.show();
   }
   showBackup();
 }
