@@ -7,7 +7,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'],
   [/\bPress G\b/g, 'Tap GEAR'], [/\bpress G\b/g, 'tap GEAR'], [/ \(G\)/g, ' (GEAR)'], [/\bPress J\b/g, 'Tap TWO'], [/\bJ brings\b/g, 'NEXT DRILL brings'], [/\bHold J\b/g, 'Hold TWO'], [/\bhold J\b/g, 'hold TWO'],
   // The pages of the displays
-  [/\b[Pp]ress [06789] for ([^.(]*) \((\w+)\)/g, 'Tap $2 for $1'], [/\bPress Enter for the plan/g, 'Tap PLN for the plan'], [/\bPress 8 to\b/g, 'Tap THR to'], [/\bPress M to change the range of the map/g, 'Tap the map to change its range'],
+  [/\b[Pp]ress [06789] for ([^.(]*) \((\w+)\)/g, 'Tap $2 for $1'], [/\bPress Enter for the debriefing/g, 'Tap TOWER for the debriefing'], [/\bPress Enter for the plan/g, 'Tap PLN for the plan'], [/\bPress 8 to\b/g, 'Tap THR to'], [/\bPress M to change the range of the map/g, 'Tap the map to change its range'],
   [/changes on the AIR and GND pages: press 6 or 7/g, 'changes on the AIR and GND pages'], [/on the (AIR|GND) page: press [67]/g, 'on the $1 page: tap $1'],
   [/\bPress Z\b/g, 'Tap the camera picture'], [/\bPress Tab\b/g, 'Tap x1'],
   [/\bShift\+Q finds/g, 'A tap on the map finds'],

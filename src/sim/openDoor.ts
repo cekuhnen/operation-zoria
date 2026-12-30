@@ -201,7 +201,7 @@ export class OpenDoor extends withBunkers(Shershen) {
   }
   private hand() {
     const w = this.wing;
-    if (!w || w.hurt) return;
+    if (!w?.watches) return;
     this.racks[this.rack] = w.missiles;
     this.rack = this.fits(w);
     w.load({ [this.rack]: this.racks[this.rack] });

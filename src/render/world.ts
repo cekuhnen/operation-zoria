@@ -284,6 +284,9 @@ export class World {
   private pixelated = true;
   private foggy = false;
   private size = '';
+  /** Shadows of trees, houses and aircraft on the ground. */
+  get shadowed() { return this.near.allowed; }
+  set shadowed(on: boolean) { this.near.allowed = on; }
   /** The most lines the smooth picture may have. */
   finest = 1440;
   /** The chunky retro picture, or a smooth one at about `height` lines. */

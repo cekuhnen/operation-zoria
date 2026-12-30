@@ -18,8 +18,8 @@ describe('controls on the screen', () => {
       const shown = line.replaceAll('${pull}', 'Down arrow').replaceAll('${this.pull}', 'Down arrow').replaceAll('${push}', 'Up arrow').replace(/\$\{this\.turn\(s\) < 0 \? 'Left' : 'Right'\}/, 'Left');
       for (const [, text] of shown.matchAll(/(?<=[^\w])['`]([^'`\n]*?[a-z]{3}[^'`\n]*?)['`]/g)) if (KEY.test(forTouch(text))) left.push(`${f}: ${forTouch(text)}`);
     }
-    // Only a keyboard can bring this one up, and these two name the arrow to the tuning panel.
-    expect(left.filter(t => !/press K|main\.ts: (Up|Down) arrow|main\.ts: 3D|lesson\.ts: (Up|Down) arrow$|Up arrow pulls up/.test(t))).toEqual([]);
+    // Only a keyboard can bring this one up.
+    expect(left.filter(t => !/press K|main\.ts: (Up|Down) arrow|main\.ts: 3D|lesson\.ts: (Up|Down) arrow$/.test(t))).toEqual([]);
   });
   it('reads as proper sentences', () => {
     expect(forTouch('Press L to ask the tower for take-off, and wait for the answer')).toBe('Tap TOWER to ask for take-off, and wait for the answer');

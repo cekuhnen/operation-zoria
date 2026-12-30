@@ -48,14 +48,27 @@
       <button id="to-europe" class="spot"><span><b>Operations</b> <small>Missions and campaigns</small></span></button>
       <button id="to-training" class="spot"><span><b>Simulator</b> <small id="lobby-training"></small></span></button>
       <button id="to-intro" class="spot"><span><b>Television</b> <small>Watch the intro</small></span></button>
-      <button id="to-help" class="spot"><span><b>Notice board</b> <small>Controls</small></span></button>
-      <button id="to-manual" class="spot"><span><b>Pilot manual</b> <small>With pictures</small></span></button>
+      <button id="to-help" class="spot"><span><b>Notice board</b> <small id="lobby-board">Preferences and backup</small></span></button>
+      <button id="to-manual" class="spot"><span><b>Pilot manual</b> <small>Pictures and all controls</small></span></button>
       <p id="lobby-status" class="key" role="status"></p>
     </section>
     <section id="manual" aria-labelledby="manual-title" hidden>
-      <nav aria-labelledby="manual-title"><h2 id="manual-title">Pilot manual</h2><ol id="manual-chapters"></ol><p class="sub by-key">Left and right arrow keys: next chapter. Up and down: move the page. Esc: ready room.</p><p class="sub by-touch">The manual names the keys of the keyboard. The notice board explains the buttons on the screen.</p></nav>
+      <nav aria-labelledby="manual-title"><h2 id="manual-title">Pilot manual</h2><ol id="manual-chapters"></ol><p class="sub by-key">Left and right arrow keys: next chapter. Up and down: move the page. Esc: ready room.</p><p class="sub by-touch">The other chapters name the keys of the keyboard. All controls explains the buttons on the screen.</p></nav>
       <div id="manual-page" class="sheet" tabindex="0" role="region" aria-labelledby="manual-title"></div>
       <div class="buttons"><button id="manual-back">Back to the ready room</button><button id="manual-before" class="quiet">Chapter before</button><button id="manual-next" class="quiet">Next chapter</button></div>
+    </section>
+    <section id="board" class="desk" aria-labelledby="board-title" hidden>
+      <div id="board-paper" class="paper">
+        <div id="board-sheet" class="sheet" tabindex="0" role="region" aria-labelledby="board-title">
+          <h2 id="board-title">Preferences</h2><p class="sub">They apply at once and are kept on this device.</p>
+          <div id="board-choices"></div>
+          <h3>Backup of your pilots</h3><p id="backup-text"></p><p id="backup-note" role="status"></p>
+          <div class="buttons"><button id="backup-folder" class="quiet"></button><button id="backup-file" class="quiet">Save a backup file</button><button id="backup-load" class="quiet">Load a backup file</button><button id="backup-forget" class="quiet">Stop using the folder</button></div>
+          <input id="backup-pick" type="file" accept=".json,application/json" aria-label="Backup file" hidden>
+          <p id="backup-status" class="key" role="status"></p>
+        </div>
+        <div class="buttons"><button id="board-back">Ready room</button></div>
+      </div>
     </section>
     <section id="school" aria-labelledby="school-title" hidden>
       <div class="sheet">
@@ -217,6 +230,7 @@
       <p id="tracking-note" class="sub" role="status"></p>
       <section id="plan-card" aria-label="Mission plan" hidden></section>
       <p id="check" class="sub by-touch"></p>
+      <div id="controls">
       <dl class="by-touch">
         <dt>Right thumb</dt><dd>Stick: put your thumb down right of the big display. Down pulls up, left and right roll</dd>
         <dt>Left thumb</dt><dd>Throttle at the edge. On the runway the engine is off: slide the throttle up to start it, which takes 7 seconds. FULL is all the ordinary power, BURN above it is the afterburner</dd>
@@ -290,6 +304,8 @@
       <p>Gamepad: hold the direction pad left or right to look to the side, and down to look down at your hands and legs. Down together with left or right looks over that shoulder. Up switches eyes on the target on and off. Click the right stick for flares and chaff, the left stick for the next target, and press Back (Select) for the wingman's orders: up and down on the direction pad choose one, and Back gives it.</p>
       <p>Take-off: press L and wait for the tower, hold W to start the engine and go to full power, then pull up gently at 140 knots.</p>
       <p>Landing: press L to ask the tower, line up within 18 km and lower the gear; the flaps come out with it and the ILS comes on. The upright bar shows left and right, the level bar up and down; each turns green when you are on it. Fly the small diamond to where they cross. Keep the AOA arrow in its block: above it you are too slow, below it too fast.</p></div>
+      </div>
+      <div id="about">
       <details open><summary>About this project</summary>
         <p><strong>A research project by Claas Kuhnen</strong></p>
         <p>Operation Zoria explores whether a complete flight simulation can be created with an AI model, Anthropic's Claude Opus 5.6. Claude wrote the code and made the game plan, visuals, 3D models, animations and sound. Claas Kuhnen set the direction, tested the game and decided what was good enough to stay.</p>
@@ -304,6 +320,7 @@
         <p>Software: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> for the 3D picture and <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> for the connection between two players, both MIT licence. <a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a> and its Face Landmarker model for head tracking, Apache 2.0.</p>
         <p>An independent game, not made or endorsed by Saab, Anthropic or any armed force. Not for navigation.</p>
       </details>
+      </div>
     </main>
   </div>
   <script type="module" src="/src/main.ts"></script>

@@ -89,7 +89,9 @@ export class NearShadows {
   private high = false;
   private leisure = new Leisure(5, 5);
   /** Off for as long as the computer cannot keep up. */
-  get on() { return this.leisure.full; }
+  get on() { return this.allowed && this.leisure.full; }
+  /** The player wants them. Without them there is more time for everything else. */
+  allowed = true;
   constructor(private sun: THREE.DirectionalLight, private renderer: THREE.WebGLRenderer) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;

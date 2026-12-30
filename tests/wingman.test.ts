@@ -94,7 +94,7 @@ describe('wingman', () => {
     expect(gap(w.pos, s.pos)).toBeLessThan(200);
     useRegion('carpathians');
   });
-  it('can be hit, goes home with heavy damage, and circles there', () => {
+  it('can be hit, goes home with heavy damage, and comes in to land there', () => {
     const sortie = go('duel'), m = sortie.mission as Duel, w = sortie.wing!, s = createFlight('air'), h = heard(sortie);
     s.pos = v3(-15000, 4000, -15000); s.vel = v3(0, 0, -200); w.pos = v3(-15100, 4000, -14950); w.vel = { ...s.vel };
     w.hit(w.damage.harm('left', 0.4) ? ['left'] : [], 1); expect([w.hurt, w.damage.state('left')]).toEqual([false, 1]);
@@ -108,7 +108,8 @@ describe('wingman', () => {
     expect(m.struck).toBe(0);
     s.vel = v3(); s.onGround = true;
     cruise(sortie, s, 110);
-    expect(Math.hypot(w.pos.x, w.pos.z)).toBeLessThan(5000);
+    expect(Math.hypot(w.pos.x, w.pos.z)).toBeLessThan(9000);
+    expect(w.landing).not.toBeNull();
   });
   it('draws a fighter away when attacking the one that is not after you', () => {
     const sortie = go('duel'), m = sortie.mission as Duel, w = sortie.wing!, s = createFlight('air');

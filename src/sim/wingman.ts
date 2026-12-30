@@ -4,12 +4,13 @@ import { Damage, NAME } from './damage';
 import { type Fighter, type Mover, beside, fighterAttitude, steerFighter } from './fighter';
 import { type Flight, G, GEAR_HEIGHT, axes, createFlight, fuelFlow } from './flight';
 import { TANK } from './fuel';
+import { Landing } from './landing';
 import { type Vec3, clamp, dot, fromHeadingPitch, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
 import type { Radio } from './radio';
 import { type Carry, type Store, hung } from './loadout';
 import { eased, endure, fresh } from './strain';
-import { FIELD, base, groundHeight, hash2 } from './terrain';
+import { AIRFIELD, FIELD, base, groundHeight, hash2 } from './terrain';
 import { type Bullet, GUN, type Missile, SEEKERS, type Target, bombReach, muzzle } from './weapons';
 
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -155,15 +156,33 @@ export class Wingman implements Fighter {
   private way = v3(0, 0, -1);
   /** How high the runway was. */
   private lifted = 0;
-  /** Still standing or rolling on the runway. */
-  get grounded() { return this.start === 'stand' || this.start === 'roll'; }
+  /** The landing at home, from the wait over the field on. */
+  landing: Landing | null = null;
+  /** The mission is over and you are on the ground: time to come down too. */
+  private recalled = false;
+  /** The runway at home can be used. */
+  open = true;
+  /** Down for good, on the runway or already parked. */
+  get landed() { return !!this.landing?.down; }
+  /** In the air and well enough to look around for you. */
+  get watches() { return !this.hurt && !this.landed; }
+  /** Its afterburner is lit for the takeoff. */
+  get thrusts() { return this.start === 'roll' && len(this.vel) > 5; }
+  /** You are down and nothing is left to do. If you take off again, whoever is still in the air comes back to you. */
+  recall(on: boolean) {
+    if (on === this.recalled || this.down) return;
+    this.recalled = on;
+    if (on && !this.landed && this.order !== 'home') this.join();
+  }
+  /** Still standing or rolling on the runway, or on the ground again. */
+  get grounded() { return this.start === 'stand' || this.start === 'roll' || this.landed; }
   /** Off the ground with you, on the way to your wing. */
   get climbing() { return this.start === 'climb'; }
   /** Where the landing gear is, from 0 (in) to 1 (out). */
-  get gear() { return this.grounded ? 1 : this.start === 'climb' ? this.tucked : 0; }
+  get gear() { return this.grounded ? 1 : this.start === 'climb' ? this.tucked : this.landing?.gear ?? 0; }
   /** The gear once off the ground: it only goes in, also where the ground falls away again. */
   private tucked = 1;
-  get att() { return this.start && this.start !== 'climb' ? fromHeadingPitch(Math.atan2(this.way.x, -this.way.z), this.pitch) : fighterAttitude(this); }
+  get att() { return this.landing?.steers ? this.landing.att(this) : this.start && this.start !== 'climb' ? fromHeadingPitch(Math.atan2(this.way.x, -this.way.z), this.pitch) : fighterAttitude(this); }
   /** Down the runway beside you: Two rolls when you do, stays a little behind, and stops if you stop. An order sends Two off at once. */
   private takeoff(s: Flight, dt: number) {
     const ordered = this.order !== 'join', v = len(this.vel), yours = s.onGround ? len(s.vel) : Infinity;
@@ -205,6 +224,7 @@ export class Wingman implements Fighter {
   /** The one key: attack, or come back. */
   command(any: boolean, none = 'Nothing left to attack. Staying with you', after = false, hunt: Hunt | null = null) {
     const say = (t: string) => this.radio.say(this.who.voice, t, !after, 1);
+    if (this.landed) return;
     if (this.hurt) say('Sorry, I am out of this one');
     else if (!this.armed) say('We are unarmed on this one. Staying on your wing');
     else if (this.order === 'attack') { this.join(); say('Breaking off, coming back to you'); }
@@ -215,20 +235,21 @@ export class Wingman implements Fighter {
   }
   private join() { this.gunning = null; this.order = 'join'; this.target = -1; this.lock = 0; this.look = null; }
   /** Fighting, or close to something that shoots. On your wing, waiting or going home Two keeps out of it. */
-  get engaged() { return !this.hurt && (this.order === 'attack' || this.order === 'target' || this.order === 'look' || this.order === 'cover' && this.target >= 0); }
+  get engaged() { return !this.hurt && !this.landed && (this.order === 'attack' || this.order === 'target' || this.order === 'look' || this.order === 'cover' && this.target >= 0); }
   /** What Two is doing, in a few words. */
   get doing() {
     if (this.down) return 'Shot down, pilot is safe';
+    if (this.landing) return this.landing.words;
     if (this.hurt) return 'Damaged, going home';
     return { attack: 'Attacking', target: this.look ? 'Looking at your target' : 'Attacking your target', look: 'Looking at your target', cover: this.target >= 0 ? 'Fighting off your attacker' : 'Protecting you', hold: 'Waiting', join: 'On your wing', home: 'Going home' }[this.order];
   }
 
   /** Lead has left the jet: circle here, without a word. */
-  wait() { if (this.hurt) return; this.join(); this.order = 'hold'; this.anchor = { ...this.pos }; }
+  wait() { if (this.hurt || this.landed) return; this.join(); this.order = 'hold'; this.anchor = { ...this.pos }; }
   /** One order from the menu. */
   tell(order: Order, { hunt, mark, look }: Brief, /** Somebody else has just answered: do not talk over that. */ after = false) {
     const say = (t: string) => this.radio.say(this.who.voice, t, !after, 1), armed = order === 'attack' || order === 'target' || order === 'cover';
-    if (this.down) return;
+    if (this.down || this.landed) return;
     if (this.hurt) { say('Sorry, I am out of this one'); return; }
     if (armed && !this.armed) { say('We are unarmed on this one. Staying on your wing'); return; }
     if (armed && !this.missiles && !(order === 'attack' && this.able(hunt) || order === 'target' && this.takes(hunt, mark))) { say(this.empty(hunt, 'I cannot do that')); return; }
@@ -248,7 +269,7 @@ export class Wingman implements Fighter {
 
   /** Enemy fire has damaged these parts. `chance` decides whether something burns. */
   hit(worse: Part[], chance: number) {
-    if (this.down) return;
+    if (this.down || this.landed) return;
     const d = this.damage, p = worse[0], was = d.fire;
     d.report(worse, chance);
     // `report` lets things burn below 0.6, so this is a third of all fires.
@@ -259,7 +280,7 @@ export class Wingman implements Fighter {
     else if (!p) this.radio.say(this.who.voice, 'I am taking hits', true);
     else this.radio.say(this.who.voice, `${NAME[p][0].toUpperCase() + NAME[p].slice(1)} hit${d.leak ? ', losing fuel' : ''}. I can go on`, true);
   }
-  private eject() { this.hurt = this.down = true; this.join(); this.evading = null; this.radio.say(this.who.voice, 'I am going down. Ejecting', true); this.radio.say('GROUND', `${this.who.name} is out and has a good parachute. Rescue is on its way`, false, 60); }
+  private eject() { this.hurt = this.down = true; this.landing = null; this.join(); this.evading = null; this.radio.say(this.who.voice, 'I am going down. Ejecting', true); this.radio.say('GROUND', `${this.who.name} is out and has a good parachute. Rescue is on its way`, false, 60); }
   private home(why: string) { this.hurt = true; this.join(); this.radio.say(this.who.voice, `${why}. Still flying, going home`, true); }
   /** Leaks and fire. Two knows how to put one out. */
   private suffer(dt: number) {
@@ -276,11 +297,12 @@ export class Wingman implements Fighter {
     return laden(gripenHung(hung(this.racks), this.fuel), [88, 66, 44][frame], d.fire !== null ? 200 : [420, 240, 180][d.state('engine')]);
   }
   /** Break away from this missile. */
-  evade(m: Missile) { if (this.evading !== m) { this.evading = m; this.radio.say(this.who.voice, 'Missile on me, breaking', true, 5); } }
+  evade(m: Missile) { if (!this.landed && this.evading !== m) { this.evading = m; this.radio.say(this.who.voice, 'Missile on me, breaking', true, 5); } }
 
   step(s: Flight, hunt: Hunt | null, clear: { who: Mover; radius: number }[], dt: number) {
     const near = [{ who: s as Mover, radius: 32 }, ...clear];
     if (this.down) return;
+    if (this.landed) { this.land(near, dt); this.mirror(); return; }
     if (this.grounded) { this.takeoff(s, dt); this.mirror(); return; }
     this.suffer(dt);
     if (this.down) return;
@@ -292,6 +314,8 @@ export class Wingman implements Fighter {
       if (!this.missiles && this.order === 'attack' && this.able(hunt)) { this.target = -1; this.radio.say(this.who.voice, 'My rails are empty. Going on with the cannon'); }
       else if (!this.missiles && (this.order === 'attack' || this.order === 'target' && !this.takes(hunt, this.target) || this.order === 'cover')) { this.join(); this.radio.say(this.who.voice, this.empty(hunt, 'Coming back to you')); }
     }
+    // Whatever comes up now goes before the landing.
+    if (this.landing && (this.evading || !this.returns)) this.landing = null;
     if (this.evading) {
       const away = norm(sub(this.pos, this.evading.pos));
       this.go(norm(v3(-away.z, -0.25, away.x)), 300, near, dt);
@@ -350,6 +374,22 @@ export class Wingman implements Fighter {
     if (this.target >= 0) this.attack(h, near, dt); else this.follow(s, near, dt);
   }
 
+  /** It wants to land, and there is a runway for it. On the road in the forest there is no room for another jet, so there it keeps circling. */
+  private get returns() { return this.open && base === AIRFIELD && (this.hurt || this.order === 'home' || this.recalled); }
+  /** Wants to land, and is not far away any more. */
+  private get nears() { return !this.down && this.returns && Math.hypot(this.pos.x, this.pos.z) < 12000; }
+  /** One step of the landing. False while it waits for its turn, circling over the field. */
+  private land(near: { who: Mover; radius: number }[], dt: number) {
+    const l = this.landing!, others = near.flatMap(({ who }) => who instanceof Wingman && !who.human ? [who] : []);
+    // One at a time. A damaged jet goes first, then Two before Three.
+    const rank = (w: Wingman) => (w.hurt ? 0 : 10) + w.who.mark, first = others.every(w => w.landed || !w.nears || !w.landing?.coming && rank(w) > rank(this));
+    // You are always the first in the list.
+    l.step(this, near.map(({ who }, i) => ({ who, player: !i || who instanceof Wingman && who.human })), first, dt);
+    if (l.down && this.damage.fire !== null) { this.damage.fire = null; this.radio.say('TOWER', `The crash crew has put out the fire on ${this.who.name}'s jet`); }
+    if (l.stage === 'out') { const g = l.gate; this.go(norm(sub(v3(g.x, Math.max(g.y, groundHeight(this.pos.x, this.pos.z) + 200), g.z), this.pos)), 170, near, dt); }
+    return l.stage !== 'wait';
+  }
+
   private follow(s: Flight, near: { who: Mover; radius: number }[], dt: number) {
     const low = s.pos.y - groundHeight(s.pos.x, s.pos.z) < 200, home = Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < PAIRED.out;
     // Straight up beside you after taking off together, whatever is usual this near the field.
@@ -361,6 +401,11 @@ export class Wingman implements Fighter {
       if (this.pos.y - Math.max(0, groundHeight(this.pos.x, this.pos.z)) < 160) this.skim(s, slot, v, near, dt);
       else this.go(norm(sub(add(slot, scale(s.vel, 5)), this.pos)), v, near, dt);
       return;
+    }
+    if (this.returns && (this.landing && this.landing.stage !== 'wait' || Math.hypot(this.pos.x - base.x, this.pos.z - base.z) < WING.orbit * 5)) {
+      this.joined = false;
+      this.landing ??= new Landing(this.who.mark - 1, t => this.radio.say(this.who.voice, t));
+      if (this.land(near, dt)) return;
     }
     if (this.hurt || this.order === 'home' || s.onGround || (home && low) || len(s.vel) < 95) {
       // Circle over the airfield while you take off or land.

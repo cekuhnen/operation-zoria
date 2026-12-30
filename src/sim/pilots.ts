@@ -23,6 +23,45 @@ const goodResult = (r: Result | null) => !!r && KINDS.includes(r.kind) && (r.pla
   && number(r.seed) && number(r.score) && number(r.seconds) && number(r.drones) && (r.fighters === undefined || number(r.fighters)) && (['ground', 'ships', 'subs', 'boats'] as const).every(k => r[k] === undefined || number(r[k])) && (r.campaign === undefined || typeof r.campaign === 'boolean') && text(r.grade) && text(r.date) && text(r.note);
 const goodPilot = (p: Pilot | null) => !!p && text(p.id) && text(p.name) && !!p.name.trim() && isLevel(p.level) && text(p.created) && Array.isArray(p.results);
 
+/** Only what can be used, and whether anything had to be left out. */
+function cleaned(list: Pilot[]): { pilots: Pilot[]; dropped: boolean } {
+  let dropped = false;
+  const pilots = list.filter(goodPilot).map(p => {
+    const { campaign, island, border, north, ...rest } = p, q: Pilot = { ...rest, results: p.results.filter(goodResult) };
+    // A damaged campaign is dropped, but never the pilot or the results.
+    for (const [story, c] of [['valley', campaign], ['island', island], ['border', border], ['north', north]] as const) {
+      if (c && goodCampaign(c) && storyOf(c) === story) q[SLOT[story]] = c; else if (c !== undefined) dropped = true;
+    }
+    dropped ||= q.results.length !== p.results.length;
+    return q;
+  });
+  return { pilots, dropped: dropped || pilots.length !== list.length };
+}
+
+/** A copy of the pilots in a file, to keep somewhere else or to take to another device. */
+export interface Backup { game: 'operation-zoria'; version: number; saved: string; current: string; pilots: Pilot[]; /** Lessons done in the simulator. */ lessons: string[] }
+/** Read a backup, or say in plain words why it cannot be used. */
+export function readBackup(raw: string): Backup | string {
+  let b: Backup;
+  try { b = JSON.parse(raw) as Backup; } catch { return 'This file is not a backup of Operation Zoria, or it is damaged'; }
+  if (b?.game !== 'operation-zoria' || !Array.isArray(b.pilots)) return 'This file is not a backup of Operation Zoria';
+  if (!number(b.version) || b.version > VERSION) return 'This backup is from a newer version of the game';
+  return { game: b.game, version: b.version, saved: text(b.saved) ? b.saved : '', current: text(b.current) ? b.current : '', pilots: cleaned(b.pilots).pilots, lessons: Array.isArray(b.lessons) ? b.lessons.filter(text) : [] };
+}
+const latest = (p: Pilot) => p.results.reduce((d, r) => r.date > d ? r.date : d, p.created);
+/** The same pilot from two places: every flight of both. Of two different campaigns, the one of whoever flew last stays. */
+function joined(mine: Pilot, theirs: Pilot): Pilot {
+  const flights = new Map([...theirs.results, ...mine.results].map(r => [`${r.date} ${r.kind} ${r.seed}`, r])), newer = latest(theirs) > latest(mine) ? theirs : mine, older = newer === mine ? theirs : mine;
+  const both: Pilot = { ...mine, level: newer.level, results: [...flights.values()].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).slice(-MAX_RESULTS) };
+  for (const slot of Object.values(SLOT)) {
+    const a = newer[slot], b = older[slot], c = a && b && a.id === b.id && b.outcomes.length > a.outcomes.length ? b : a ?? b;
+    if (c) both[slot] = c;
+  }
+  return both;
+}
+/** All pilots of both lists. The order of the first one stays. */
+export const together = (mine: Pilot[], theirs: Pilot[]): Pilot[] => [...mine.map(p => { const q = theirs.find(t => t.id === p.id); return q ? joined(p, q) : p; }), ...theirs.filter(t => !mine.some(p => p.id === t.id))];
+
 /** Pilots and their flights, kept in this browser. Nothing is sent anywhere. */
 export class PilotLog {
   pilots: Pilot[] = [];
@@ -49,15 +88,8 @@ export class PilotLog {
         this.problem = 'The saved log is from a newer version of the game. It is left untouched, and new results are not saved.';
         return;
       }
-      const pilots = data.pilots.filter(goodPilot).map(p => {
-        const { campaign, island, border, north, ...rest } = p, q: Pilot = { ...rest, results: p.results.filter(goodResult) };
-        // A damaged campaign is dropped, but never the pilot or the results.
-        for (const [story, c] of [['valley', campaign], ['island', island], ['border', border], ['north', north]] as const) {
-          if (c && goodCampaign(c) && storyOf(c) === story) q[SLOT[story]] = c; else if (c !== undefined) dropped = true;
-        }
-        return q;
-      });
-      dropped ||= pilots.length !== data.pilots.length || pilots.some(p => p.results.length !== data.pilots.find(q => q?.id === p.id)!.results.length);
+      const { pilots, dropped: lost } = cleaned(data.pilots);
+      dropped = lost;
       this.pilots = pilots;
       this.current = pilots.find(p => p.id === (this.current?.id ?? data.current)) ?? null;
     } catch { dropped = true; this.pilots = []; this.current = null; }
@@ -73,7 +105,9 @@ export class PilotLog {
   }
   private fail() { this.store = null; this.problem = 'Saving failed: the browser storage is full or blocked. Results last until you close the page.'; }
   /** Read again before every change, so two open tabs do not overwrite each other. */
-  private change(edit: () => void) { this.read(); edit(); this.write(); }
+  private change(edit: () => void) { this.read(); edit(); this.write(); this.changed(); }
+  /** Called after every change, for the backup. */
+  changed: () => void = () => {};
 
   /** Add a pilot and make them current. Returns a reason if it cannot. */
   create(name: string, level: Level): string {
@@ -110,6 +144,23 @@ export class PilotLog {
     return ok;
   }
   get saving() { return !!this.store && !this.readOnly; }
+  backup(lessons: string[]): Backup { return { game: 'operation-zoria', version: VERSION, saved: new Date().toISOString(), current: this.current?.id ?? '', pilots: this.pilots, lessons }; }
+  /** Bring in the pilots of a backup. Nothing that is here already is lost. Says what happened. */
+  restore(b: Backup): { added: string[]; updated: string[]; /** There was no room for these. */ left: string[] } {
+    const done = { added: [] as string[], updated: [] as string[], left: [] as string[] };
+    this.change(() => {
+      const mine = this.pilots, next = together(mine, b.pilots).filter((p, i) => {
+        if (i < mine.length) { if (b.pilots.some(q => q.id === p.id)) done.updated.push(p.name); return true; }
+        if (mine.length + done.added.length >= MAX_PILOTS) { done.left.push(p.name); return false; }
+        done.added.push(p.name); return true;
+      });
+      // Two pilots with one name could not be told apart.
+      next.forEach((p, i) => { const same = (name: string) => next.some((q, j) => j < i && q.name.toLowerCase() === name.toLowerCase()); if (i >= mine.length && same(p.name)) { let n = 2; while (same(`${p.name.slice(0, MAX_NAME - 2)} ${n}`)) n++; p.name = `${p.name.slice(0, MAX_NAME - 2)} ${n}`; } });
+      this.pilots = next;
+      this.current = next.find(p => p.id === (this.current?.id ?? b.current)) ?? null;
+    });
+    return done;
+  }
 }
 
 export const best = (p: Pilot | null, kind: Kind, place: Region['id'] = HOME[kind]) => p?.results.filter(r => r.kind === kind && (r.place ?? HOME[kind]) === place && r.success && !r.campaign).reduce<Result | null>((a, r) => !a || r.score > a.score ? r : a, null) ?? null;

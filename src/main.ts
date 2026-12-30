@@ -35,6 +35,9 @@ import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
 import { setUpManual, showManual } from './screens/manual';
+import { Keeper, handOver } from './screens/backup';
+import { DETAILS, keep, kept, linesOf, openPreferences, setUpPreferences, showPreferences } from './screens/preferences';
+import { best, readBackup } from './sim/pilots';
 import { OrderMenu } from './screens/orderMenu';
 import type { Win } from './cockpit/windows';
 import { setUpArrange } from './screens/arrange';
@@ -92,14 +95,13 @@ import { ReadyRoom, SPOTS, type Spot } from './render/lobby';
 import { type Table, onTable } from './screens/map';
 import { chosenLoad, crewLoad, briefSigns, onLoad, placeTags, setUpScreens, showArming, showBriefing, debriefSigns, replay, showDebrief, showSigns, withWing } from './screens/screens';
 import { LockerRoom } from './render/locker';
-import { showLobby, lockers, chosenPlace, regionPins, choosePlace, currentLevel, freeSky, trained, leavePilots, log, setUpCareer, setUpSchool, showEurope, showPilots, showSchool, untrained } from './screens/career';
-import { frontPins, leaveCampaign, setUpCampaign, showCampaign } from './screens/campaign';
+import { learn, learnt, showLobby, lockers, chosenPlace, regionPins, choosePlace, currentLevel, freeSky, trained, leavePilots, log, setUpCareer, setUpSchool, showEurope, showPilots, showSchool, untrained } from './screens/career';
+import { forgetCampaign, frontPins, leaveCampaign, setUpCampaign, showCampaign } from './screens/campaign';
 import { aftermath } from './sim/campaign';
 import { Scope, passes } from './screens/scope';
 import { fovAt } from './render/world';
 import { BACK } from './cockpit/seat';
 import { INTRO_SECONDS, MUSIC_FROM, SUN_SIDE, TITLE_AT, FILM_CUTS, type Frame, introAt, musicAt } from './sim/intro';
-import { best } from './sim/pilots';
 import { safeHeight } from './sim/nav';
 import { TANK } from './sim/fuel';
 import { smoulder } from './sim/scars';
@@ -147,10 +149,14 @@ let dimmed = 1;
 let view: View = 'front';
 /** Following the target with the eyes, once switched on. */
 const eyes = new Eyes();
-let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'manual' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
+let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'board' | 'manual' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
 /** The chunky retro picture is a choice; the smooth one is standard. */
-let pixels = false;
-try { pixels = localStorage.getItem('pixels') === 'on'; } catch { /* storage is optional */ }
+let pixels = kept('pixels', ['on', 'off'], 'off') === 'on';
+/** What the player has chosen on the notice board and what is not kept anywhere else. */
+const prefs = { detail: kept('detail', DETAILS, 'auto'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off') };
+world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
+input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
+sound.muted = kept('sound', ['on', 'off'], 'on') === 'off';
 /** The 3D cockpit is standard; the painted one is a choice. */
 try { cockpit.deep = localStorage.getItem('cockpit') !== 'painted'; } catch { /* storage is optional */ }
 /** Sitting back is standard; leaning forward to the head-up display is a choice. */
@@ -295,7 +301,7 @@ function landedAlone() {
   if (sortie) { exit.out.finish(flight); toDebrief(); } else setMode('over', `${EJECTED}. Try again?`);
 }
 function traffic(): Seen[] {
-  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.grounded && len(w.vel) > 5, power: w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
+  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.thrusts, power: w.landing?.stage === 'parked' ? undefined : w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
 }
 const near = (p: Vec3) => Math.hypot(p.x - flight.pos.x, p.z - flight.pos.z) < 30000;
 /** Two's missiles hang on the wingtips, or under the wings when they are ground missiles. */
@@ -464,6 +470,8 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   if (!next) leaveRoom();
   const two = task && pair?.flying && pair.friendFlying ? pair : null;
   sortie = task && new Sortie({ ...task, wing: withWing(task) }, chosenLoad(task), two && { leads: two.leads, crew: crewsReady });
+  // You may want to see your wingmen land. Two players go to the debriefing together.
+  if (sortie) sortie.waits = !two;
   if (sortie && two) sortie.link = new Together(sortie, two.leads, (fast, x) => two.send(fast, x), () => performance.now() / 1000, two.flight);
   flight.fuel = sortie?.fuel ?? TANK.full;
   sortie?.lineUp(flight);
@@ -491,9 +499,13 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   landedShown = secondUp = closeMap = false;
   view = 'front'; eyes.stop();
   if (fog) say('ILS: fly the small diamond to where the two bars cross. Gear and flaps down (G) by 8 km, land at 130 to 170 knots', 12); else say(sortie ? 'Press Enter for the plan' : '', 7);
+  eyesDue = prefs.eyes === 'start' && !!mission && !(mission instanceof Lesson);
   sound.start();
   setMode('flying');
+  if (prefs.head === 'on' && face.state === 'off' && cockpit.seated) void trackHead(true);
 }
+/** The eyes go to the target by themselves as soon as the wheels are in, because the player wants it so. */
+let eyesDue = false;
 
 /** Seconds until both jets are loaded, when two fly. */
 let crewsReady = 0;
@@ -536,20 +548,19 @@ function setMode(next: typeof mode, reason = '') {
   if (next !== 'flying') touch.update(null);
   if (next === 'flying') clearRooms(); else if (next === 'paused') showCheck();
   mouse.modeChanged();
-  $('menu').hidden = !['help', 'paused', 'over'].includes(next);
-  for (const id of ['intro', 'lobby', 'manual', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
+  $('menu').hidden = !['paused', 'over'].includes(next);
+  for (const id of ['intro', 'lobby', 'manual', 'school', 'europe', 'campaign', 'pilots', 'board', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
   $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
-  $('restart').hidden = next === 'help' || pair?.leads === false;
-  $('abandon').textContent = next === 'help' ? 'Back to the ready room' : 'Back to the map';
-  $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range) || next === 'help';
+  $('restart').hidden = pair?.leads === false;
+  $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range);
   if (reason) $('reason').textContent = reason;
   $('plan-card').hidden = next !== 'paused' || !sortie;
   if (next === 'paused' && sortie) planCard($('plan-card'), planOf(sortie, flight), sortie.radio.log, sortie.radio.time);
   leavePilots();
   leaveCampaign();
   playMusic();
-  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', help: 'abandon', manual: 'manual-page', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
+  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', board: 'board-sheet', manual: 'manual-page', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
   if (next === 'campaign' && $<HTMLButtonElement>('campaign-go').disabled) document.querySelector<HTMLElement>('#front-threats button')?.focus();
   else if (focus) $(focus).focus();
   else if (next === 'europe') (document.querySelector<HTMLElement>('#place-missions button') ?? $('to-lobby')).focus();
@@ -671,7 +682,7 @@ const lobby = () => { lounge ??= new ReadyRoom(); lounge.still = still.matches; 
 let bound: (() => void) | null = null;
 function arrive() { const then = bound; bound = null; then?.(); }
 function walkTo(to: Spot, then: () => void) { if (bound) arrive(); else if (still.matches) then(); else { lobby().go(to); bound = then; } }
-function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'help' || mode === 'manual'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
+function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'board' || mode === 'manual'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
 function toSchool(status = '') { leaveRoom(); const near = mode === 'lobby'; task = null; if (ready) park(); showSchool(status); setMode('school'); lobby().go('school', !near); run(); }
 function toEurope(status = '') { if (!pair?.leads) leaveRoom(); parted(); task = null; if (ready) park(); showEurope(status); setMode('europe'); run(); }
 function toCampaign(status = '') { leaveRoom(); task = null; if (ready) park(); showCampaign(status); setMode('campaign'); }
@@ -784,7 +795,7 @@ function followPlan(now: number) {
 function say(text: string, seconds = 4) { $('message').textContent = said(text); messageUntil = performance.now() + seconds * 1000; }
 
 function setPixels(on: boolean) {
-  pixels = on;
+  pixels = on; keep('pixels', on ? 'on' : 'off');
   world.setPixelated(on, parseFloat($('frame').style.height) * devicePixelRatio);
   cockpit.setPixelated(on);
   $('stage').classList.toggle('pixels', on);
@@ -794,18 +805,38 @@ function setPixels(on: boolean) {
 function showTracking(note?: string) {
   $('head-tracking').textContent = `Head tracking: ${{ off: 'off', starting: 'starting...', on: 'on' }[face.state]}`;
   $('head-tracking').setAttribute('aria-pressed', String(face.state !== 'off'));
-  $('tracking-note').textContent = note ?? (face.state === 'off' ? ''
+  $('tracking-note').textContent = trackingNote = note ?? (face.state === 'off' ? ''
     : !cockpit.seated ? 'Head tracking works in the 3D cockpit only'
     : face.state === 'on' ? 'Look straight ahead when you go on flying: that becomes the middle. To set it again, pause and resume. The camera picture stays on this device'
     : 'Allow the camera when the browser asks. The camera picture stays on this device');
+  showPreferences();
 }
+let trackingNote = '';
+/** Switch head tracking on or off. It starts again by itself on the next visit, with the first flight. */
+async function trackHead(on: boolean) {
+  prefs.head = on ? 'on' : 'off'; keep('head', prefs.head);
+  if (!on) { face.stop(); showTracking(); return; }
+  if (face.state !== 'off') return;
+  paceBefore = pictures.rate;
+  const start = face.start();
+  showTracking();
+  const no = await start;
+  // Without a camera it would only ask again before every flight.
+  if (no) { prefs.head = 'off'; keep('head', 'off'); if (mode === 'flying') say(no, 5); }
+  showTracking(no || undefined);
+}
+function setSound(on: boolean) { sound.muted = !on; keep('sound', on ? 'on' : 'off'); playMusic(); showPreferences(); }
+function setSeat(back: boolean) { world.head3d.back = back; keep('seat', back ? 'back' : 'forward'); }
+/** How fine the picture is, by choice. */
+function setDetail(to: typeof prefs.detail) { prefs.detail = to; keep('detail', to); slow = 0; world.finest = linesOf(to, handheld); layout(); }
 
 /** Choose between the 3D cockpit and the painted one. */
 function setCockpit(deep: boolean) {
   cockpit.deep = deep;
   $('cockpit-style').textContent = `Cockpit: ${deep ? '3D' : 'painted'}`;
   showTracking();
-  try { localStorage.setItem('cockpit', deep ? '3d' : 'painted'); } catch { /* storage is optional */ }
+  keep('cockpit', deep ? '3d' : 'painted');
+  showPreferences();
 }
 
 /** Fit the 16:9 picture to the window, cropping the sides down to 4:3 at most. */
@@ -824,6 +855,7 @@ const orders = new OrderMenu($('orders'), order => { sortie?.give(order); if (or
 function askOrders() {
   const list = sortie?.orders(flight);
   if (list?.choices.length) orders.show(list, performance.now());
+  else if (sortie?.wings.some(w => w.landed)) say(sortie.wings.length > 1 ? 'Your wingmen are on the ground' : 'Two is on the ground', 3);
   else say(sortie?.link && sortie.wings.length < 2 ? 'Your friend decides alone' : sortie?.wings.length ? `${sortie.wings.length > 1 ? 'Two and Three were' : 'Two was'} shot down. You are flying alone` : 'You are flying alone', 3);
 }
 /** When J went down, on a mission where holding it speaks to the helicopters, or to Korp, at once. */
@@ -839,12 +871,11 @@ function heed(now: number) {
 input.onKey = code => {
   if (code === 'KeyT') { $('tuning').hidden = !$('tuning').hidden; return; }
   if (code === 'KeyK') {
-    setPixels(!pixels);
-    try { localStorage.setItem('pixels', pixels ? 'on' : 'off'); } catch { /* storage is optional */ }
+    setPixels(!pixels); showPreferences();
     return;
   }
   if (code === 'KeyI') { setCockpit(!cockpit.deep); say(!cockpit.deep ? 'Painted cockpit' : pixels ? '3D cockpit. It shows in the smooth picture: press K' : '3D cockpit', 3); return; }
-  if (code === 'KeyN') { sound.muted = !sound.muted; playMusic(); say(sound.muted ? 'Sound off' : 'Sound on', 2); return; }
+  if (code === 'KeyN') { setSound(sound.muted); say(sound.muted ? 'Sound off' : 'Sound on', 2); return; }
   if (code === 'KeyR' && ['flying', 'paused', 'over', 'debrief'].includes(mode)) {
     // A finished campaign mission counts once.
     if (mode !== 'debrief' || !task?.step) restart();
@@ -853,7 +884,7 @@ input.onKey = code => {
   if (mode === 'flying' && !(strain.out > 0) && orders.key(code, performance.now())) return;
   if (code === 'KeyP' || code === 'Escape') {
     if (mode === 'flying') setMode('paused', 'Paused'); else if (mode === 'paused') setMode('flying'); else if (mode === 'arrange') leaveArrange();
-    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'help' || mode === 'manual' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
+    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'board' || mode === 'manual' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
     return;
   }
   if (mode !== 'flying') return;
@@ -871,6 +902,7 @@ input.onKey = code => {
   if (code === 'KeyG') { if (flight.onGround) say('The gear is locked on the ground', 2); else c.gear = !c.gear; }
   if (code === 'Tab' && sortie?.link) { say('Two players fly at normal speed', 2); return; }
   if (code === 'Tab') { if (pace === 1 && danger()) say('Not now: danger', 2); else pace = pace === 1 ? 2 : pace === 2 ? 4 : 1; }
+  if (code === 'KeyL' && ways.touch && sortie?.ending) { sortie.leave(); return; }
   if (code === 'KeyL') talk().tower.ask(flight);
   if (code === 'Eject' || code === 'KeyE' && input.shift) { handle(); return; }
   if (code === 'KeyE') say(`Steering to ${cockpit.nextWaypoint(!!mission)}`, 2);
@@ -897,6 +929,8 @@ input.onKey = code => {
     if (mission instanceof Range) { mission.cycle(flight); impact.clear(); cockpit.fresh(onSurface() ? 'ground' : 'air'); cockpit.follow = true; }
     else { askOrders(); if (mission instanceof Hornets && mission.phase === 'strike' || mission instanceof Northwester && mission.phase === 'defend') ordering = performance.now(); }
   }
+  // Your wingmen are still coming in, but you have seen enough. On a touch screen the button of the tower does it.
+  if (sortie?.ending && (code === 'Enter' || code === 'NumpadEnter')) { sortie.leave(); return; }
   if (code === 'Enter' || code === 'NumpadEnter') {
     // The plan stands on the main display, so from anywhere else you look there first.
     const away = !isCockpit(view) || view === 'left' || view === 'right' || view === 'rear', no = away && cockpit.shown === 'plan' ? '' : cockpit.togglePlan();
@@ -926,8 +960,7 @@ input.onKey = code => {
   // Already looking ahead: lean forward to the head-up display, or sit back again.
   if (code === 'Digit1' && view === 'front') {
     if (!cockpit.seated) { say(`Sitting back needs the 3D cockpit: press ${pixels ? 'K' : 'I'}`, 3); return; }
-    const back = world.head3d.back = !world.head3d.back;
-    try { localStorage.setItem('seat', back ? 'back' : 'forward'); } catch { /* storage is optional */ }
+    setSeat(!world.head3d.back);
     return;
   }
   const look = ({ Ahead: 'front', Digit1: 'front', Digit2: 'left', Digit3: 'right', Digit4: 'rear', Comma: 'down', LookDown: cockpit.seated ? 'down' : 'rear' } as Record<string, View>)[code];
@@ -995,7 +1028,7 @@ setUpCareer({
   },
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
-$('school-back').onclick = $('manual-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
+$('school-back').onclick = $('board-back').onclick = $('manual-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
 $('to-europe').onclick = () => walkTo('europe', toEurope);
 /** The button for each thing in the ready room, in the order of SPOTS. */
 const LEADS = ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help', 'to-manual'];
@@ -1044,7 +1077,7 @@ setUpCampaign({
 $('to-campaign').onclick = $('campaign-next').onclick = () => toCampaign();
 $('campaign-back').onclick = () => toEurope();
 $('to-pilots').onclick = () => walkTo('pilots', toPilots);
-$('to-help').onclick = () => walkTo('help', () => setMode('help', 'Controls'));
+$('to-help').onclick = () => walkTo('help', () => { openPreferences(); setMode('board'); lobby().go('help'); });
 $('to-manual').onclick = () => walkTo('manual', () => { void showManual(); setMode('manual'); lobby().go('manual'); });
 setUpManual();
 $('to-intro').onclick = () => walkTo('film', () => void toIntro(true));
@@ -1062,21 +1095,14 @@ $('brief-next').onclick = $('reload').onclick = toArming;
 $('brief-back').onclick = leaveTask;
 $('brief-sky').onclick = () => { if (task) { task.sky = nextSky(task.sky!); world.setSky(task.sky); hut?.dress(task.sky); $('brief-sky').textContent = `Sky: ${SKY_NAMES[task.sky]}`; if (pair?.task) pair.task.sky = task.sky; } };
 $('to-menu').onclick = () => toEurope();
-$('abandon').onclick = () => { if (mode === 'help') toLobby(); else toEurope(); };
+$('abandon').onclick = () => toEurope();
 $('arm-back').onclick = () => { if (task) toBriefing(task); };
 $('again').onclick = () => { if (paired()) toggleReady(); else begin('runway', false, task); };
 $('arm-go').onclick = board;
 $('boarding').onclick = seated;
 $('fresh').onclick = () => { if (task) toBriefing({ ...task, seed: newSeed() }); };
 $('cockpit-style').onclick = () => setCockpit(!cockpit.deep);
-$('head-tracking').onclick = async () => {
-  if (face.state !== 'off') { face.stop(); showTracking(); return; }
-  paceBefore = pictures.rate;
-  const start = face.start();
-  showTracking();
-  const no = await start;
-  showTracking(no || undefined);
-};
+$('head-tracking').onclick = () => void trackHead(face.state === 'off');
 const arrange = setUpArrange(cockpit.displays);
 /** Where you looked before arranging the display, which needs the view ahead. */
 let lookedAt: View = 'front';
@@ -1232,14 +1258,10 @@ function buildTuning() {
     label.append(name, out, range);
     $('tuning').append(label);
   }
-  const label = document.createElement('label'), box = document.createElement('input');
-  box.type = 'checkbox';
-  box.onchange = () => { input.invertPitch = box.checked; box.blur(); };
-  label.append('Up arrow pulls up', box);
-  $('tuning').append(label);
 }
 
 function afterStep() {
+  if (eyesDue && !flight.onGround && !flight.wheels) { eyesDue = false; if (!eyes.on) eyes.start(null); }
   if (watching()) { if (mission!.phase !== 'defend') toDebrief(); return; }
   if (flight.crashed && sortie?.bailOut(flight)) {
     view = 'chase'; before = snapshot(); strain = fresh(); input.reset(false); orders.hide();
@@ -1307,7 +1329,7 @@ const introSurfaces = ({ own }: Frame) => surfacesFor({ ...own.stick, yaw: 0, br
 /** On a tablet: draw fewer lines when the picture has been slow for a while. */
 let slow = 0;
 function keepUp(took: number) {
-  if (!handheld || mode !== 'flying' || pixels || took > 0.25 || world.finest <= 720) return;
+  if (!handheld || prefs.detail !== 'auto' || mode !== 'flying' || pixels || took > 0.25 || world.finest <= 720) return;
   slow = Math.max(0, slow + (took > 1 / 38 ? took : -took));
   if (slow > 2.5) { slow = 0; world.finest -= 180; layout(); }
 }
@@ -1437,9 +1459,10 @@ function frame(now: number) {
     sound.update(flight, false, true);
     return;
   }
-  if (mode === 'lobby' || mode === 'school' || mode === 'help' || mode === 'manual') {
+  if (mode === 'lobby' || mode === 'school' || mode === 'board' || mode === 'manual') {
     const o = lobby(), f = $('frame'), tall = f.offsetHeight, wide = tall * 16 / 9, part = f.offsetWidth / wide, free = { left: 0.5 - part / 2, right: 0.5 + part / 2, top: 0, bottom: 1 };
     const put = (e: HTMLElement, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => { const l = f.offsetWidth / 2 + (x0 - 0.5) * wide; e.style.left = `${l.toFixed(1)}px`; e.style.top = `${(y0 * tall).toFixed(1)}px`; e.style.width = `${((x1 - x0) * wide).toFixed(1)}px`; e.style.height = `${((y1 - y0) * tall).toFixed(1)}px`; };
+    o.beside = innerWidth <= 820 || innerHeight <= 600 ? 0.36 : 0.46;
     o.draw(world.renderer, dt, free);
     if (mode === 'lobby') { o.spots().forEach((r, i) => put($(LEADS[i]), r)); $('lobby').classList.toggle('walking', !!bound || !o.there); if (bound && o.there) arrive(); }
     else if (mode === 'school') { put($('school'), o.screen(free)); $('school').classList.toggle('on', o.there); }
@@ -1529,7 +1552,7 @@ function frame(now: number) {
   input.menu = orders.open;
   const hint = mode === 'flying' && !exit ? talk().tower.hint(flight) : '';
   const engine = exit || flight.crashed || watching() ? '' : flight.starting ? 'The engine is starting' : input.controls.off ? 'The engine is off: press W to start it' : '';
-  $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
+  $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : sortie?.ending ? said(sortie.ending) : said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
   if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
@@ -1629,7 +1652,38 @@ async function loadRegion(id: Region['id'], wanted = () => true) {
   } finally { if (turn === loads) $('europe').inert = false; }
 }
 
-if (handheld) { world.finest = 1080; setTouch(true); }
+if (handheld) setTouch(true);
+world.finest = linesOf(prefs.detail, handheld);
+/** Keeps a copy of the pilots in a folder, if the player has chosen one. */
+const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });
+log.changed = () => { void keeper.save(); };
+setUpPreferences([
+  { name: 'Picture', choices: [
+    { id: 'cockpit', name: 'Cockpit', options: [['3d', '3D'], ['painted', '2D, painted']], now: () => cockpit.deep ? '3d' : 'painted', set: v => setCockpit(v === '3d'),
+      note: () => cockpit.deep && pixels ? 'The retro picture always shows the painted cockpit.' : cockpit.deep ? 'You can look around, look down and lean forward.' : 'Less work for the device. Looking down and head tracking need the 3D cockpit.' },
+    { id: 'detail', name: 'Sharpness', options: [['auto', 'Automatic'], ['sharp', 'Sharp'], ['medium', 'Medium'], ['light', 'Light']], now: () => prefs.detail, set: v => setDetail(v as typeof prefs.detail),
+      note: () => `${{ auto: handheld ? 'Comes down by itself when the picture is slow.' : 'As fine as your screen, up to 1440 lines.', sharp: 'Up to 1440 lines. For fast devices.', medium: 'At most 1080 lines.', light: '720 lines. Try this first when a tablet is slow or gets hot.' }[prefs.detail]}${pictures.rate ? ` Your last flight ran at ${pictures.rate.toFixed(0)} pictures a second.` : ''}` },
+    { id: 'shadows', name: 'Shadows', options: [['on', 'On'], ['off', 'Off']], now: () => world.shadowed ? 'on' : 'off', set: v => { world.shadowed = v === 'on'; keep('shadows', v); }, note: () => 'Shadows of trees, houses and aircraft on the ground. Off makes the picture faster.' },
+    { id: 'pixels', name: 'Style', options: [['off', 'Smooth'], ['on', 'Retro']], now: () => pixels ? 'on' : 'off', set: v => setPixels(v === 'on'), note: () => pixels ? 'Large pixels and the painted cockpit, as around 1990. The fastest picture of all.' : 'The full picture.' },
+  ] },
+  { name: 'Looking and flying', choices: [
+    { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight.' : 'The camera of this device turns the pilot\'s head with yours.' },
+    { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
+    { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
+    { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
+  ] },
+  { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' }] },
+], keeper, {
+  handOver: () => handOver(log.backup(learnt()), handheld),
+  pilots: () => log.pilots.length,
+  load: async file => {
+    const b = readBackup(await file.text().catch(() => ''));
+    if (typeof b === 'string') return b;
+    const { added, updated, left } = log.restore(b); learn(b.lessons); forgetCampaign(); showPreferences();
+    return [added.length ? `Added: ${added.join(', ')}.` : '', updated.length ? `Brought up to date: ${updated.join(', ')}.` : '', left.length ? `No room for: ${left.join(', ')}. Remove a pilot in the lockers and load the file again.` : '', log.problem].filter(Boolean).join(' ') || 'There are no pilots in this backup';
+  },
+});
+void keeper.recall();
 buildTuning();
 setUpScreens();
 layout();

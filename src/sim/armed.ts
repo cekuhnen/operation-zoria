@@ -66,11 +66,13 @@ export abstract class Armed {
   selected = 0;
   /** Everyone who flies with you: Two, and on some missions Three. */
   wings: Wingman[] = [];
+  /** Everything is done, but the end waits until your wingmen are down too. */
+  lingers = false;
   /** Your wingman, if one flies with you. */
   get wing(): Wingman | null { return this.wings[0] ?? null; }
   set wing(w: Wingman | null) { this.wings = w ? [w] : []; }
   /** Those still in the air. */
-  protected get flock() { return this.wings.filter(w => !w.down); }
+  protected get flock() { return this.wings.filter(w => !w.down && !w.landed); }
   /** One of them has destroyed something. */
   protected scored(mate?: number) { const w = this.wings.find(q => q.who.mark === mate) ?? this.wing; if (w) w.kills++; }
   time = 0;
@@ -322,7 +324,7 @@ export abstract class Armed {
     // What is launched or burnt no longer weighs anything, and what the crew puts back does again.
     s.load = heft(this.weapons.burden, 'gripen', s.fuel);
     if (!(s.flown && s.onGround && len(s.vel) === 0)) { this.working = 0; return false; }
-    if (over) return true;
+    if (over) return !this.lingers;
     if (this.ready) return false;
     this.working += dt;
     if (this.working < LOAD_TIME.missile) return false;

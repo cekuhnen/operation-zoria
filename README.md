@@ -20,11 +20,13 @@ An independent game, not made or endorsed by Saab, Anthropic or any armed force.
 ## Play
 
 Use a current desktop browser with a keyboard, a gamepad or a tablet. Each region loads its map the first
-time you fly there, between about 5 and 30 MB. All controls are listed on the notice board in the ready room.
-The tablet on the table there holds the pilot manual. It explains take-off, displays, radar, bombs, missiles and landing with pictures.
-Pilots, logs and campaigns are saved in your own browser only.
+time you fly there, between about 5 and 30 MB. The tablet in the ready room holds the pilot manual. It explains take-off, displays, radar, bombs, missiles and landing with pictures, and lists all controls.
+The notice board there holds the preferences: 3D or painted cockpit, sharpness and shadows for slower devices, head tracking, eyes on the target, the stick and the sound.
 
-Head tracking is optional and off at the start. The camera picture never leaves your device.
+Pilots, logs and campaigns are saved in your own browser only. On the notice board you can save them to a file and load it on another device.
+In Chrome or Edge on a computer, the game can also save them after every flight to a folder you choose, for example one that Google Drive keeps in step.
+
+Head tracking is optional and off until you switch it on. After that it starts again with your first flight. The camera picture never leaves your device.
 
 ### With a friend
 

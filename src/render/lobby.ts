@@ -222,15 +222,15 @@ const worn = (c: Pen, w: number, h: number) => {
   for (let k = 0; k < 130; k++) { const x = any(k + 4000) * w, y = any(k + 5000) * h, a = any(k + 6000) * 3.2, l = 10 + any(k + 7000) ** 2 * 90; c.strokeStyle = k % 3 ? '#a4a89648' : '#15181570'; c.lineWidth = 0.8 + any(k + 8000) * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
   c.save(); c.translate(w * 0.76, h * 0.967); c.rotate(-0.012); c.fillStyle = '#d8d2b8'; c.fillRect(-w * 0.075, -h * 0.019, w * 0.15, h * 0.038); c.fillStyle = '#6b644a40'; c.fillRect(-w * 0.075, h * 0.011, w * 0.15, h * 0.008); c.fillStyle = '#23282a'; c.font = `bold ${h * 0.028}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ALERT 07', 0, h * 0.002); c.restore();
 };
-/** What a squadron pins up: the controls in the middle, large, and round them a weather chart, the roster, orders, and a photograph. */
+/** What a squadron pins up: the form with your preferences in the middle, large, and round them a weather chart, the roster, orders, and a photograph. */
 const notes = (c: Pen, w: number, h: number) => {
   c.fillStyle = '#8f7450'; c.fillRect(0, 0, w, h); for (let k = 0; k < 9000; k++) { c.fillStyle = ['#6f5637', '#a88b62', '#7c623f', '#b59a72'][k % 4] + '70'; c.fillRect((k * 7919) % w, (k * 104729 + k * k * 31) % h, 1.5 + k % 3, 1.5 + k % 2); }
   const card = (x: number, y: number, a: number, b: number, turn: number, hue: string, draw: (W: number, H: number) => void, pins = ['#a8281c']) => { const W = a * w, H = b * h; c.save(); c.translate(x * w, y * h); c.rotate(turn); c.shadowColor = '#0009'; c.shadowBlur = 9; c.shadowOffsetX = 3; c.shadowOffsetY = 5; c.fillStyle = hue; c.fillRect(0, 0, W, H); c.shadowColor = 'transparent'; const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#ffffff18'); g.addColorStop(1, '#0000001c'); c.fillStyle = g; c.fillRect(0, 0, W, H); draw(W, H); pins.forEach((p, k) => { const X = W * (k + 1) / (pins.length + 1), Y = H * 0.025 + 5; c.fillStyle = '#0006'; c.beginPath(); c.arc(X + 3, Y + 4, 7, 0, 7); c.fill(); c.fillStyle = p; c.beginPath(); c.arc(X, Y, 7, 0, 7); c.fill(); c.fillStyle = '#fff9'; c.beginPath(); c.arc(X - 2, Y - 2, 2, 0, 7); c.fill(); }); c.restore(); };
   const write = (t: string, x: number, y: number, size: number, hue = '#23282a', align: CanvasTextAlign = 'left') => { c.fillStyle = hue; c.font = `bold ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); };
   card(0.335, 0.05, 0.345, 0.88, -0.006, '#ece8da', (W, H) => {
-    c.fillStyle = '#23382e'; c.fillRect(0, H * 0.055, W, H * 0.085); write('CONTROLS', W / 2, H * 0.099, H * 0.052, '#ece8da', 'center'); const u = W * 0.105, key = (x: number, y: number, t: string) => { c.strokeStyle = '#23282a'; c.lineWidth = 3; c.strokeRect(x, y, u, u); write(t, x + u / 2, y + u * 0.54, u * 0.6, '#23282a', 'center'); };
-    key(W * 0.2, H * 0.17, '↑'); for (const [k, t] of ['←', '↓', '→'].entries()) key(W * 0.08 + k * u * 1.143, H * 0.17 + u * 1.14, t); key(W * 0.7, H * 0.17, 'W'); key(W * 0.7, H * 0.17 + u * 1.14, 'S');
-    [['C', 'cannon'], ['X', 'weapon'], ['Q', 'next target'], ['H', 'flares, chaff'], ['G', 'gear']].forEach(([k, t], i) => { const y = H * 0.44 + i * H * 0.102; key(W * 0.08, y, k); write(t, W * 0.25, y + u * 0.54, W * 0.068); }); c.fillStyle = '#6a6e6c'; print(c, W * 0.08, H * 0.955, W * 0.8, 1, 6);
+    c.fillStyle = '#23382e'; c.fillRect(0, H * 0.055, W, H * 0.085); write('PREFERENCES', W / 2, H * 0.099, H * 0.046, '#ece8da', 'center'); const u = W * 0.085;
+    // A form: what you want in the left column, two boxes to choose from, and a tick in blue ink
+    [['Cockpit', 0], ['Sharpness', 1], ['Shadows', 0], ['Head', 1], ['Eyes', 0], ['Stick', 0], ['Sound', 0], ['Backup', 1]].forEach(([t, on], i) => { const y = H * 0.185 + i * H * 0.091; write(t as string, W * 0.08, y + u * 0.54, W * 0.068); for (const n of [0, 1]) { const x = W * (0.66 + n * 0.17); c.strokeStyle = '#23282a'; c.lineWidth = 3; c.strokeRect(x, y, u, u); if (n === on) { c.strokeStyle = '#2b4470'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + u * 0.15, y + u * 0.45); c.lineTo(x + u * 0.42, y + u * 0.82); c.lineTo(x + u * 1.08, y - u * 0.12); c.stroke(); } } c.fillStyle = '#23282a40'; c.fillRect(W * 0.08, y + u * 1.3, W * 0.84, 2); }); c.fillStyle = '#6a6e6c'; print(c, W * 0.08, H * 0.955, W * 0.8, 1, 6);
   }, ['#27364a', '#27364a']);
   // Weather: pressure lines over the coast of Norway
   card(0.035, 0.06, 0.265, 0.4, 0.012, '#e4e6df', (W, H) => {
@@ -348,8 +348,12 @@ export class ReadyRoom {
     const to = this.corners[at].reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(8);
     // The camera stops square before the tablet, so that its page lies flat on the glass. In a small window only the glass counts. `frame` measures with a slightly narrower lens, so 1.03 still leaves a margin.
     if (at === 'manual') { const y = (TABLET.glass.low + TABLET.glass.high) / 2, m = this.tablet.matrixWorld; return frame(V(0, y, 0.95).applyMatrix4(m), V(0, y, 0).applyMatrix4(m), this.close ? this.page() : this.corners.manual, free, 1.03, 1.03); }
-    return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'help' || at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
+    // The paper with the preferences hangs on the right, and the board stays in view beside it.
+    if (at === 'help') return frame(to.clone().add(V(-to.x * 0.12, 0.12, 2.6)), to, this.corners.help, { ...free, right: free.left + (free.right - free.left) * this.beside }, 0.88, 0.8);
+    return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
   }
+  /** How much of the picture is left of the paper with the preferences. */
+  beside = 0.46;
   /** Walk to something, or back into the room. */
   go(at: Spot | null, now = false) { if (this.at === at && !now) return; this.from = now || this.still ? null : this.seen; this.at = at; this.walk = this.from ? 0 : 1; }
   /** The camera has arrived. */
