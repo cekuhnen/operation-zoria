@@ -26,7 +26,8 @@ The notice board there holds the preferences: 3D or painted cockpit, sharpness a
 Pilots, logs and campaigns are saved in your own browser only. On the notice board you can save them to a file and load it on another device.
 In Chrome or Edge on a computer, the game can also save them after every flight to a folder you choose, for example one that Google Drive keeps in step.
 
-Head tracking is optional and off until you switch it on. After that it starts again with your first flight. The camera picture never leaves your device.
+Head tracking is optional and off until you switch it on. After that it starts again with your first flight.
+With several cameras, choose one on the notice board, where a small picture shows what it sees. An iPhone used as the camera of a Mac films with its back. The camera picture never leaves your device.
 
 ### With a friend
 

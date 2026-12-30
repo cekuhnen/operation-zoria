@@ -1,4 +1,5 @@
 import { type Away, Centre } from '../cockpit/away';
+import { type Camera, camerasIn, findCamera, pictureFrom } from './cameras';
 
 export type FaceNews = { kind: 'ready' } | { kind: 'failed'; why: string } | { kind: 'face'; matrix: number[] | null; time: number; took: number };
 
@@ -6,12 +7,16 @@ export type FaceNews = { kind: 'ready' } | { kind: 'failed'; why: string } | { k
 const LOST = 400;
 const STUCK = 'Head tracking stopped working. Switch it on again to retry';
 
-/** Follows the player's head with the camera on the front of the tablet. The pictures stay on the device. */
+/** Follows the player's head with a camera: the one they chose, or the one the browser offers. The pictures stay on the device. */
 export class FaceTracker {
   state: 'off' | 'starting' | 'on' = 'off';
   /** What the readout shows: faces per second, how long one takes, and how old a picture is when its result is there, in milliseconds. */
   readonly pace = { faces: 0, took: 0, delay: 0 };
   seen = false;
+  /** The cameras of this device, once the player has allowed one, and the one in use. */
+  cameras: Camera[] = [];
+  camera: Camera | null = null;
+  get stream() { return this.video?.srcObject as MediaStream | null ?? null; }
   private centre = new Centre();
   private video: HTMLVideoElement | null = null;
   private worker: Worker | null = null;
@@ -23,21 +28,53 @@ export class FaceTracker {
   private turn = 0;
 
   /** `lost` is told why, if tracking stops by itself later on. */
-  constructor(private lost: (why: string) => void) {}
+  constructor(private lost: (why: string) => void, private changed: () => void = () => {}) {
+    // An iPhone may be connected at any time.
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => { void this.look().then(this.changed); });
+  }
+  find(chosen: Camera | null) { return findCamera(chosen, this.cameras); }
+  /** Look again which cameras there are. */
+  async look() {
+    const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => null);
+    if (!all) return;
+    const named = camerasIn(all);
+    // Without their names, the ones known from before are still the better list.
+    if (named.length || !all.some(d => d.kind === 'videoinput')) this.cameras = named;
+  }
+
+  /** Opens the chosen camera, or another one when it is not connected. */
+  private async open(chosen: Camera | null, stale: () => boolean): Promise<MediaStream> {
+    const ask = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video });
+    let stream = await ask(pictureFrom(chosen));
+    const used = () => { const t = stream.getVideoTracks()[0]; return { id: t.getSettings().deviceId ?? '', name: t.label }; };
+    await this.look();
+    // The browser takes the choice as a wish only, and may have given the camera a new id since the last visit.
+    const right = this.find(chosen);
+    if (right && right.id !== used().id && !stale()) {
+      for (const t of stream.getTracks()) t.stop();
+      stream = await ask(pictureFrom(right, true));
+    }
+    if (!stale()) this.camera = used();
+    return stream;
+  }
 
   /** Asks for the camera. Returns why it did not work, or nothing. */
-  async start(): Promise<string> {
+  async start(chosen: Camera | null = null): Promise<string> {
     this.stop();
     if (!navigator.mediaDevices?.getUserMedia) return 'The browser only gives the camera to a page with a secure address (https)';
     const turn = this.turn;
     this.state = 'starting';
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } }); }
+    try { stream = await this.open(chosen, () => turn !== this.turn); }
     catch (e) {
       if (turn !== this.turn) return '';
       this.stop();
+      const mine = this.turn;
+      // With the list, the player can choose another one.
+      await this.look();
+      if (mine !== this.turn) return '';
       const name = e instanceof DOMException ? e.name : '';
-      return name === 'NotAllowedError' ? 'The camera is not allowed for this page. You can change that in the settings of the browser' : name === 'NotFoundError' ? 'There is no camera' : 'The camera could not be started';
+      return name === 'NotAllowedError' ? 'The camera is not allowed for this page. You can change that in the settings of the browser' : name === 'NotFoundError' ? 'There is no camera' : 'The camera could not be started. Another program may be using it';
     }
     const end = () => { for (const t of stream.getTracks()) t.stop(); };
     if (turn !== this.turn) { end(); return ''; }
@@ -76,6 +113,7 @@ export class FaceTracker {
     this.worker?.terminate(); this.worker = null;
     this.giveUp();
     if (this.video) { for (const t of (this.video.srcObject as MediaStream).getTracks()) { t.onended = null; t.stop(); } this.video.srcObject = null; this.video.remove(); this.video = null; }
+    this.camera = null;
     this.state = 'off'; this.busy = this.seen = false; this.shown = -1; this.last = -Infinity;
     Object.assign(this.pace, { faces: 0, took: 0, delay: 0 }); this.count = { from: 0, n: 0 };
   }

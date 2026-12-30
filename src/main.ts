@@ -5,6 +5,7 @@ import { Sound } from './audio/engine';
 import { strikeFilm } from './render/film';
 import { paintedMemory } from './render/release';
 import { Cockpit, jamText, warnings, type Warnings } from './cockpit/cockpit';
+import { type Camera, readCamera } from './input/cameras';
 import { FaceTracker } from './input/face';
 import { Input } from './input/input';
 import { MouseStick } from './input/mouse';
@@ -39,6 +40,7 @@ import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
 import { setUpManual, showManual } from './screens/manual';
 import { Keeper, handOver } from './screens/backup';
+import { CameraChoice } from './screens/camera';
 import { DETAILS, keep, kept, linesOf, openPreferences, setUpPreferences, showPreferences } from './screens/preferences';
 import { best, readBackup } from './sim/pilots';
 import { OrderMenu } from './screens/orderMenu';
@@ -125,7 +127,7 @@ const input = new Input();
 const touch = new Touch($('touch'), input);
 const sound = new Sound();
 /** Turns the pilot's head with the player's own. Off at every start, because it needs the camera. */
-const face = new FaceTracker(why => { showTracking(why); if (mode === 'flying') say(why, 5); });
+const face = new FaceTracker(why => { showTracking(why); if (mode === 'flying') say(why, 5); }, () => showPreferences());
 const tuning = { ...defaultTuning };
 
 let flight = createFlight('runway');
@@ -156,7 +158,8 @@ let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pi
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = kept('pixels', ['on', 'off'], 'off') === 'on';
 /** What the player has chosen on the notice board and what is not kept anywhere else. */
-const prefs = { detail: kept('detail', DETAILS, 'auto'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off') };
+const prefs = { detail: kept('detail', DETAILS, 'auto'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
+try { prefs.camera = readCamera(localStorage.getItem('camera')); } catch { /* storage is optional */ }
 world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
 input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
 sound.muted = kept('sound', ['on', 'off'], 'on') === 'off';
@@ -830,13 +833,19 @@ async function trackHead(on: boolean) {
   if (!on) { face.stop(); showTracking(); return; }
   if (face.state !== 'off') return;
   paceBefore = pictures.rate;
-  const start = face.start();
+  const start = face.start(prefs.camera);
   showTracking();
   const no = await start;
   // Without a camera it would only ask again before every flight.
   if (no) { prefs.head = 'off'; keep('head', 'off'); if (mode === 'flying') say(no, 5); }
   showTracking(no || undefined);
 }
+/** Take this camera from now on, or null for the browser's own choice. */
+function setCamera(to: Camera | null) {
+  prefs.camera = to; keep('camera', JSON.stringify(to));
+  if (face.state !== 'off') { face.stop(); void trackHead(true); } else showPreferences();
+}
+const cameraChoice = new CameraChoice(face, () => prefs.camera, setCamera);
 function setSound(on: boolean) { sound.muted = !on; keep('sound', on ? 'on' : 'off'); playMusic(); showPreferences(); }
 function setSeat(back: boolean) { world.head3d.back = back; keep('seat', back ? 'back' : 'forward'); }
 /** How fine the picture is, by choice. */
@@ -1401,7 +1410,10 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   keepUp((now - last) / 1000);
   countPictures(now, now - last);
-  world.head3d.guide(face.update(now, mode === 'flying' && cockpit.seated && isCockpit(view)));
+  // On the notice board the camera only shows whether it sees a face.
+  const away = face.update(now, mode === 'board' || mode === 'flying' && cockpit.seated && isCockpit(view));
+  world.head3d.guide(mode === 'flying' ? away : null);
+  if (mode === 'board') cameraChoice.watch(); else cameraChoice.close();
   last = now;
   if (mode === 'flying') {
     if (pace > 1 && danger()) { pace = 1; if (!$('message').textContent) say('Back to normal speed', 2); }
@@ -1704,7 +1716,7 @@ setUpPreferences([
     { id: 'pixels', name: 'Style', options: [['off', 'Smooth'], ['on', 'Retro']], now: () => pixels ? 'on' : 'off', set: v => setPixels(v === 'on'), note: () => pixels ? 'Large pixels and the painted cockpit, as around 1990. The fastest picture of all.' : 'The full picture.' },
   ] },
   { name: 'Looking and flying', choices: [
-    { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight.' : 'The camera of this device turns the pilot\'s head with yours.' },
+    { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight. Press On to see its picture now.' : 'A camera turns the pilot\'s head with yours. Switch it on to choose the camera.', more: cameraChoice },
     { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
