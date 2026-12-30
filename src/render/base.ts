@@ -77,7 +77,7 @@ function pavement(b: Shape, y: number) {
   for (const z of [242, 758]) slab(260, z, 78, 0.3, 0.36, RED);
 }
 /** A wide arched hangar with its doors towards the apron (-x). `open` is how far they stand apart. */
-function hangar(b: Shape, x: number, y: number, z: number, open: number, n: number) {
+export function hangar(b: Shape, x: number, y: number, z: number, open: number, n: number) {
   const W = 34, D = 40, spring = 6, rise = 15, sides = 28, metal = [0x7c8791, 0x76818b, 0x818c96], arc = (k: number, r = 1): [number, number] => { const a = Math.PI * k / sides; return [-Math.cos(a) * D * r, y + spring + Math.sin(a) * rise * r]; };
   // Roof in ribbed sheets, with skylights and arched beams that stand proud
   for (let k = 0; k < sides; k++) for (let i = 0; i < 12; i++) {
@@ -111,7 +111,7 @@ function hangar(b: Shape, x: number, y: number, z: number, open: number, n: numb
   for (let k = 0; k < 4; k++) { const q = x - 24 + k * 16; b.lathe('y', [q, y + spring + rise - 0.2, z], [[0, 0.7], [1, 0.7, DARK], [1.1, 1.15, 0xa9b0b3], [1.4, 1.1], [1.75, 0.3], [1.8, 0]], 0xa9b0b3, 14); }
   office(b, x + 8, z + D + 5.2, 16, 4, y, 4.2, 1, WALL, { units: 1, door: false });
 }
-function tower(b: Shape, x: number, y: number, z: number) {
+export function tower(b: Shape, x: number, y: number, z: number) {
   const ring = (n: number, r: number, h: number): P => [x + Math.sin((n + 0.5) * Math.PI / 4) * r, y + h, z + Math.cos((n + 0.5) * Math.PI / 4) * r];
   office(b, x, z, 11, 9, y, 7.5, 2, 0xcfcabd, { units: 0 });
   // Eight-sided shaft with fins at its corners, stair windows and bands

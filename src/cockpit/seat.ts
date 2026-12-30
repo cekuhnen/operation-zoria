@@ -110,6 +110,14 @@ const LEAN = (() => { const [, [tx, ty], [bx, by]] = sightGlass(), slope = (tx -
  * Upright lines then run parallel to the posts. Only for scales and text; marks that lie over the world outside must stay where the world is.
  */
 export function onSight(x: number, y: number) { const down = y * FLAT, size = 1 / (1 + LEAN * down); return { x: x * size, y: down * size, size, tall: FLAT * size * size, skew: -LEAN * FLAT * x * size * size }; }
+/**
+ * Where a spot on the glass of the head-up display appears with the head at `head`, from where it is on the stage with the head at rest.
+ * What is written on the glass moves with it when the pilot leans; what lies over the world outside does not.
+ */
+export function onLeaned(x: number, y: number, head: Vec3): [number, number] {
+  const { foot, tip } = SIGHT, k = (tip.z - foot.z) / (tip.y - foot.y), right = (x - HX) / FOCAL, up = (HY - y) / FOCAL, far = (k * foot.y - foot.z) / (1 + k * up);
+  return toStage(v3(right * far, up * far, -far), head);
+}
 /** The heading scale is part of a circle round a lower point, so that it lies flat under the top of the glass. */
 export const DIAL = { down: 60, r: 188, label: 31 };
 /** Where a point in the cockpit appears on the 1920x1080 stage, with the head at `head`. */

@@ -19,7 +19,7 @@ import type { Radar } from '../sim/radar';
 import { FIELD, groundHeight, heightSample, region, waypoints } from '../sim/terrain';
 import { Art } from './art';
 import { Room } from './room';
-import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onSight, sightGlass, straight, toScreen, toStage } from './seat';
+import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
 import { type Head, turned } from './head';
 import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under } from './contacts';
 import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
@@ -48,7 +48,12 @@ const TITLE = 20;
 const CALLED = 10;
 const within = (p: Pane, x: number, y: number) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
 /** Where an arrow sits that points this way: between the numbers, below the heading scale and above the lowest lines. */
-const pointer = (a: number): [number, number] => [layout.hud.center[0] + Math.cos(a) * 104, layout.hud.center[1] + Math.sin(a) * (Math.sin(a) > 0 ? 140 : 84)];
+const pointer = (a: number): [number, number] => glued(layout.hud.center[0] + Math.cos(a) * 104, layout.hud.center[1] + Math.sin(a) * (Math.sin(a) > 0 ? 140 : 84));
+/** Where the pilot's head is while the head-up display is drawn. Scales and text stay on the glass when it moves; marks on the world stay on the world. */
+let leaned: Vec3 | null = null;
+const glued = (x: number, y: number): [number, number] => leaned ? onLeaned(x, y, leaned) : [x, y];
+/** The middle of the glass. */
+const middleOfGlass = () => glued(...layout.hud.center);
 /** Sitting back makes everything smaller, so text grows a little where there is room for it. */
 let bigger = 1;
 const mono = (px: number) => `bold ${px * bigger}px Menlo, Consolas, monospace`;
@@ -56,7 +61,7 @@ const mono = (px: number) => `bold ${px * bigger}px Menlo, Consolas, monospace`;
 /** Draws scales and text of the head-up display in the plane of its glass, which leans. Takes the same stage coordinates as an upright display. */
 class Etched {
   constructor(private c: CanvasRenderingContext2D) {}
-  at(x: number, y: number): [number, number] { const [cx, cy] = layout.hud.center, p = onSight(x - cx, y - cy); return [cx + p.x, cy + p.y]; }
+  at(x: number, y: number): [number, number] { const [cx, cy] = layout.hud.center, p = onSight(x - cx, y - cy); return glued(cx + p.x, cy + p.y); }
   move(x: number, y: number) { this.c.moveTo(...this.at(x, y)); }
   line(x: number, y: number) { this.c.lineTo(...this.at(x, y)); }
   arc(x: number, y: number, r: number, from: number, to: number) {
@@ -71,7 +76,8 @@ class Etched {
     c.save(); c.textAlign = 'center';
     for (let i = 0; i < text.length; i++) if (text[i] !== ' ') {
       const p = onSight(start + i * step - cx, y - cy);
-      c.save(); c.transform(p.size, 0, p.skew, p.tall, cx + p.x, cy + p.y); c.fillText(text[i], 0, 0); c.restore();
+      const [ax, ay] = glued(cx + p.x, cy + p.y), [rx, ry] = glued(cx + p.x + 1, cy + p.y), [dx, dy] = glued(cx + p.x, cy + p.y + 1);
+      c.save(); c.transform(rx - ax, ry - ay, dx - ax, dy - ay, ax, ay); c.transform(p.size, 0, p.skew, p.tall, 0, 0); c.fillText(text[i], 0, 0); c.restore();
     }
     c.restore();
   }
@@ -486,6 +492,7 @@ export class Cockpit {
     if (!power.hud) { view.beginPath(); view.rect(0, 0, 0, 0); view.clip(); }
     const back = room ? o.head.pose.back : 0;
     bigger = 1 + 0.2 * back;
+    leaned = room ? sway : null;
     this.hud(view, s, nav.bearing, land);
     if (o.arms) this.aim(view, s, o.arms, o.fix, o.bomb ?? null);
     if (o.eyes) { view.font = mono(20); view.fillStyle = MINT; view.textAlign = 'left'; view.textBaseline = 'middle'; new Etched(view).text('EYES', layout.hud.center[0] - LINES + 16, layout.hud.center[1] + 135); }
@@ -493,6 +500,7 @@ export class Cockpit {
     if (o.sea) this.drop(view, s, o.sea, o.fix);
     if (o.fight) this.fight(view, s, o.fight);
     view.restore();
+    leaned = null;
     bigger = 1;
 
     if (room) {
@@ -631,7 +639,7 @@ export class Cockpit {
   }
 
   private hud(c: CanvasRenderingContext2D, s: Flight, steerTo: number, land: Approach | null) {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius;
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, [mx, my] = middleOfGlass();
     const { right, up, fwd } = axes(s.att), g = new Etched(c);
     const project = (d: Vec3): [number, number] | null => {
       const depth = dot(d, fwd);
@@ -670,8 +678,8 @@ export class Cockpit {
     c.beginPath(); g.move(cx, hy - r + 4); g.line(cx - 9, hy - r + 18); g.line(cx + 9, hy - r + 18); c.fill();
 
     // Horizon and pitch marks, conformal with the world, below the heading scale. Between the rows of numbers there is room for a long horizon.
-    c.save(); c.beginPath(); c.arc(cx, hy, r - 18, 0, Math.PI * 2); c.clip();
-    c.beginPath(); c.rect(cx - PITCH, cy - R, PITCH * 2, R * 2 - 50); c.rect(cx - 190, cy - 16, 380, 104); c.clip();
+    c.save(); c.beginPath(); c.arc(mx, my + DIAL.down, r - 18, 0, Math.PI * 2); c.clip();
+    c.beginPath(); c.rect(mx - PITCH, my - R, PITCH * 2, R * 2 - 50); c.rect(mx - 190, my - 16, 380, 104); c.clip();
     const flat = Math.hypot(fwd.x, fwd.z);
     if (flat > 0.05) for (let p = -85; p <= 85; p += 5) {
       const e = p / DEG, fx = fwd.x / flat, fz = fwd.z / flat;
@@ -700,11 +708,11 @@ export class Cockpit {
     // A small open diamond on each contact in view, the same ones as on the radar page
     for (const { pos: f } of this.wings) {
       const m = project(scaleTo(v3(f.x - s.pos.x, f.y - s.pos.y, f.z - s.pos.z)));
-      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.strokeStyle = MINT; c.lineWidth = 3; c.beginPath(); c.arc(m[0], m[1], 14, 0, 7); c.stroke(); }
+      if (m && Math.hypot(m[0] - mx, m[1] - my) < R - 10) { c.strokeStyle = MINT; c.lineWidth = 3; c.beginPath(); c.arc(m[0], m[1], 14, 0, 7); c.stroke(); }
     }
     for (const f of plain) {
       const m = project(scaleTo(v3(f.pos.x - s.pos.x, f.pos.y - s.pos.y, f.pos.z - s.pos.z)));
-      if (!m || Math.hypot(m[0] - cx, m[1] - cy) > R - 10) continue;
+      if (!m || Math.hypot(m[0] - mx, m[1] - my) > R - 10) continue;
       c.strokeStyle = hueOf(f); c.lineWidth = 3; c.beginPath();
       if (f.side === 'friend') { c.arc(m[0], m[1], 14, 0, 7); c.stroke(); continue; }
       c.moveTo(m[0], m[1] - 13); c.lineTo(m[0] + 13, m[1]); c.lineTo(m[0], m[1] + 13); c.lineTo(m[0] - 13, m[1]); c.closePath(); c.stroke();
@@ -714,7 +722,7 @@ export class Cockpit {
     if (mine) {
       const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine);
       c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textAlign = 'center';
-      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); c.fillText(about, m[0], m[1] - 62); }
+      if (m && Math.hypot(m[0] - mx, m[1] - my) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); c.fillText(about, m[0], m[1] - 62); }
       else {
         const a = Math.atan2(-dot(d, up), dot(d, right)), [x, y] = pointer(a);
         c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(20, 0); c.lineTo(-8, 12); c.lineTo(-8, -12); c.closePath(); c.stroke(); c.restore();
@@ -724,7 +732,7 @@ export class Cockpit {
     if (framed) {
       // Open bracket around the contact, with its range in kilometres.
       const d = v3(framed.pos.x - s.pos.x, framed.pos.y - s.pos.y, framed.pos.z - s.pos.z), mark = project(scaleTo(d));
-      if (mark && Math.hypot(mark[0] - cx, mark[1] - cy) < R - 10) {
+      if (mark && Math.hypot(mark[0] - mx, mark[1] - my) < R - 10) {
         const [x, y] = mark, old = 'mark' in framed ? framed.mark : undefined, small = ['DRONE', 'DECOY', 'JET'].includes(framed.name), k = Math.max(16, Math.min(small ? 34 : 70, (small ? 4 : 30) * FOCAL / len(d)));
         c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3;
         if (old) {
@@ -744,12 +752,12 @@ export class Cockpit {
       const ring = project(scaleTo(v3(land.target.x - s.pos.x, land.target.y - s.pos.y, land.target.z - s.pos.z)));
       if (ring) {
         // The nose rides high on approach, so the bars may go lower than the circle, down to the edge of the shield.
-        const x = clamp(ring[0], cx - 90, cx + 90), y = clamp(ring[1], cy - 78, cy + R + 40), heldX = x !== ring[0], heldY = y !== ring[1];
+        const x = clamp(ring[0], mx - 90, mx + 90), y = clamp(ring[1], my - 78, my + R + 40), heldX = x !== ring[0], heldY = y !== ring[1];
         c.lineWidth = 5;
         const bar = (on: boolean, off: boolean, x1: number, y1: number, x2: number, y2: number) => { c.strokeStyle = on ? MINT : AMBER; c.setLineDash(off ? [12, 8] : []); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
         // Each bar keeps its place along its own length, so only its own error moves it.
-        bar(lined, heldX, x, cy - 84, x, cy + R + 40);
-        bar(sloped, heldY, cx - PITCH, y, cx + PITCH, y);
+        bar(lined, heldX, x, my - 84, x, my + R + 40);
+        bar(sloped, heldY, mx - PITCH, y, mx + PITCH, y);
         c.setLineDash([]);
       }
       // Raw ILS: localizer below the middle, glideslope on the right. The diamonds show where the beam is.
@@ -762,7 +770,7 @@ export class Cockpit {
     } else if (!s.onGround) {
       const to = waypoints()[this.waypoint], ground = groundHeight(to.x, to.z);
       const mark = project(scaleTo(v3(to.x - s.pos.x, ground - s.pos.y, to.z - s.pos.z)));
-      if (mark && Math.hypot(mark[0] - cx, mark[1] - cy) < R - 20) {
+      if (mark && Math.hypot(mark[0] - mx, mark[1] - my) < R - 20) {
         c.strokeStyle = c.fillStyle = AMBER; c.lineWidth = 3;
         c.beginPath(); c.moveTo(mark[0] - 16, mark[1] + 10); c.lineTo(mark[0], mark[1] - 14); c.lineTo(mark[0] + 16, mark[1] + 10); c.closePath(); c.stroke();
         c.fillText(to.name, mark[0], mark[1] + 26);
@@ -974,7 +982,7 @@ export class Cockpit {
   private held = false;
   /** Ammunition, the lead circle for the cannon, and the missile seeker's ring. */
   private aim(c: CanvasRenderingContext2D, s: Flight, arms: Weapons, target: Fix | null, bomb: Vec3 & { time?: number } | null) {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
+    const [cx, cy] = layout.hud.center, [mx, my] = middleOfGlass(), R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.fillStyle = MINT;
     c.textAlign = 'left'; if (this.held) c.fillStyle = AMBER; g.text(this.held ? 'WPN OFF' : `GUN ${arms.rounds}`, cx - LINES, cy + 165); c.fillStyle = MINT;
     c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
@@ -990,7 +998,7 @@ export class Cockpit {
     const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
     const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
     const [x, y] = view(d), ahead = dot(d, fwd) > 0;
-    if (!ahead || Math.hypot(x - cx, y - cy) > R - 10) {
+    if (!ahead || Math.hypot(x - mx, y - my) > R - 10) {
       // Off the display: an arrowhead shows which way to turn.
       const a = Math.atan2(-dot(d, up), dot(d, right));
       c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = c.strokeStyle = good ? RED : AMBER; c.lineWidth = 3;
@@ -998,7 +1006,7 @@ export class Cockpit {
       c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.closePath(); if (target.mark && !good) c.stroke(); else c.fill(); c.restore();
       // The seeker sees further to the side than this display does.
       if (arms.locked || arms.close) { c.fillStyle = good ? RED : AMBER; c.textAlign = 'center'; g.text(word, cx, cy + 92); }
-    } else if (arms.close) { c.fillStyle = AMBER; c.textAlign = 'center'; g.text(word, x, y - 62);
+    } else if (arms.close) { c.fillStyle = AMBER; c.textAlign = 'center'; c.fillText(word, x, y - 62);
     } else if (arms.lock > 0) {
       c.strokeStyle = c.fillStyle = good ? RED : AMBER; c.lineWidth = 5;
       c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + arms.lock * Math.PI * 2); c.stroke();
@@ -1010,12 +1018,12 @@ export class Cockpit {
     const [lx, ly] = view(lead), size = clamp(FOCAL * Math.tan(arms.cone(range, mark.reach)), 14, 60);
     // The way it will fly until the rounds arrive, from the target to the rim of the circle. It bends as the target turns.
     if (Math.hypot(x - lx, y - ly) > size) {
-      c.save(); c.beginPath(); c.arc(cx, cy, R - 10, 0, 7); c.clip();
+      c.save(); c.beginPath(); c.arc(mx, my, R - 10, 0, 7); c.clip();
       c.strokeStyle = ready ? RED : MINT; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath();
       path.map(view).filter(([px, py]) => Math.hypot(px - lx, py - ly) > size).forEach(([px, py], i) => { if (i) c.lineTo(px, py); else c.moveTo(px, py); });
       c.stroke(); c.restore();
     }
-    if (Math.hypot(lx - cx, ly - cy) > R - 10) return;
+    if (Math.hypot(lx - mx, ly - my) > R - 10) return;
     c.strokeStyle = c.fillStyle = ready ? RED : MINT; c.lineWidth = 4; c.setLineDash(range < GUN.range ? [] : [8, 8]);
     c.beginPath(); c.arc(lx, ly, size, 0, 7); c.stroke(); c.setLineDash([]);
     c.beginPath(); c.arc(lx, ly, 3, 0, 7); c.fill();
@@ -1028,10 +1036,10 @@ export class Cockpit {
    * touches it when the bomb leaves, and what to do now in large letters.
    */
   private toss(c: CanvasRenderingContext2D, s: Flight, t: Throw) {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c), word = cue(t);
+    const [cx, cy] = layout.hud.center, [mx, my] = middleOfGlass(), R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c), word = cue(t);
     const at = (climb: number): [number, number] | null => { const d = v3(Math.sin(t.heading) * Math.cos(climb), Math.sin(climb), -Math.cos(t.heading) * Math.cos(climb)), z = dot(d, fwd); return z < 0.2 ? null : [cx + dot(d, right) * FOCAL / z, cy - dot(d, up) * FOCAL / z]; };
     const on = Math.abs(t.beside) < TOSS.miss, a = at(t.climb - 4 / DEG), b = at(t.climb + 9 / DEG), bar = at(t.climb + 8 / DEG * clamp((t.gap ?? 0) / 2000, 0, 1));
-    c.save(); c.beginPath(); c.arc(cx, cy, R - 10, 0, 7); c.clip();
+    c.save(); c.beginPath(); c.arc(mx, my, R - 10, 0, 7); c.clip();
     c.strokeStyle = on ? MINT : AMBER; c.lineWidth = 4;
     if (a && b) { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); }
     if (a && b && bar) {
@@ -1048,7 +1056,7 @@ export class Cockpit {
 
   /** Submarine hunt: what the helicopters still carry, the marker on the target, and the cross that marks a spot for them. */
   private drop(c: CanvasRenderingContext2D, s: Flight, o: NonNullable<CockpitState['sea']>, target: Fix | null) {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
+    const [cx, cy] = layout.hud.center, [mx, my] = middleOfGlass(), R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.textAlign = 'right';
     for (const [i, what, name] of [[0, 'buoy', 'BUOY'], [1, 'charge', 'CHG']] as const) {
       const on = o.store === what, text = `${name} ${o.left[what]}`, y = cy + 165 + i * 35;
@@ -1060,7 +1068,7 @@ export class Cockpit {
     if (s.onGround) return;
     const view = (p: Vec3): [number, number] | null => { const d = v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z), z = dot(d, fwd); return z < 1 ? null : [cx + dot(d, right) * FOCAL / z, cy - dot(d, up) * FOCAL / z]; };
     const t = target && view(target.pos);
-    if (target && (!t || Math.hypot(t[0] - cx, t[1] - cy) > R - 10)) {
+    if (target && (!t || Math.hypot(t[0] - mx, t[1] - my) > R - 10)) {
       const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), a = Math.atan2(-dot(d, up), dot(d, right));
       c.save(); c.translate(...pointer(a)); c.rotate(a); c.fillStyle = AMBER;
       c.beginPath(); c.moveTo(16, 0); c.lineTo(-8, 11); c.lineTo(-8, -11); c.fill(); c.restore();
@@ -1069,11 +1077,11 @@ export class Cockpit {
   }
   /** A cross on the ground or water, tied to the flight path. Red when it covers the target. */
   private cross(c: CanvasRenderingContext2D, s: Flight, at: Vec3, on: boolean | null, word = 'DROP') {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), d = v3(at.x - s.pos.x, at.y - s.pos.y, at.z - s.pos.z), z = dot(d, fwd);
+    const [cx, cy] = layout.hud.center, [mx, my] = middleOfGlass(), R = layout.hud.radius, { right, up, fwd } = axes(s.att), d = v3(at.x - s.pos.x, at.y - s.pos.y, at.z - s.pos.z), z = dot(d, fwd);
     if (z < 1) return;
     const px = cx + dot(d, right) * FOCAL / z, py = cy - dot(d, up) * FOCAL / z;
     // Below the display it waits at the lower edge, dashed.
-    const low = py > cy + R - 24, y = Math.min(py, cy + R - 24), x = clamp(px, cx - R + 30, cx + R - 30);
+    const low = py > my + R - 24, y = Math.min(py, my + R - 24), x = clamp(px, mx - R + 30, mx + R - 30);
     c.strokeStyle = c.fillStyle = on ? RED : MINT; c.lineWidth = 4; c.setLineDash(low ? [6, 6] : []);
     c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y - 14); c.moveTo(x - 16, y); c.lineTo(x + 16, y); c.moveTo(x, y - 14); c.lineTo(x, y + 14); c.stroke(); c.setLineDash([]);
     // On the left of the line, wherever it leans: the climb rate on the right is long in a dive, and the warnings are just above.

@@ -37,7 +37,7 @@ export function overSill(want: Vec3): Vec3 {
 }
 /** How far a target must cross over behind the jet before the pilot looks over the other shoulder. */
 const SWAP = 18 * DEG;
-const OWN = ['yaw', 'pitch', 'x', 'y', 'z'] as const;
+const OWN = ['yaw', 'pitch', 'roll', 'x', 'y', 'z'] as const;
 const KEYS = ['yaw', 'pitch', 'roll', 'drop', 'x', 'y', 'z', 'back'] as const;
 type Pose = Record<typeof KEYS[number], number>;
 /** How quickly the head moves: a quarter turn takes about a third of a second. */
@@ -88,8 +88,8 @@ export class Head {
   private glide = { yaw: 0, pitch: 0 };
   private held = false;
   /** How the player's own head is turned and leaned, when the camera follows it. It adds to everything else, and `wish` is where it goes. */
-  private own: Away = { yaw: 0, pitch: 0, x: 0, y: 0, z: 0 };
-  private drift: Away = { yaw: 0, pitch: 0, x: 0, y: 0, z: 0 };
+  private own: Required<Away> = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0 };
+  private drift: Required<Away> = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0 };
   private wish: Away | null = null;
   /** Move with the player's own head. Null lets the pilot's head glide back. */
   guide(to: Away | null) { this.wish = to; }
@@ -106,7 +106,7 @@ export class Head {
   private settle(dt: number) {
     if (!this.held) for (const k of ['yaw', 'pitch'] as const) [this.free[k], this.glide[k]] = spring(this.free[k], 0, this.glide[k], dt, 9);
     // Back to the middle it goes gently: the player may only have scratched an ear.
-    for (const k of OWN) [this.own[k], this.drift[k]] = spring(this.own[k], this.wish?.[k] ?? 0, this.drift[k], dt, this.wish ? 22 : 5);
+    for (const k of OWN) [this.own[k], this.drift[k]] = spring(this.own[k], this.wish?.[k] ?? 0, this.drift[k], dt, this.wish ? 15 : 5);
   }
   private get yaw() { return this.loose ? clamp(this.pose.yaw + this.free.yaw + this.own.yaw, -FAR, FAR) : this.pose.yaw; }
   private get pitch() { return clamp(this.pose.pitch + this.free.pitch + this.own.pitch, lowest(this.yaw), Math.PI / 2); }
@@ -152,7 +152,7 @@ export class Head {
   /** Looking straight ahead and not moving. */
   get resting() { const p = this.pose; return !this.held && !this.loose && OWN.every(k => this.own[k] === 0) && KEYS.every(k => p[k] === (k === 'drop' ? 1 : k === 'back' ? Number(this.back) : 0)); }
   get q(): Quat {
-    const { yaw, pitch } = this, { roll } = this.pose, [a, b, c] = [yaw / 2, pitch / 2, roll / 2];
+    const { yaw, pitch } = this, roll = this.pose.roll + this.own.roll, [a, b, c] = [yaw / 2, pitch / 2, roll / 2];
     const [sa, ca, sb, cb, sc, cc] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b), Math.sin(c), Math.cos(c)];
     return { x: ca * sb * cc + sa * cb * sc, y: sa * cb * cc - ca * sb * sc, z: ca * cb * sc - sa * sb * cc, w: ca * cb * cc + sa * sb * sc };
   }
