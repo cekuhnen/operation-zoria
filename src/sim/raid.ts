@@ -10,6 +10,7 @@ import { fighterAttitude } from './fighter';
 import { random } from './intercept';
 import type { Fix } from './intercept';
 import { Armed } from './armed';
+import { Memory, eyesOn } from './memory';
 import { sourceOf } from './radar';
 
 const DEG = 180 / Math.PI;
@@ -65,6 +66,7 @@ export class Raid extends Armed {
   private roll: () => number;
   private report: { pos: Vec3; vel: Vec3 }[] = [];
   private reportAge = Infinity;
+  private readonly memory = new Memory();
 
   constructor(readonly seed: number, load: Loadout = loadout(4), level: Level = 'pilot', counts?: [number, number], surprise = false) {
     super(load, LEVELS[level], 'drone');
@@ -143,17 +145,20 @@ export class Raid extends Armed {
   fix(s: Flight): Fix | null {
     const d = this.drones[this.selected];
     if (d.gone) return null;
-    if (len(v3(d.pos.x - s.pos.x, d.pos.y - s.pos.y, d.pos.z - s.pos.z)) < 1500) return { source: 'VISUAL', name: 'DRONE', pos: { ...d.pos }, vel: { ...d.vel } };
+    if (eyesOn(s, d.pos)) return { source: 'VISUAL', name: 'DRONE', pos: { ...d.pos }, vel: { ...d.vel } };
     const t = this.radar.tracks[d.id];
     return t ? { source: sourceOf(t), name: 'DRONE', pos: t.pos, vel: t.vel } : { source: 'GROUND', name: 'DRONE', ...this.report[d.id] };
   }
   others(s: Flight) {
     return this.drones.flatMap(d => {
       if (d.gone || d.id === this.selected) return [];
-      const near = len(v3(d.pos.x - s.pos.x, d.pos.y - s.pos.y, d.pos.z - s.pos.z)) < 1500, t = this.radar.tracks[d.id];
+      const near = eyesOn(s, d.pos), t = this.radar.tracks[d.id];
       return near ? [{ id: d.id, name: 'DRONE', pos: d.pos, vel: d.vel }] : t ? [{ ...t, id: d.id, name: 'DRONE' }] : [];
     });
   }
+
+  /** Drones that you have lost from sight. The chosen one is reported from the ground instead. */
+  get traces() { return this.drones.flatMap(d => d.gone || d.id === this.selected || this.memory.age(d.id, this.time) === 0 ? [] : this.memory.trace(d.id, 'DRONE', this.time, false) ?? []); }
 
   step(s: Flight, dt: number) {
     if (this.phase === 'done' || this.phase === 'failed') return;
@@ -174,6 +179,7 @@ export class Raid extends Armed {
     const alive = this.alive();
     this.radar.primary = this.selected;
     this.radar.step(s, alive.map(d => d && { pos: d.pos, vel: d.vel, range: RAID.radar, heat: 0.3 }), dt);
+    for (const d of this.drones) this.memory.note(d.id, d.gone ? 'gone' : eyesOn(s, d.pos) ? d.pos : this.radar.tracks[d.id]?.pos ?? null, this.time);
     for (const h of this.weapons.step(s, alive, this.selected, dt)) this.damage(h);
     this.surprise();
     if (this.drones[this.selected].gone && this.left) this.select(this.best(s));
