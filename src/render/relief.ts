@@ -7,8 +7,8 @@ import { Shape } from './shape';
 
 /** Points across the picture, and how many of them lie between two points of the model. */
 const N = 768, STEP = 3, M = N / STEP;
-/** Metres: the size of the relief, how far the coast stands out from the sea, and the Alps from the coast. */
-export const RELIEF = { size: 4.4, coast: 0.03, high: 0.2 };
+/** Metres: the size of the relief, how far the coast stands out from the sea, the Alps from the coast, and the width of the frame. */
+export const RELIEF = { size: 4.4, coast: 0.03, high: 0.2, rim: 0.135 };
 const soft = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 /** Even noise from 0 to 1. */
 function noise(x: number, y: number) {
@@ -110,10 +110,21 @@ export function europe() {
   const spot = (at: [number, number]) => { const [u, v] = project(at); return new THREE.Vector3((u - 0.5) * RELIEF.size, (0.5 - v) * RELIEF.size, height(Math.round(u * (N - 1)), Math.round(v * (N - 1)))); };
   return { mesh, spot };
 }
-/** The frame round it, in the same place. */
+/** The frame round it, in the same place: a steel angle bolted to the wall, and inside it a margin with letters and numbers to name a square by. */
 export function rim() {
-  const b = new Shape(), h = RELIEF.size / 2, w = 0.09;
-  for (const s of [-1, 1]) { b.box(s * (h + w), 0, w, -h - w * 2, h + w * 2, 0.1, 0x4a3a28); b.box(0, 0, h, s > 0 ? h : -h - w * 2, s > 0 ? h + w * 2 : -h, 0.1, 0x4a3a28); }
-  for (const x of [-1, 1]) for (const y of [-1, 1]) b.drum('z', [x * (h + w), y * (h + w), 0.1], 0, 0.012, 0.03, 0xb99a55, 16);
-  return solid(b.mesh());
+  const b = new Shape(), h = RELIEF.size / 2, out = h + RELIEF.rim, lip = 0.016, steel = 0x59636a, bolt = 0x7c8791;
+  for (const s of [-1, 1]) { b.box(s * (out - lip), -0.025, lip, -out, out, 0.075, steel, undefined, 0.004); b.box(0, -0.025, out - lip * 2, s > 0 ? out - lip * 2 : -out, s > 0 ? out : lip * 2 - out, 0.075, steel, undefined, 0.004); }
+  // Plates over the corners
+  for (const x of [-1, 1]) for (const y of [-1, 1]) { const q = out - 0.075; b.box(x * q, 0.053, 0.075, y * q - 0.075, y * q + 0.075, 0.004, steel, undefined, 0.003); for (const [i, j] of [[1, 1], [1, -1], [-1, 1]]) b.drum('z', [x * (q + i * 0.043), y * (q + j * 0.043), 0.057], 0, 0.009, 0.013, bolt, 6); }
+  const N = 2048, canvas = document.createElement('canvas'); canvas.width = canvas.height = N;
+  const c = canvas.getContext('2d')!, edge = RELIEF.rim / (out * 2) * N, cell = (N - edge * 2) / 8, mid = (edge + lip * 2 / (out * 2) * N) / 2;
+  c.fillStyle = '#2b3335'; c.fillRect(0, 0, N, N); c.clearRect(edge, edge, N - edge * 2, N - edge * 2);
+  c.strokeStyle = c.fillStyle = '#d5d3c4'; c.lineWidth = 3; c.strokeRect(edge - 3, edge - 3, N - edge * 2 + 6, N - edge * 2 + 6); c.font = 'bold 34px Menlo, Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let k = 0; k < 8; k++) for (const far of [false, true]) {
+    const at = edge + (k + 0.5) * cell, side = far ? N - mid : mid; c.fillText('ABCDEFGH'[k], at, side); c.fillText(String(k + 1), side, at);
+    if (k) { const line = edge + k * cell - 1.5, from = far ? N - edge : edge - 24; c.fillRect(line, from, 3, 24); c.fillRect(from, line, 24, 3); }
+  }
+  const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const margin = solid(new THREE.Mesh(new THREE.PlaneGeometry(out * 2, out * 2), new THREE.MeshStandardMaterial({ map, roughness: 0.7, alphaTest: 0.5 })), false); margin.position.z = 0.012;
+  const g = new THREE.Group(); g.add(solid(b.mesh()), margin); return g;
 }
