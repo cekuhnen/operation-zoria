@@ -14,6 +14,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   // Defence
   [/\b(P|p)ress H\b/g, 'tap FLARES CHAFF'], [/\bPress O for the jammer/g, 'Tap JAM for the jammer'], [/press B for the afterburner/g, 'slide the throttle to BURN'],
   // Power and brakes
+  [/press W to start it/g, 'slide the throttle up to start it'], [/Hold W to start the engine, until it runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL: the engine starts and runs up. It stays there when you let go'],
   [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],
   [/hold W for more power/g, 'more throttle'], [/W gives more power, S less/g, 'set your power with the throttle on the left'],
   [/Hold S for no power, and Space to brake/g, 'Throttle all the way down, and hold BRAKE'], [/hold S, and Space for the air brake/g, 'less throttle, and hold BRAKE'],

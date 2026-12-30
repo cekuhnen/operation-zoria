@@ -1,4 +1,4 @@
-import { GEAR_TIME, createFlight } from '../sim/flight';
+import { GEAR_TIME, createFlight, running, spool } from '../sim/flight';
 import { fromHeadingPitch, v3 } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { Sound } from './engine';
@@ -43,8 +43,9 @@ function frame(now: number) {
   $('power-now').textContent = `${power}%`; $('speed-now').textContent = `${Math.round(speed * 1.944)} knots`;
   flight.time += dt; down = Math.max(0, down - dt);
   const landed = down > 0, silent = on.has('silent');
-  flight.power += Math.max(-dt / 2, Math.min(dt / 2, (landed || silent ? 0 : power / 100) - flight.power));
-  flight.burning = on.has('burner') && !silent && !landed;
+  flight.spin = spool(flight.spin, !silent, 0, true, dt); flight.starting = !silent && flight.spin < 1;
+  flight.power += Math.max(-dt / 2, Math.min(dt / 2, (landed || !running(flight) ? 0 : power / 100) - flight.power));
+  flight.burning = on.has('burner') && running(flight) && !landed;
   flight.onGround = landed; flight.touchdown = sink;
   // The nose comes down a second and a half after the wheels.
   flight.att = fromHeadingPitch(0, landed ? Math.max(0, (down - 4.5) * 0.1) : 0.05);

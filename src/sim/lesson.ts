@@ -402,7 +402,7 @@ export class Lesson extends GroundFire {
       case 'heat': return this.shot.away ? 'Afterburner off. Press H for flares several times, and turn hard' : `Last, a heat seeker in ${soon} s. No tick warns you of those. Afterburner off, press H for flares several times, and turn hard`;
       case 'ask': return 'Press L to ask the tower for take-off, and wait for the answer';
       case 'call': return 'Press L to ask the tower for landing. Keep following the amber arrow';
-      case 'power': return 'Hold W until the engine runs at full power. It stays there when you let go';
+      case 'power': return s.spin < 1 && !s.starting ? 'Hold W to start the engine, until it runs at full power. It stays there when you let go' : 'Hold W until the engine runs at full power. It stays there when you let go';
       case 'lift': return len(s.vel) * KT < 140 ? 'Roll straight ahead; A and D steer. Your speed is on the left (KT): wait for 140' : `Now hold the ${pull} gently until the jet lifts off`;
       case 'gear': return s.onGround ? 'Take off again' : 'Press G to pull in the wheels';
       case 'climb': return `Climb to 2000 feet: tap the ${pull}. Your height is on the right (FT)`;

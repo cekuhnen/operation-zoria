@@ -1,5 +1,5 @@
 import type { Damage } from '../sim/damage';
-import { type Flight, fuelFlow } from '../sim/flight';
+import { type Flight, fuelFlow, running } from '../sim/flight';
 import { hardest, heft } from '../sim/burden';
 import { lowFuel } from '../sim/fuel';
 import { DEFENCE, type Jam } from '../sim/groundFire';
@@ -398,11 +398,11 @@ export class Pages {
 
   /** Your jet: what is broken, and how long the fuel lasts. */
   jet(c: CanvasRenderingContext2D, p: Box, o: PageState) {
-    const { s } = o, foot = p.y + p.h - TABS, y = foot - 74, flow = fuelFlow(s.power, s.burning) * 60 * +(s.fuel > 0), speed = len(s.vel), home = homeFuel(s.pos), low = lowFuel(s);
+    const { s } = o, foot = p.y + p.h - TABS, y = foot - 74, flow = fuelFlow(s.power, s.burning) * 60 * +running(s), speed = len(s.vel), home = homeFuel(s.pos), low = lowFuel(s);
     drawSystems(c, p.x, p.y + 20, p.w, y - 14, o.damage, s.time, o.mates);
     if (o.damage.fire !== null && o.damage.bottle) for (let x = p.x + 30; x < p.x + p.w; x += 40) this.spots.push({ x, y: y - 38, reach: 30, what: { extinguish: true }, chosen: false });
-    this.row(c, p, y, `FUEL ${Math.round(s.fuel / 10) * 10} KG`, flow ? `${Math.round(flow)}/MIN` : 'EMPTY', low ? RED : MINT, s.burning ? AMBER : MINT);
-    this.row(c, p, y + 22, `LASTS ${flow ? Math.floor(s.fuel / flow) : 0} MIN`, `HOME ${Math.round(home.distance / 1000)} KM`, low ? RED : MINT, MINT);
+    this.row(c, p, y, `FUEL ${Math.round(s.fuel / 10) * 10} KG`, flow ? `${Math.round(flow)}/MIN` : s.fuel > 0 ? 'ENGINE OFF' : 'EMPTY', low ? RED : MINT, s.burning ? AMBER : MINT);
+    this.row(c, p, y + 22, `LASTS ${flow ? Math.floor(s.fuel / flow) : s.fuel > 0 ? '--' : 0} MIN`, `HOME ${Math.round(home.distance / 1000)} KM`, low ? RED : MINT, MINT);
     this.row(c, p, y + 44, low ? 'GO HOME: FUEL' : `NEED ${Math.ceil(home.need / 50) * 50} KG`, `M ${(speed / soundSpeed(s.pos.y)).toFixed(2)}  ${s.g.toFixed(1)} G`, low ? RED : MINT, MINT);
   }
 }

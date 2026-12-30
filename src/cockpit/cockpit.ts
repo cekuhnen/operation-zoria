@@ -3,7 +3,7 @@ import { type Fault, Watch, blank } from './watch';
 import type { Trace } from '../sim/radarHunt';
 import { FOV, type View } from '../render/world';
 import { TANK, lowFuel } from '../sim/fuel';
-import { FLAP_SPEED, type Flight, axes, gearState, headingOf } from '../sim/flight';
+import { FLAP_SPEED, type Flight, axes, gearState, headingOf, running } from '../sim/flight';
 import { clamp, dot, len, rotate, v3, type Quat, type Vec3 } from '../sim/math';
 import { Damage } from '../sim/damage';
 import type { Jam } from '../sim/groundFire';
@@ -88,6 +88,9 @@ export function warnings(s: Flight): Warnings {
     gear: s.vel.y < 1 && (!s.gear || s.wheels < 1 && height < 60) && height < 250 && len(s.vel) < 110,
   };
 }
+
+/** What the display says about the engine. */
+export const powerWord = (s: Flight, throttle: number) => s.burning ? 'BURNER' : s.starting ? 'START' : running(s) ? `${Math.round(throttle * 100)}%` : 'OFF';
 
 export type GearLamp = 'green' | 'red' | 'amber' | 'dark';
 /**
@@ -1155,7 +1158,7 @@ export class Cockpit {
       } else {
         row(3, 'HEIGHT', `${this.height(s)} FT`);
         if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
-        row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+        row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
     } else {
     if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', waypoints()[this.waypoint].name, AMBER);
@@ -1166,7 +1169,7 @@ export class Cockpit {
     row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
     const speed = len(s.vel);
     if (land) row(5, 'LAND', speed > 90 ? 'TOO FAST' : speed < 66 ? 'TOO SLOW' : wheels === 'DOWN' ? 'SPEED OK' : 'GEAR!', speed > 90 || speed < 66 || wheels !== 'DOWN' ? AMBER : MINT);
-    else row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+    else row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
     }
 
     const px = x0 + w - 36, tall = p.h - 30, py = p.y + 15;
