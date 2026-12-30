@@ -298,7 +298,7 @@ export class Sortie {
       this.radio.say('GROUND', Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 10000 ? 'You are low on fuel. Land now' : `You have just enough fuel to get ${base === AIRFIELD ? 'home' : 'to the road'}. Come back now`, true, 30);
       this.note(s, `Only enough fuel left to get ${base === AIRFIELD ? 'home' : 'to the road'}`);
     }
-    this.listen(s, phase, left, hits);
+    this.listen(s, phase, left, hits, dt);
     this.surprise(twist);
     const rules = this.tower.broken.length;
     this.tower.step(s, dt);
@@ -345,7 +345,7 @@ export class Sortie {
     m.step(p.body, dt);
     this.link!.overhear();
     this.escort(p.body, dt);
-    this.listen(p.body, phase, 0, 0);
+    this.listen(p.body, phase, 0, 0, dt);
     this.surprise(twist);
     this.radio.step(dt);
     for (const text of m.log.slice(was)) this.note(p.body, text);
@@ -373,7 +373,7 @@ export class Sortie {
   private greeted = false;
   private warned = -1;
   /** Calls that follow from what just happened. */
-  private listen(s: Flight, phase: string, left: number, hits: number) {
+  private listen(s: Flight, phase: string, left: number, hits: number, dt: number) {
     const m = this.mission, ground = (t: string, urgent = false) => this.radio.say('GROUND', t, urgent, 60);
     if (!this.greeted && this.airborne) {
       this.greeted = true;
@@ -413,6 +413,12 @@ export class Sortie {
     if (m instanceof UnderFire && eyes) {
       const t = m.threat(s), n = m.missiles.reduce((a, x) => x.target === 0 && !x.spent ? Math.max(a, x.id) : a, -1);
       if (t && n > this.warned) { this.warned = n; this.radio.say(eyes.who.voice, `Missile on you, ${said(t)}`, true, 0); }
+    }
+    // A fighter behind you that you cannot see: Two says so if near enough, or else the ground.
+    const behind = m instanceof UnderFire && !this.watching ? m.behind(s, dt) : null;
+    if (behind) {
+      const near = eyes && Math.hypot(eyes.pos.x - s.pos.x, eyes.pos.y - s.pos.y, eyes.pos.z - s.pos.z) < 8000;
+      this.radio.say(near ? eyes.who.voice : 'GROUND', behind, true, 0);
     }
   }
 

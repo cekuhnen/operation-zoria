@@ -1,3 +1,4 @@
+import { inView } from './memory';
 import type { Flight } from './flight';
 import { lookThrough } from './lens';
 import { type Vec3, dot, len, v3 } from './math';
@@ -32,7 +33,7 @@ export class Identity {
     if (this.side === 'friend' || this.named || s.onGround) return null;
     const d = v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z), range = len(d) || 1, held = o.radar.tracks[i], k = IDENTITY;
     const heard = o.radar.emits && !!held && !held.ir, mine = heard && o.chosen;
-    this.near = range < k.eyes && clearLine(s.pos, t.pos) ? this.near + dt : 0;
+    this.near = range < k.eyes && inView(s, t.pos) && clearLine(s.pos, t.pos) ? this.near + dt : 0;
     if (this.near > k.glance) return 'eyes';
     this.asked = heard ? this.asked + dt : 0;
     if (this.asked > k.ask) { if (o.answers) return 'answer'; this.silent = true; }

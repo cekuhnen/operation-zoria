@@ -1,3 +1,4 @@
+import { Picture, type Planes, eyesOn } from './memory';
 import { type Burden, burden, heft } from './burden';
 import { type Flight, axes, createFlight } from './flight';
 import { loadout } from './loadout';
@@ -7,7 +8,7 @@ import { Escorts, hitsFighter } from './fighter';
 import type { Side } from './identity';
 import type { Look, Wingman } from './wingman';
 import { LEVELS, type Level } from './levels';
-import { Radar, clearLine, sourceOf } from './radar';
+import { Radar, clearLine } from './radar';
 import { REGIONS, type Region } from './terrain';
 
 export type Phase = 'find' | 'identify' | 'signal' | 'turning' | 'escort' | 'home' | 'done' | 'failed';
@@ -55,13 +56,13 @@ export class Intercept {
   private lastSide = 0;
   private sinceRock = 0;
   private wait: number;
-  private report!: Fix;
-  private reportAge = Infinity;
+  private readonly picture: Picture;
 
   private readonly load: Burden;
   constructor(readonly seed: number, readonly withFighters = false, pod = false, level: Level = 'pilot', place: Region['id'] = 'lofoten') {
     this.visitors = REGIONS[place].visitors ?? REGIONS.lofoten.visitors!;
     this.identifyTime = LEVELS[level].identify;
+    this.picture = new Picture(LEVELS[level]);
     this.load = burden(loadout(0, pod));
     this.identifyRange = pod ? RULES.podRange : RULES.identifyRange;
     const r = random(seed), bearing = (this.visitors.from + r() * 35) * Math.PI / 180;
@@ -69,7 +70,6 @@ export class Intercept {
     this.bomber = createBomber(pos, (bearing + Math.PI) % (Math.PI * 2), RULES.inbound);
     this.wait = 4 + r() * 5;
     this.escorts = withFighters ? new Escorts({ pos: this.bomber.pos, vel: bomberVelocity(this.bomber) }, LEVELS[level].gap, LEVELS[level].press) : null;
-    this.updateReport(0);
   }
 
   /** Let the other side fly on while the jet is still being loaded. */
@@ -80,35 +80,28 @@ export class Intercept {
       this.escorts?.step(parked, { pos: this.bomber.pos, vel: bomberVelocity(this.bomber) }, false, 1 / 60);
     }
     if (this.escorts) this.escorts.closest = Infinity;
-    this.updateReport(Infinity);
+    this.picture.tell(this.planes, this.time, true);
   }
 
   get known() { return this.identifiedAt > 0; }
   private get name() { return this.known ? 'TU-95' : 'UNKNOWN'; }
 
-  /** Ground radar passes on a position every ten seconds. */
-  private updateReport(dt: number) {
-    this.reportAge += dt;
-    if (this.reportAge < 10) return;
-    this.reportAge = 0;
-    this.report = { source: 'GROUND', name: '', pos: { ...this.bomber.pos }, vel: bomberVelocity(this.bomber) };
-  }
+  private get planes(): Planes { return [[0, { pos: this.bomber.pos, vel: bomberVelocity(this.bomber), size: 'bomber' }], ...(this.escorts?.pair ?? []).map((f, i) => [i + 1, { pos: f.pos, vel: f.vel, size: 'fighter' }] as const)]; }
 
-  /** The best information the pilot has: own eyes, then own radar, then the ground report. */
+  /** The best information the pilot has: own eyes, then own radar, then memory or the ground report, whichever is newer. */
   fix(s: Flight): Fix {
-    const b = this.bomber, d = len(v3(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z));
-    if (d < RULES.visualRange) return { source: 'VISUAL', name: this.name, pos: { ...b.pos }, vel: bomberVelocity(b) };
-    const t = this.radar.track;
-    return t ? { source: sourceOf(t), name: this.name, pos: t.pos, vel: t.vel } : { ...this.report, name: this.name };
+    const { side: _, ...f } = this.picture.fix(s, 0, this.planes[0][1]!, this.radar.track, { name: this.name, side: 'unknown' }, this.time);
+    return f;
   }
-
   /** Fighters the pilot can see or has on radar. */
   others(s: Flight): Other[] {
     return (this.escorts?.pair ?? []).flatMap((f, i) => {
-      const d = len(v3(f.pos.x - s.pos.x, f.pos.y - s.pos.y, f.pos.z - s.pos.z)), t = this.radar.tracks[i + 1];
-      return d < RULES.visualRange ? [{ pos: f.pos, vel: f.vel, name: 'SU-35' }] : t ? [{ pos: t.pos, vel: t.vel, name: 'FIGHTER' }] : [];
+      const t = this.radar.tracks[i + 1], sees = eyesOn(s, f.pos, 'fighter'), near = len(v3(f.pos.x - s.pos.x, f.pos.y - s.pos.y, f.pos.z - s.pos.z)) < RULES.visualRange, at = sees ? f : t;
+      return at ? [{ pos: at.pos, vel: at.vel, name: sees && near ? 'SU-35' : 'FIGHTER' }] : [];
     });
   }
+  /** Where those are that you do not see now, by the last report or from memory. */
+  get traces() { return this.planes.flatMap(([i, p]) => { const { side: _, ...t } = this.picture.trace(i, p!.size, { name: i ? 'FIGHTER' : this.name, side: 'unknown' }, this.time, !i) ?? { side: null }; return 'id' in t ? [t] : []; }); }
 
   /** Off the bomber's left wing, where its crew can see a signal. */
   inPosition(p: Vec3) {
@@ -122,11 +115,11 @@ export class Intercept {
     s.load = heft(this.load, 'gripen', s.fuel);
     const b = this.bomber;
     stepBomber(b, s.pos, dt);
-    this.updateReport(dt);
     const mover = { pos: b.pos, vel: bomberVelocity(b) };
     const leaving = b.wantSpeed === RULES.outbound;
     this.escorts?.step(s, mover, leaving, dt);
     this.radar.step(s, [{ ...mover, heat: 1.6 }, ...(this.escorts?.pair ?? [])], dt);
+    this.picture.step(s, this.planes, this.radar.tracks, this.time, dt);
     if (this.escorts?.pair.some(f => hitsFighter(f, s.pos))) { s.crashed = 'You collided with a fighter'; s.vel = v3(); return; }
     const range = len(v3(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z));
     this.closest = Math.min(this.closest, range);

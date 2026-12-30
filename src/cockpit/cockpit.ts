@@ -878,7 +878,7 @@ export class Cockpit {
       }
     }
     // A place to search is a circle already, so it gets no mark that looks like a target.
-    if (this.contact && !this.contact.mark && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }));
+    if (this.contact && !this.contact.mark && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }), 1, 0, this.contact.source === 'GROUND' && flies(this.contact));
     c.save(); c.translate(cx, cy); c.rotate(heading);
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -17); c.lineTo(11, 12); c.lineTo(0, 6); c.lineTo(-11, 12); c.fill(); c.restore();
     c.fillStyle = '#e9fff5'; c.textAlign = 'center';
@@ -909,7 +909,9 @@ export class Cockpit {
     }
     c.font = mono(16); c.textAlign = 'center';
     for (const t of m.traces) {
-      const [x, y] = at(t.pos.x, t.pos.z), hue = t.chosen ? RED : AMBER;
+      // The chosen one has its mark already while a report says where it is.
+      if (t.fade !== undefined && this.contacts.some(q => q.id === t.id)) continue;
+      const [x, y] = at(t.pos.x, t.pos.z), hue = t.side ? hueOf(t) : t.chosen ? RED : AMBER;
       c.globalAlpha = t.fade !== undefined ? 0.25 + 0.75 * t.fade : t.fixed || t.live ? 1 : clamp(1 - t.age / 300, 0.45, 1);
       c.strokeStyle = c.fillStyle = hue; c.lineWidth = t.chosen ? 4 : 3;
       if (t.reach * k > 12) { c.setLineDash(t.live ? [] : [6, 7]); c.beginPath(); t.shape.forEach((p, i) => { if (i) c.lineTo(...at(p.x, p.z)); else c.moveTo(...at(p.x, p.z)); }); c.closePath(); c.stroke(); c.globalAlpha *= 0.13; c.fill(); c.globalAlpha /= 0.13; c.setLineDash([]); }
@@ -1109,13 +1111,16 @@ export class Cockpit {
   }
 
   /** Things that move are arrows; things on the ground are squares. */
-  private blip(c: CanvasRenderingContext2D, x: number, y: number, f: { vel: Vec3 }, color: string, size = 1, turn = 0) {
-    if (len(f.vel) > 1) { this.arrow(c, x, y, Math.atan2(f.vel.x, -f.vel.z) - turn, color, size); return; }
+  private blip(c: CanvasRenderingContext2D, x: number, y: number, f: { vel: Vec3 }, color: string, size = 1, turn = 0, hollow = false) {
+    if (len(f.vel) > 1) { this.arrow(c, x, y, Math.atan2(f.vel.x, -f.vel.z) - turn, color, size, hollow); return; }
     c.strokeStyle = '#0b1a18'; c.lineWidth = 4; c.strokeRect(x - 8 * size, y - 8 * size, 16 * size, 16 * size); c.fillStyle = color; c.fillRect(x - 8 * size, y - 8 * size, 16 * size, 16 * size);
   }
-  private arrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number, color: string, size = 1) {
+  /** Hollow for what somebody reported a few seconds ago. */
+  private arrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number, color: string, size = 1, hollow = false) {
     c.save(); c.translate(x, y); c.rotate(angle); c.scale(size, size); c.fillStyle = color;
-    c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.strokeStyle = '#0b1a18'; c.lineWidth = 4; c.stroke(); c.fill(); c.restore();
+    c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.strokeStyle = '#0b1a18'; c.lineWidth = hollow ? 6 : 4; c.stroke();
+    if (hollow) { c.strokeStyle = color; c.lineWidth = 3; c.stroke(); } else c.fill();
+    c.restore();
   }
 
   /** Side-on slice of the ground ahead. Height and distance share one scale, so slopes, the jet's nose and the dashed flight path have their real angles. */

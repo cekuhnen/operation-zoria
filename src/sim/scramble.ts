@@ -38,6 +38,7 @@ export class Scramble extends Duel {
     b.vel = v3(vel.x, 12, vel.z);
     b.gone = '';
     if (this.fighters[this.lead].gone) this.lead = i;
+    this.refresh(Infinity);
   }
   /** One step of the mission that sent them. */
   run(s: Flight, dt: number) {
@@ -49,6 +50,8 @@ export class Scramble extends Duel {
     this.relay(s, dt);
     this.watch(s, dt);
     this.move(s, dt);
+    this.refresh(dt);
+    this.observe(s, dt);
     this.readType(s, dt);
     if (this.news) { this.host.news = this.news; this.news = ''; }
   }

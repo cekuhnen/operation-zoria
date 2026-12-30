@@ -102,6 +102,7 @@ class Migs extends Scramble {
         judged: new Set<number>(), knows: 0, felt: 0, across: 0, calm: 0, worked: 0,
       });
     });
+    this.refresh(Infinity);
   }
   /** Hurt and on its way home: it will not come back. */
   retire(s: Flight) {
@@ -157,25 +158,30 @@ export class Range extends GroundFire {
     return this.flying().flatMap((up, i) => up ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
   }
   private name(t: Fighter | Mark) { return 'plan' in t ? SIDES.foe : t.what === 'drone' ? 'DRONE' : t.what === 'bomber' ? 'TU-95' : BUILT[t.what].name; }
-  private inSight(s: Flight, t: { pos: Vec3 }) { return this.drill === 'drones' ? eyesOn(s, t.pos) : len(sub(t.pos, s.pos)) < (this.plan.sea ? 11000 : this.surface ? 8000 : 5000) && clearLine(s.pos, t.pos); }
+  /** Drones or bombers. The fighters have a picture of their own. */
+  private get airborne() { return !this.surface && this.drill !== 'fighters'; }
+  private inSight(s: Flight, t: { pos: Vec3 }) { return this.airborne ? eyesOn(s, t.pos, 'body' in t && t.body ? 'bomber' : 'drone') : len(sub(t.pos, s.pos)) < (this.plan.sea ? 11000 : 8000) && clearLine(s.pos, t.pos); }
   fix(s: Flight): Fix | null {
     const t = this.all[this.selected];
     if (!t || t.gone) return null;
+    if (this.drill === 'fighters') return { ...this.migs.locate(s, this.selected)!, name: this.name(t) };
     const who = { name: this.name(t), ...(this.surface ? {} : { side: 'hostile' as const }), ...('body' in t && t.body ? { reach: t.reach } : {}) }, held = this.radar.tracks[this.selected];
     if (!this.surface && held && !this.inSight(s, t)) return { source: sourceOf(held), ...who, pos: held.pos, vel: held.vel };
-    if (this.drill === 'drones' && !this.inSight(s, t)) { const old = this.memory.fix(this.selected, who.name, this.time); return old ? { ...old, side: 'hostile' } : { source: 'GROUND', ...who, ...this.report[this.selected] }; }
+    if (this.airborne && !this.inSight(s, t)) { const old = this.memory.fix(this.selected, who.name, this.time); return old ? { ...old, side: 'hostile' } : { source: 'GROUND', ...who, ...this.report[this.selected] }; }
     return { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', ...who, pos: { ...t.pos }, vel: { ...t.vel } };
   }
   others(s: Flight): Other[] {
+    if (this.drill === 'fighters') return this.migs.sighted(s, this.selected).map(o => ({ ...o, name: SIDES.foe }));
     return this.all.flatMap((t, id) => {
-      const at = this.drill !== 'drones' || this.inSight(s, t) ? t : this.radar.tracks[id];
+      const at = this.surface || this.inSight(s, t) ? t : this.radar.tracks[id];
       return t.gone || id === this.selected || !at ? [] : [{ id, name: this.name(t), ...(this.surface ? {} : { side: 'hostile' as const }), pos: at.pos, vel: at.vel }];
     });
   }
-  /** Drones that you have lost from sight, for the map. */
-  get traces() { return this.drill !== 'drones' ? [] : this.things.flatMap(t => t.gone || this.memory.age(t.id, this.time) === 0 ? [] : this.memory.trace(t.id, this.name(t), this.time, t.id === this.selected) ?? []); }
+  stalker(s: Flight) { return this.drill === 'fighters' ? this.migs.stalker(s) : null; }
+  /** Aircraft that you have lost from sight, for the map. */
+  get traces() { return this.drill === 'fighters' ? this.migs.traces.map(t => ({ ...t, name: SIDES.foe })) : this.surface ? [] : this.things.flatMap(t => t.gone || this.memory.age(t.id, this.time) === 0 ? [] : this.memory.trace(t.id, this.name(t), this.time, t.id === this.selected) ?? []); }
   private remember(s: Flight, dt: number) {
-    if (this.drill !== 'drones') return;
+    if (!this.airborne) return;
     for (const t of this.things) this.memory.note(t.id, t.gone ? 'gone' : this.inSight(s, t) ? t.pos : this.radar.tracks[t.id]?.pos ?? null, this.time);
     if ((this.reportAge += dt) >= RANGE.report) this.survey();
   }
@@ -336,6 +342,8 @@ export class Range extends GroundFire {
     this.supply(s);
     this.upkeep(s, dt);
     this.move(dt);
+    // Without a radio, the range writes it on the screen.
+    if (this.drill === 'fighters') this.news ||= this.behind(s, dt) ?? '';
     if (this.drill === 'fighters') { this.migs.run(s, dt); if (this.migs.retire(s)) { this.news = 'Damaged fighter driven off'; this.known--; } }
     this.defend(s, dt);
     this.gunners(s, dt);

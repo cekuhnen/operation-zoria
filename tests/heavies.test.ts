@@ -98,7 +98,7 @@ describe('the long night', () => {
   }, 60000);
   it('goes on without the radar station, but the ground sees less', () => {
     const m = new LongNight(2); m.places[1].hits = m.places[1].stands + 1;
-    expect(m.dark).toBe(true); wait(m, 6); const a = JSON.stringify(m['report'][m.first]); wait(m, 12); expect(JSON.stringify(m['report'][m.first])).toBe(a);
+    expect(m.dark).toBe(true); wait(m, 6); const a = JSON.stringify(m['picture'].place(m.first)); wait(m, 12); expect(JSON.stringify(m['picture'].place(m.first))).toBe(a);
     expect(m.phase).toBe('defend');
   });
   it('brings a third, better fighter for veterans only, and the briefing says how many', () => {

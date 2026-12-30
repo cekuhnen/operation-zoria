@@ -9,7 +9,6 @@ import type { Fix, Other } from './intercept';
 import type { Level } from './levels';
 import type { Loadout } from './loadout';
 import { type Vec3, clamp, len, scale, v3 } from './math';
-import { sourceOf } from './radar';
 import { Scramble } from './scramble';
 import { groundHeight } from './terrain';
 import { ROUND, escape, said } from './underFire';
@@ -403,17 +402,17 @@ export abstract class Shershen extends BorderRaid {
   }
   protected wound(h: Hit) { if (h.target >= this.targets.length) this.hunters.take(h); else super.wound(h); }
   fix(s: Flight): Fix | null {
-    const b = this.jet(this.selected), t = this.radar.tracks[this.selected];
+    const b = this.jet(this.selected);
     if (this.selected < 0 || !this.met && !this.picked) return !this.living.length || this.phase !== 'strike' ? null : { source: 'FLY TO', name: 'SHERSHEN', pos: { ...this.lead.pos }, vel: { ...this.lead.vel } };
     if (!b) return super.fix(s);
-    if (b.gone) return null;
-    const who = { name: this.hunters.title(b.id), side: 'hostile' as const }, sees = this.inSight(s, b as unknown as Mark);
-    return sees || !t ? { source: sees ? 'VISUAL' : 'GROUND', ...who, pos: { ...b.pos }, vel: { ...b.vel } } : { source: sourceOf(t), ...who, pos: t.pos, vel: t.vel };
+    return this.hunters.locate(s, b.id);
   }
+  get traces() { return this.hunters.traces; }
+  stalker(s: Flight) { return this.hunters.stalker(s); }
   others(s: Flight): Other[] {
-    const n = this.targets.length, up = this.living.filter(h => !h.safe), far = up.length > 1 && len(sub(this.lead.pos, s.pos)) > 6000;
+    const up = this.living.filter(h => !h.safe), far = up.length > 1 && len(sub(this.lead.pos, s.pos)) > 6000;
     return [...this.targets.filter(t => this.seen(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })),
-      ...this.hunters.up.filter(b => n + b.id !== this.selected).map(b => ({ id: n + b.id, name: this.hunters.title(b.id), side: 'hostile' as const, pos: b.pos, vel: b.vel })),
+      ...this.hunters.sighted(s, this.selected),
       ...(far ? [this.lead] : up).map((h, i) => ({ name: far ? `SHERSHEN ${up.length}x` : `SHERSHEN ${i + 1}`, type: 'MI-24', side: 'friend' as const, pos: h.pos, vel: h.vel }))];
   }
   watched(s: Flight) { return super.watched(s) ?? this.hunters.watched(s); }

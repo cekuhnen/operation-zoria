@@ -270,9 +270,9 @@ export class Rescue extends Flown {
     return super.fix(s);
   }
   others(s: Flight): Other[] {
-    const n = this.targets.length, h = this.helo;
+    const h = this.helo;
     return [...this.targets.filter(t => this.there(t) && !this.maybe(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
-      ...this.flown.filter(f => n + f.id !== this.selected).map(f => ({ id: n + f.id, name: this.called(f), side: 'hostile' as const, pos: f.pos, vel: f.vel })),
+      ...this.sighted(s),
       ...(h.lost ? [] : [{ name: 'LELEKA', side: 'friend' as const, pos: h.pos, vel: h.vel }]), ...(this.aboard ? [] : [{ name: 'PILOT', side: 'friend' as const, pos: this.pilot, vel: v3() }])];
   }
 

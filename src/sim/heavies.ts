@@ -1,3 +1,4 @@
+import { type Size, inView } from './memory';
 import type { Airframe } from './airframe';
 import { bomberAttitude, bomberVelocity, createBomber, type Bomber, hitsBomber, stepBomber } from './bomber';
 import { type Edge, clock, count } from './border';
@@ -120,6 +121,7 @@ export abstract class Heavies extends Joint {
   /** Has anybody reported this wave yet? */
   protected reported(wave: number) { return this.clock >= (this.told[wave] ?? 0); }
   shows(b: Fighter) { return this.reported(this.wardOf(b.id).wave); }
+  protected sizeOf(i: number): Size { return i < this.prize ? 'fighter' : i < this.first ? 'bomber' : 'drone'; }
   protected contact(i: number) {
     if (!this.bears) return super.contact(i);
     if (i < this.mate) { const b = this.fighters[i]; return b && this.shows(b) ? b : null; }
@@ -272,7 +274,7 @@ export abstract class Heavies extends Joint {
   private recognise(s: Flight) {
     for (const f of this.inbound) {
       if (f.what !== 'decoy' || f.known) continue;
-      const by = [s, ...this.flock].find(p => len(sub(p.pos, f.pos)) < K.tell && clearLine(p.pos, f.pos));
+      const by = [s, ...this.flock].find(p => len(sub(p.pos, f.pos)) < K.tell && (p !== s || inView(s, f.pos)) && clearLine(p.pos, f.pos));
       if (!by) continue;
       f.known = true;
       this.news = `${by === s ? 'That is' : `${this.flock.find(w => w === by)?.who.name} has seen`} a decoy. Let it fly`;
