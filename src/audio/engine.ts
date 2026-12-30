@@ -1,10 +1,10 @@
-import { type Flight, axes, running } from '../sim/flight';
+import { type Flight, SPOOL, axes, running } from '../sim/flight';
 import { clamp, len, smooth } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
 import { BURST, type Name, RATE } from './kit';
 import { CROWD, LOUD, OWN, SPEAKS, talking } from './radio';
-import { flameout, rushing, spoolGain, turning } from './starting';
+import { climb, flameout, rundown, rushing, spoolGain, swell, turning } from './starting';
 import { Theme } from './theme';
 
 const LOOPS = ['rumble', 'roar', 'whine', 'burner', 'air', 'buffet', 'roll', 'brake', 'pump'] as const satisfies readonly Name[];
@@ -182,7 +182,7 @@ export class Sound {
     this.run('roar', loud * air.gain * (0.05 + 0.3 * push + 0.12 * flame), (0.62 + 0.42 * power + 0.08 * flame) * air.rate * this.shift, settle);
     // Spools are heard best at low power: later the jet drowns them.
     this.run('whine', loud * whir.gain * (inside ? spoolGain(power) : 0.07 - 0.035 * power), (0.5 + 0.5 * power) * whir.rate * this.shift, settle);
-    this.run('burner', loud * 0.9 * flame, (0.92 + 0.08 * power) * this.shift, flame ? 0.05 : 0.16);
+    this.run('burner', loud * 0.9 * flame, (0.92 + 0.08 * power) * this.shift, settle);
   }
 
   private pod = 0;
@@ -272,15 +272,25 @@ export class Sound {
     o.connect(g); g.connect(this.nodes.master); o.start(t); o.stop(t + 0.05);
   }
 
+  /** How fast the spool is heard to turn, 1 at idle or more, how much of the flame is heard, and whose they are. */
+  private spool = 1;
+  private flame = 0;
+  private engineOf: Flight | null = null;
+  private follow(s: Flight, dt: number) {
+    if (this.engineOf !== s) { this.engineOf = s; this.spool = s.starting ? climb(s.spin) : s.spin; this.flame = s.burning ? 1 : 0; }
+    this.spool = s.spin >= 1 ? 1 : s.starting ? Math.max(this.spool, climb(s.spin)) : rundown(this.spool, s.onGround ? 0 : Math.min(s.spin, SPOOL.mill), dt);
+    this.flame = swell(this.flame, s.burning, dt);
+  }
+
   /** What was so a moment ago, to hear what changes. */
-  private was: { flight: Flight; ground: boolean; flame: boolean; crashed: boolean; speed: number; nose: boolean; running: boolean } | null = null;
+  private was: { flight: Flight; ground: boolean; crashed: boolean; speed: number; nose: boolean; running: boolean } | null = null;
   private landedAt = -Infinity;
   /** The main wheels are down after a flight, and the nose wheel is not yet. */
   private settling = false;
   private squeakAt = 0;
-  /** What happens once: wheels touch, the flame lights, the jet breaks. */
+  /** What happens once: wheels touch, the engine goes out, the jet breaks. */
   private moments(s: Flight, speed: number) {
-    const now = { flight: s, ground: s.onGround, flame: s.burning, crashed: !!s.crashed, speed, nose: s.onGround && axes(s.att).fwd.y < 0.012, running: running(s) }, was = this.was, t = this.ctx!.currentTime;
+    const now = { flight: s, ground: s.onGround, crashed: !!s.crashed, speed, nose: s.onGround && axes(s.att).fwd.y < 0.012, running: running(s) }, was = this.was, t = this.ctx!.currentTime;
     this.was = now;
     // Another flight has begun: nothing has happened in it yet.
     if (!was || was.flight !== s) { this.landedAt = -Infinity; this.settling = false; return; }
@@ -293,7 +303,6 @@ export class Sound {
       this.play('thump', { gain: 0.4 + 0.5 * hard, rate: 1.1 - 0.2 * hard });
     } else if (now.nose && !was.nose && was.ground && speed > 15) { this.play('thump', { gain: 0.3, rate: 1.15 }); if (this.settling) this.play(this.another('squeak'), { gain: 0.2, wait: 0.12 }); this.settling = false; }
     if (was.running && !now.running) this.play('flameout', { gain: flameout(s.power), via: 'frame' });
-    if (now.flame && !was.flame) this.play('light', { gain: 0.8, via: 'frame' });
   }
 
   update(s: Flight, /** The jet is on fire, or something else is wrong. */ warning: boolean | 'fire', paused: boolean, arms: { firing: boolean; lock: number } | null = null, missile = false, /** How far a radar has got with aiming at you, 0 to 1, or nothing if none sees you. */ radar: number | null = null, ear: Ear = { inside: true, metres: 0 }) {
@@ -311,8 +320,8 @@ export class Sound {
     const gone = clamp(t - this.heardFrom, 0.001, 0.2), going = (ear.metres - this.far) / gone;
     this.far = ear.metres; this.heardFrom = t;
     if (inside) this.shift = 1; else if (Math.abs(going) < 900) this.shift += (clamp(340 / (340 + Math.max(-200, going)), 0.6, 1.8) - this.shift) * Math.min(1, gone * 9);
-    // While it starts, the flame grows from the moment the fuel lights. A small turbine turns the spool until then, and lets go as the engine takes over.
-    this.engine(s.power, s.burning ? 1 : 0, ear, 1, s.spin < 1 ? 0.25 : 0.07, s.spin);
+    this.follow(s, paused ? 0 : gone);
+    this.engine(s.power, smooth(0, 1, this.flame), ear, 1, this.spool < 1 ? 0.25 : 0.07, this.spool);
 
     // What counts is how hard the air presses: fast and low is loud, fast and high is not.
     const press = Math.exp(-Math.max(s.pos.y, 0) / 9000) * (speed / 300) ** 2, near = inside ? 1 : 0.6 / (1 + Math.max(0, ear.metres - 30) / 60);
