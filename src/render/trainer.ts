@@ -227,7 +227,7 @@ function screen(b: Stuff, glow: Stuff) {
   const { z, wide, low, high } = TUBE, w = wide / 2, y = (low + high) / 2, h = (high - low) / 2;
   b.of('enamel', () => {
     b.box(0, z - 0.2, w + 0.05, low - 0.07, high + 0.06, 0.16, 0x3a4140, 0x454d4c, 0.02); for (const s of [-1, 1]) { b.box(s * (w + 0.025), z - 0.02, 0.035, low - 0.06, high + 0.055, 0.045, 0x2a302f, undefined, 0.012); b.box(0, z - 0.02, w + 0.06, y + s * (h + 0.022) - 0.034, y + s * (h + 0.022) + 0.034, 0.045, 0x2a302f, undefined, 0.012); b.box(s * 0.44, z - 0.2, 0.035, 0, low - 0.05, 0.05, FRAME); b.box(s * 0.44, z - 0.2, 0.05, 0, 0.04, 0.26, FRAME); }
-    b.box(0, z - 0.12, w - 0.08, high + 0.06, high + 0.23, 0.07, 0x2a302f, undefined, 0.015); b.box(0.72, z - 0.35, 0.13, 0, 0.42, 0.2, 0x8b908a, 0x989d96); for (let k = 0; k < 6; k++) b.box(0.72, z - 0.149, 0.09, 0.09 + k * 0.03, 0.1 + k * 0.03, 0.002, DARK, undefined, 0); glow.drum('z', [0.79, 0.36, z - 0.15], 0, 0.004, 0.008, 0x8ff0c4, 10);
+    b.box(0.72, z - 0.35, 0.13, 0, 0.42, 0.2, 0x8b908a, 0x989d96); for (let k = 0; k < 6; k++) b.box(0.72, z - 0.149, 0.09, 0.09 + k * 0.03, 0.1 + k * 0.03, 0.002, DARK, undefined, 0); glow.drum('z', [0.79, 0.36, z - 0.15], 0, 0.004, 0.008, 0x8ff0c4, 10);
   });
   b.of('rubber', () => line(b, [[0.3, low, z - 0.3], [0.42, low - 0.5, z - 0.34], [0.56, 0.45, z - 0.36], [0.72, 0.4, z - 0.33]], 0.011, 0x1b1e20));
 }
