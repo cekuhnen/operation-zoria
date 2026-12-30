@@ -6,6 +6,7 @@ import { clamp, len, norm, v3 } from '../src/sim/math';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Attacks without meeting Korp first. */ rush?: boolean; edge?: { jets?: number }; each?: (m: Four, s: Flight, run: Sortie) => void }
 /** A fair pilot with the real controls: meets Korp, comes in low, fires the radar hunters, then climbs and bombs. */
@@ -26,7 +27,7 @@ export function fly(seed: number, level: Level, o: How = {}) {
       const r = [...m.up].filter(t => flat(t) < 30000).sort((a, b) => flat(a) - flat(b))[0], arm = w.count('arm') > 0 && r && !hunting;
       if (arm && m.selected !== r.id) m.pick(r.id);
       else if (!arm && (m.targets[m.selected].what !== 'dump' || m.targets[m.selected].gone || m.enough(m.targets[m.selected]))) { const d = m.targets.filter(t => t.what === 'dump' && !t.gone && !m.enough(t)).sort((a, b) => flat(a) * (m.side[a.id] ? 3 : 1) - flat(b) * (m.side[b.id] ? 3 : 1))[0]; if (d) m.pick(d.id); }
-      if ((w.kind === 'arm') !== !!arm && w.has('arm')) m.switch();
+      if ((w.kind === 'arm') !== !!arm && w.has('arm')) swap(m);
     }
     const f = go ? m.fix(s) : null, goal = o.home ? v3(Math.sin(i / 2400) * 4000, 0, Math.cos(i / 2400) * 4000) : f ? f.pos : meet, to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z);
     if (run.wing && run.wing.order !== 'attack' && run.wing.missiles && !run.wing.hurt && go && Math.hypot(m.sites[0].x - s.pos.x, m.sites[0].z - s.pos.z) < 13000 && i % 120 === 0) run.order();
@@ -50,7 +51,7 @@ export function fly(seed: number, level: Level, o: How = {}) {
     c.burner = c.throttle >= 1 && len(s.vel) < 170;
     if (go && w.locked && w.missiles && i - fired > 90 && (m.targets[m.selected].what === 'dump' || w.kind === 'arm') && !m.enough(m.targets[m.selected])) { fired = i; m.launch(s); }
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60 };
 }

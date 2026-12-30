@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { own, release } from './release';
 import { PLACES, type Place } from '../screens/europe';
 import type { Table } from '../screens/map';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { develop, settle } from './film';
 import { solid } from './light';
@@ -74,7 +76,7 @@ function room() {
   const g = new THREE.Group(); g.add(solid(b.mesh()), glow.mesh(true));
   return g;
 }
-const painted = (w: number, h: number) => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { c: canvas.getContext('2d')!, map }; };
+const painted = (w: number, h: number) => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { c: canvas.getContext('2d')!, map }; };
 const picture = (map: THREE.Texture, w: number, h: number) => solid(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.9, map })), false);
 
 const EYE: [number, number, number] = [6.5, 2.4, 0.6], KINDS = { concrete: [0x7d837d, 0x838983, 0x787e78, 0x808680, 0x5a605b, 0x737973, 0x858b85], lino: [0x4b5250, 0x505755, 0x474e4c], metal: [STEEL], paper: [WHITE, 0xf1eee2, 0xb9a26a, 0x6d7f8c], plastic: [DARK, 0x2b2f31, 0x9ba19a, 0xbfc5bd, 0x9aa39c], paint: [YELLOW] };
@@ -96,6 +98,8 @@ export class OperationsRoom {
   /** Motion off. */
   still = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene); }
   constructor() {
     this.scene.background = new THREE.Color(0x101413);
     const wall = new THREE.Group(), model = europe(); wall.position.set(0, MAP, WALL + 0.1); wall.add(model.mesh, rim()); this.scene.add(room(), wall, this.table.group);
@@ -176,7 +180,7 @@ export class OperationsRoom {
   }
   /** Draw the map or the table. `free` is what the paper beside it leaves uncovered. */
   draw(r: THREE.WebGLRenderer, dt: number, at: 'map' | 'table', free: Free, sizes: { w: number; h: number }[]) {
-    this.time += dt; this.tick();
+    this.time += dt; this.tick(); for (const j of this.jets) j.model.wear(home());
     const goal = +(at === 'table'); this.walk = this.still ? goal : this.walk + Math.sign(goal - this.walk) * Math.min(Math.abs(goal - this.walk), dt / 0.7);
     const t = this.walk * this.walk * (3 - 2 * this.walk), a = frame(new THREE.Vector3(0.9, MAP - 0.1, 5.6), new THREE.Vector3(0.12, MAP - 0.08, WALL), this.stays, free, 0.9, 0.84), b = this.table.view({ ...free, top: 0.17, bottom: 1 }), mix = (p: number, q: number) => p + (q - p) * t;
     // Fit the signs as they will be when the camera has arrived.

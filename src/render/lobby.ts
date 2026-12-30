@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { release } from './release';
 import { Outdoors } from './outdoors';
 import { develop, echo } from './film';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { BOX, KIT, gear, helmet } from './locker';
 import { solid } from './light';
@@ -11,7 +13,7 @@ import { type Framing, type Free, frame, look } from './table';
 import { type Pen, FONT, sheet } from './sheet';
 import { CUT, TUBE, trainer } from './trainer';
 
-const DARK = 0x24282b, STEEL = 0x8a949b, OLIVE = 0x4e5839, WHITE = 0xdedbcf, LOCKER = 0x6f7c78, UPPER = 0xd9d9d2, DADO = 0x647a74, NAVY = 0x27364a, RED = 0xa8281c, BLUE = 0x2f6fc4, YELLOW = 0xe2b71f;
+const SHELL = 0x4a5140, DARK = 0x24282b, STEEL = 0x8a949b, OLIVE = 0x4e5839, WHITE = 0xdedbcf, LOCKER = 0x6f7c78, UPPER = 0xd9d9d2, DADO = 0x647a74, NAVY = 0x27364a, RED = 0xa8281c, BLUE = 0x2f6fc4, YELLOW = 0xe2b71f;
 /** An alert building on the base: blockwork in two colours under a cast roof with its pipes and ducts in the open. */
 const WALL = -4.2, SIDE = 5.2, ROOF = 3.05, NEAR = 6.5, RAIL = 1.16, DEEP = 0.34, DOOR = { half: 0.46, high: 2.08 };
 const PANE = { left: -0.95, right: 1.25, low: 1.1, high: 2.3 };
@@ -20,9 +22,15 @@ const LEFT_DOOR = -4.0, RIGHT_DOOR = 2.0, LAMPS: [number, number][] = [[-2.3, -1
 const SIM = { x: 2.88, z: -2.05, turn: -0.98 };
 const SET = { x: -1.6, y: 1.72, wide: 0.86, high: 0.49, z: WALL + 0.17 };
 
+/** The manual: a tablet in a rugged case that leans back on its stand. `glass` is its screen, seen from the foot of the case. */
+const TABLET = { x: -1.36, y: 0.742, z: -0.98, turn: 0.42, wide: 0.33, high: 0.226, thick: 0.024, lean: 0.36, front: 0.075, glass: { wide: 0.296, low: 0.02, high: 0.213 } };
+
+/** The mug that still steams. */
+const MUG = { x: -0.96, z: -1.28 };
+
 /** What you can choose in the room. */
-export type Spot = 'pilots' | 'europe' | 'school' | 'film' | 'help';
-export const SPOTS: Spot[] = ['pilots', 'europe', 'school', 'film', 'help'];
+export type Spot = 'pilots' | 'europe' | 'school' | 'film' | 'help' | 'manual';
+export const SPOTS: Spot[] = ['pilots', 'europe', 'school', 'film', 'help', 'manual'];
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
@@ -135,11 +143,24 @@ function furniture(b: Stuff, glow: Stuff) {
   // The table: grey laminate with a dark edge on a steel frame, and on it the work of the watch
   const tx = -1.55, tz = -1.1, top = 0.742; b.of('plastic', () => { b.box(tx, tz, 0.72, top - 0.026, top, 0.42, 0x9ba19a, undefined, 0.004); b.box(tx, tz, 0.7215, top - 0.024, top - 0.003, 0.4215, DARK, undefined, 0); });
   b.of('enamel', () => { for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(tx + s * 0.66, tz + q * 0.36, 0.018, 0.02, top - 0.026, 0.018, 0x3b4144, undefined, 0.003); b.drum('y', [tx + s * 0.66, 0, tz + q * 0.36], 0, 0.02, 0.022, 0x1b1d1f, 14); } for (const q of [-1, 1]) b.box(tx, tz + q * 0.36, 0.64, top - 0.07, top - 0.03, 0.012, 0x3b4144, undefined, 0.002); for (const s of [-1, 1]) b.box(tx + s * 0.66, tz, 0.012, top - 0.07, top - 0.03, 0.34, 0x3b4144, undefined, 0.002); });
-  b.of('enamel', () => { b.lathe('y', [-1.36, top, -0.92], [[0, 0], [0, 0.039], [0.08, 0.041, 0x27404f], [0.083, 0.04], [0.08, 0.037, 0xd4d2c6], [0.066, 0.036, 0x22140c], [0.065, 0]], 0x35566b, 28); for (let k = 0; k < 8; k++) { const a = (t: number): P => [-1.319 + Math.sin(t / 8 * Math.PI) * 0.026, top + 0.016 + t * 0.0062, -0.92]; b.rod(a(k), a(k + 1), 0.0045, 0x35566b, 8); } b.lathe('y', [-2.1, top, -1.32], [[0, 0], [0, 0.039], [0.08, 0.041, 0x27404f], [0.083, 0.04], [0.08, 0.037, 0xd4d2c6], [0.02, 0.036, 0x3a281a], [0.019, 0]], 0xd8d5c9, 28); });
+  b.of('enamel', () => { b.lathe('y', [MUG.x, top, MUG.z], [[0, 0], [0, 0.039], [0.08, 0.041, 0x27404f], [0.083, 0.04], [0.08, 0.037, 0xd4d2c6], [0.066, 0.036, 0x22140c], [0.065, 0]], 0x35566b, 28); for (let k = 0; k < 8; k++) { const a = (t: number): P => [MUG.x + 0.041 + Math.sin(t / 8 * Math.PI) * 0.026, top + 0.016 + t * 0.0062, MUG.z]; b.rod(a(k), a(k + 1), 0.0045, 0x35566b, 8); } b.lathe('y', [-2.1, top, -1.32], [[0, 0], [0, 0.039], [0.08, 0.041, 0x27404f], [0.083, 0.04], [0.08, 0.037, 0xd4d2c6], [0.02, 0.036, 0x3a281a], [0.019, 0]], 0xd8d5c9, 28); });
   // Log book, knee board with its strap, pencils, and a radio in its stand
-  b.through(placed(-1.98, top, -0.9, 0, 0.24), () => { b.of('vinyl', () => b.box(0, 0, 0.115, 0, 0.004, 0.155, 0x23382e, undefined, 0)); b.of('paper', () => { b.box(-0.055, 0, 0.052, 0.004, 0.014, 0.146, 0xe6e1cf, undefined, 0.002); b.box(0.055, 0, 0.052, 0.004, 0.012, 0.146, 0xe6e1cf, undefined, 0.002); for (let k = 0; k < 14; k++) for (const [q, h] of [[-0.055, 0.0142], [0.055, 0.0122]]) b.box(q - (k * 7 % 5) * 0.002, -0.125 + k * 0.019, 0.042 - (k * 7 % 5) * 0.003, h, h + 0.0003, 0.0011, 0x4b586b, undefined, 0); }); b.of('plastic', () => b.rod([0.02, 0.018, 0.05], [0.09, 0.016, -0.06], 0.0042, 0x1d2f4a, 10)); });
-  b.through(placed(-1.22, top, -1.3, 0, -0.3), () => { b.of('metal', () => { b.box(0, 0, 0.07, 0, 0.004, 0.11, 0x7f8788, undefined, 0); b.box(0, -0.098, 0.035, 0.004, 0.016, 0.01, 0xaab0b1, undefined, 0.003); }); b.of('paper', () => { b.box(0, 0.006, 0.062, 0.004, 0.0065, 0.095, 0xe9e5d6, undefined, 0); for (let k = 0; k < 9; k++) b.box(-0.01, -0.065 + k * 0.018, 0.045, 0.0066, 0.0069, 0.001, 0x55585a, undefined, 0); }); b.of('cloth', () => b.box(0.11, 0.0, 0.05, 0, 0.004, 0.016, 0x2f3530, undefined, 0)); });
-  b.of('plastic', () => { const rx = -0.95, rz = -1.36; b.box(rx, rz, 0.04, top, top + 0.03, 0.035, 0x1d2022, undefined, 0.006); b.box(rx, rz, 0.027, top + 0.02, top + 0.15, 0.018, 0x262a2c, undefined, 0.006); b.rod([rx + 0.014, top + 0.15, rz], [rx + 0.014, top + 0.29, rz], 0.005, 0x17191a, 10); b.drum('y', [rx - 0.012, top + 0.15, rz], 0, 0.014, 0.007, 0x17191a, 14); for (let k = 0; k < 5; k++) b.box(rx, rz + 0.0185, 0.018, top + 0.05 + k * 0.009, top + 0.053 + k * 0.009, 0.0008, 0x0f1112, undefined, 0); }); glow.drum('y', [-0.97, top + 0.03, -1.335], 0, 0.002, 0.003, 0x58d38a, 10);
+  b.through(placed(-2.03, top, -0.9, 0, 0.24), () => { b.of('vinyl', () => b.box(0, 0, 0.115, 0, 0.004, 0.155, 0x23382e, undefined, 0)); b.of('paper', () => { b.box(-0.055, 0, 0.052, 0.004, 0.014, 0.146, 0xe6e1cf, undefined, 0.002); b.box(0.055, 0, 0.052, 0.004, 0.012, 0.146, 0xe6e1cf, undefined, 0.002); for (let k = 0; k < 14; k++) for (const [q, h] of [[-0.055, 0.0142], [0.055, 0.0122]]) b.box(q - (k * 7 % 5) * 0.002, -0.125 + k * 0.019, 0.042 - (k * 7 % 5) * 0.003, h, h + 0.0003, 0.0011, 0x4b586b, undefined, 0); }); b.of('plastic', () => b.rod([0.02, 0.018, 0.05], [0.09, 0.016, -0.06], 0.0042, 0x1d2f4a, 10)); });
+  b.through(placed(-0.99, top, -0.87, 0, -0.35), () => { b.of('metal', () => { b.box(0, 0, 0.07, 0, 0.004, 0.11, 0x7f8788, undefined, 0); b.box(0, -0.098, 0.035, 0.004, 0.016, 0.01, 0xaab0b1, undefined, 0.003); }); b.of('paper', () => { b.box(0, 0.006, 0.062, 0.004, 0.0065, 0.095, 0xe9e5d6, undefined, 0); for (let k = 0; k < 9; k++) b.box(-0.01, -0.065 + k * 0.018, 0.045, 0.0066, 0.0069, 0.001, 0x55585a, undefined, 0); }); b.of('cloth', () => b.box(0.11, 0.0, 0.05, 0, 0.004, 0.016, 0x2f3530, undefined, 0)); });
+  b.of('plastic', () => { const rx = -1.68, rz = -1.4; b.box(rx, rz, 0.04, top, top + 0.03, 0.035, 0x1d2022, undefined, 0.006); b.box(rx, rz, 0.027, top + 0.02, top + 0.15, 0.018, 0x262a2c, undefined, 0.006); b.rod([rx + 0.014, top + 0.15, rz], [rx + 0.014, top + 0.29, rz], 0.005, 0x17191a, 10); b.drum('y', [rx - 0.012, top + 0.15, rz], 0, 0.014, 0.007, 0x17191a, 14); for (let k = 0; k < 5; k++) b.box(rx, rz + 0.0185, 0.018, top + 0.05 + k * 0.009, top + 0.053 + k * 0.009, 0.0008, 0x0f1112, undefined, 0); }); glow.drum('y', [-1.7, top + 0.03, -1.375], 0, 0.002, 0.003, 0x58d38a, 10);
+  // The tablet with the pilot manual: a hard shell, rubber on its corners, a frame round the glass, and a steel stand behind
+  b.through(placed(TABLET.x, TABLET.y, TABLET.z, 0, TABLET.turn), () => {
+    const { wide, high, thick, lean, front, glass } = TABLET, w = wide / 2, lift = thick * Math.sin(lean), far = front - 0.15 * Math.sin(lean) - 0.085;
+    b.through(placed(0, lift, front, -lean), () => {
+      b.of('plastic', () => { b.box(0, -thick / 2, w, 0, high, thick / 2, SHELL, undefined, 0.004); for (const s of [-1, 1]) b.box(s * (glass.wide / 2 + 0.0012), 0.0008, 0.0012, glass.low - 0.0024, glass.high + 0.0024, 0.0016, 0x111416, undefined, 0); for (const y of [glass.low - 0.0024, glass.high]) b.box(0, 0.0008, glass.wide / 2, y, y + 0.0024, 0.0016, 0x111416, undefined, 0); });
+      b.of('rubber', () => { for (const s of [-1, 1]) for (const top of [0, 1]) { const y = top ? high : 0, q = top ? -1 : 1, edge = (a: number, c: number): [number, number] => [Math.min(y + q * a, y + q * c), Math.max(y + q * a, y + q * c)]; b.box(s * (w - 0.004), -thick / 2, 0.008, ...edge(-0.004, 0.046), thick / 2 + 0.004, 0x1b1e1f, undefined, 0.003); b.box(s * (w - 0.021), -thick / 2, 0.025, ...edge(-0.004, 0.0055), thick / 2 + 0.004, 0x1b1e1f, undefined, 0.003); }
+        for (const s of [-1, 1]) for (const top of [0, 1]) for (let k = 0; k < 5; k++) { const y = 0.014 + k * 0.006, at = top ? high - y : y; b.box(s * (w - 0.004), 0.0045, 0.0055, at - 0.0012, at + 0.0012, 0.0012, 0x2b2f31, undefined, 0.0006); }
+        for (let k = 0; k < 4; k++) b.box(-0.03 + k * 0.02, 0.0012, 0.0062, 0.0062, 0.0128, 0.0014, 0x15181a, undefined, 0.0008); });
+      b.of('metal', () => { for (const s of [-1, 1]) for (const y of [0.066, high - 0.066]) b.drum('z', [s * (w - 0.0075), y, 0], 0, 0.0014, 0.0032, 0x7f8686, 18); });
+      b.of('plastic', () => { for (const s of [-1, 1]) for (const y of [0.066, high - 0.066]) b.box(s * (w - 0.0075), 0.0015, 0.0022, y - 0.0004, y + 0.0004, 0.0002, 0x24282b, undefined, 0); });
+    });
+    b.of('metal', () => { const y = lift + 0.15 * Math.cos(lean), z = front - 0.15 * Math.sin(lean) - thick; for (const s of [-1, 1]) b.rod([s * 0.06, y, z], [s * 0.06, 0.003, far - thick], 0.003, 0x8b9294, 10); b.rod([-0.06, 0.003, far - thick], [0.06, 0.003, far - thick], 0.003, 0x8b9294, 10); });
+  });
   // A steel safe for the secret books under the screen: two doors, a combination lock and a lever, binders on top
   const sx = SET.x, sz = WALL + 0.24; b.of('enamel', () => { b.box(sx, sz, 0.43, 0.04, 1.06, 0.21, LOCKER, undefined, 0.006); b.box(sx, sz, 0.41, 0, 0.04, 0.19, DARK, undefined, 0); for (const s of [-1, 1]) { b.box(sx + s * 0.212, sz + 0.214, 0.206, 0.07, 1.03, 0.008, 0x76847f, undefined, 0.004); for (const y of [0.2, 0.86]) b.drum('y', [sx + s * 0.424, y, sz + 0.216], 0, 0.07, 0.009, 0x5f6a67, 12); } }); b.of('metal', () => { b.lathe('z', [sx + 0.08, 0.66, sz + 0.222], [[0, 0.036], [0.006, 0.036], [0.01, 0.026], [0.032, 0.024], [0.036, 0]], 0xa9afb0, 34); b.box(sx + 0.08, sz + 0.232, 0.013, 0.48, 0.58, 0.01, 0xa9afb0, undefined, 0.004); b.rod([sx + 0.08, 0.53, sz + 0.24], [sx + 0.08, 0.53, sz + 0.27], 0.009, 0xa9afb0, 12); b.box(sx + 0.05, sz + 0.27, 0.05, 0.518, 0.542, 0.008, 0xa9afb0, undefined, 0.005); });
   b.of('plastic', () => { for (let k = 0; k < 6; k++) { const x = sx - 0.36 + k * 0.074; b.box(x, sz - 0.02, 0.034, 1.06, 1.38, 0.14, [NAVY, NAVY, 0x7f1d14, 0x33403a, 0x33403a, NAVY][k], undefined, 0.003); b.box(x, sz + 0.1205, 0.024, 1.22, 1.33, 0.0008, 0xe6e1cf, undefined, 0); b.drum('z', [x, 1.12, sz + 0.12], 0, 0.0016, 0.012, DARK, 14); } });
@@ -183,6 +204,24 @@ const crest = (c: Pen, w: number, h: number) => {
 };
 /** Blocks of small print, as it looks from across a room. */
 const print = (c: Pen, x: number, y: number, wide: number, rows: number, step: number, seed = 1) => { for (let k = 0; k < rows; k++) { let at = x; const end = x + wide * (k % 5 === 4 ? 0.45 : 0.86 + 0.14 * ((k * 7 + seed) % 5) / 5); for (let n = 0; at < end; n++) { const l = step * (0.5 + ((n * 13 + k * 7 + seed * 5) % 9) * 0.22); c.fillRect(at, y + k * step, Math.min(l, end - at), step * 0.4); at += l + step * 0.4; } } };
+/** The start page of the manual, as the tablet shows it until you pick it up: chapters on the left, the jet beside them. */
+const start = (c: Pen, w: number, h: number) => {
+  c.fillStyle = '#0d1719'; c.fillRect(0, 0, w, h); c.fillStyle = '#132326'; c.fillRect(0, 0, w * 0.24, h);
+  for (let k = 0; k < 8; k++) { c.fillStyle = k ? '#1c3236' : '#ffb84d'; c.fillRect(w * 0.02, h * (0.06 + k * 0.105), w * 0.2, h * 0.08); c.fillStyle = k ? '#a9b8ae' : '#10201c'; c.fillRect(w * 0.035, h * (0.09 + k * 0.105), w * (0.08 + (k * 5 % 4) * 0.022), h * 0.02); }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb84d'; c.font = `bold ${h * 0.15}px ${FONT}`; c.fillText('PILOT', w * 0.62, h * 0.17); c.fillText('MANUAL', w * 0.62, h * 0.33);
+  side(c, w * 0.32, h * 0.66, w * 0.6, '#8fb3ac'); c.fillStyle = '#8ff0c4'; c.font = `bold ${h * 0.075}px ${FONT}`; c.fillText('JAS 39 E', w * 0.62, h * 0.87);
+};
+/** The front of its case after years on the flight line: paint gone along the edges, scratches, grime, and a strip of tape with its number. */
+const worn = (c: Pen, w: number, h: number) => {
+  const any = (k: number) => { const q = Math.sin(k * 127.1 + 11.7) * 43758.5453; return q - Math.floor(q); };
+  c.fillStyle = '#4a5140'; c.fillRect(0, 0, w, h);
+  for (let k = 0; k < 2600; k++) { c.fillStyle = k % 2 ? '#0000000f' : '#ffffff0b'; c.fillRect(any(k) * w, any(k + 0.3) * h, 2 + any(k + 0.6) * 9, 2 + any(k + 0.8) * 5); }
+  // The paint is rubbed thin along the edges, and chipped to the bare shell in a few places
+  for (let k = 0; k < 1500; k++) { const along = any(k + 1000), deep = any(k + 2000) ** 4 * h * 0.03, r = 0.8 + any(k + 3000) ** 3 * 4, flat = k % 4 < 2, [x, y] = [[along * w, deep], [along * w, h - deep], [deep, along * h], [w - deep, along * h]][k % 4], thin = Math.sin(along * 23 + k % 4) + Math.sin(along * 61); if (thin < 0.1) continue; c.fillStyle = k % 9 ? '#7d836c70' : '#a3a69690'; c.beginPath(); c.ellipse(x, y, r * (flat ? 2.6 : 0.8), r * (flat ? 0.8 : 2.6), 0, 0, 7); c.fill(); }
+  const dirt = c.createLinearGradient(0, h * 0.86, 0, h); dirt.addColorStop(0, '#1a181000'); dirt.addColorStop(1, '#1a181060'); c.fillStyle = dirt; c.fillRect(0, h * 0.86, w, h * 0.14);
+  for (let k = 0; k < 130; k++) { const x = any(k + 4000) * w, y = any(k + 5000) * h, a = any(k + 6000) * 3.2, l = 10 + any(k + 7000) ** 2 * 90; c.strokeStyle = k % 3 ? '#a4a89648' : '#15181570'; c.lineWidth = 0.8 + any(k + 8000) * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+  c.save(); c.translate(w * 0.76, h * 0.967); c.rotate(-0.012); c.fillStyle = '#d8d2b8'; c.fillRect(-w * 0.075, -h * 0.019, w * 0.15, h * 0.038); c.fillStyle = '#6b644a40'; c.fillRect(-w * 0.075, h * 0.011, w * 0.15, h * 0.008); c.fillStyle = '#23282a'; c.font = `bold ${h * 0.028}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ALERT 07', 0, h * 0.002); c.restore();
+};
 /** What a squadron pins up: the controls in the middle, large, and round them a weather chart, the roster, orders, and a photograph. */
 const notes = (c: Pen, w: number, h: number) => {
   c.fillStyle = '#8f7450'; c.fillRect(0, 0, w, h); for (let k = 0; k < 9000; k++) { c.fillStyle = ['#6f5637', '#a88b62', '#7c623f', '#b59a72'][k % 4] + '70'; c.fillRect((k * 7919) % w, (k * 104729 + k * k * 31) % h, 1.5 + k % 3, 1.5 + k % 2); }
@@ -234,7 +273,7 @@ function demo(c: Pen, w: number, h: number, t: number) {
 }
 
 /** Where each thing is, as the corners of a box round it. */
-const BOXES: Record<Exclude<Spot, 'school'>, [P, P]> = {
+const BOXES: Record<Exclude<Spot, 'school' | 'manual'>, [P, P]> = {
   pilots: [[LEFT_DOOR - 0.55, 0, WALL], [LEFT_DOOR + 0.55, 2.17, WALL + 0.06]], europe: [[RIGHT_DOOR - 0.55, 0, WALL], [RIGHT_DOOR + 0.55, 2.17, WALL + 0.06]],
   film: [[SET.x - SET.wide / 2, SET.y - SET.high / 2 - 0.02, SET.z], [SET.x + SET.wide / 2, SET.y + SET.high / 2, SET.z]], help: [[-3.31, 1.28, WALL + 0.04], [-2.19, 2.12, WALL + 0.04]],
 };
@@ -245,7 +284,7 @@ export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export class ReadyRoom {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.05, 400);
-  private sim = new THREE.Group(); private jet = new Gripen();
+  private sim = new THREE.Group(); private tablet = new THREE.Group(); private jet = new Gripen();
   private doors = { pilots: leaf('A 03  KIT'), europe: leaf('A 04  OPS') }; private swing = { pilots: 0, europe: 0 };
   private tube = sheet(TUBE.wide, TUBE.high - TUBE.low, 768, true, (c, w, h) => demo(c, w, h, 0.6)); private set = sheet(SET.wide, SET.high, 1024, true, dawn);
   private halo = new THREE.PointLight(0x9affd0, 0, 2.2, 1.8); private steam: THREE.Sprite[] = [];
@@ -256,9 +295,13 @@ export class ReadyRoom {
   still = false;
   /** What the hand or the keyboard points at. */
   over: Spot | null = null;
+  /** The window is small: the tablet comes so near that its case is out of the picture. */
+  close = false;
   /** The simulator calls for new players. */
   calling = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene, this.yard); }
   constructor() {
     this.sim.position.set(SIM.x, 0, SIM.z); this.sim.rotation.y = SIM.turn; this.tube.m.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.012);
     const sign = sheet(0.98, 0.13, 1024, true, (c, w, h) => { c.fillStyle = '#5a2c12'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffb84d'; c.fillRect(8, 8, w - 16, h - 16); c.fillStyle = '#3a1c0c'; c.font = `bold ${h * 0.66}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FLIGHT SIMULATOR', w / 2, h * 0.54); }); sign.m.position.set(0, TUBE.high + 0.145, TUBE.z - 0.045);
@@ -284,21 +327,28 @@ export class ReadyRoom {
       c.fillStyle = '#c4d3d2'; c.fillRect(0, 0, w, h); const land = (dx: number, hue: string) => { c.fillStyle = hue; c.beginPath(); c.moveTo(w, 0); for (let k = 0; k <= 160; k++) { const t = k / 160; c.lineTo(w * (0.58 + dx - 0.34 * t + 0.045 * Math.sin(t * 17) + 0.022 * Math.sin(t * 53 + 1) + 0.01 * Math.sin(t * 131)), h * t); } c.lineTo(w, h); c.fill(); }; land(-0.012, '#a9bfc0'); land(0, '#d9d5b4'); land(0.13, '#cdbf93'); land(0.24, '#b9a274');
       c.strokeStyle = '#51606080'; c.lineWidth = 1.5; for (let k = 1; k < 8; k++) { c.strokeRect(w * k / 8, -2, 0, h + 4); c.strokeRect(-2, h * k / 6, w + 4, 0); } c.strokeStyle = '#8a2f6a'; c.lineWidth = 3; for (const [x, y, q] of [[0.46, 0.4, 0.1], [0.3, 0.72, 0.075]]) { c.beginPath(); c.arc(w * x, h * y, w * q, 0, 7); c.stroke(); c.strokeRect(w * x - 9, h * y - 9, 18, 18); }
       c.strokeStyle = '#1d2f4a'; c.lineWidth = 4; c.beginPath(); for (const [x, y] of [[0.46, 0.4], [0.2, 0.28], [0.12, 0.52], [0.3, 0.72]]) c.lineTo(w * x, h * y); c.stroke(); c.fillStyle = '#3a4444'; for (let k = 0; k < 26; k++) c.fillRect(w * ((k * 37 % 90) / 100 + 0.04), h * ((k * 53 % 88) / 100 + 0.05), 26 + k * 7 % 34, 5); c.fillStyle = '#0000000c'; for (const x of [0.25, 0.5, 0.75]) { c.fillRect(w * x, 0, w * 0.125, h); c.fillStyle = '#ffffff14'; }
-    }); chart.m.material.color.setScalar(0.55); chart.m.rotation.set(-Math.PI / 2, 0, -0.1); chart.m.position.set(-1.6, 0.7434, -1.06);
+    }); chart.m.material.color.setScalar(0.55); chart.m.rotation.set(-Math.PI / 2, 0, -0.1); chart.m.position.set(-1.62, 0.7434, -1.03);
+    const { glass: pane } = TABLET, lit = sheet(pane.wide, pane.high - pane.low, 1024, true, start), shell = sheet(TABLET.wide - 0.01, TABLET.high - 0.01, 2048, false, worn, 0.7), stand = new THREE.Group(); lit.m.position.set(0, (pane.low + pane.high) / 2, 0.0012); shell.m.position.set(0, TABLET.high / 2, 0.0004);
+    this.tablet.position.set(0, TABLET.thick * Math.sin(TABLET.lean), TABLET.front); this.tablet.rotation.x = -TABLET.lean; this.tablet.add(shell.m, lit.m); stand.add(this.tablet); stand.position.set(TABLET.x, TABLET.y, TABLET.z); stand.rotation.y = TABLET.turn;
     // While the room lights itself, the evening sky stands in the window.
     this.sky.position.set((PANE.left + PANE.right) / 2, (PANE.low + PANE.high) / 2, WALL - DEEP + 0.02); const glass = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshStandardMaterial({ color: 0x8fa3a0, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false })); glass.position.copy(this.sky.position); glass.position.z += 0.02;
-    this.scene.add(room(), this.sim, this.set.m, board.m, badge.m, clocks.m, state.m, chart.m, kit, solid(lid.mesh()), this.sky, glass, this.seed); dress(this.scene, stuff, KIT, 'enamel');
-    this.sim.updateMatrixWorld(true);
+    this.scene.add(room(), this.sim, this.set.m, board.m, badge.m, clocks.m, state.m, chart.m, stand, kit, solid(lid.mesh()), this.sky, glass, this.seed); dress(this.scene, stuff, KIT, 'enamel');
+    this.sim.updateMatrixWorld(true); stand.updateMatrixWorld(true);
     this.walls = [-4.62, 5.15].flatMap(x => [0.12, 2.98].map(y => V(x, y, WALL)));
-    const box = ([a, b]: [P, P]) => [a[0], b[0]].flatMap(x => [a[1], b[1]].flatMap(y => [a[2], b[2]].map(z => V(x, y, z)))), inSim = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.sim.matrixWorld));
-    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.23, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
+    const box = ([a, b]: [P, P]) => [a[0], b[0]].flatMap(x => [a[1], b[1]].flatMap(y => [a[2], b[2]].map(z => V(x, y, z)))), inTablet = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.tablet.matrixWorld)), inSim = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.sim.matrixWorld));
+    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), manual: inTablet([-TABLET.wide / 2, 0, -TABLET.thick], [TABLET.wide / 2, TABLET.high, 0.004]), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.23, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
   }
   /** The glass of the simulator: its four corners. */
   private glass() { const { wide, low, high, z } = TUBE; return [-1, 1].flatMap(s => [low, high].map(y => V(s * wide / 2, y, z + 0.012).applyMatrix4(this.sim.matrixWorld))); }
+  /** The glass of the tablet: its four corners. */
+  private page() { const { wide, low, high } = TABLET.glass; return [-1, 1].flatMap(s => [low, high].map(y => V(s * wide / 2, y, 0.0012).applyMatrix4(this.tablet.matrixWorld))); }
   private framing(at: Spot | null, free: Free): Framing {
     const wide = frame(V(-0.35, 1.62, 5.4), V(-0.1, 1.5, WALL), this.walls, { ...free, bottom: 0.86 }, 0.99, 0.99); if (!at) return wide;
     if (at === 'school') { const y = (TUBE.low + TUBE.high) / 2, eye = V(0, y, 0.5), to = V(0, y, TUBE.z); return frame(eye.applyMatrix4(this.sim.matrixWorld), to.applyMatrix4(this.sim.matrixWorld), this.glass(), free, 0.93, 0.9); }
-    const to = this.corners[at].reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(8); return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'help' || at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
+    const to = this.corners[at].reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(8);
+    // The camera stops square before the tablet, so that its page lies flat on the glass. In a small window only the glass counts. `frame` measures with a slightly narrower lens, so 1.03 still leaves a margin.
+    if (at === 'manual') { const y = (TABLET.glass.low + TABLET.glass.high) / 2, m = this.tablet.matrixWorld; return frame(V(0, y, 0.95).applyMatrix4(m), V(0, y, 0).applyMatrix4(m), this.close ? this.page() : this.corners.manual, free, 1.03, 1.03); }
+    return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'help' || at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
   }
   /** Walk to something, or back into the room. */
   go(at: Spot | null, now = false) { if (this.at === at && !now) return; this.from = now || this.still ? null : this.seen; this.at = at; this.walk = this.from ? 0 : 1; }
@@ -307,18 +357,18 @@ export class ReadyRoom {
   private rect(points: THREE.Vector3[], c: THREE.Camera): Rect { const q = points.map(p => p.clone().project(c)), xs = q.map(p => (p.x + 1) / 2), ys = q.map(p => (1 - p.y) / 2); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; }
   /** Where the things are in the picture, from 0 to 1. */
   spots() { return SPOTS.map(k => this.rect(this.corners[k], this.camera)); }
-  /** Where the glass of the simulator will be once you sit before it. */
-  screen(free: Free) { const c = this.camera.clone(); look(c, this.framing('school', free)); c.updateMatrixWorld(); return this.rect(this.glass(), c); }
+  /** Where the glass of the simulator or of the tablet will be once you are there. */
+  screen(free: Free, of: 'school' | 'manual' = 'school') { const c = this.camera.clone(); look(c, this.framing(of, free)); c.updateMatrixWorld(); return this.rect(of === 'school' ? this.glass() : this.page(), c); }
 
   draw(r: THREE.WebGLRenderer, dt: number, free: Free) {
-    this.time += dt; this.walk = Math.min(1, this.walk + dt / 0.6);
+    this.time += dt; this.walk = Math.min(1, this.walk + dt / 0.6); this.jet.wear(home());
     const goal = this.framing(this.at, free), t = ease(this.walk), a = this.from, mix = (p: number, q: number) => p + (q - p) * t;
     const f = this.seen = a && t < 1 ? { at: a.at.clone().lerp(goal.at, t), to: a.to.clone().lerp(goal.to, t), k: mix(a.k, goal.k), x: mix(a.x, goal.x), y: mix(a.y, goal.y) } : goal;
-    look(this.camera, f, this.still || this.at === 'school' ? 0 : this.time);
+    look(this.camera, f, this.still || this.at === 'school' || this.at === 'manual' ? 0 : this.time);
     for (const k of ['pilots', 'europe'] as const) { const to = +(this.over === k || this.at === k); this.swing[k] = this.still ? to : this.swing[k] + (to - this.swing[k]) * (1 - Math.exp(-dt * 7)); this.doors[k].rotation.y = this.swing[k] * (this.at === k ? 1.25 : 0.55); }
     const clock = this.still ? 0.6 : this.time; if (!this.still && this.time - this.drawn > 0.066) { this.drawn = this.time; demo(this.tube.c, this.tube.w, this.tube.h, clock); this.tube.map.needsUpdate = true; }
     this.halo.intensity = (this.over === 'school' ? 0.9 : 0.4) + (this.calling && !this.still ? 0.3 * Math.sin(this.time * 3) : 0);
-    this.steam.forEach((s, k) => { const q = (clock * 0.22 + k / 5) % 1; s.position.set(-1.36 + 0.02 * Math.sin(q * 6 + k), 0.84 + q * 0.26, -0.92); s.scale.setScalar(0.04 + q * 0.1); s.material.opacity = 0.35 * Math.sin(q * Math.PI); });
+    this.steam.forEach((s, k) => { const q = (clock * 0.22 + k / 5) % 1; s.position.set(MUG.x + 0.02 * Math.sin(q * 6 + k), 0.84 + q * 0.26, MUG.z); s.scale.setScalar(0.04 + q * 0.1); s.material.opacity = 0.35 * Math.sin(q * Math.PI); });
     // The room lights itself once: twice over, so that the light has gone from wall to wall.
     if (!this.lit) { this.lit = true; this.sky.visible = true; const eye = V(...EYE); echo(r, this.scene, eye, 1); this.seed.intensity = 0; echo(r, this.scene, eye, 1.45); this.sky.visible = false; this.stir = 2; }
     // Shadows are drawn again only while a door moves.

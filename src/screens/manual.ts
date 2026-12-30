@@ -1,0 +1,43 @@
+/** The pilot manual in the ready room. Its pages are in manual.html, its pictures in public/manual. Both load when you first open it. */
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+let chapters: HTMLElement[] = [], open = 0;
+
+const tabs = () => [...$('manual-chapters').querySelectorAll('button')];
+/** Open a chapter at its top. */
+function turn(to: number) {
+  if (!chapters[to]) return;
+  open = to;
+  chapters.forEach((c, i) => { c.hidden = i !== to; });
+  tabs().forEach((b, i) => { if (i === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('manual-page').scrollTop = 0;
+  $<HTMLButtonElement>('manual-before').disabled = !to; $<HTMLButtonElement>('manual-next').disabled = to === chapters.length - 1;
+}
+/** Fill the tablet once. It opens again where you left it. */
+export async function showManual() {
+  if (chapters.length) return;
+  const page = $('manual-page');
+  page.textContent = 'Loading...';
+  try {
+    const { default: text } = await import('./manual.html?raw');
+    if (chapters.length) return;
+    const t = document.createElement('template'); t.innerHTML = text;
+    for (const i of t.content.querySelectorAll('img')) { i.loading = 'lazy'; i.src = import.meta.env.BASE_URL + i.getAttribute('src'); }
+    chapters = [...t.content.querySelectorAll('article')];
+    page.replaceChildren(t.content);
+    $('manual-chapters').replaceChildren(...chapters.map((c, i) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = c.dataset.title!; b.onclick = () => { turn(i); page.focus(); }; li.append(b); return li;
+    }));
+    turn(open);
+  } catch { page.textContent = 'The manual could not be loaded. Go back and open it again.'; }
+}
+export function setUpManual() {
+  // A button that has just been switched off would lose the keyboard, so the page takes it.
+  const step = (by: number) => { turn(open + by); $('manual-page').focus(); };
+  $('manual-before').onclick = () => step(-1); $('manual-next').onclick = () => step(1);
+  // Left and right turn the chapters; up and down move the page as in any text.
+  $('manual').addEventListener('keydown', e => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (by && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); step(by); }
+  });
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { own, release } from './release';
 import { develop, settle } from './film';
 import { solid } from './light';
 import { Stuff, type Table as Kinds, dress, matter } from './matter';
@@ -139,7 +140,7 @@ export function gear() {
 /** Sharp words on a small plate. */
 function plate(wide: number, high: number, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
   const canvas = document.createElement('canvas'), k = 2400; canvas.width = Math.round(wide * k); canvas.height = Math.round(high * k);
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshStandardMaterial({ roughness: 0.9, map }));
   const redo = (p = paint) => { p(canvas.getContext('2d')!, canvas.width, canvas.height); map.needsUpdate = true; };
   redo(); return { m, redo };
@@ -209,6 +210,8 @@ export class LockerRoom {
   private mine = -1; private x = 0; private back = 0; private time = 0; private all = new THREE.HemisphereLight(0xf6f4ee, 0x85857f, 1.35); private lit = false;
   /** Motion off. */
   still = false;
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene); }
   constructor() {
     this.scene.background = new THREE.Color(0x14120e);
     const lamp = new THREE.SpotLight(0xffe9cc, 3.3, 0, 0.85, 0.7, 0), fill = new THREE.SpotLight(0xbfd4e6, 1.1, 0, 0.9, 0.9, 0);

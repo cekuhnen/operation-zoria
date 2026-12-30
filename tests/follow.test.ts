@@ -93,7 +93,7 @@ describe('the view that follows a weapon', () => {
   it('follows a bomb from the jet to the ground, although nothing is left of it there', () => {
     const w = new Weapons(loadout(4), undefined, 'mk'), jet = createFlight('air'), f = new Follow();
     w.hang({ rails: [null, 'mk', null, null, null, null, null, null].slice(0, w.load.rails.length) as typeof w.load.rails, pod: false });
-    w.step(jet, [null], 0, DT); w.choose('mk', null);
+    w.step(jet, [null], 0, DT); w.choose('mk');
     expect(w.launch(jet, 0)).toBe(true);
     const m = f.next(w.flying)!, all: ReturnType<typeof burst>[] = [];
     expect(callIt(m)).toBe('bomb');

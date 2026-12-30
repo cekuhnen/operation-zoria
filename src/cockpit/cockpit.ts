@@ -1,8 +1,9 @@
 import { COVER, type Cover, ago } from '../sim/listening';
+import { type Fault, Watch, blank } from './watch';
 import type { Trace } from '../sim/radarHunt';
 import { FOV, type View } from '../render/world';
 import { TANK, lowFuel } from '../sim/fuel';
-import { FLAP_SPEED, type Flight, axes, gearState, headingOf } from '../sim/flight';
+import { FLAP_SPEED, type Flight, axes, gearState, headingOf, running } from '../sim/flight';
 import { clamp, dot, len, rotate, v3, type Quat, type Vec3 } from '../sim/math';
 import { Damage } from '../sim/damage';
 import type { Jam } from '../sim/groundFire';
@@ -87,6 +88,9 @@ export function warnings(s: Flight): Warnings {
     gear: s.vel.y < 1 && (!s.gear || s.wheels < 1 && height < 60) && height < 250 && len(s.vel) < 110,
   };
 }
+
+/** What the display says about the engine. */
+export const powerWord = (s: Flight, throttle: number) => s.burning ? 'BURNER' : s.starting ? 'START' : running(s) ? `${Math.round(throttle * 100)}%` : 'OFF';
 
 export type GearLamp = 'green' | 'red' | 'amber' | 'dark';
 /**
@@ -235,6 +239,21 @@ export class Cockpit {
     size(this.behind, on ? 960 : 1920, 1080);
     size(this.front, on ? 960 : 1920, 1080);
     size(this.panelCtx, on ? 480 : 1920, 1080 + MARGIN * 2);
+  }
+
+  /** Finds a display that has gone empty, as Safari may leave it when the memory for pictures runs out. */
+  readonly watch = new Watch();
+  private small: CanvasRenderingContext2D | null = null;
+  /** Look at the displays now and then, right after the picture on `screen` was drawn, and renew what is empty. Says what was found. */
+  tend(screen: HTMLCanvasElement, dt: number): Fault | null {
+    if (!this.seated || !this.watch.due(dt)) return null;
+    const c = this.small ??= Object.assign(document.createElement('canvas'), { width: 24, height: 12 }).getContext('2d', { willReadFrequently: true })!;
+    const empty = (from: HTMLCanvasElement, x = 0, y = 0, w = from.width, h = from.height) => { if (!w || !h) return true; c.clearRect(0, 0, 24, 12); c.drawImage(from, x, y, w, h, 0, 0, 24, 12); return blank(c.getImageData(0, 0, 24, 12).data); };
+    const at = this.room.onScreen(), { width: W, height: H } = screen;
+    const f = empty(this.map) ? 'map' : empty(this.room.main.c.canvas) ? 'display' : at && empty(screen, at.x * W, at.y * H, at.w * W, at.h * H) ? 'screen' : null;
+    if (f === 'map') { this.map.width = this.map.height = 0; this.map = drawMap(true); }
+    if (f) this.room.renew();
+    this.watch.saw(f); return f;
   }
 
   /** Call after the region changes. */
@@ -1127,7 +1146,7 @@ export class Cockpit {
     if (this.contact) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
-      row(0, t.mark ? 'MEMORY' : sourceWord(t.source), t.name, AMBER);
+      row(0, t.mark ? 'MEMORY' : sourceWord(t, s), t.name, AMBER);
       row(1, 'DIST', `${t.source === 'IR' || t.mark ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
       row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
       if (len(t.vel) > 1) {
@@ -1139,7 +1158,7 @@ export class Cockpit {
       } else {
         row(3, 'HEIGHT', `${this.height(s)} FT`);
         if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
-        row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+        row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
     } else {
     if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', waypoints()[this.waypoint].name, AMBER);
@@ -1150,7 +1169,7 @@ export class Cockpit {
     row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
     const speed = len(s.vel);
     if (land) row(5, 'LAND', speed > 90 ? 'TOO FAST' : speed < 66 ? 'TOO SLOW' : wheels === 'DOWN' ? 'SPEED OK' : 'GEAR!', speed > 90 || speed < 66 || wheels !== 'DOWN' ? AMBER : MINT);
-    else row(5, 'POWER', s.burning ? 'BURNER' : `${Math.round(throttle * 100)}%`, s.burning ? AMBER : MINT);
+    else row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
     }
 
     const px = x0 + w - 36, tall = p.h - 30, py = p.y + 15;

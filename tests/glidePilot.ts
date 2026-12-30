@@ -8,6 +8,7 @@ import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How { load?: string; two?: boolean; /** Seconds spent on the ground beyond the usual. */ late?: number; /** Stays over the airfield. */ home?: boolean; /** Goes straight for the bombers without meeting the F-16s. */ alone?: boolean; edge?: Edge; each?: (m: GlideHunt, s: Flight) => void }
@@ -39,7 +40,7 @@ export function glide(seed: number, level: Level, o: How = {}) {
         const to = sub(f.pos, s.pos), d = len(to), bomber = m.selected >= m.prize, t = Math.min(d / 900, 25), flat = Math.hypot(to.x, to.z);
         want = d < 1500 ? leadDirection(s, f) : norm(v3(to.x + f.vel.x * t, d > 12000 ? clamp(8500 - s.pos.y, -0.25 * flat, 0.25 * flat) : to.y, to.z + f.vel.z * t));
         c.burner = bomber || d > 9000 || c.burner;
-        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 4000 || !m.weapons.has('ir'))); q++) m.switch();
+        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 4000 || !m.weapons.has('ir'))); q++) swap(m);
         const flying = m.weapons.flying.filter(q => !q.spent && !q.wing && q.target === m.selected).length;
         if (m.weapons.locked && !m.weapons.long && m.weapons.missiles && flying < (bomber ? 1 : 2) && i - fired > 120 && !m.launch(s)) fired = i;
         m.weapons.trigger = d < 1100 && m.weapons.onTarget(s, f);
@@ -55,7 +56,7 @@ export function glide(seed: number, level: Level, o: How = {}) {
     c.roll = clamp(bank * 1.6, -1, 1);
     c.pitch = clamp(off * (Math.abs(bank) < 0.9 ? 2.2 : 0.2) * (y < 0 && off < 0.3 ? -0.5 : 1), -0.4, 0.8);
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
     o.each?.(m, s);
   }
   return { s, m, run, time: i / 60 };

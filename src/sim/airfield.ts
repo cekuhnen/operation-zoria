@@ -174,7 +174,7 @@ export class Airfield extends BorderRaid {
   protected alive(): (Target | null)[] { return [...super.alive(), ...this.scramble.fighters.map(b => b.gone ? null : b)]; }
   protected flying() { return [...super.flying(), ...this.scramble.fighters.map(b => !b.gone)]; }
   protected best(s: Flight) {
-    const foe = this.scramble.up.sort((a, b) => len(sub(a.pos, s.pos)) - len(sub(b.pos, s.pos)))[0];
+    const foe = this.scramble.up.sort((a, b) => this.effort(s, a.pos, this.targets.length + a.id) - this.effort(s, b.pos, this.targets.length + b.id))[0];
     return foe && this.phase === 'home' ? this.targets.length + foe.id : super.best(s);
   }
   fix(s: Flight): Fix | null {

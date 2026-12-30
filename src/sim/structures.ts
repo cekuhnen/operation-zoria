@@ -13,6 +13,7 @@ export interface Building extends Solid {
   /** A vehicle or a parked jet: how large its explosion is. */ bang?: number;
   /** Which of the parked jets it is. */ jet?: number;
   /** A real house from the map: which one. Below zero: one of the detailed town. */ home?: number;
+  /** The last damage came from something that fell on it, shot down by you or by somebody else. */ fell?: 'yours' | 'others';
 }
 /** One house of the map. Its outline is only worked out when something comes close. */
 export interface Home { key: number; name: string; pos: Vec3; /** From its middle to its furthest corner. */ wide: number; tall: number; heading: number; round: number; readonly blocks: Block[] }
@@ -21,6 +22,12 @@ export interface Town { near(x0: number, z0: number, size: number): Home[] }
 let town: Town | null = null;
 /** The houses of the region now loaded, or none. */
 export const useTown = (t: Town | null) => { town = t; };
+/** Points lost for each civilian building destroyed, each one damaged, each building of your own side destroyed, and each drone shot down over houses. */
+export const HOME_COST = 5, HARM_COST = 2, OWN_COST = 5, OVER_COST = 5;
+/** People live where at least so many homes stand within this many metres: about as far as a drone falls from its usual height. */
+export const LIVED = { homes: 5, reach: 300 };
+/** What a crash does to the building it hits, in cannon rounds: with the warhead still in it, or only foam and an engine. */
+const CRASHES = { warhead: 110, foam: 15 };
 const SQUARE = 250, /** No house is wider than this from its middle. */ WIDEST = 120;
 interface Square { all: { h: Home; b: Building }[]; top: number }
 
@@ -49,6 +56,7 @@ export class Structures implements Scenery {
   private fuses: { b: Building; wait: number }[] = [];
   private readonly town = town;
   private squares = new Map<string, Square>();
+  private cells = new Map<string, boolean>();
 
   constructor(private readonly holes: { patch(of: object): void }) {
     this.home();
@@ -139,17 +147,43 @@ export class Structures implements Scenery {
     if (this.town && Math.min(from.y, to.y) < groundHeight(to.x, to.z) + 150) for (const b of this.homes(Math.min(from.x, to.x), Math.max(from.x, to.x), Math.min(from.z, to.z), Math.max(from.z, to.z), Math.min(from.y, to.y))) reach(b);
     return best;
   }
-  /** A bomb, missile or rocket goes off. */
-  blast(pos: Vec3, size: number) {
+  /** Do people live below this point? */
+  lived(x: number, z: number): boolean {
+    if (!this.town) return false;
+    // Every 50 m is close enough, and each place is counted only once.
+    const i = Math.round(x / 50), j = Math.round(z / 50), key = `${i},${j}`, known = this.cells.get(key);
+    if (known !== undefined) return known;
+    const cx = i * 50, cz = j * 50, r = LIVED.reach, c = (v: number) => Math.floor(v / SQUARE);
+    let n = 0;
+    for (let a = c(cx - r); a <= c(cx + r); a++) for (let b = c(cz - r); b <= c(cz + r); b++) for (const { h } of this.square(a, b).all) if (h.name !== 'shed' && h.name !== 'barn' && Math.hypot(h.pos.x - cx, h.pos.z - cz) < r) n++;
+    this.cells.set(key, n >= LIVED.homes);
+    return n >= LIVED.homes;
+  }
+  /** Seconds until something that flies straight on has no homes below it any more: 0 if there are none now, Infinity if it takes over a minute. */
+  homesFor(pos: Vec3, vel: Vec3) {
+    for (let t = 0; t <= 60; t++) if (!this.lived(pos.x + vel.x * t, pos.z + vel.z * t)) return t;
+    return Infinity;
+  }
+  /** One step of something that falls. Returns where it hit a building, if it did. */
+  crash(from: Vec3, to: Vec3, warhead: boolean, who: 'yours' | 'others'): Vec3 | null {
+    const m = this.meet(from, to);
+    if (!m) return null;
+    const b = m.of as Building, at = v3(from.x + (to.x - from.x) * m.k, from.y + (to.y - from.y) * m.k, from.z + (to.z - from.z) * m.k);
+    this.hurt(b, b.round * (warhead ? CRASHES.warhead : CRASHES.foam), at, who);
+    return at;
+  }
+  /** A bomb, missile or rocket goes off, or something that `fell` does. */
+  blast(pos: Vec3, size: number, fell?: 'yours' | 'others') {
     const r = size * 0.6, around = pos.y < groundHeight(pos.x, pos.z) + 150 ? [...this.homes(pos.x - r, pos.x + r, pos.z - r, pos.z + r, pos.y - r)] : [];
     for (const b of [...this.list.filter(q => q.home === undefined), ...around]) {
       if (b.make === 'earth' || b.since !== null) continue;
       const d = beside(sub(pos, b.pos), b);
-      if (d < size * 0.6) this.hurt(b, (1 - d / (size * 0.6)) * size * (b.make === 'fuel' || b.make === 'metal' ? 0.12 : b.round > 0.01 ? 0.03 : 0.012), { ...pos });
+      if (d < size * 0.6) this.hurt(b, (1 - d / (size * 0.6)) * size * (b.make === 'fuel' || b.make === 'metal' ? 0.12 : b.round > 0.01 ? 0.03 : 0.012), { ...pos }, fell);
     }
   }
-  private hurt(b: Building, by: number, at: Vec3) {
+  private hurt(b: Building, by: number, at: Vec3, fell?: 'yours' | 'others') {
     if (b.since !== null) return;
+    b.fell = fell;
     if (b.id < 0) { b.id = this.list.length; this.list.push(b); }
     if (!this.known.has(b.id)) { this.known.add(b.id); this.struck.push(b); }
     if (!by) return;
@@ -161,15 +195,19 @@ export class Structures implements Scenery {
     b.left = 0; b.since = 0;
     this.ruined.push(b);
     this.holes.patch(b);
-    if (b.make === 'fuel') for (const q of this.list) if (q !== b && q.make === 'fuel' && q.since === null && Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z) < RUIN.near) this.fuses.push({ b: q, wait: RUIN.spread });
+    if (b.make === 'fuel') for (const q of this.list) if (q !== b && q.make === 'fuel' && q.since === null && Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z) < RUIN.near) { q.fell = b.fell; this.fuses.push({ b: q, wait: RUIN.spread }); }
   }
   step(dt: number) {
     for (const b of this.list) if (b.since !== null) b.since += dt;
     for (const f of this.fuses) f.wait -= dt;
     for (const f of this.fuses.filter(q => q.wait <= 0)) { this.fuses.splice(this.fuses.indexOf(f), 1); if (f.b.since === null) this.ruin(f.b); }
   }
-  /** How many real houses have been destroyed. */
-  get homesLost() { return this.list.filter(b => b.home !== undefined && b.since !== null).length; }
+  /** How many real houses you have destroyed. */
+  get homesLost() { return this.list.filter(b => b.home !== undefined && b.since !== null && b.fell !== 'others').length; }
+  /** How many you have damaged that still stand. */
+  get homesHurt() { return this.list.filter(b => b.home !== undefined && b.since === null && b.left < 1 && b.fell !== 'others').length; }
+  /** How many buildings and vehicles of your own side you have destroyed. */
+  get ownLost() { return this.list.filter(b => b.ours && b.since !== null && b.fell !== 'others').length; }
   /** Smoke and flames over what is badly damaged. */
   get burning(): (Vec3 & { size: number; heat: number; solid: number; seed: number })[] {
     // Of many burning houses the latest are enough.

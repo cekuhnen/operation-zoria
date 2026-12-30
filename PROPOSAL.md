@@ -52,6 +52,11 @@ the gear below about 270 knots, add lift and a little drag, and lower the stall 
 The landing gear takes 6 seconds each way: the doors open, the legs swing, and in the body the doors shut over them. Its drag grows as it comes
 out. Touching down before it is locked is a crash.
 
+**Flags.** Every jet of ours carries the small flag of its country, and no unit markings. Your Gripens are Ukrainian over Ukraine and
+Swedish everywhere else, because Norway, Finland and Latvia fly none; the jets in the rooms follow the map too. The other
+groups keep their own flag wherever they fly: Falk Norwegian, Haukka Finnish, Korp Swedish, Yavir and Kalyna Ukrainian. The flight suit in
+the locker always has the Ukrainian and the Swedish flag, for the two homes of this game. Rules in `src/sim/nation.ts`, drawn by `src/render/flags.ts`.
+
 **Other aircraft (stage 3 on).** Friendly: F-16, MiG-29, Mirage 2000 in Ukraine; F-35 and
 F/A-18 in the north. Enemy: Su-35S, Su-34, long-range bombers and patrol aircraft,
 attack drones, cruise missiles, mobile air defences. "Accurate" means shape and
@@ -258,7 +263,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
   the drag figures our own estimates. Fuel weighs too: full tanks make the jet 14% heavier, and it gets lighter as it burns, but never pulls more than 9 G.
   Two starts with as much fuel as you. The Su-35s start with about half of what fits in, which is what their approved handling stands for, and
   burn it on the way; how much they burn is our own estimate. Training and free flight are flown without any of this.
-- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q still goes through them in order.
+- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q goes through them all: first what lies ahead (60 degrees to each side), then to the side, then behind. When the game chooses, a target behind you counts as up to 2.2 times as far away, but the goal of the mission still comes first. Your own choice stays when you fly past it. A target on the ground behind you reads KNOWN instead of VISUAL, and TURN BACK instead of TOO FAR.
 - **Radar range.** The pilot sets it: + and -, the wheel, or - KM and + KM on the page (AIR starts at 90 km, GND at 40). Only a target the pilot has chosen (Q, Y, a tap) fits the range to itself, marked AUTO, until the range is changed by hand or the target is another one. A target the game chose never changes it.
 - **After a launch** the weapons stay on the same target. The next one comes with Q, or by itself when the target is gone.
   EXP (or the same key again) looks closely at the area round the target, to tell apart vehicles that stand together. Tapping a crowd again takes the next one.
@@ -440,7 +445,7 @@ Built. The game uses generic names; the third column is the kind of real weapon 
 | Anti-ship missile (ASM) | Ships, 3 to 25 km | RBS 15 |
 
 - Ranges, damage and numbers are simplified for play and are not the real figures.
-- The jet picks a fitting weapon for each target. One key (U) changes it. Loads cost ground
+- The jet offers a fitting weapon for each target. One key (U) goes through everything on board, and that choice stays; a weapon that does not fit the target says so at launch. Loads cost ground
   crew time only, so the handling stays as approved.
 - A radar hunter makes the radar switch off while it flies, so bombs can be dropped from height.
   It may still miss a silent radar. A warship or air defence can shoot down slow weapons.
@@ -478,6 +483,21 @@ Each started with two missions of kinds that existed already, with its own brief
   unknown aircraft crosses the border, or two fighters come for the airfield.
 
 Odesa has since got the low raid, the drone boats and the bomber escort. These regions have no campaign and no ground strike or submarine missions yet.
+
+### Drones over houses (built)
+
+In the drone raid and the low raid you answer for where a drone comes down. Five or more homes within 300 m of it count as a civilian area.
+
+| What happens | Points |
+|---|---|
+| You shoot one down over houses, decoys included | -5 each |
+| A civilian building is destroyed, by your weapons or by the falling wreck | -5 each |
+| A civilian building is damaged | -2 each |
+| One of your own side's buildings or vehicles is destroyed | -5 each |
+
+- The wreck really falls on what stands below. With its warhead it destroys a family house, and damages a large building.
+- Within 5 km a warning says that there are houses below your target, and for how many seconds. On the real maps that is 12 to 21% of the way in the Carpathians and at Odesa.
+- What your wingman or the gun team shoots down costs you nothing. The score never falls below zero.
 
 ### Low raid (built)
 
@@ -1088,6 +1108,10 @@ Lakes and rivers lie on the land, but use the same shader in a calm form: ripple
 clearer mirror. Lagoons level with the sea belong to the sheet, which turns calm where `calmMap` in `src/render/shore.ts`
 finds a mapped lake of at least 4 km² nearby and land on most sides. In winter lakes and rivers are ice, drawn as ground.
 Speed on an iPad has not been measured.
+
+**Little memory on a tablet.** Safari allows only so much memory for painted pictures, and may leave one empty beyond that. So on a tablet the rooms of the menus are
+given up when a flight starts and built again afterwards (81 MB in flight instead of 200, `src/render/release.ts`). Every two seconds the game looks whether the map, the
+main display or its picture on the screen is empty, and renews it (`src/cockpit/watch.ts`). The pause card shows the version, the memory and what was found.
 
 **Large distances.** Maps are about 200 km across. Two measures prevent jitter and
 flicker: keep the camera near the origin and move the world around it, and use

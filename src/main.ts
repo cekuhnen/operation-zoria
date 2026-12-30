@@ -1,4 +1,6 @@
 import { Sound } from './audio/engine';
+import { strikeFilm } from './render/film';
+import { paintedMemory } from './render/release';
 import { Cockpit, jamText, warnings, type Warnings } from './cockpit/cockpit';
 import { FaceTracker } from './input/face';
 import { Input } from './input/input';
@@ -15,6 +17,7 @@ import { GunSmoke, drawn } from './sim/gunSmoke';
 import { FlareSmoke } from './sim/flareSmoke';
 import { World, isCockpit, type Plane, type View } from './render/world';
 import { stickFrom, surfacesFor } from './render/surfaces';
+import { nationOf } from './sim/pair';
 import { REGIONS, STATION, type Region, groundHeight, FIELD, region, setRegion, useLakes } from './sim/terrain';
 import { bomberAttitude } from './sim/bomber';
 import { fighterAttitude } from './sim/fighter';
@@ -30,6 +33,7 @@ import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
+import { setUpManual, showManual } from './screens/manual';
 import { OrderMenu } from './screens/orderMenu';
 import type { Win } from './cockpit/windows';
 import { setUpArrange } from './screens/arrange';
@@ -101,7 +105,7 @@ import { GunAim } from './sim/gunAim';
 import { Legs } from './sim/legs';
 import { endure, fresh, held, sight } from './sim/strain';
 import { showSight } from './screens/sight';
-import { type Controls, type Flight, STEP, axes, createFlight, defaultTuning, gearState, headingOf, step } from './sim/flight';
+import { type Controls, type Flight, STEP, axes, createFlight, defaultTuning, gearState, headingOf, running as engineRuns, step } from './sim/flight';
 import { type Vec3, clamp, fromHeadingPitch, len, lerp, qmul, qnorm, scale, smooth, v3 } from './sim/math';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -137,7 +141,7 @@ let dimmed = 1;
 let view: View = 'front';
 /** Following the target with the eyes, once switched on. */
 const eyes = new Eyes();
-let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
+let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'manual' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = false;
 try { pixels = localStorage.getItem('pixels') === 'on'; } catch { /* storage is optional */ }
@@ -181,6 +185,8 @@ function bodyOf(wanted: Fix, planes: Plane[]): Plane | undefined {
 }
 /** Keeps the tactical view and the view that follows a target there for a moment after it was destroyed. */
 const impact = new Aftermath();
+/** The outside view behind a weapon you fired. */
+const rider = new Follow();
 function linger(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) { impact.clear(); return; }
   const target = fix && fix.name !== 'RUNWAY' && !['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? bodyOf(fix, planes) : null;
@@ -192,8 +198,6 @@ function inEyes(fix: Fix | null): Sight | null {
   if (impact.at) return { key: chosen, place: false, at: impact.at };
   return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
 }
-/** The outside view behind a weapon you fired. */
-const rider = new Follow();
 /** The picture for the chosen target, if the pilot is steering to one. */
 function aimCamera(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) return watched = null;
@@ -423,6 +427,7 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   cockpit.waypoint = 0;
   before = snapshot();
   input.reset(from === 'air'); guided = null;
+  if (from === 'runway') flight.spin = 0;
   if (lesson) { lesson.pull = input.invertPitch ? 'Up arrow' : 'Down arrow'; lesson.push = input.invertPitch ? 'Down arrow' : 'Up arrow'; }
   if (fog) input.controls.throttle = flight.power = 0.35;
   world.preload(flight.pos);
@@ -472,9 +477,10 @@ function setMode(next: typeof mode, reason = '') {
   // You look at the screen when you go on flying, so that is a good moment to find the middle.
   if (next === 'flying' && face.state === 'on') { face.recentre(); if (cockpit.seated) say('Head tracking: look straight ahead', 2); }
   if (next !== 'flying') touch.update(null);
+  if (next === 'flying') clearRooms(); else if (next === 'paused') showCheck();
   mouse.modeChanged();
   $('menu').hidden = !['help', 'paused', 'over'].includes(next);
-  for (const id of ['intro', 'lobby', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
+  for (const id of ['intro', 'lobby', 'manual', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
   $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
   $('restart').hidden = next === 'help' || pair?.leads === false;
@@ -486,7 +492,7 @@ function setMode(next: typeof mode, reason = '') {
   leavePilots();
   leaveCampaign();
   playMusic();
-  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', help: 'abandon', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
+  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', help: 'abandon', manual: 'manual-page', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
   if (next === 'campaign' && $<HTMLButtonElement>('campaign-go').disabled) document.querySelector<HTMLElement>('#front-threats button')?.focus();
   else if (focus) $(focus).focus();
   else if (next === 'europe') (document.querySelector<HTMLElement>('#place-missions button') ?? $('to-lobby')).focus();
@@ -608,7 +614,7 @@ const lobby = () => { lounge ??= new ReadyRoom(); lounge.still = still.matches; 
 let bound: (() => void) | null = null;
 function arrive() { const then = bound; bound = null; then?.(); }
 function walkTo(to: Spot, then: () => void) { if (bound) arrive(); else if (still.matches) then(); else { lobby().go(to); bound = then; } }
-function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'help'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
+function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'help' || mode === 'manual'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
 function toSchool(status = '') { leaveRoom(); const near = mode === 'lobby'; task = null; if (ready) park(); showSchool(status); setMode('school'); lobby().go('school', !near); run(); }
 function toEurope(status = '') { if (!pair?.leads) leaveRoom(); parted(); task = null; if (ready) park(); showEurope(status); setMode('europe'); run(); }
 function toCampaign(status = '') { leaveRoom(); task = null; if (ready) park(); showCampaign(status); setMode('campaign'); }
@@ -671,6 +677,12 @@ function seated() {
   // The runway comes out of the dark in which the shelter went.
   const f = $('fade'), from = f.style.opacity; f.hidden = false; f.style.opacity = '0';
   f.animate([{ opacity: from }, { opacity: 0 }], 350).onfinish = () => { if (mode !== 'intro' && mode !== 'boarding') f.hidden = true; };
+}
+/** A tablet has little memory for pictures, so the rooms go when a flight starts. Each is built again when you come back to it. */
+function clearRooms() {
+  if (!handheld) return;
+  for (const r of [lounge, changing, room, hut, bay]) r?.dispose();
+  lounge = changing = room = hut = bay = null; strikeFilm();
 }
 /** Back in the hut: the table shows the flight, and your jet stands outside as it came home. */
 function layFlight(t: Table) {
@@ -784,7 +796,7 @@ input.onKey = code => {
   if (mode === 'flying' && !(strain.out > 0) && orders.key(code, performance.now())) return;
   if (code === 'KeyP' || code === 'Escape') {
     if (mode === 'flying') setMode('paused', 'Paused'); else if (mode === 'paused') setMode('flying'); else if (mode === 'arrange') leaveArrange();
-    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'help' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
+    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'help' || mode === 'manual' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
     return;
   }
   if (mode !== 'flying') return;
@@ -792,6 +804,8 @@ input.onKey = code => {
   if (watching() && code !== 'KeyV') return;
   // Unconscious, you can touch nothing in the cockpit.
   if (strain.out > 0 && !['KeyV', 'KeyM', 'KeyZ'].includes(code)) return;
+  if (code === 'KeyS' && input.shift) { input.engine(); say(c.off ? 'Engine off' : 'Starting the engine', 2); return; }
+  if (code === 'KeyW' && input.shift) { input.full(); return; }
   if (code === 'KeyB') { if (c.throttle >= 0.95) c.burner = !c.burner; else say('Afterburner needs full throttle', 2); }
   if (code === 'KeyG') { if (flight.onGround) say('The gear is locked on the ground', 2); else c.gear = !c.gear; }
   if (code === 'Tab' && sortie?.link) { say('Two players fly at normal speed', 2); return; }
@@ -803,7 +817,7 @@ input.onKey = code => {
     if (!(mission instanceof Armed)) say('This flight carries no weapons', 2);
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
-    else if (code === 'KeyQ') { mission.next(); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
+    else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
   }
@@ -918,9 +932,11 @@ setUpCareer({
   },
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
-$('school-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
+$('school-back').onclick = $('manual-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
 $('to-europe').onclick = () => walkTo('europe', toEurope);
-for (const [i, id] of ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help'].entries()) {
+/** The button for each thing in the ready room, in the order of SPOTS. */
+const LEADS = ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help', 'to-manual'];
+for (const [i, id] of LEADS.entries()) {
   const b = $(id); b.onpointerenter = b.onfocus = () => { lobby().over = SPOTS[i]; }; b.onpointerleave = b.onblur = () => { lobby().over = null; };
 }
 $('lobby').onpointerdown = () => { if (bound) arrive(); };
@@ -966,6 +982,8 @@ $('to-campaign').onclick = $('campaign-next').onclick = () => toCampaign();
 $('campaign-back').onclick = () => toEurope();
 $('to-pilots').onclick = () => walkTo('pilots', toPilots);
 $('to-help').onclick = () => walkTo('help', () => setMode('help', 'Controls'));
+$('to-manual').onclick = () => walkTo('manual', () => { void showManual(); setMode('manual'); lobby().go('manual'); });
+setUpManual();
 $('to-intro').onclick = () => walkTo('film', () => void toIntro(true));
 $('pilots-go').onclick = () => toEurope();
 $('pilot-guest').onclick = () => { log.choose(null); toEurope(); };
@@ -1084,7 +1102,7 @@ function tapped(x: number, y: number) {
     else if ('extinguish' in tap) extinguish();
     // The selected one again: put it away.
     else if (mission instanceof Armed && !mission.weapons.away && mission.weapons.kind === tap.weapon && mission.weapons.has(tap.weapon)) say(mission.toggleWeapon(), 2);
-    else if (mission instanceof Armed) say(mission.weapons.choose(tap.weapon, mission.aim) ? `${STORES[tap.weapon].name.replace(/,.*/, '')} selected` : `${STORES[tap.weapon].name.replace(/,.*/, '')}: ${mission.weapons.has(tap.weapon) ? 'not for this target' : 'none left'}`, 2);
+    else if (mission instanceof Armed) say(mission.weapons.choose(tap.weapon) ? `${STORES[tap.weapon].name.replace(/,.*/, '')} selected` : `${STORES[tap.weapon].name.replace(/,.*/, '')}: none left`, 2);
     return;
   }
   const part = cockpit.partAt(x, y);
@@ -1247,6 +1265,20 @@ function countPictures(now: number, took: number) {
     !cockpit.seated || !isCockpit(view) ? 'Head tracking waits for the 3D cockpit' : face.seen ? `Face ${faces.toFixed(0)}/s, ${each.toFixed(0)} ms each, ${delay.toFixed(0)} ms behind` : 'No face in the camera'].join('\n');
 }
 
+/** For a tablet, on the pause card: what to pass on when something looked wrong. The last fault is kept until the next one. */
+const losses = { n: 0 };
+declare const __MADE__: string;
+function checkText() {
+  const { map, display, screen: glass } = cockpit.watch.found, c = world.renderer.domElement;
+  return `Version ${__MADE__}. Screen ${innerWidth} x ${innerHeight} x ${devicePixelRatio}, ${c.height} lines, ${pictures.rate.toFixed(0)} pictures/s. Painted pictures ${paintedMemory()} MB, on the graphics chip ${world.renderer.info.memory.textures}. Empty displays: map ${map}, display ${display}, screen ${glass}. Graphics lost ${losses.n} times.`;
+}
+function keepCheck(what: string) { try { localStorage.setItem('last-fault', `${new Date().toLocaleString('en-GB')}, ${what}. ${checkText()}`); } catch { /* storage is optional */ } }
+function showCheck() {
+  let old = ''; try { old = localStorage.getItem('last-fault') ?? ''; } catch { /* storage is optional */ }
+  $('check').textContent = `Display check: ${checkText()}${old ? `\nLast fault: ${old}` : ''}`;
+}
+world.renderer.domElement.addEventListener('webglcontextlost', () => { losses.n++; keepCheck('graphics lost'); });
+
 let last = performance.now(), pending = 0, warnAt = 0, placeAt = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -1267,9 +1299,9 @@ function frame(now: number) {
       if (watching()) { sortie!.watch(flight, STEP); if (mission instanceof UnderFire) { gunSmoke.step(ourRounds(mission), STEP, theirRounds(mission)); flareSmoke.step(mission.flares, STEP); if (mission.news) mission.news = ''; } afterStep(); pending -= STEP; continue; }
       vapour.step([self(before), ...before.planes], STEP, p => world.damp(p));
       contrails.step([self(before), ...before.planes], STEP);
-      const hand = input.controls.throttle, awake = !strain.out;
+      const { throttle: hand, off } = input.controls, awake = !strain.out;
       input.update(STEP);
-      if (!awake) { input.controls.throttle = hand; input.trigger = input.launching = false; }
+      if (!awake) { Object.assign(input.controls, { throttle: hand, off }); input.trigger = input.launching = false; }
       guide();
       step(flight, controls(), tuning);
       legs.step(flight, controls().brake, STEP);
@@ -1338,12 +1370,13 @@ function frame(now: number) {
     sound.update(flight, false, true);
     return;
   }
-  if (mode === 'lobby' || mode === 'school' || mode === 'help') {
+  if (mode === 'lobby' || mode === 'school' || mode === 'help' || mode === 'manual') {
     const o = lobby(), f = $('frame'), tall = f.offsetHeight, wide = tall * 16 / 9, part = f.offsetWidth / wide, free = { left: 0.5 - part / 2, right: 0.5 + part / 2, top: 0, bottom: 1 };
     const put = (e: HTMLElement, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => { const l = f.offsetWidth / 2 + (x0 - 0.5) * wide; e.style.left = `${l.toFixed(1)}px`; e.style.top = `${(y0 * tall).toFixed(1)}px`; e.style.width = `${((x1 - x0) * wide).toFixed(1)}px`; e.style.height = `${((y1 - y0) * tall).toFixed(1)}px`; };
     o.draw(world.renderer, dt, free);
-    if (mode === 'lobby') { o.spots().forEach((r, i) => put($(['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help'][i]), r)); $('lobby').classList.toggle('walking', !!bound || !o.there); if (bound && o.there) arrive(); }
+    if (mode === 'lobby') { o.spots().forEach((r, i) => put($(LEADS[i]), r)); $('lobby').classList.toggle('walking', !!bound || !o.there); if (bound && o.there) arrive(); }
     else if (mode === 'school') { put($('school'), o.screen(free)); $('school').classList.toggle('on', o.there); }
+    else if (mode === 'manual') { o.close = tall < 700; put($('manual'), o.screen(free, 'manual')); $('manual').classList.toggle('on', o.there); }
     for (const id of ['behind', 'panel', 'front']) $(id).style.visibility = 'hidden';
     sound.update(flight, false, true);
     return;
@@ -1396,7 +1429,7 @@ function frame(now: number) {
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
   const att = nose ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: 0, w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
-    key: n.key, kind: n.kind, burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
+    key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
     att: qnorm({ x: lerp(p.att.x, n.att.x, t), y: lerp(p.att.y, n.att.y, t), z: lerp(p.att.z, n.att.z, t), w: lerp(p.att.w, n.att.w, t) }),
   }));
@@ -1428,7 +1461,8 @@ function frame(now: number) {
   if (mode !== 'flying') orders.hide(); else if (orders.open) orders.update(sortie?.orders(flight) ?? null, now);
   input.menu = orders.open;
   const hint = mode === 'flying' ? talk().tower.hint(flight) : '';
-  $('objective').textContent = mode === 'flying' ? said([mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
+  const engine = flight.crashed || watching() ? '' : flight.starting ? 'The engine is starting' : input.controls.off ? 'The engine is off: press W to start it' : '';
+  $('objective').textContent = mode === 'flying' ? said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
   if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
@@ -1454,7 +1488,7 @@ function frame(now: number) {
   };
   world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : SHUT);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
-  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (flight.fuel > 0 ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' || view === 'weapon' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: impact.at ?? fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, shot, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
+  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (engineRuns(flight) ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' || view === 'weapon' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: impact.at ?? fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, shot, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
 
   if (ways.touch && mode === 'flying') touch.update({
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
@@ -1469,11 +1503,12 @@ function frame(now: number) {
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
   if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars && { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) }, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
-    bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
+    bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
   if (mode === 'arrange') cockpit.preview(arrange.picture);
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
+  if (handheld && mode === 'flying' && isCockpit(view)) { const f = cockpit.tend(world.renderer.domElement, dt); if (f) { keepCheck(f); say('A display was empty and has been drawn again', 4); } }
   sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
   if (now > placeAt) {
     placeAt = now + 500;

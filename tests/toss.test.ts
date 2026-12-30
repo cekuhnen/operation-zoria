@@ -45,7 +45,7 @@ describe('throwing a bomb', () => {
   });
   it('is only for plain bombs', () => {
     const { m, s } = near(6000);
-    m.weapons.cycle(null); while (m.weapons.kind === 'mk') m.weapons.cycle(null);
+    m.weapons.cycle(); while (m.weapons.kind === 'mk') m.weapons.cycle();
     m.launch(s); expect(m.weapons.toss).toBeNull();
   });
 });

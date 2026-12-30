@@ -185,12 +185,13 @@ export class Rooks extends UnderFire {
   protected one(i: number): Target | null { const b = this.rooks[i]; return b && !b.gone && !b.ours && (this.time - b.seen < 15 || this.time - b.twoSaw < 15) ? b : null; }
   protected menaces(s: Flight) { return this.rooks.filter(b => !b.gone && !b.ours && b.state === 'turn' && len(sub(b.pos, s.pos)) < DUEL.notice).map(b => b.id); }
   protected worth(i: number) { return this.rooks[i].state === 'home' ? 6 : 1; }
+  protected shown(i: number) { const b = this.rooks[i]; return !b || b.gone ? null : this.placed(i) ? b.pos : this.circle(b.group)?.pos ?? null; }
   protected best(s: Flight) {
     const fwd = axes(s.att).fwd, chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), open = this.flying();
     const cost = (b: Rook) => { const at = this.placed(b.id) ? b.pos : this.circle(b.group)!.pos, to = sub(at, s.pos); return len(to) * (1.6 - 0.6 * dot(norm(to), fwd)) + (this.placed(b.id) ? 0 : 1e5) + (b.state === 'home' ? 3e5 : 0) + (chased.has(b.id) ? 5e4 : 0); };
     return this.rooks.filter(b => open[b.id]).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { return this.picked = super.pick(i); }
 
   /** What Two can do about your choice: search the area with you, or go and see what it is. */

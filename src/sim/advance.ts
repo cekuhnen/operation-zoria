@@ -281,7 +281,7 @@ export class Advance extends Flown {
   protected flying() { return [...this.targets.map(t => this.there(t) && !this.maybe(t)), ...this.flyers.map(f => !f.gone)]; }
   protected best(s: Flight) {
     const n = this.targets.length, busy = (i: number) => this.weapons.flying.some(m => !m.spent && m.target === i);
-    const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => len(sub(a.pos, s.pos)) - len(sub(b.pos, s.pos)))[0];
+    const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => this.effort(s, a.pos, n + a.id) - this.effort(s, b.pos, n + b.id))[0];
     if (foe && (this.airArms || !this.dug.some(t => t.known))) return n + foe.id;
     const armed = this.weapons.count('ag') + this.weapons.count('gbu') + this.weapons.count('sdb') + this.weapons.count('mk') > 0;
     const cost = (t: Mark) => (this.wanted(t) ? this.along(t) / 10 + (t.what === 'dugtank' && armed ? 0 : armed ? 20 : t.what === 'dugtank' ? 900 : 0) : t.radar ? 1000 : 2000) + (this.enough(t) ? 5000 : 0) + flat(t.pos, s.pos) / 1e5;

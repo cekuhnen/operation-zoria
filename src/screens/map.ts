@@ -22,7 +22,7 @@ export interface Table {
   /** Radius as a part of the picture's width. */
   domes: { at: [number, number]; r: number }[];
   /** After a flight: who flew where, how high in metres, and when. */
-  tracks?: { who: Path['who']; craft?: Path['craft']; color: string; points: { at: [number, number]; high: number; time: number }[] }[];
+  tracks?: { who: Path['who']; craft?: Path['craft']; nation?: Path['nation']; color: string; points: { at: [number, number]; high: number; time: number }[] }[];
 }
 let table: Table | null = null, size: [number, number] = [1, 1];
 /** Everything drawn meanwhile goes to the terrain table. */
@@ -335,7 +335,7 @@ export function drawTracks(canvas: HTMLCanvasElement, all: Path[], events: LogEn
   const { at } = start(canvas, [{ x: 0, z: 0 }, ...paths.flatMap(p => p.points)]);
   if (!table) return;
   const on = (p: Spot): [number, number] => { const [x, y] = at(p); return [x / size[0], y / size[1]]; };
-  table.tracks = paths.map(p => ({ who: p.who, craft: p.craft, color: COLORS[p.who], points: p.points.map(q => ({ at: on(q), high: q.y, time: q.time })) }));
+  table.tracks = paths.map(p => ({ who: p.who, craft: p.craft, nation: p.nation, color: COLORS[p.who], points: p.points.map(q => ({ at: on(q), high: q.y, time: q.time })) }));
   let last: { at: [number, number]; from: number } | null = null;
   events.forEach((e, i) => {
     const spot = on(e.pos), sign = table!.signs.at(-1)!;

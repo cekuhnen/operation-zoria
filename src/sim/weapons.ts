@@ -3,6 +3,7 @@ import { type Flight, axes } from './flight';
 import { burden } from './burden';
 import { type Loadout, RAILS, type Rails, STORES, type Store, copyLoad, loadout, seat } from './loadout';
 import { type Vec3, clamp, cross, dot, len, norm, rotate, scale, v3 } from './math';
+import { behind } from './lens';
 import { type Track, clearLine } from './radar';
 import { type Meeting, type Solid, beside, meet as wall, turned, unturned } from './solid';
 import { type Outline, outside, touch as skin } from './outline';
@@ -312,7 +313,9 @@ export function bombFall(s: Pick<Flight, 'pos' | 'vel'>, t: Target, by: Seeker):
   return 'TOO FAR';
 }
 
-export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
+/** What each kind of weapon is made for, in words. */
+export const MADE_FOR: Record<Seeker['hits'], string> = { air: 'targets in the air', ground: 'targets on the ground or at sea', radar: 'radars', ship: 'ships' };
+export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'TURN BACK' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
 /** Cannon, missiles and bombs for one jet. */
 export class Weapons {
   rounds = GUN.rounds;
@@ -477,8 +480,8 @@ export class Weapons {
   }
   /** Offer the best weapon for a target, unless the pilot has chosen one. */
   offer(s: Flight, t: Target | null) {
-    // The pilot's own choice stays, as long as it fits the target.
-    if (!t || (this.chosen && this.has(this.kind) && this.suits(this.kind, t))) return;
+    // The pilot's own choice stays, whatever the target is, until none of it is left.
+    if (!t || (this.chosen && this.has(this.kind))) return;
     this.chosen = false;
     const far = len(sub(t.pos, s.pos)) > AIR.max * 0.9, order: Store[] = !t.is ? far ? ['rdr', 'ir'] : ['ir', 'rdr'] : LIKES[t.emits ? 'radar' : t.is];
     this.use(order.find(w => this.has(w) && this.suits(w, t)) ?? this.kind);
@@ -488,19 +491,19 @@ export class Weapons {
   putAway() { this.away = true; this.lock = 0; this.toss = null; this.pouring = false; }
   /** What is left on one station. */
   onRail(i: number) { return this.rails[i] ? this.left[i] : 0; }
-  /** The pilot's own choice of one weapon, as on the weapons page. */
-  choose(w: Store, t: Target | null): boolean {
-    if (!this.has(w) || (t && !this.suits(w, t))) return false;
+  /** The pilot's own choice of one weapon, as on the weapons page. Anything on board can be taken: whether it fits the target only matters at launch. */
+  choose(w: Store): boolean {
+    if (!this.has(w)) return false;
     this.use(w);
     this.away = false;
     this.chosen = true;
     return true;
   }
-  /** The pilot's own choice: the next weapon on board that fits the target. False if there is no other. */
-  cycle(t: Target | null): boolean {
+  /** The pilot's own choice: the next weapon on board. False if there is no other. */
+  cycle(): boolean {
     // Out of nothing, first the one that was selected before.
-    if (this.away && this.has(this.kind) && (!t || this.suits(this.kind, t))) return this.choose(this.kind, t);
-    const all = (Object.keys(STORES) as Store[]).filter(w => this.has(w) && (!t || this.suits(w, t))), i = all.indexOf(this.kind);
+    if (this.away && this.has(this.kind)) return this.choose(this.kind);
+    const all = (Object.keys(STORES) as Store[]).filter(w => this.has(w)), i = all.indexOf(this.kind);
     if (!all.length || (all.length === 1 && i === 0)) return false;
     this.use(all[(i + 1) % all.length]);
     this.away = false;
@@ -552,6 +555,8 @@ export class Weapons {
     if (k.free) return this.toss ? 'TOSS' : 'USE CROSS';
     if (this.delay === Infinity) return 'NO LOCK';
     if (this.locked) return k.glide ? 'DROP' : this.doubt ? 'UNKNOWN' : this.long ? 'LONG SHOT' : 'LOCK';
+    // Flying on would only lead further away from something on the ground.
+    if (t.is && behind(s, t.pos)) return 'TURN BACK';
     const d = sub(t.pos, s.pos), slant = len(d), range = k.glide ? Math.hypot(d.x, d.z) : slant, [min, max] = this.reach(s, t)!;
     if (range >= max) return 'TOO FAR';
     if (range <= min) return 'TOO CLOSE';
@@ -672,6 +677,8 @@ export class Weapons {
   step(s: Flight, targets: (Target | null)[], selected: number, dt: number): Hit[] {
     const hits: Hit[] = [], chosen = targets[selected] ?? null;
     this.offer(s, chosen);
+    // The next target may be an aircraft: no bomb is thrown at that.
+    if (this.toss && chosen && !this.suits(this.kind, chosen)) this.toss = null;
     this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
     this.close = !!chosen && !!this.seeker.glide && !this.locked && this.status(s, chosen, selected) === 'TOO CLOSE';
     this.check -= dt;

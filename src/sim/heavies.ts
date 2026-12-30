@@ -152,7 +152,7 @@ export abstract class Heavies extends Joint {
     // In the middle of a fight it stays with the fighter.
     if (foe && !foe.gone && foe.plan !== 'leave' && len(sub(foe.pos, s.pos)) < 9000) return this.selected;
     const all = [...this.danger.map(f => ({ n: this.first + f.id, pos: f.pos, k: 1 })), ...this.coming.filter(b => this.reported(b.wave)).map(b => ({ n: this.prize + b.id, pos: b.pos, k: 1 + b.wave }))];
-    const cost = (t: { n: number; pos: Vec3; k: number }) => len(sub(t.pos, s.pos)) * t.k * (chased.has(t.n) ? 8 : 1);
+    const cost = (t: { n: number; pos: Vec3; k: number }) => this.effort(s, t.pos, t.n) * t.k * (chased.has(t.n) ? 8 : 1);
     return all.sort((a, b) => cost(a) - cost(b))[0]?.n ?? super.best(s);
   }
   /** Two takes bombers and what they launch, each time another one than you, and fighters only when they are nearer. */

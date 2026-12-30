@@ -20,7 +20,8 @@ An independent game, not made or endorsed by Saab, Anthropic or any armed force.
 ## Play
 
 Use a current desktop browser with a keyboard, a gamepad or a tablet. Each region loads its map the first
-time you fly there, between about 5 and 30 MB. All controls are listed in the game under **Controls**.
+time you fly there, between about 5 and 30 MB. All controls are listed on the notice board in the ready room.
+The tablet on the table there holds the pilot manual. It explains take-off, displays, radar, bombs, missiles and landing with pictures.
 Pilots, logs and campaigns are saved in your own browser only.
 
 Head tracking is optional and off at the start. The camera picture never leaves your device.

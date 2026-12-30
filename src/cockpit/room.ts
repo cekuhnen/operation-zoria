@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { count } from '../render/release';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOV, fovAt } from '../render/world';
@@ -23,10 +24,17 @@ function sheet(x: number, y: number, w: number, h: number) {
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(w * SHARP), height: Math.round(h * SHARP) }), c = canvas.getContext('2d')!;
   c.setTransform(SHARP, 0, 0, SHARP, -x * SHARP, -y * SHARP);
   const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+  map.colorSpace = THREE.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; count(canvas);
   return { c, map, x, y, w, h };
 }
 export type Sheet = ReturnType<typeof sheet>;
+/** Paint a sheet on a new canvas from now on, and send it to the graphics chip as a new picture. */
+function renew(s: Sheet) {
+  // Its proper size, because the old canvas may have lost even that.
+  const old = s.c.canvas, c = Object.assign(document.createElement('canvas'), { width: Math.round(s.w * SHARP), height: Math.round(s.h * SHARP) }).getContext('2d')!;
+  c.setTransform(SHARP, 0, 0, SHARP, -s.x * SHARP, -s.y * SHARP); old.width = old.height = 0;
+  s.c = c; count(c.canvas); s.map.dispose(); s.map.image = c.canvas; s.map.needsUpdate = true;
+}
 /** Where the mirrors are drawn before they are copied onto their glass. The panel covers this part of the picture. */
 const BEHIND_PANEL = [{ x: 620, y: 700, w: 168, h: 280 }, { x: 1000, y: 700, w: 168, h: 280 }];
 
@@ -714,6 +722,15 @@ export class Room {
     }
   }
 
+  /** New canvases for the three displays, after one was found empty. They are painted with the next picture. */
+  renew() { for (const s of [this.main, this.engine, this.horizon]) renew(s); }
+  /** The main display on the finished picture, each side from 0 to 1. Null unless all of it can be seen. */
+  onScreen() {
+    const { w, h } = SCREEN, xs: number[] = [], ys: number[] = [];
+    this.camera.updateMatrixWorld();
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new THREE.Vector3(x * w * 0.45, -SCREEN.down + y * h * 0.45, 0.0062).applyMatrix4(this.plate).project(this.camera); if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) return null; xs.push(p.x / 2 + 0.5); ys.push(0.5 - p.y / 2); }
+    const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
   /** The displays and warning lamps are off until the jet has power. */
   sleep() { this.lampsLit = 'off'; for (const { c, map } of [this.main, this.engine, this.horizon, this.lamps]) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#07090a'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); map.needsUpdate = true; } }
   /** Draw the empty cockpit into a scene that is already drawn, as part of it. The camera is given from the pilot's eye, with the same lens and depth as in that scene. */

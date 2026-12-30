@@ -1,5 +1,5 @@
 import type { Damage } from '../sim/damage';
-import { type Flight, fuelFlow } from '../sim/flight';
+import { type Flight, fuelFlow, running } from '../sim/flight';
 import { hardest, heft } from '../sim/burden';
 import { lowFuel } from '../sim/fuel';
 import { DEFENCE, type Jam } from '../sim/groundFire';
@@ -288,7 +288,7 @@ export class Pages {
       return;
     }
     const d = Math.hypot(t.pos.x - o.s.pos.x, t.pos.y - o.s.pos.y, t.pos.z - o.s.pos.z) / 1000, speed = Math.round(len(t.vel) * 1.944);
-    this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t.source)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
+    this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t, o.s)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
     const away = !o.s.onGround && outside(steer(o.s.pos, o.heading, { name: '', x: t.pos.x, z: t.pos.z }).turn);
     const what = away ? 'OUTSIDE RADAR' : t.source === 'IR' ? 'HEAT ONLY' : kind === 'air' ? `${aspect(o.s, t)} ${speed}` : speed > 2 ? `${speed} KT` : 'STILL';
     const word = o.arms?.status(o.s, o.aim, o.selected);
@@ -398,11 +398,11 @@ export class Pages {
 
   /** Your jet: what is broken, and how long the fuel lasts. */
   jet(c: CanvasRenderingContext2D, p: Box, o: PageState) {
-    const { s } = o, foot = p.y + p.h - TABS, y = foot - 74, flow = fuelFlow(s.power, s.burning) * 60 * +(s.fuel > 0), speed = len(s.vel), home = homeFuel(s.pos), low = lowFuel(s);
+    const { s } = o, foot = p.y + p.h - TABS, y = foot - 74, flow = fuelFlow(s.power, s.burning) * 60 * +running(s), speed = len(s.vel), home = homeFuel(s.pos), low = lowFuel(s);
     drawSystems(c, p.x, p.y + 20, p.w, y - 14, o.damage, s.time, o.mates);
     if (o.damage.fire !== null && o.damage.bottle) for (let x = p.x + 30; x < p.x + p.w; x += 40) this.spots.push({ x, y: y - 38, reach: 30, what: { extinguish: true }, chosen: false });
-    this.row(c, p, y, `FUEL ${Math.round(s.fuel / 10) * 10} KG`, flow ? `${Math.round(flow)}/MIN` : 'EMPTY', low ? RED : MINT, s.burning ? AMBER : MINT);
-    this.row(c, p, y + 22, `LASTS ${flow ? Math.floor(s.fuel / flow) : 0} MIN`, `HOME ${Math.round(home.distance / 1000)} KM`, low ? RED : MINT, MINT);
+    this.row(c, p, y, `FUEL ${Math.round(s.fuel / 10) * 10} KG`, flow ? `${Math.round(flow)}/MIN` : s.fuel > 0 ? 'ENGINE OFF' : 'EMPTY', low ? RED : MINT, s.burning ? AMBER : MINT);
+    this.row(c, p, y + 22, `LASTS ${flow ? Math.floor(s.fuel / flow) : s.fuel > 0 ? '--' : 0} MIN`, `HOME ${Math.round(home.distance / 1000)} KM`, low ? RED : MINT, MINT);
     this.row(c, p, y + 44, low ? 'GO HOME: FUEL' : `NEED ${Math.ceil(home.need / 50) * 50} KG`, `M ${(speed / soundSpeed(s.pos.y)).toFixed(2)}  ${s.g.toFixed(1)} G`, low ? RED : MINT, MINT);
   }
 }

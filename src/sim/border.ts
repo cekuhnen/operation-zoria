@@ -134,10 +134,10 @@ export abstract class BorderRaid extends Allied {
     return sent > 0 && sent + 1 - Math.min(...t.frame.plan.map(p => t.frame.condition(p.part))) >= 0.7;
   }
   protected best(s: Flight) {
-    const cost = (t: Mark) => (len(sub(t.pos, s.pos)) + 500) * (this.wanted(t) && t.known ? 0.05 : this.maybe(t) ? 0.3 : t.radar ? 1.5 : 3) * (this.enough(t) ? 100 : 1);
+    const cost = (t: Mark) => (this.effort(s, t.pos, t.id) + 500) * (this.wanted(t) && t.known ? 0.05 : this.maybe(t) ? 0.3 : t.radar ? 1.5 : 3) * (this.enough(t) ? 100 : 1);
     return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) { const text = super.launch(s); if (!text) this.picked = true; return text; }
   protected inSight(s: Flight, t: Mark) { return len(sub(t.pos, s.pos)) < 8000 && clearLine(s.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z)); }

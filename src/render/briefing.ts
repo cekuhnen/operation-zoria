@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { release } from './release';
 import type { Sky } from '../sim/skies';
 import { GRIPEN, type Part, type State } from '../sim/airframe';
 import { type Kind as Mission, type Loadout, loadout } from '../sim/loadout';
 import { hash2, region } from '../sim/terrain';
 import type { Table } from '../screens/map';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { develop, settle } from './film';
 import { solid } from './light';
@@ -121,6 +123,8 @@ export class BriefingRoom {
   /** Motion off. */
   still = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene, this.yard); }
   constructor() {
     this.yard.background = this.dark; this.yard.add(this.jet.group);
     // Low light from the upper left, as on every map: hills then look like hills.
@@ -138,7 +142,7 @@ export class BriefingRoom {
     this.seen = key;
     this.view?.dispose(); this.view = new Outdoors(sky, { jet: PARKED, net: { wide: 6.4, deep: 2.6, high: 5.7, low: 5.2, hem: 0.42 } }); this.view.rotation.y = Math.PI; this.view.position.set(1, -0.4, 4); this.yard.add(this.view);
     this.sun = this.view.lamps(new THREE.Vector3(PARKED.x, 2.2, PARKED.z), 9.5); this.mist.mistHue.value.copy(this.view.mist.haze); this.mist.mistFar.value = this.view.mist.far;
-    this.jet.flash.visible = !!region.war;
+    this.jet.wear(home());
     const day = lookAt(sky, 0);
     this.daylight.color.setHex(day.sun[0]); this.daylight.intensity = day.sun[1] * 0.3;
     this.ambient.color.setHex(day.ambient[0]).lerp(new THREE.Color(0xfff6ea), 0.6); this.ambient.groundColor.setHex(0x85857f); this.bright = 1.35 + day.ambient[2] * 0.25; this.relit = true;

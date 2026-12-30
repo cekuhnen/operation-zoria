@@ -49,7 +49,13 @@
       <button id="to-training" class="spot"><span><b>Simulator</b> <small id="lobby-training"></small></span></button>
       <button id="to-intro" class="spot"><span><b>Television</b> <small>Watch the intro</small></span></button>
       <button id="to-help" class="spot"><span><b>Notice board</b> <small>Controls</small></span></button>
+      <button id="to-manual" class="spot"><span><b>Pilot manual</b> <small>With pictures</small></span></button>
       <p id="lobby-status" class="key" role="status"></p>
+    </section>
+    <section id="manual" aria-labelledby="manual-title" hidden>
+      <nav aria-labelledby="manual-title"><h2 id="manual-title">Pilot manual</h2><ol id="manual-chapters"></ol><p class="sub by-key">Left and right arrow keys: next chapter. Up and down: move the page. Esc: ready room.</p><p class="sub by-touch">The manual names the keys of the keyboard. The notice board explains the buttons on the screen.</p></nav>
+      <div id="manual-page" class="sheet" tabindex="0" role="region" aria-labelledby="manual-title"></div>
+      <div class="buttons"><button id="manual-back">Back to the ready room</button><button id="manual-before" class="quiet">Chapter before</button><button id="manual-next" class="quiet">Next chapter</button></div>
     </section>
     <section id="school" aria-labelledby="school-title" hidden>
       <div class="sheet">
@@ -210,15 +216,16 @@
       </div>
       <p id="tracking-note" class="sub" role="status"></p>
       <section id="plan-card" aria-label="Mission plan" hidden></section>
+      <p id="check" class="sub by-touch"></p>
       <dl class="by-touch">
         <dt>Right thumb</dt><dd>Stick: put your thumb down right of the big display. Down pulls up, left and right roll</dd>
-        <dt>Left thumb</dt><dd>Throttle at the edge: FULL is all the ordinary power, BURN above it is the afterburner</dd>
+        <dt>Left thumb</dt><dd>Throttle at the edge. On the runway the engine is off: slide the throttle up to start it, which takes 7 seconds. FULL is all the ordinary power, BURN above it is the afterburner</dd>
         <dt>GUN / LAUNCH</dt><dd>Hold to fire the cannon / launch a missile or drop a bomb. Near an aircraft or drone, keep holding: the jet brings the nose onto the mark, AIMING shows on the display, and the cannon fires when it would hit. Let go to fly freely. Hold LAUNCH to fire rockets one after the other. To throw a plain bomb from low down, hold LAUNCH while you fly at the target and pull up when the display says PULL UP: the bomb leaves by itself. LAUNCH turns amber when a weapon has locked on. LONG SHOT on the display means that a fighter could still outrun the missile. UNKNOWN means that nobody has identified the contact: it may be one of yours</dd>
         <dt>FLARES CHAFF</dt><dd>Drop both at once: flares against heat-seekers, chaff against radar missiles. A tick that gets faster means a radar is aiming at you: the amber arrow points to it. Red arrows point to missiles; heat-seekers give no warning before launch</dd>
         <dt>FIRE BOTTLE</dt><dd>Appears when the engine burns: throttle back and tap it. There is one bottle. At high power it only holds the fire down for 8 seconds. Without it, low power alone puts the fire out more slowly. After 30 seconds the fire reaches the tanks</dd>
         <dt>JAM</dt><dd>Radar jammer, where a radar shoots at you. Switch it on when the radar starts aiming: for 12 seconds it aims more slowly and its missiles may miss. Then it cools down. It does nothing within 3 km, or against heat-seekers and guns</dd>
         <dt>BRAKE / GEAR</dt><dd>Hold for the air brake and wheel brakes / landing gear, amber while the handle is down. It takes 6 seconds to move</dd>
-        <dt>TARGET / WEAPON</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet picks a fitting weapon by itself</dd>
+        <dt>TARGET / WEAPON</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet offers a fitting weapon until you choose one yourself. You can select anything on board; if it does not fit the target, the display says WRONG TARGET and LAUNCH tells you why</dd>
         <dt>MARK / STORE</dt><dd>Submarine hunt: mark a spot for the helicopters / switch buoys and charges</dd>
         <dt>TWO</dt><dd>Orders for your wingman: attack at will, attack your target, identify it, protect you, wait, come back or fly home. Tap one in the list. Tap TWO again for the marked one. In Hornets, hold it: the helicopters land, and again to go on. In Northwester, hold it: Korp comes forward, and again to go back to the coast. On the practice range the button says NEXT DRILL and brings other targets</dd>
         <dt>Radar window</dt><dd>On the left at first. Tap AIR, GND, THR, WPN, JET, FWD or PLN for its page. Tap a mark to choose that target, - KM and + KM for the range of the radar, EXP for a close look, or a weapon in the list or on the jet to select it, and once more to have none selected. A missile brings up THR by itself</dd>
@@ -235,15 +242,17 @@
         <dt>TOWER</dt><dd>Appears when it is time to ask for take-off or landing</dd>
         <dt>x1</dt><dd>Game speed: normal, x2, x4. It goes back to normal by itself in danger or when something changes</dd>
       </dl>
-      <div class="by-touch"><p>Take-off: tap TOWER and wait for the answer, slide the throttle to FULL, then pull the stick down gently at 140 knots.</p>
+      <div class="by-touch"><p>Take-off: tap TOWER and wait for the answer, slide the throttle to FULL (the engine starts first), then pull the stick down gently at 140 knots.</p>
       <p>Landing: tap TOWER to ask, line up within 18 km and lower the gear; the flaps come out with it and the ILS comes on. The upright bar shows left and right, the level bar up and down; each turns green when you are on it. Fly the small diamond to where they cross. Keep the AOA arrow in its block: above it you are too slow, below it too fast.</p></div>
       <dl class="by-key">
         <dt>Arrow keys</dt><dd>Stick: down pulls up, left and right roll</dd>
         <dt>Right click</dt><dd>Fly with the mouse; right click again (or Esc) to get the pointer back for the displays and for looking around. Pull the mouse towards you to pull up, move it left and right to roll. The left button fires the cannon. The mouse does not spring back like a stick: the small square beside the head-up display shows where it stands, and in the middle the jet flies on by itself. W, S, A, D and X stay under your left hand, and the arrow keys still work</dd>
-        <dt>W / S / B</dt><dd>Throttle up / down / afterburner at full. It burns fuel about six times as fast. Land and stand still to refuel</dd>
+        <dt>W / S / B</dt><dd>Throttle up / down / afterburner at full. On the runway the engine is off: W starts it, which takes 7 seconds.</dd>
+        <dt>Shift + W</dt><dd>Full power and afterburner at once; again for the afterburner off. It burns fuel about six times as fast. Land and stand still to refuel</dd>
+        <dt>Shift + S</dt><dd>Engine off, and again to start it. Without the engine you glide. In fast flight the air keeps it turning, so it starts again in about half the time</dd>
         <dt>C / X</dt><dd>Hold to fire the cannon / launch a missile or drop a bomb. Near an aircraft or drone, keep holding: the jet brings the nose onto the mark, AIMING shows on the display, and the cannon fires when it would hit. Let go to fly freely. Hold X to fire rockets one after the other. Plain bombs and rockets need no lock: put the cross on the target. To throw a plain bomb from low down, hold X while you fly at the target and pull up when the display says PULL UP: the bomb leaves by itself. Let go of X to cancel</dd>
         <dt>Camera</dt><dd>The camera window shows a zoomed heat picture of the target you steer to. It works by itself; without a picture it says why. Click it for a large picture, and again to go back</dd>
-        <dt>Q / U</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet picks a fitting weapon by itself; U is on the keyboard only. Shift + U puts the weapon away, so that nothing is selected, and takes it again. On the WPN page, click a weapon in the list or on the jet to select it, and once more to put it away</dd>
+        <dt>Q / U</dt><dd>Next target, those your own sensors hold first / next weapon. After a launch you stay on the same target until it is gone. The jet offers a fitting weapon until you choose one yourself. You can select anything on board; if it does not fit the target, the display says WRONG TARGET and LAUNCH tells you why; U is on the keyboard only. Shift + U puts the weapon away, so that nothing is selected, and takes it again. On the WPN page, click a weapon in the list or on the jet to select it, and once more to put it away</dd>
         <dt>Shift + Q</dt><dd>Find the next of your own: Two, the jets you fly with, ships or troops. A green ring on the head-up display, or an arrow to the side, shows where they are, with name and distance. Your target and weapons stay as they are. After the last one it goes off. You can also click a green mark on the map or the radar page</dd>
         <dt>X / Q</dt><dd>Submarine hunt: mark a spot for the helicopters / switch buoys and charges</dd>
         <dt>H</dt><dd>Drop flares and chaff together: flares against heat-seekers, chaff against radar missiles. A tick that gets faster means a radar is aiming at you: the amber arrow points to it, and when it is full a missile comes. Red arrows point to missiles; heat-seekers give no warning before launch</dd>
@@ -276,7 +285,7 @@
       </dl>
       <div class="by-key"><p>Displays: click a tab on the radar window for its page, a mark there or on the map to choose that target, the map itself for its range, and the steering window for the next waypoint. Click a mirror to look behind. Drag the inner edge of a window to make it wider. To move, resize or hide the windows, pause and choose Arrange the display.</p>
       <p>Gamepad: hold the direction pad left or right to look to the side, and down to look down at your hands and legs. Down together with left or right looks over that shoulder. Up switches eyes on the target on and off. Click the right stick for flares and chaff, the left stick for the next target, and press Back (Select) for the wingman's orders: up and down on the direction pad choose one, and Back gives it.</p>
-      <p>Take-off: press L and wait for the tower, hold W, then pull up gently at 140 knots.</p>
+      <p>Take-off: press L and wait for the tower, hold W to start the engine and go to full power, then pull up gently at 140 knots.</p>
       <p>Landing: press L to ask the tower, line up within 18 km and lower the gear; the flaps come out with it and the ILS comes on. The upright bar shows left and right, the level bar up and down; each turns green when you are on it. Fly the small diamond to where they cross. Keep the AOA arrow in its block: above it you are too slow, below it too fast.</p></div>
       <details open><summary>About this project</summary>
         <p><strong>A research project by Claas Kuhnen</strong></p>

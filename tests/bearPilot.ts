@@ -7,6 +7,7 @@ import type { BearHunt } from '../src/sim/bearHunt';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export type How = 'bomber' | 'guns' | 'fighters' | 'dash' | 'slip' | 'away';
@@ -57,7 +58,7 @@ export function chase(seed: number, level: Level, o: { how?: How; two?: boolean;
         if (inward && d < 2600) want = leadDirection(s, f);
       }
       // The weapon that fits the distance.
-      if (i % 30 === 0 && m.weapons.kind === 'rdr' && d < 4000 && m.weapons.has('ir')) m.switch();
+      if (i % 30 === 0 && m.weapons.kind === 'rdr' && d < 4000 && m.weapons.has('ir')) swap(m);
       m.weapons.trigger = d < (bear ? 1250 : 1000) && m.weapons.onTarget(s, f);
       // Two at a time, so that some are left if the flares work.
       const flying = bear ? m.weapons.flying.filter(q => !q.spent && !q.wing && q.target === m.selected).length : 0;
@@ -77,7 +78,7 @@ export function chase(seed: number, level: Level, o: { how?: How; two?: boolean;
     c.yaw = aims ? clamp(x * 8, -1, 1) : 0;
     if (aims) { c.pitch = clamp(y * 9 + held, -0.5, 0.9); c.roll = clamp(x * 9 - Math.asin(clamp(-right.y, -1, 1)) * 0.6, -1, 1); }
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
     o.watch?.(m, s);
     if (!felled && m.bear.gone === 'shot') felled = m.time;
   }

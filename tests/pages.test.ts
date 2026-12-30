@@ -32,7 +32,7 @@ describe('contacts on the displays', () => {
   });
   it('says when a target is beside the radar, and that a report is only a report', () => {
     expect([0, 59, -59, 73, -73, 180].map(outside)).toEqual([false, false, false, true, true, true]);
-    expect([sourceWord('GROUND'), sourceWord('RADAR')]).toEqual(['REPORTED', 'RADAR']);
+    expect((['GROUND', 'RADAR'] as const).map(source => sourceWord({ source, pos: v3(), vel: still }, createFlight('air')))).toEqual(['REPORTED', 'RADAR']);
   });
   it('tells coming from going', () => {
     const s = { pos: v3() }, at = (z: number, x = 0) => aspect(s, { pos: v3(0, 0, -1000), vel: v3(x, 0, z) });
@@ -115,7 +115,7 @@ describe('what the weapons page says', () => {
     // The cannon has its own trigger.
     w.trigger = true; w.step(s, [t], 0, 1 / 60); expect(w.firing).toBe(true); w.trigger = false;
     m.toggleWeapon(); expect([w.away, w.kind]).toEqual([false, kind]);
-    m.toggleWeapon(); expect([w.choose(kind, null), w.away]).toEqual([true, false]);
+    m.toggleWeapon(); expect([w.choose(kind), w.away]).toEqual([true, false]);
     for (let i = 0; i < 300; i++) w.step(s, [t], 0, 1 / 60);
     expect(w.locked).toBe(true);
   });

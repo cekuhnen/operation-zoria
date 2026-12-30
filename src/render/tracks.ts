@@ -5,7 +5,7 @@ import { solid } from './light';
 import type { Kind } from './world';
 
 /** A flown track over the terrain table: metres on the board, and when each point was reached. */
-export interface Thread { who: Path['who']; craft?: Path['craft']; color: string; points: THREE.Vector3[]; times: number[]; /** The ground under each point. */ ground: number[]; /** What flew there did not come home. */ lost?: boolean }
+export interface Thread { who: Path['who']; craft?: Path['craft']; nation?: Path['nation']; color: string; points: THREE.Vector3[]; times: number[]; /** The ground under each point. */ ground: number[]; /** What flew there did not come home. */ lost?: boolean }
 
 /** What moves along a track, and its length on the board in metres. Which aircraft it was depends on the mission. */
 const MODEL: Record<Path['who'], [Kind, number]> = { you: ['gripen', 0.25], wing: ['gripen', 0.2], bomber: ['tu95', 0.42], fighter: ['su35', 0.24], drone: ['drone', 0.15], decoy: ['decoy', 0.13], jet: ['jet', 0.15], cruise: ['cruise', 0.16], ship: ['warship', 0.26], sub: ['submarine', 0.26], boat: ['boat', 0.14], vehicle: ['truck', 0.13], convoy: ['freighter', 0.26], friend: ['f16', 0.2] };

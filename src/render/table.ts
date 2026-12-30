@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Nation } from '../sim/nation';
 import { heightSample } from '../sim/terrain';
 import type { Table } from '../screens/map';
 import { solid } from './light';
@@ -95,11 +96,11 @@ export class TerrainTable {
     // The air above the hills is squeezed, so that a high flight still fits over the table. Low down, heights are those of the ground.
     const air = (high: number) => high <= top ? high * tall : top * tall + AIR * (1 - Math.exp(-(high - top) * tall / AIR));
     if (t.tracks) {
-      const made = new Map<Kind, THREE.Group>(), model = (kind: Kind, long: number) => { let g = made.get(kind); if (!g) { g = this.model(kind, long); made.set(kind, g); return g; } return g.clone(); };
+      const made = new Map<string, THREE.Group>(), model = (kind: Kind, long: number, nation?: Nation) => { const key = `${kind} ${nation}`; let g = made.get(key); if (!g) { g = this.model(kind, long, nation); made.set(key, g); return g; } return g.clone(); };
       this.replay = new Replay(t.tracks.map(p => {
         const ground0 = p.points.map(q => ground(X(q.at[0]), Z(q.at[1])));
-        return { who: p.who, craft: p.craft, color: p.color, times: p.points.map(q => q.time), ground: ground0, points: p.points.map((q, i) => new THREE.Vector3(X(q.at[0]), Math.max(air(q.high), ground0[i] + 0.012), Z(q.at[1]))), lost: p.who === 'you' && !!flown?.lost };
-      }), t => { const g = new THREE.Group(); const [kind, long] = t.craft ? [t.craft, 0.2] as const : modelFor(t.who, flown?.mission ?? 'duel'); g.add(model(kind, long)); return g; });
+        return { who: p.who, craft: p.craft, nation: p.nation, color: p.color, times: p.points.map(q => q.time), ground: ground0, points: p.points.map((q, i) => new THREE.Vector3(X(q.at[0]), Math.max(air(q.high), ground0[i] + 0.012), Z(q.at[1]))), lost: p.who === 'you' && !!flown?.lost };
+      }), t => { const g = new THREE.Group(); const [kind, long] = t.craft ? [t.craft, 0.2] as const : modelFor(t.who, flown?.mission ?? 'duel'); g.add(model(kind, long, t.nation)); return g; });
       this.replay.show(Infinity); this.laid.add(this.replay.group);
     }
     const inside = (x: number, z: number): [number, number] => [Math.max(-w + 0.04, Math.min(w - 0.04, x)), Math.max(-d + 0.04, Math.min(d - 0.04, z))];
@@ -139,8 +140,8 @@ export class TerrainTable {
   }
   /** Put a small model on the board, `long` metres in its longest direction. */
   private piece(kind: Kind, long: number, x: number, y: number, z: number, turn: number) { const m = this.model(kind, long); m.position.set(x, y, z); m.rotation.y = turn; this.laid.add(m); }
-  private model(kind: Kind, long: number) {
-    const m = MODELS[kind](), holder = new THREE.Group(); m.update?.(0); holder.add(solid(m.group));
+  private model(kind: Kind, long: number, nation?: Nation) {
+    const m = MODELS[kind](), holder = new THREE.Group(); m.update?.(0); if (nation) { m.jet?.wear(nation); m.wear?.(nation); } holder.add(solid(m.group));
     const box = new THREE.Box3().setFromObject(m.group), size = box.getSize(new THREE.Vector3()), k = long / Math.max(size.x, size.z);
     m.group.position.y -= box.min.y; holder.scale.setScalar(k); return holder;
   }

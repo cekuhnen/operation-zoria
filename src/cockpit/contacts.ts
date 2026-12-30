@@ -2,6 +2,7 @@ import type { Fix, Other } from '../sim/intercept';
 import type { Side } from '../sim/identity';
 import type { Flight } from '../sim/flight';
 import { type Vec3, len, v3 } from '../sim/math';
+import { behind } from '../sim/lens';
 import { RADAR, type Radar, type Track, relative, sourceOf } from '../sim/radar';
 import { groundHeight } from '../sim/terrain';
 
@@ -10,13 +11,15 @@ export interface Contact { id: number | null; name: string; pos: Vec3; vel: Vec3
 /** Red for an enemy, amber for what nobody knows, green for a friend, and amber too for a friend in need: that one always has a ring. Where everything is a target, the chosen one is red. */
 export const hueOf = (t: { chosen?: boolean; side?: Side; trouble?: boolean }) => t.side === 'friend' ? t.trouble ? '#ffb84d' : '#8ff0c4' : t.side === 'hostile' || !t.side && t.chosen ? '#ff6a4d' : '#ffb84d';
 
-/** What the displays call the source. A report by radio is not called GROUND, which reads like a target on the ground. */
-export const sourceWord = (source: Contact['source']) => source === 'GROUND' ? 'REPORTED' : source;
+
 /** Too far to the side for the radar page to show it. `turn` in degrees from the nose. */
 export const outside = (turn: number) => Math.abs(turn) * Math.PI / 180 > RADAR.halfWidth + 0.05;
 
 /** Is it in the air? That decides which radar page shows it, whatever kind of mission this is. A drone just above the trees flies too. */
 export const flies = (t: { pos: Vec3; vel: Vec3 }) => len(t.vel) > 30 || t.pos.y - Math.max(0, groundHeight(t.pos.x, t.pos.z)) > 30;
+
+/** What the displays call the source. A report by radio is not called GROUND, which reads like a target on the ground. Nobody sees a target on the ground behind the jet, but its place is known. */
+export const sourceWord = (t: Pick<Contact, 'source' | 'pos' | 'vel'>, s: Flight) => t.source === 'GROUND' ? 'REPORTED' : t.source === 'VISUAL' && !s.onGround && !flies(t) && behind(s, t.pos) ? 'KNOWN' : t.source;
 
 /** Your own radar has it, not only the infrared sensor. */
 const holds = (t: Track | null | undefined) => !!t && !t.ir;

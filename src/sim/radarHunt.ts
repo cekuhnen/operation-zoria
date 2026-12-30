@@ -344,12 +344,13 @@ export class RadarHunt extends GroundFire {
   /** A radar you hear or see now, then one to search for, then its escort. */
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), open = this.flying();
-    const cost = (u: Unit) => flat(this.trace(u)!.pos, s.pos) + (u.what !== 'radar' ? 2e5 : this.found(u.id) || this.hears(u) ? 0 : 1e5) + (chased.has(u.id) ? 1e6 : 0);
+    const cost = (u: Unit) => this.effort(s, this.trace(u)!.pos, u.id) + (u.what !== 'radar' ? 2e5 : this.found(u.id) || this.hears(u) ? 0 : 1e5) + (chased.has(u.id) ? 1e6 : 0);
     return this.units.filter(u => open[u.id]).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next() {
+  protected shown(i: number) { const u = this.units[i]; return u ? this.trace(u)?.pos ?? null : null; }
+  next(s?: Flight) {
     if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Fly to the area, climb and listen'; return; }
-    if (this.selected < 0 && this.at) this.select(this.best(this.at)); else super.next();
+    if (this.selected < 0 && this.at) this.select(this.best(this.at)); else super.next(s);
   }
   launch(s: Flight) {
     const u = this.units[this.selected], w = this.weapons;
@@ -357,7 +358,7 @@ export class RadarHunt extends GroundFire {
       if (!u || u.gone) return this.flying().some(Boolean) ? 'No target chosen. Q chooses one' : 'Nothing found yet. Fly to the area, climb and listen';
       const name = `${KINDS[u.what].long} ${this.number(u)}`;
       if (w.kind === 'arm' && !this.hears(u)) return u.what !== 'radar' ? 'A radar hunter needs a radar that is switched on. U changes the weapon, Q the target' : `You do not hear ${name.toLowerCase()}: it is off, or behind a mountain. U changes the weapon, Q the target`;
-      if (w.kind !== 'arm' && !this.found(u.id)) return `You know only roughly where ${name.toLowerCase()} is. Search there until you see it, or press Q for another`;
+      if (w.seeker.hits === 'ground' && !this.found(u.id)) return `You know only roughly where ${name.toLowerCase()} is. Search there until you see it, or press Q for another`;
     }
     return super.launch(s);
   }

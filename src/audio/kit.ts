@@ -1,3 +1,5 @@
+import { smooth } from '../sim/math';
+
 /**
  * The sounds of the jet, calculated once as short recordings. Nothing here needs a browser, so tests can measure them.
  * `engine.ts` plays and mixes them. A loop ends where it begins; everything else starts and ends in silence.
@@ -450,6 +452,11 @@ const light = () => {
   mix(b, even(shape(roaring(s, 244, t => 160 + 500 * Math.min(1, t / 0.3)), t => Math.min(1, t / 0.18) ** 2 * Math.exp(-Math.max(0, t - 0.18) / 0.3))), 0.7);
   return finish(cockpit(b, 247, 0.35).map(x => x.slice(0, samples(s))), 0.95, 0.4);
 };
+/** The flame goes out: the rush sinks away behind you. */
+const flameout = () => {
+  const s = 2.6, b = shape(roaring(s, 316, t => 150 + 500 * Math.exp(-t / 0.7)), t => smooth(0, 0.3, t) * Math.exp(-t / 0.6));
+  return finish(cockpit(b, 318, 0.35).map(x => x.slice(0, samples(s))), 0.9, 0.6);
+};
 /** The pump that moves the wheels. */
 const pump = () => {
   const [hiss] = endless(1, s => filter(noise(s, 261), 'band', 760, 1.4), 1), b = silence(1);
@@ -523,7 +530,7 @@ export const KIT = {
   hit0: { make: () => hit(0), loop: false }, hit1: { make: () => hit(1), loop: false }, hit2: { make: () => hit(2), loop: false }, hit3: { make: () => hit(3), loop: false },
   blast0: { make: () => blast(0), loop: false }, blast1: { make: () => blast(1), loop: false }, near0: { make: () => near(0), loop: false }, near1: { make: () => near(1), loop: false }, near2: { make: () => near(2), loop: false },
   boom0: { make: () => boom(0), loop: false }, boom1: { make: () => boom(1), loop: false }, boom2: { make: () => boom(2), loop: false }, crash: { make: crash, loop: false },
-  light: { make: light, loop: false }, screech: { make: screech, loop: false }, thump: { make: thump, loop: false },
+  light: { make: light, loop: false }, flameout: { make: flameout, loop: false }, screech: { make: screech, loop: false }, thump: { make: thump, loop: false },
   squeak0: { make: () => squeak(0), loop: false }, squeak1: { make: () => squeak(1), loop: false }, squeak2: { make: () => squeak(2), loop: false }, squeak3: { make: () => squeak(3), loop: false },
   own0: { make: () => own(0), loop: false }, own1: { make: () => own(1), loop: false }, ...radios,
 } satisfies Record<string, Recording>;

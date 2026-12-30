@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { own } from './release';
 import { solid } from './light';
 import { Stuff } from './matter';
 import { type P, type Row, Shape, type Surface, placed } from './shape';
@@ -55,7 +56,7 @@ function skin(hull: Surface) {
     for (let k = 0; k < 70; k++) on(s, FRONT + odd(k + 40) * (CUT - FRONT), 0.835 - 0.035 * odd(k + 90) ** 3, () => { c.fillStyle = k % 3 ? '#9aa09480' : '#7f8a5790'; c.fillRect(0, 0, 0.006 + 0.03 * odd(k), 0.002 + 0.005 * odd(k + 9)); });
   }
   for (let k = 0; k < 60; k++) { const x = X(CUT) - 3 - odd(k) * 14, y = odd(k + 70) * h; c.fillStyle = '#a4aaa4b0'; c.fillRect(x, y, 16, 3 + 12 * odd(k + 30)); }
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
   const lay = (z0: number, z1: number, v0: number, v1: number, nu: number, nv: number) => {
     const first = pos.length / 3; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const z = z0 + (z1 - z0) * i / nu, v = v0 + (v1 - v0) * j / nv; pos.push(...hull(z, v)); uv.push((z - NOSE) / long, 1 - way(v) / round); }

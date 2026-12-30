@@ -1,6 +1,7 @@
 import { CARS, CARS_Z, JETS, LORRIES, STATION_LORRIES } from '../sim/structures';
 import * as THREE from 'three';
 import { FIELD, hash2, region } from '../sim/terrain';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { cab, chassis, hatch, lamp, wheels } from './kit';
 import { type P, type Paint, Shape, placed } from './shape';
@@ -173,7 +174,7 @@ function squadron() {
     for (const [x, z, turn] of JETS) { const j = new Gripen(); j.update(1, false, 0); j.group.position.set(x, 2.45, z); j.group.rotation.y = turn; parked.add(j.group); j.group.userData.jet = j; }
     parked.userData.keep = true;
   }
-  for (const g of parked.children) (g.userData.jet as Gripen).flash.visible = !!region.war;
+  for (const g of parked.children) (g.userData.jet as Gripen).wear(home());
   parked.position.y = FIELD.elevation;
   return parked;
 }

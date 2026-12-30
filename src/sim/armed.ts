@@ -4,15 +4,16 @@ import type { Flight } from './flight';
 import { LOAD_TIME, type Carry, type Loadout, STORES, type Store } from './loadout';
 import { fighterAttitude } from './fighter';
 import { groundHeight, onWater } from './terrain';
+import { bearingOff } from './lens';
 import { type Quat, type Vec3, len, scale, v3 } from './math';
 import { bent } from './trail';
 import type { Wisp } from './vapour';
 import { Radar } from './radar';
-import { type Help, type Target, Weapons, keep } from './weapons';
+import { type Help, MADE_FOR, type Target, Weapons, keep } from './weapons';
 import type { Missile } from './weapons';
 import type { Hunt, Look, Wingman } from './wingman';
 import { CRASH, HOLE, type Scar, thin } from './scars';
-import { Structures } from './structures';
+import { OVER_COST, Structures } from './structures';
 import { type Loss, type Wreck, fall, wreckOf } from './wreck';
 
 export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean }
@@ -34,6 +35,8 @@ export const LEAK = { life: 1.6 };
 
 /** Seconds without Q after which it starts again with what your sensors hold. */
 const ROUND = 10;
+/** Q: ahead is up to this far to each side, to the side up to twice this, and the rest is behind. */
+const SECTOR = Math.PI / 3;
 
 /** News in mid-mission: not yet known, going on, or over with a good or a bad end. */
 export type Twist = 'none' | 'waiting' | 'open' | 'won' | 'missed';
@@ -103,16 +106,28 @@ export abstract class Armed {
 
   /** Where Q has been on this round, where it stopped, and when. */
   private round = { been: new Set<number>(), at: -1, time: 0 };
-  /** Move to the next target: first those your own sensors hold, then those only reported. A pause, or a choice made another way, starts a new round. */
-  next() {
+  /** Move to the next target: first what lies ahead, then to the side, then behind, and in each of these first those your own sensors hold, then those only reported.
+   *  A pause, or a choice made another way, starts a new round. Without `s`, or on the ground, direction does not count. */
+  next(s?: Flight) {
     const up = this.flying(), n = up.length, r = this.round;
     if (this.selected !== r.at || this.time - r.time > ROUND) r.been.clear();
     const order = up.map((_, i) => (this.selected + 1 + i) % n).filter(i => up[i] && i !== this.selected);
     if (order.every(i => r.been.has(i))) r.been.clear();
     r.been.add(this.selected);
-    const left = order.filter(i => !r.been.has(i)), to = left.find(i => this.radar.tracks[i]) ?? left[0];
+    const left = order.filter(i => !r.been.has(i)), rank = (i: number) => {
+      const at = s && !s.onGround ? this.shown(i) : null;
+      return (at ? Math.min(2, Math.floor(bearingOff(s!, at) / SECTOR)) * 2 : 0) + (this.radar.tracks[i] ? 0 : 1);
+    };
+    const to = left.map(i => ({ i, k: rank(i) })).sort((a, b) => a.k - b.k)[0]?.i;
     if (to !== undefined) this.select(to);
     r.at = this.selected; r.time = this.time;
+  }
+  /** Where the displays show this target, which may be an old report or the middle of a circle. */
+  protected shown(i: number): Vec3 | null { return this.alive()[i]?.pos ?? null; }
+  /** The distance to a target for the automatic choice. Straight behind counts 2.2 times, because you must turn back first. The one already chosen counts a little less, so that a turn does not make the choice jump. */
+  protected effort(s: Flight, pos: Vec3, i: number) {
+    const d = len(sub(pos, s.pos));
+    return (s.onGround ? d : d * (1.6 - 0.6 * Math.cos(bearingOff(s, pos)))) * (i === this.selected ? 0.75 : 1);
   }
   /** Choose one target directly, as on a radar page. False if it cannot be chosen now. */
   pick(i: number): boolean { if (!this.flying()[i]) return false; this.select(i); return true; }
@@ -124,11 +139,11 @@ export abstract class Armed {
   get aim(): Target | null { return this.alive()[this.selected] ?? null; }
   protected select(i: number) { if (i >= 0 && i !== this.selected) { this.selected = i; this.weapons.lock = 0; } }
 
-  /** The next weapon on board that fits the target. */
+  /** The next weapon on board, whether it fits the target or not. */
   switch(): string {
     const w = this.weapons;
     if (w.empty) return 'No missiles or bombs left. Use the cannon, or land to rearm';
-    return w.cycle(this.alive()[this.selected]) ? `${STORES[w.kind].name.replace(/,.*/, '')} selected` : `Nothing else on board fits this ${this.what}`;
+    return w.cycle() ? `${STORES[w.kind].name.replace(/,.*/, '')} selected` : 'No other weapon on board';
   }
 
   /** Put the selected weapon away, or take it again. */
@@ -144,8 +159,9 @@ export abstract class Armed {
     if (w.away) return 'No weapon selected. U selects one';
     if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
     if (s.onGround) return 'You can only launch in flight';
+    // Any weapon can be selected, so this is where the pilot hears that it makes no sense here.
+    if (t && !w.suits(w.kind, t)) return `${name}: only for ${MADE_FOR[k.hits]}, not for this ${this.what}. U changes the weapon, Q the target`;
     if (!w.locked && !k.free) {
-      if (t && !w.suits(w.kind, t)) return `${name}: not for this ${this.what}. U changes the weapon, Q the target`;
       if (w.close) return `${name}: too close, it would fly over the ${this.what}. Fly out, come back and drop as soon as DROP shows`;
       if (k.glide) return `${name}: out of reach. Climb or get closer, and point roughly at the ${this.what}`;
       if (w.kind === 'rdr' && !w.held(this.selected)) return !this.radar.emits ? 'Radar missiles need the radar. Switch it on (full stop) or use a heat seeker' : 'Your radar does not see the target. Turn towards it';
@@ -187,6 +203,23 @@ export abstract class Armed {
     if (how !== 'guidance' && kind !== 'decoy' && !FRIENDS.has(kind)) frame.fire ??= 0;
     this.wrecks.push(wreckOf({ key, kind, frame, pos: f.pos, vel: f.vel, bank, att: f.att ?? fighterAttitude({ ...f, bank }), how, side, size }));
   }
+  /** How often you shot something down over people's homes. */
+  overHomes = 0;
+  /** A drone was shot down here. What is left of it falls on whatever stands below. Returns what to add to the news. */
+  protected comesDown(key: string, pos: Vec3, yours: boolean): string {
+    const w = this.wrecks.find(q => q.key === key);
+    if (w) w.falls = yours ? 'yours' : 'others';
+    if (!yours || !this.structures.lived(pos.x, pos.z)) return '';
+    this.overHomes++;
+    this.log.push('That was over houses');
+    return `. Over houses: ${OVER_COST} points lost`;
+  }
+  /** A warning while the drone you are after has homes below it. */
+  protected homesBelow(s: Flight, d: { pos: Vec3; vel: Vec3 } | null | undefined): string {
+    if (!d || s.onGround || len(sub(d.pos, s.pos)) > 5000) return '';
+    const t = this.structures.homesFor(d.pos, d.vel);
+    return !t ? '' : `Houses below the target${t < Infinity ? ` for ${t} s` : ''}. Wait, or lose points`;
+  }
   protected ageBlasts(dt: number) {
     const thrown = this.weapons.thrown;
     if (thrown) {
@@ -204,7 +237,14 @@ export abstract class Armed {
     keep(this.smoke, p => p.age < (p.kind === 'fuel' ? LEAK.life : PLUME));
     for (const w of this.wrecks) {
       this.stream(`wreck ${w.key}`, w.frame, w.pos, w.att, dt);
-      if (!fall(w, dt)) continue;
+      const was = w.pos;
+      let down = fall(w, dt);
+      if (w.falls) {
+        const hit = this.structures.crash(was, w.pos, w.kind !== 'decoy', w.falls);
+        if (hit) { w.pos = hit; w.down = down = true; }
+        if (down) this.structures.blast(w.pos, w.size * 1.4, w.falls);
+      }
+      if (!down) continue;
       this.explode({ pos: { ...w.pos }, size: w.size * 1.4, vel: w.vel, water: groundHeight(w.pos.x, w.pos.z) <= 0 }, undefined, w.kind);
     }
     keep(this.wrecks, w => !w.down);
@@ -214,13 +254,13 @@ export abstract class Armed {
   private collapse(dt: number) {
     const s = this.structures;
     s.step(dt);
-    for (const b of s.struck.splice(0)) if (b.ours) this.news = `Cease fire! That is our own ${b.name}`; else if (b.home !== undefined) this.news = `Cease fire! That is ${a(b.name)}`;
+    for (const b of s.struck.splice(0)) if (b.fell) this.news = `The wreck has hit ${b.ours ? `our own ${b.name}` : a(b.name)}`; else if (b.ours) this.news = `Cease fire! That is our own ${b.name}`; else if (b.home !== undefined) this.news = `Cease fire! That is ${a(b.name)}`;
     let homes = 0, last = '';
     for (const b of s.ruined.splice(0)) {
       this.blast(v3(b.pos.x, b.pos.y + 3, b.pos.z), b.bang ?? (b.make === 'fuel' ? 38 : 16));
       if (b.home !== undefined) { homes++; last = b.name; continue; }
       this.news = b.make === 'fuel' ? `The ${b.name} has blown up` : b.bang ? `The ${b.name} is destroyed` : `The ${b.name} is in ruins`;
-      this.log.push(b.ours ? `You destroyed our own ${b.name}` : `${b.name.replace(/^./, c => c.toUpperCase())} destroyed`);
+      this.log.push(b.fell && b.ours ? `A falling wreck destroyed our own ${b.name}` : b.ours ? `You destroyed our own ${b.name}` : `${b.name.replace(/^./, c => c.toUpperCase())} destroyed`);
     }
     if (homes) this.log.push(this.news = homes > 1 ? `${homes} civilian buildings were destroyed` : `${a(last).replace(/^./, c => c.toUpperCase())} was destroyed`);
   }

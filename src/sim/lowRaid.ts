@@ -204,6 +204,7 @@ export class LowRaid extends Armed {
     } };
   }
   /** What is easiest to reach: something you have found first, otherwise the group to search for next. */
+  protected shown(i: number) { const f = this.flyers[i]; return !f || f.gone ? null : this.found(i) ? f.pos : this.circle(f.group)?.pos ?? null; }
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), fwd = axes(s.att).fwd, open = this.flying();
     let top = -1, score = Infinity;
@@ -399,8 +400,8 @@ export class LowRaid extends Armed {
     if (by === 'wing') this.wing!.kills++;
     this.wreck(`flyer${f.id}`, f.what, f.body, f, how, { drone: 14, decoy: 6, jet: 16, cruise: 26 }[f.what]);
     this.log.push(`${name} shot down by ${{ wing: 'your wingman', team: 'the gun team', gun: 'cannon', missile: 'missile' }[by]}: ${ENDS[how]}`);
-    const n = this.believed;
-    this.news = f.what === 'decoy' ? 'It was only a decoy' : this.left ? `${name} down: ${ENDS[how]}. ${n} left` : `The last one is down: ${ENDS[how]}`;
+    const n = this.believed, homes = this.comesDown(`flyer${f.id}`, f.pos, by === 'gun' || by === 'missile');
+    this.news = f.what === 'decoy' ? `It was only a decoy${homes}` : this.left ? `${name} down: ${ENDS[how]}${homes}. ${n} left` : `The last one is down: ${ENDS[how]}${homes}`;
   }
   private arrive(f: Flyer) {
     f.gone = 'arrived';
@@ -412,8 +413,12 @@ export class LowRaid extends Armed {
     if (this.arrived > this.allowed) { this.phase = 'failed'; this.failure = this.arrived === 1 ? this.news.replace('has hit', 'reached') : `The power station was hit ${this.arrived} times`; }
   }
 
-  alert() {
+  alert(s: Flight) {
     if (this.crew) return this.crew;
+    // Only of what you can see: nobody knows what lies below a drone still hidden.
+    return [this.found(this.selected) ? this.homesBelow(s, this.flyers[this.selected]) : '', this.nearing()].filter(Boolean).join('\n');
+  }
+  private nearing() {
     const f = this.up.filter(q => !q.body.astray).sort((a, b) => this.timeTo(a) - this.timeTo(b))[0], t = f ? this.timeTo(f) : Infinity;
     return t < (f?.what === 'cruise' ? 200 : f?.what === 'jet' ? 130 : 100) ? `A ${NAMES[this.as(f)]} reaches the power station in ${Math.ceil(t)} s` : '';
   }

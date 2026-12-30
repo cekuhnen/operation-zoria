@@ -134,7 +134,7 @@ describe('training flight', () => {
     s.vel = v3(); s.att = fromHeadingPitch(Math.PI / 2, 0);
     const first = l.hulks.at(-1)!;
     s.pos = v3(first.pos.x - 4000, 900, first.pos.z);
-    l.weapons.choose('ag', null);
+    l.weapons.choose('ag');
     for (let i = 0; i < 60 * 30 && first.sunk === null; i++) { if (l.weapons.locked) l.launch(s); l.step(s, STEP); }
     expect(first.sunk).not.toBeNull();
     expect(l.task).toBe('bomb'); expect(l.weapons.kind).toBe('mk'); expect(l.hulks.at(-1)!.sunk).toBeNull();

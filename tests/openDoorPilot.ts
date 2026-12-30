@@ -12,6 +12,7 @@ import { cue } from '../src/sim/toss';
 import { leadDirection } from '../src/sim/weapons';
 import { Wingman } from '../src/sim/wingman';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How {
@@ -52,7 +53,7 @@ export function door(seed: number, level: Level, o: How = {}) {
       // Look first, then bomb: known full bunkers before unknown ones, the nearest of each.
       const near = (l: Mark[]) => l.sort((a, b) => d(a.pos) - d(b.pos))[0] as Mark | undefined, bunkers = m.targets.filter(t => t.what === 'bunker' && !t.gone);
       const hit = near(bunkers.filter(t => t.known && m.full.has(t.id) && !m.enough(t))), t = hit ?? near(bunkers.filter(t => !t.known)) ?? bunkers[0];
-      if (i % 20 === 0 && !w.toss) { if (m.selected !== t.id) m.pick(t.id); for (let q = 0; q < 3 && w.kind !== 'gbu' && w.kind !== 'mk'; q++) m.switch(); }
+      if (i % 20 === 0 && !w.toss) { if (m.selected !== t.id) m.pick(t.id); for (let q = 0; q < 3 && w.kind !== 'gbu' && w.kind !== 'mk'; q++) swap(m); }
       const to = v3(t.pos.x - s.pos.x, 0, t.pos.z - s.pos.z), l = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / l, flat = Math.hypot(s.vel.x, s.vel.z), plain = !!hit && w.kind === 'mk' && w.missiles > 0, danger = m.up.length > 0;
       const turnTo = (x: number, z: number) => Math.atan2((z * s.vel.x - x * s.vel.z) / flat, (x * s.vel.x + z * s.vel.z) / flat);
       if (away) { away--; if (plain && l > 8000) away = 0; }
@@ -95,7 +96,7 @@ export function door(seed: number, level: Level, o: How = {}) {
           const to = sub(foe.pos, s.pos), dist = len(to), lag = Math.min(dist / 700, 12);
           want = dist < 1500 ? leadDirection(s, foe) : norm(v3(to.x + foe.vel.x * lag, dist > 9000 ? (high + here - s.pos.y) * 3 : to.y, to.z + foe.vel.z * lag));
           c.burner = dist > 2500 || v < 200;
-          if (i % 30 === 0) { const kind = w.has('rdr') && (dist > 4500 || !w.has('ir')) ? 'rdr' : 'ir'; for (let q = 0; q < 3 && w.kind !== kind && w.has(kind); q++) m.switch(); }
+          if (i % 30 === 0) { const kind = w.has('rdr') && (dist > 4500 || !w.has('ir')) ? 'rdr' : 'ir'; for (let q = 0; q < 3 && w.kind !== kind && w.has(kind); q++) swap(m); }
           if ((w.kind === 'ir' || w.kind === 'rdr') && w.locked && !w.long && w.missiles && !w.flying.some(q => !q.spent && !q.wing && q.target === n + foe.id) && i - fired > 90 && m.selected === n + foe.id && !m.launch(s)) fired = i;
           w.trigger = dist < 1100 && dot(leadDirection(s, foe), fwd) > 0.97;
           floor = 120;
@@ -133,7 +134,7 @@ export function door(seed: number, level: Level, o: How = {}) {
     c.roll = roll; c.pitch = pitch;
     const f = m.fix(s), hand = aim.steer(s, c, w.trigger, w, f && f.source !== 'GROUND' ? m.aim : null, m.selected, STEP);
     step(s, m.damage.limit(hand));
-    m.step(s, STEP);
+    refit(m); m.step(s, STEP);
     two?.step(s, m.hunt, [...m.living.map(q => ({ who: q, radius: 40 })), ...m.hunters.up.map(b => ({ who: b, radius: 40 }))], STEP);
     radio.step(STEP);
   }

@@ -6,14 +6,14 @@ import { DEFENCE } from './groundFire';
 import type { Fix, Other } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
-import { type Vec3, len, norm, v3 } from './math';
+import { type Vec3, norm, v3 } from './math';
 import { type Friend, KORP, PAIR, type Raiders, Strikers } from './pair';
 import type { Voice } from './radio';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
 import type { Hunt } from './wingman';
 
-const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z), flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** At each of the two sites: `dumps`. `need`: how many of all of them must burn. `radars` and `guns` at yours; the other has one of each. There is no time limit: finding a way past the radars takes as long as it takes. */
 export const FOUR_LEVELS: Record<Level, { dumps: number; need: number; radars: number; guns: number }> = {
@@ -97,7 +97,7 @@ export class Four extends Beachhead {
     return { ...h, targets: h.targets.map((t, i) => waits || this.covered && this.side[i] === 1 ? null : t), none: waits ? 'We meet Korp first. Staying with you' : 'Nothing left at our site. Staying with you' };
   }
   protected best(s: Flight) {
-    const cost = (t: Mark) => len(sub(t.pos, s.pos)) * { dump: 0.2, ship: 0.6, radar: 1, gun: 2 }[t.what] * (this.enough(t) ? 50 : 1) * (this.covered && this.side[t.id] === 1 ? 40 : 1);
+    const cost = (t: Mark) => this.effort(s, t.pos, t.id) * { dump: 0.2, ship: 0.6, radar: 1, gun: 2 }[t.what] * (this.enough(t) ? 50 : 1) * (this.covered && this.side[t.id] === 1 ? 40 : 1);
     return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   get meeting() { return this.phase === 'strike' && this.awaits(this.picked); }
