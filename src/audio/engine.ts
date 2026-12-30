@@ -1,8 +1,9 @@
 import { type Flight, SPOOL, axes, running } from '../sim/flight';
-import { clamp, len, smooth } from '../sim/math';
+import { type Vec3, clamp, len, smooth } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
 import { BURST, type Name, RATE } from './kit';
+import { type Heard, Passing } from './passing';
 import { CROWD, LOUD, OWN, SPEAKS, talking } from './radio';
 import { climb, flameout, rundown, rushing, spoolGain, swell, turning } from './starting';
 import { Theme } from './theme';
@@ -10,7 +11,7 @@ import { Theme } from './theme';
 const LOOPS = ['rumble', 'roar', 'whine', 'burner', 'air', 'buffet', 'roll', 'brake', 'pump'] as const satisfies readonly Name[];
 type Loop = typeof LOOPS[number];
 /** Where the ear is: in the cockpit, or outside this many metres from the jet. */
-export interface Ear { inside: boolean; metres: number; /** The brakes are on. */ brake?: boolean }
+export interface Ear { inside: boolean; metres: number; /** The brakes are on. */ brake?: boolean; /** The listener stands still while the jet flies past: both places, and the time in seconds. */ post?: { time: number; jet: Vec3; vel: Vec3; ear: Vec3 } }
 /** Heavy enough to push everything else aside for a moment: how much of it is left, and for how long. */
 const PUSHED: Partial<Record<Name, [left: number, seconds: number]>> = { blast0: [0.2, 0.9], blast1: [0.2, 0.9], crash: [0.1, 1.6], hit0: [0.6, 0.12], hit1: [0.6, 0.12], hit2: [0.6, 0.12], hit3: [0.6, 0.12] };
 /** Engine and wind stay this far down, to leave room for guns, hits and warnings. */
@@ -171,17 +172,18 @@ export class Sound {
 
   /** Metres to the ear a moment ago, and the pitch that follows from how fast that changes. */
   private far = 0;
+  private readonly passing = new Passing();
   private shift = 1;
   /** The engine at this power, from 0 to 1, and the flame behind it. `on` is 0 while it stands still. `spin` is how fast the spool turns below idle. */
-  private engine(power: number, flame: number, ear: Ear, on = 1, settle = 0.07, spin = 1) {
+  private engine(power: number, flame: number, ear: Ear, on = 1, settle = 0.07, spin = 1, by: Heard | null = null) {
     const { inside } = ear, near = inside ? 1 : 1 / (1 + Math.max(0, ear.metres - 30) / 130), push = power * power;
     this.nodes.muffle.frequency.setTargetAtTime(inside ? 480 + power * 420 + flame * 400 : 1200 + 15000 * near, this.ctx!.currentTime, 0.05);
-    const loud = on * near * (inside ? 1 : 1.35);
+    const loud = on * (by ? by.gas * 2.2 : near * (inside ? 1 : 1.35)), sings = by ? on * by.spool * 1.35 : loud;
     const air = rushing(spin), whir = turning(spin);
     this.run('rumble', loud * air.gain * (0.11 + 0.17 * power + 0.16 * flame), (0.75 + 0.3 * power) * air.rate * this.shift, settle);
     this.run('roar', loud * air.gain * (0.05 + 0.3 * push + 0.12 * flame), (0.62 + 0.42 * power + 0.08 * flame) * air.rate * this.shift, settle);
     // Spools are heard best at low power: later the jet drowns them.
-    this.run('whine', loud * whir.gain * (inside ? spoolGain(power) : 0.07 - 0.035 * power), (0.5 + 0.5 * power) * whir.rate * this.shift, settle);
+    this.run('whine', sings * whir.gain * (inside ? spoolGain(power) : 0.07 - 0.035 * power), (0.5 + 0.5 * power) * whir.rate * this.shift, settle);
     this.run('burner', loud * 0.9 * flame, (0.92 + 0.08 * power) * this.shift, settle);
   }
 
@@ -319,12 +321,14 @@ export class Sound {
     // Something that comes towards you sounds higher, and lower once it has passed. A camera that jumps says nothing about speed.
     const gone = clamp(t - this.heardFrom, 0.001, 0.2), going = (ear.metres - this.far) / gone;
     this.far = ear.metres; this.heardFrom = t;
-    if (inside) this.shift = 1; else if (Math.abs(going) < 900) this.shift += (clamp(340 / (340 + Math.max(-200, going)), 0.6, 1.8) - this.shift) * Math.min(1, gone * 9);
+    const by = ear.post ? this.passing.hear(ear.post.time, ear.post.jet, ear.post.vel, ear.post.ear) : null;
+    if (by) ear = { ...ear, metres: by.metres }; else this.passing.clear();
+    if (inside) this.shift = 1; else if (by) this.shift = by.pitch; else if (Math.abs(going) < 900) this.shift += (clamp(340 / (340 + Math.max(-200, going)), 0.6, 1.8) - this.shift) * Math.min(1, gone * 9);
     this.follow(s, paused ? 0 : gone);
-    this.engine(s.power, smooth(0, 1, this.flame), ear, 1, this.spool < 1 ? 0.25 : 0.07, this.spool);
+    this.engine(s.power, smooth(0, 1, this.flame), ear, 1, this.spool < 1 ? 0.25 : 0.07, this.spool, by);
 
     // What counts is how hard the air presses: fast and low is loud, fast and high is not.
-    const press = Math.exp(-Math.max(s.pos.y, 0) / 9000) * (speed / 300) ** 2, near = inside ? 1 : 0.6 / (1 + Math.max(0, ear.metres - 30) / 60);
+    const press = Math.exp(-Math.max(s.pos.y, 0) / 9000) * (speed / 300) ** 2, near = inside ? 1 : by ? 0.6 * by.air : 0.6 / (1 + Math.max(0, ear.metres - 30) / 60);
     this.run('air', near * (inside ? 0.8 : 1) * Math.min(0.55, 0.3 * press ** 0.75) * (1 + 0.35 * s.wheels), 0.6 + 0.5 * Math.min(1.5, speed / 300));
     const torn = s.onGround ? 0 : smooth(0.16, 0.36, Math.abs(s.alpha)) * Math.min(1, press * 3) + (s.stalled ? 0.5 : 0) + s.wheels * Math.min(0.5, press * 1.4) + (ear.brake ? Math.min(0.6, press * 1.2) : 0);
     this.run('buffet', near * 0.42 * Math.min(1, torn), 0.8 + 0.5 * Math.min(1, press));

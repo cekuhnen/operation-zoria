@@ -208,6 +208,8 @@ export class World {
   sit() { this.room?.draw(this.renderer, this.hemisphere, new THREE.Vector3(0, 1, 0).applyQuaternion(this.jet.group.quaternion.clone().invert()), this.head3d, this.glass.textures, this.zoom.texture); }
   private zoom = new CloseUp();
   private eye = new THREE.Vector3();
+  /** Where the camera is. */
+  get place(): Vec3 { return { x: this.eye.x, y: this.eye.y, z: this.eye.z }; }
   /** How far this is from the camera. */
   metres(p: Vec3) { return Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z); }
   /** Draw the target camera's picture over a part of the finished one. Call right after render(). */
