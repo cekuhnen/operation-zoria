@@ -1,3 +1,4 @@
+import type { Size } from './memory';
 import type { Airframe } from './airframe';
 import { type Bomber, bomberAttitude, bomberVelocity, createBomber, hitsBomber, stepBomber } from './bomber';
 import { type Ally, Duel, type Fighter, type Thing } from './duel';
@@ -72,6 +73,7 @@ export class BearHunt extends Duel {
   protected get mate() { return this.fighters.length; }
   /** The number of the bomber among the contacts. */
   get prize() { return this.mate + 1; }
+  protected sizeOf(i: number): Size { return i < this.prize ? 'fighter' : i === this.prize ? 'bomber' : 'drone'; }
   protected contact(i: number): Fighter | Ally | Thing | null { return i <= this.mate ? super.contact(i) : i === this.prize ? this.bear ?? null : this.cruise?.[i - this.prize - 1] ?? null; }
   protected nameOf(i: number) { return i === this.prize ? 'TU-95' : i > this.prize ? 'CRUISE' : super.nameOf(i); }
   /** What has just left the bomber can only be a cruise missile. */

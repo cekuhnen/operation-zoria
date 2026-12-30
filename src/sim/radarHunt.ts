@@ -1,3 +1,4 @@
+import type { Side } from './identity';
 import { Airframe, type Part, type Plan, inside } from './airframe';
 import { COLUMN } from './column';
 import { type Flight, axes } from './flight';
@@ -107,7 +108,7 @@ class Track {
 
 /** `on` sends and guides missiles; `ready` stands silent with its antenna up. The others can do neither. */
 /** What you remember of one of them, for the map. `shape` always holds it. */
-export interface Trace { id: number; name: string; pos: Vec3; reach: number; shape: Shape; /** Seconds since you last heard or saw it. */ age: number; /** You hear or see it now. */ live: boolean; /** It does not move. */ fixed: boolean; chosen: boolean; /** How much is left of a mark that is forgotten after a while: from 1 to 0. */ fade?: number }
+export interface Trace { id: number; name: string; /** Where aircraft have to be identified. */ side?: Side; pos: Vec3; reach: number; shape: Shape; /** Seconds since you last heard or saw it. */ age: number; /** You hear or see it now. */ live: boolean; /** It does not move. */ fixed: boolean; chosen: boolean; /** How much is left of a mark that is forgotten after a while: from 1 to 0. */ fade?: number }
 export type State = 'on' | 'ready' | 'packing' | 'driving' | 'raising';
 export interface Unit extends Post {
   what: What; name: string; vel: Vec3; heading: number; track: Track;

@@ -99,7 +99,7 @@ export class Together implements Link {
     for (const [name, x] of all) { const text = JSON.stringify(x); if (this.facts.get(name) !== text) { this.facts.set(name, text); this.events.push(['=', name, x]); } }
   }
   /** Where Three is, for the second player. */
-  private get flock(): Json { return this.leads ? this.run.wings.filter(w => !w.human).map(w => w.down ? null : [w.who.mark, packJet({ ...w.body, pos: w.pos, vel: w.vel, wheels: w.gear, power: 0.7, burning: w.grounded && len(w.vel) > 5 })]) : null; }
+  private get flock(): Json { return this.leads ? this.run.wings.filter(w => !w.human).map(w => w.down ? null : [w.who.mark, packJet({ ...w.body, pos: w.pos, vel: w.vel, wheels: w.gear, power: 0.7, burning: w.thrusts })]) : null; }
 
   /** What has been fired, dropped, fooled or used up since the last step. */
   private watch(s: Flight) {

@@ -1,3 +1,4 @@
+import { recaller } from './recall';
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { bomberVelocity, createBomber, fromBomber, hitsBomber, stepBomber } from '../src/sim/bomber';
 import { type Controls, type Flight, STEP, axes, createFlight, step } from '../src/sim/flight';
@@ -78,10 +79,10 @@ describe('radar', () => {
 describe('intercept', () => {
   for (const place of ['lofoten', 'gotland', 'baltic', 'lapland'] as const) for (const fighters of [false, true]) for (const seed of place !== 'lofoten' ? [1, 2, 3] : [1, 2, 3, 77, 4096]) it(`can be flown from take-off to escort, seed ${seed}${fighters ? ', with fighters' : ''}${place !== 'lofoten' ? `, ${place}` : ''}`, () => {
     if (place !== 'lofoten') { useRegion(place); onTestFinished(() => useRegion('lofoten')); }
-    const s = createFlight('runway'), c = hands(), m = new Intercept(seed, fighters, false, 'pilot', place), phases = new Set<string>();
+    const s = createFlight('runway'), c = hands(), m = new Intercept(seed, fighters, false, 'pilot', place), phases = new Set<string>(), recall = recaller();
     for (let i = 0; i < 60 * 700 && !s.crashed && m.phase !== 'home' && m.phase !== 'failed'; i++) {
       phases.add(m.phase);
-      const b = m.bomber, sn = Math.sin(b.heading), cs = Math.cos(b.heading), f = m.fix(s);
+      const b = m.bomber, sn = Math.sin(b.heading), cs = Math.cos(b.heading), f = recall(m.fix(s));
       if (s.onGround) c.pitch = Math.abs(s.vel.z) > 74 ? 0.6 : 0;
       else if (s.pos.y < 400) { c.pitch = s.vel.y < 15 ? 0.2 : 0; c.roll = 0; }
       else {

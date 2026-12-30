@@ -272,7 +272,7 @@ export class LowRaid extends Armed {
         this.log.push('Decoy recognised');
       }
       const w = this.wing;
-      if (w && !w.hurt && away(w.pos, f.pos) < 7000 && clearLine(w.pos, f.pos)) f.twoSaw = this.time;
+      if (w?.watches && away(w.pos, f.pos) < 7000 && clearLine(w.pos, f.pos)) f.twoSaw = this.time;
     }
   }
 

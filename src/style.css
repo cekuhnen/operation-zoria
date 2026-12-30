@@ -297,3 +297,9 @@ body.touch summary { padding: 8px 0; }
 #plan-card dd.bad { color: #ffb84d; } #plan-card dd span { display: block; font-size: 12px; color: #a9b8ae; }
 #plan-card .plan-radio dt { color: #a9b8ae; font-weight: normal; }
 @media (min-width: 900px) { #menu:has(#plan-card:not([hidden])) { width: min(1080px, 94%); } #plan-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; } #plan-card h2, #plan-card .plan-limit { grid-column: 1 / -1; } }
+
+/* The preferences on the notice board */
+#board-paper { width: 52%; } #board-paper .buttons { gap: 8px; } #board-sheet .buttons { margin: 10px 0 0; } #board-sheet p { margin-top: 3px; } #backup-note:empty, #backup-status:empty { display: none; }
+.choice { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 2px 12px; align-items: center; margin: 9px 0; } .choice .sub { grid-column: 2; font-size: 12px; } .choice .options { display: flex; flex-wrap: wrap; gap: 5px; } .paper .choice button { padding: 6px 11px; }
+body.touch #board .choice button { min-height: 44px; }
+@media (max-width: 820px), (max-height: 600px) { #board-paper { width: 62%; } .choice { grid-template-columns: 1fr; margin: 7px 0; } .choice .sub { grid-column: 1; font-size: 11px; } .paper .choice button { padding: 5px 8px; } }

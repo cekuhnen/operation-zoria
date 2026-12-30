@@ -1,3 +1,4 @@
+import { inView } from './memory';
 import { Airframe, type Part, SU25, inside, twinTop } from './airframe';
 import { big, clock, count } from './border';
 import { laden, rook } from './burden';
@@ -307,7 +308,7 @@ export class Rooks extends UnderFire {
       this.ranges[b.id] = ground ? lo + (hi - lo) * hash2(this.seed * 17 + b.id, Math.floor(this.time / 2.5)) : K.sky;
       b.by = '';
       if (!s.onGround) {
-        if (d < (ground ? K.eyes.ground : K.eyes.sky) && clearLine(s.pos, b.pos)) b.by = 'VISUAL';
+        if (d < (ground ? K.eyes.ground : K.eyes.sky) && inView(s, b.pos) && clearLine(s.pos, b.pos)) b.by = 'VISUAL';
         else if (d < cam && dot(to, fwd) / d > Math.cos(K.camera.cone) && !lookThrough(s, b.pos, K.size, this.radar.overcast).blind) b.by = 'CAMERA';
       }
       const t = this.radar.tracks[b.id];

@@ -173,7 +173,7 @@ export class Boats extends UnderFire {
       if (b.by) b.seen = this.time;
       if (b.missiles && !b.known && clear && (d < BOATS.tell.eyes || d < (pod ? BOATS.tell.pod : BOATS.tell.range) && dot(sub(b.pos, s.pos), fwd) / d > Math.cos(BOATS.camera.cone))) this.recognise(b, 'That boat carries a missile. Flares ready (H), afterburner off');
       const w = this.wing;
-      if (w && !w.hurt && len(sub(w.pos, b.pos)) < 6000 && clearLine(w.pos, b.pos)) b.twoSaw = this.time;
+      if (w?.watches && len(sub(w.pos, b.pos)) < 6000 && clearLine(w.pos, b.pos)) b.twoSaw = this.time;
     }
   }
   private recognise(b: Boat, news: string) { if (b.known) return; b.known = true; this.news = news; this.log.push('Missile boat recognised'); }

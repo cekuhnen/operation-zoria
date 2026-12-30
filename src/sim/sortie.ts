@@ -46,6 +46,8 @@ import { Radio } from './radio';
 import type { Friend } from './pair';
 import { Tower } from './tower';
 import { UnderFire, said } from './underFire';
+import { inPlace, wayIn } from './parking';
+import { LANDING } from './landing';
 import { type Order, THREE, TWO, Wingman } from './wingman';
 import type { Outcome, Setup, Story } from './campaign';
 import { type Orders, type Stock, afterLoading, withinStock } from './valley';
@@ -80,6 +82,9 @@ export const GRADES: [number, string][] = [[90, 'Outstanding'], [75, 'Very good'
 
 /** Seconds until the jet can roll. A campaign can make the crew quicker or slower. */
 export const crewTime = (task: Pick<Task, 'setup'> & { level?: Level }, load: Loadout) => Math.max(0, loadingTime(task.level === 'cadet' ? { ...load, full: false } : load) - (task.setup?.start ?? 0));
+
+/** How long the end waits for wingmen: seconds while you stand on the runway, at the end when all are down, and at most, and how near they must be in metres. */
+const LINGER = { runway: 15, /** With everything off. */ after: 4, /** Standing about somewhere, or in your own place with the engine running. */ still: 25, place: 90, most: 420, near: 40000 };
 
 /** Who flies with you. Against this many bombers Three comes too. */
 export const crews = (kind: Kind) => kind === 'geese' ? [TWO, THREE] : [TWO];
@@ -176,10 +181,10 @@ export class Sortie {
   }
   /** Who your orders go to where two fly with you, or nobody in particular: then both. */
   private chosen: Wingman | null = null;
-  private get called() { const up = this.wings.filter(w => !w.down && !w.remote); return this.chosen && up.includes(this.chosen) ? [this.chosen] : up; }
+  private get called() { const up = this.wings.filter(w => !w.down && !w.remote && !w.landed); return this.chosen && up.includes(this.chosen) ? [this.chosen] : up; }
   /** What you can order now. The numbers stay the same on every mission; what makes no sense on this one is left out. */
   orders(s: Flight): OrderList {
-    const m = this.mission, all = this.called, w = all[0] ?? this.wings.find(q => !q.remote) ?? null, choices: Choice[] = [], fit = all.filter(q => !q.hurt), hurt = !!w && !fit.length, both = all.length > 1, name = both ? 'They' : w?.who.name;
+    const m = this.mission, all = this.called, w = all[0] ?? this.wings.find(q => !q.remote && !q.landed) ?? null, choices: Choice[] = [], fit = all.filter(q => !q.hurt), hurt = !!w && !fit.length, both = all.length > 1, name = both ? 'They' : w?.who.name;
     const rails = w && !fit.some(q => q.missiles) ? 'No missiles left' : '', spare = !(m instanceof Intercept) && !!m.hunt.gun && fit.some(q => q.rounds > 0);
     /** Without missiles the cannon is left, where there is something for it. */
     const cannon = (can: boolean) => !rails || can ? '' : spare ? 'Only the cannon left, for cruise missiles' : rails;
@@ -197,11 +202,11 @@ export class Sortie {
       if (w.armed && m instanceof UnderFire) add(4, 'cover', 'Protect me', rails, both ? 'They attack whoever attacks you' : `${name} attacks whoever attacks you`);
       add(5, 'hold', 'Wait here', '', both ? 'They circle where they are now' : `${name} circles where it is now`);
       add(6, 'join', 'Come back to me', '', both ? 'On both your wings' : `On your ${w.who.side < 0 ? 'left' : 'right'} wing`);
-      add(7, 'home', 'Fly home', '', both ? 'They circle over the airfield' : `${name} circles over the airfield`);
+      add(7, 'home', 'Fly home', '', base !== AIRFIELD ? both ? 'They circle over the airfield' : `${name} circles over the airfield` : both ? 'They land and stay there' : `${name} lands and stays there`);
       if (m instanceof Rooks) add(8, 'search', m.circles.length > 1 ? 'Search the other area' : 'Search with me', m.sweep() ? '' : m.called ? 'Nothing to search now' : 'No report yet', m.circles.length > 1 ? `${name} looks where you do not` : `${name} takes the other half of the area`);
       ask = (m instanceof SubHunt || m instanceof SilentShip) && m.phase === 'search';
       if (ask) add(8, 'ask', m instanceof SubHunt ? 'Suggest a spot for a buoy' : 'Tell me what you see', '', m instanceof SubHunt ? 'A helicopter flies there' : 'Two reads the name of a ship near you');
-      if (this.wings.filter(q => !q.down && !q.remote).length > 1) add(9, 'whom', both ? 'Speak to Two only' : w === this.wings[0] ? `Speak to ${this.wings[1].who.name} only` : 'Speak to both', '', both ? 'Now both listen' : `Now only ${name} listens`);
+      if (this.wings.filter(q => !q.down && !q.remote && !q.landed).length > 1) add(9, 'whom', both ? 'Speak to Two only' : w === this.wings[0] ? `Speak to ${this.wings[1].who.name} only` : 'Speak to both', '', both ? 'Now both listen' : `Now only ${name} listens`);
       const can = (o: Bidding) => choices.some(c => c.order === o && c.can);
       usual = ask ? 'ask' : all.some(q => q.order !== 'join') ? 'join' : can('attack') ? 'attack' : can('search') ? 'search' : !w.armed && can('look') ? 'look' : 'join';
     }
@@ -275,7 +280,9 @@ export class Sortie {
     // The narrow search looks where the chosen target is thought to be.
     this.cue -= dt;
     if (this.cue <= 0) { this.cue = 0.2; m.radar.cue = m.radar.mode === 'narrow' ? m.fix(s)?.pos ?? null : null; }
+    m.lingers = this.linger(s, dt);
     m.step(s, dt);
+    if (this.safe && s.crashed) { s.crashed = null; this.enough = true; }
     if (this.out) { this.escort(s, dt); this.radio.step(dt); return; }
     this.link?.overhear();
     this.last = s;
@@ -285,11 +292,45 @@ export class Sortie {
     this.link?.step(s, dt);
   }
   private escort(s: Flight, dt: number) {
-    const m = this.mission;
+    const m = this.mission, open = !(m instanceof RoadBase && m.closed), over = !this.out && s.onGround && s.flown && (m.phase === 'home' || m.phase === 'done');
     for (const w of this.wings) {
+      w.open = open;
+      w.recall(over);
       const rest = this.wings.filter(q => q !== w && !q.down), h = m instanceof Intercept ? null : m.hunt;
       w.step(s, h && rest.length ? { ...h, taken: rest.filter(q => q.engaged).map(q => q.target) } : h, [...this.others(), ...rest.map(q => ({ who: q, radius: 40 }))], dt);
     }
+  }
+  /** Whether the end of the mission may wait for wingmen who are still coming in. The game sets this. */
+  waits = false;
+  private enough = false;
+  private idle = 0;
+  private dark = 0;
+  private waited = 0;
+  /** You have stopped at home after the mission: whatever happens on the ground now, it counts as won. */
+  private safe = false;
+  /** What to read while the end waits, or nothing. */
+  ending = '';
+  /** You have seen enough. */
+  leave() { this.enough = true; }
+  /** Everything is done and you are down at home: does the mission wait for the others? Standing on the runway you keep them in the air, so there it soon ends. */
+  private linger(s: Flight, dt: number): boolean {
+    const W = LINGER, late = this.wings.filter(w => !w.down && !w.remote && w.landing?.stage !== 'parked' && w.open && Math.hypot(w.pos.x, w.pos.z) < W.near);
+    this.ending = '';
+    if (!this.waits || this.enough || this.out || s.crashed || this.mission.phase !== 'home' || base !== AIRFIELD || !s.onGround || !s.flown) { this.idle = this.waited = this.dark = 0; if (!s.onGround) this.safe = false; return false; }
+    const blocks = Math.abs(s.pos.x) < LANDING.wide && Math.abs(s.pos.z) < LANDING.long;
+    const still = len(s.vel) < 1, off = s.awake <= 0, there = inPlace(s);
+    if (len(s.vel) === 0 && !this.safe) { this.safe = true; if (this.mission instanceof UnderFire) this.mission.damage.fire = null; }
+    if (off && there && !this.dark) this.note(s, 'Parked and switched off');
+    this.waited += dt;
+    this.dark = off ? this.dark + dt : 0;
+    this.idle = still && (!late.length || blocks) ? this.idle + dt : 0;
+    if (this.waited > W.most || (late.length ? this.idle > W.runway : this.dark > W.after || this.idle > (there ? W.place : W.still))) return false;
+    const names = late.map(w => w.who.name).join(' and ');
+    const way = off && !there ? 'Everything is off' : wayIn(s);
+    this.ending = !late.length ? `${way}\nPress Enter for the debriefing`
+      : blocks ? `${names} ${late.length > 1 ? 'want' : 'wants'} to land too. Roll off the runway to let them in${len(s.vel) < 1 ? `: ${Math.ceil(W.runway - this.idle)} s` : ''}\n${way}\nPress Enter for the debriefing`
+      : `${way}\n${late.map(w => `${w.who.name}: ${w.doing.toLowerCase()}`).join('. ')}\nPress Enter for the debriefing`;
+    return true;
   }
   private log(s: Flight, dt: number, { was, twist, phase, left, hits }: { was: number; twist: Twist; phase: string; left: number; hits: number }) {
     const m = this.mission;
@@ -298,7 +339,7 @@ export class Sortie {
       this.radio.say('GROUND', Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 10000 ? 'You are low on fuel. Land now' : `You have just enough fuel to get ${base === AIRFIELD ? 'home' : 'to the road'}. Come back now`, true, 30);
       this.note(s, `Only enough fuel left to get ${base === AIRFIELD ? 'home' : 'to the road'}`);
     }
-    this.listen(s, phase, left, hits);
+    this.listen(s, phase, left, hits, dt);
     this.surprise(twist);
     const rules = this.tower.broken.length;
     this.tower.step(s, dt);
@@ -319,7 +360,7 @@ export class Sortie {
     const w = this.mission instanceof Intercept ? null : this.mission.weapons;
     if (w) w.trigger = w.salvo = false;
     // On the runway they simply stay beside the empty jet.
-    const up = s.onGround ? [] : this.wings.filter(q => !q.down), eyes = up[0];
+    const up = s.onGround ? [] : this.wings.filter(q => !q.down && !q.landed), eyes = up[0];
     for (const q of up) q.wait();
     this.radio.say(eyes?.who.voice ?? 'GROUND', eyes ? 'I see you, you are out of the jet. I stay here until the helicopter comes' : s.onGround ? 'We see you. The crash crew is on its way' : 'You are off our screens. A rescue helicopter is on its way', true, 0);
   }
@@ -345,7 +386,7 @@ export class Sortie {
     m.step(p.body, dt);
     this.link!.overhear();
     this.escort(p.body, dt);
-    this.listen(p.body, phase, 0, 0);
+    this.listen(p.body, phase, 0, 0, dt);
     this.surprise(twist);
     this.radio.step(dt);
     for (const text of m.log.slice(was)) this.note(p.body, text);
@@ -373,7 +414,7 @@ export class Sortie {
   private greeted = false;
   private warned = -1;
   /** Calls that follow from what just happened. */
-  private listen(s: Flight, phase: string, left: number, hits: number) {
+  private listen(s: Flight, phase: string, left: number, hits: number, dt: number) {
     const m = this.mission, ground = (t: string, urgent = false) => this.radio.say('GROUND', t, urgent, 60);
     if (!this.greeted && this.airborne) {
       this.greeted = true;
@@ -409,10 +450,16 @@ export class Sortie {
     if (m instanceof Boats && m.arrived > hits) ground(`The ${m.ship.name} is hit`, true);
     if (phase !== 'home' && m.phase === 'home') ground('Well done. Come home, and call the tower (L) to land');
     // Your wingman watches your back: one call for each missile.
-    const eyes = this.watching ? null : this.wings.find(w => !w.hurt && !w.human);
+    const eyes = this.watching ? null : this.wings.find(w => w.watches && !w.human);
     if (m instanceof UnderFire && eyes) {
       const t = m.threat(s), n = m.missiles.reduce((a, x) => x.target === 0 && !x.spent ? Math.max(a, x.id) : a, -1);
       if (t && n > this.warned) { this.warned = n; this.radio.say(eyes.who.voice, `Missile on you, ${said(t)}`, true, 0); }
+    }
+    // A fighter behind you that you cannot see: Two says so if near enough, or else the ground.
+    const behind = m instanceof UnderFire && !this.watching ? m.behind(s, dt) : null;
+    if (behind) {
+      const near = eyes && Math.hypot(eyes.pos.x - s.pos.x, eyes.pos.y - s.pos.y, eyes.pos.z - s.pos.z) < 8000;
+      this.radio.say(near ? eyes.who.voice : 'GROUND', behind, true, 0);
     }
   }
 
@@ -420,7 +467,7 @@ export class Sortie {
   private surprise(was: Twist) {
     const m = this.mission;
     if (m instanceof Intercept || m.twist === was || m.phase === 'failed') return;
-    const w = this.wing, able = !!w && !w.hurt && w.missiles > 0, now = m.twist as 'open' | 'won' | 'missed';
+    const w = this.wing, able = !!w?.watches && w.missiles > 0, now = m.twist as 'open' | 'won' | 'missed';
     const words = m instanceof Raid ? { open: 'Two more drones, heading for our weapons store. Your decision', won: 'The weapons store is safe. Thank you', missed: 'They hit the store. No delivery tonight' }
       : m instanceof Strike ? { open: 'A truck is bringing them a new launcher. Stop it if you can', won: 'The truck is stopped. Good work', missed: 'The truck got through with a new launcher' }
       : { open: 'An extra transport is waiting. It can land if you clear the sky in four minutes', won: 'The sky is clear. The transport is coming in', missed: 'The transport is low on fuel and has turned back' };
@@ -640,7 +687,7 @@ export class Sortie {
     }
     const twist = this.twist;
     if (twist) facts.push(m instanceof Raid ? ['Your weapons store', twist === 'won' ? 'Saved' : 'Hit'] : m instanceof Strike ? ['Truck with a new launcher', twist === 'won' ? 'Stopped' : 'Got through'] : ['Extra transport', twist === 'won' ? 'Landed' : 'Turned back']);
-    for (const w of this.wings) facts.push([this.wings.length > 1 ? w.who.name : 'Your wingman', w.down ? 'Shot down, but ejected safely' : w.hurt ? `Flew home safely with damage: ${w.damage.story}` : m instanceof SubHunt ? (n => `Suggested ${n} spot${n === 1 ? '' : 's'}`)(HUNT.two - m.tips) : m instanceof SilentShip && m.tips < SILENT.two ? `Looked at ${SILENT.two - m.tips} ship${SILENT.two - m.tips === 1 ? '' : 's'} for you` : isArmed(this.task.kind) ? `${w.kills} ${w.kills === 1 ? 'target' : 'targets'} with ${2 - w.missiles} ${m instanceof Beachhead || m instanceof Command ? 'bombs' : 'missiles'}` : 'Flew beside you']);
+    for (const w of this.wings) facts.push([this.wings.length > 1 ? w.who.name : 'Your wingman', w.down ? 'Shot down, but ejected safely' : w.hurt ? `${w.landed ? 'Landed safely with damage' : this.out || m.phase === 'failed' ? 'Was flying home with damage' : 'Flew home safely with damage'}: ${w.damage.story}` : m instanceof SubHunt ? (n => `Suggested ${n} spot${n === 1 ? '' : 's'}`)(HUNT.two - m.tips) : m instanceof SilentShip && m.tips < SILENT.two ? `Looked at ${SILENT.two - m.tips} ship${SILENT.two - m.tips === 1 ? '' : 's'} for you` : isArmed(this.task.kind) ? `${w.kills} ${w.kills === 1 ? 'target' : 'targets'} with ${2 - w.missiles} ${m instanceof Beachhead || m instanceof Command ? 'bombs' : 'missiles'}` : 'Flew beside you']);
     if (this.out) facts.push(['You ejected', this.out.story]);
     const { broken, granted } = this.tower;
     if (broken.length || granted) facts.push(['Control tower', broken.length ? [...new Set(broken)].join('. ') : 'You always asked first']);

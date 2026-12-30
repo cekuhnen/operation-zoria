@@ -1,3 +1,4 @@
+import type { Size } from './memory';
 import { Airframe, type Part, SU34, inside, twinTop } from './airframe';
 import { type Edge, count, big, clock } from './border';
 import { Joint } from './joint';
@@ -94,6 +95,7 @@ export class GlideHunt extends Joint {
   protected get mate() { return this.fighters.length; }
   /** The number of the first bomber among the contacts. */
   get prize() { return this.mate + 1; }
+  protected sizeOf(i: number): Size { return i <= this.mate ? 'fighter' : 'striker'; }
   protected contact(i: number) { return i <= this.mate ? super.contact(i) : this.bombers?.[i - this.prize] ?? null; }
   protected nameOf(i: number) { return i >= this.prize ? 'SU-34' : super.nameOf(i); }
   /** Bombers that can still drop their bombs. */

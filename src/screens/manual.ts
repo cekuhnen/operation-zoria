@@ -12,6 +12,13 @@ function turn(to: number) {
   $('manual-page').scrollTop = 0;
   $<HTMLButtonElement>('manual-before').disabled = !to; $<HTMLButtonElement>('manual-next').disabled = to === chapters.length - 1;
 }
+/** A chapter made from a part of the pause card, so that the text exists only once. */
+function chapter(title: string, from: string) {
+  const a = document.createElement('article'), h = document.createElement('h3');
+  a.dataset.title = h.textContent = title; a.append(h, ...[...$(from).children].map(c => c.cloneNode(true)));
+  for (const d of a.querySelectorAll('details')) d.open = true;
+  return a;
+}
 /** Fill the tablet once. It opens again where you left it. */
 export async function showManual() {
   if (chapters.length) return;
@@ -22,6 +29,7 @@ export async function showManual() {
     if (chapters.length) return;
     const t = document.createElement('template'); t.innerHTML = text;
     for (const i of t.content.querySelectorAll('img')) { i.loading = 'lazy'; i.src = import.meta.env.BASE_URL + i.getAttribute('src'); }
+    t.content.append(chapter('All controls', 'controls'), chapter('About the game', 'about'));
     chapters = [...t.content.querySelectorAll('article')];
     page.replaceChildren(t.content);
     $('manual-chapters').replaceChildren(...chapters.map((c, i) => {

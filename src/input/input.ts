@@ -1,12 +1,13 @@
 import type { Controls } from '../sim/flight';
 import { clamp } from '../sim/math';
+import { ready, toggleEngine } from '../sim/startup';
 import { PadEyes } from './pad';
 
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab']);
 
 /** Keyboard, gamepad and mouse. Key presses ramp the stick, so taps give small corrections. */
 export class Input {
-  readonly controls: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true, off: false };
+  readonly controls: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true, off: false, lever: true, dead: false, rest: false };
   /** Held to fire the cannon. */
   trigger = false;
   /** Held to keep firing rockets. */
@@ -41,13 +42,13 @@ export class Input {
   holds(code: string) { return this.down.has(code) || code === 'KeyJ' && (this.touch.order || !!this.padButtons[8]); }
 
   /** Switch the engine off, or start it again. */
-  engine() { const c = this.controls; c.off = !c.off; c.throttle = 0; c.burner = false; }
+  engine() { toggleEngine(this.controls); }
   /** Full power and the afterburner at once. With both there already, only the afterburner goes out. */
-  full() { const c = this.controls; c.burner = !(c.burner && c.throttle >= 0.95); c.throttle = 1; c.off = false; }
+  full() { const c = this.controls; c.burner = !(c.burner && c.throttle >= 0.95); c.throttle = 1; ready(c); }
 
-  /** On the runway the engine stands still until the pilot starts it. */
+  /** On the runway the jet is dark and the engine stands still until the pilot starts it. */
   reset(air: boolean) {
-    Object.assign(this.controls, { pitch: 0, roll: 0, yaw: 0, throttle: air ? 0.6 : 0, burner: false, brake: false, gear: !air, off: !air });
+    Object.assign(this.controls, { pitch: 0, roll: 0, yaw: 0, throttle: air ? 0.6 : 0, burner: false, brake: false, gear: !air, off: !air, dead: !air, lever: air, rest: false });
   }
 
   /** Called once per simulation step. */
@@ -68,8 +69,8 @@ export class Input {
     c.yaw = ramp(c.yaw, held('KeyD') - held('KeyA'), axis(2));
     const push = held('KeyW') - held('KeyS') + (pad ? pad.buttons[7].value - pad.buttons[6].value : 0);
     c.throttle = clamp(c.throttle + push * dt * 0.6, 0, 1);
-    // Whatever moves the throttle forward also starts the engine: a key, a gamepad or a finger.
-    if (c.throttle > 0) c.off = false;
+    // Whatever moves the throttle forward also starts the engine, and the jet's power before it: a key, a gamepad or a finger.
+    if (c.throttle > 0) ready(c);
     if (c.throttle < 0.95) c.burner = false;
     this.trigger = this.touch.trigger || this.mouse.trigger || !!held('KeyC') || !!pad?.buttons[5].pressed;
     this.launching = this.touch.launch || !!held('KeyX') || !!pad?.buttons[4].pressed;

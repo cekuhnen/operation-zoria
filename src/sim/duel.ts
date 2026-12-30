@@ -9,8 +9,10 @@ import { type Fix, type Other, random } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
-import { clearLine, sourceOf } from './radar';
+import { clearLine } from './radar';
+import { type Plane, type Planes, type Size, Picture, eyesOn, inView } from './memory';
 import { base, groundHeight } from './terrain';
+import type { Trace } from './radarHunt';
 import { type Threat, UnderFire, clockTo, escape, said } from './underFire';
 import { Course, type Json, type Loss, type Link, type Shared, flat as three, numbers, packFrame, round, vec, wearFrame, word } from './shared';
 import { ACTIVE, AIR, GUN, type Hit, type Missile, type Own, type Target, SEEKERS, carries, running } from './weapons';
@@ -19,7 +21,8 @@ const G = 9.81, clearGround = (p: Vec3) => groundHeight(p.x, p.z);
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 
 export const DUEL = {
-  start: 48000, hold: 20000, height: 3600, cruise: 230, sight: 5000,
+  start: 48000, hold: 20000, height: 3600, cruise: 230,
+  /** From here somebody warns you of a fighter behind you. */ warn: 5000,
   /** What one of your rounds does to the part it meets, where 1 destroys it. A missile spreads `burst` over what is near and strains the fuselage by `shock`, give or take. */
   round: 0.24, burst: 2, shock: [0.5, 1.5],
   /** The most an engine gives once one of the two is hit, as a share of full afterburner: the good one, a smoking one, a dead one. */
@@ -108,7 +111,8 @@ export class Duel extends UnderFire {
   /** The other player, as long as that jet flies. */
   protected get partner(): Wingman | null { return this.wings.find(w => w.human && !w.down) ?? null; }
   readonly hold: Vec3;
-  private report: { pos: Vec3; vel: Vec3 }[] = [];
+  /** What you know about where they are. */
+  private readonly picture = new Picture(this.skill);
   private reportAge = Infinity;
 
   constructor(seed: number, load: Loadout = loadout(4), readonly level: Level = 'pilot', surprise = false, /** How many fighters, if not as many as usual. */ foes?: number) {
@@ -127,7 +131,6 @@ export class Duel extends UnderFire {
     this.way = way;
     this.ally = { pos, vel: scale(way, a.speed), bank: 0, frame: new Airframe(GRIPEN), mute: dice() < this.skill.mute, doom: 8 + dice() * 6, gone: '' };
     this.known = [...this.fighters.map(() => new Identity()), new Identity()];
-    this.refresh(0);
   }
 
   /** The number of your own aircraft among the contacts. It comes after the fighters. */
@@ -147,7 +150,7 @@ export class Duel extends UnderFire {
   /** Its number among the radar's contacts. */
   protected trackOf(i: number) { return i; }
   /** Who else can tell you what a contact is, and from how far. */
-  protected get spotters(): { who: string; pos: Vec3; reach: number }[] { return this.wings.filter(w => !w.hurt && !w.down).map(w => ({ who: w.who.name, pos: w.pos, reach: IDENTITY.eyes })); }
+  protected get spotters(): { who: string; pos: Vec3; reach: number }[] { return this.wings.filter(w => w.watches && !w.down).map(w => ({ who: w.who.name, pos: w.pos, reach: IDENTITY.eyes })); }
   /** Read the type of what is hostile already: by radar, camera or eye, or because somebody else reports it. */
   protected readType(s: Flight, dt: number) {
     this.known.forEach((k, i) => {
@@ -215,7 +218,7 @@ export class Duel extends UnderFire {
       const how = k.step(s, t, i, { radar: this.radar, chosen: i === this.selected, answers: mine && !this.ally.mute, pod: this.weapons.load.pod, overcast: this.radar.overcast, alike: this.alike }, dt);
       if (how) { this.log.push(`Identified ${mine ? this.sides.mine : this.sides.a} ${how === 'answer' ? 'when ' : ''}${FOUND[how]}`); this.settle(i, side, `Identified ${how === 'answer' ? '' : `${FOUND[how]}`}${how === 'answer' ? `: ${FOUND.answer}. It is ` : ': '}${what}`); }
       else if (k.silent && !was && i === this.selected) this.news = 'No answer. That alone does not make it an enemy';
-      else if (w && !w.hurt && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `${w.who.name} has seen it: ${what}`);
+      else if (w?.watches && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `${w.who.name} has seen it: ${what}`);
     });
     this.weapons.doubt = this.sideOf(this.selected) === 'unknown';
   }
@@ -258,40 +261,56 @@ export class Duel extends UnderFire {
   }
   protected refresh(dt: number) {
     this.reportAge += dt;
-    if (this.reportAge < 5) return;
+    if (this.reportAge < this.skill.report) return;
+    const all = !Number.isFinite(this.reportAge);
     this.reportAge = 0;
-    this.report = this.known.map((_, i) => this.fighters[i] ?? this.contact(i) ?? this.ally).map(b => ({ pos: { ...b.pos }, vel: { ...b.vel } }));
+    this.picture.tell(this.planes, this.time, all, p => this.wings.some(w => !w.down && len(sub(w.pos, p.pos)) < DUEL.warn && clearLine(w.pos, p.pos)));
   }
+  /** How large it is, which decides from how far away you see it. */
+  protected sizeOf(_i: number): Size { return 'fighter'; }
+  private plane(i: number): Plane | null { const b = this.contact(i); return b && !b.gone && this.sideOf(i) !== 'friend' ? { pos: b.pos, vel: b.vel, size: this.sizeOf(i) } : null; }
+  private get planes(): Planes { return this.known.map((_, i) => [this.trackOf(i), this.plane(i)] as const); }
+  /** Your own eyes and your radar. */
+  protected observe(s: Flight, dt: number) { this.picture.watch(s, this.planes, this.radar.tracks, this.time, dt); }
   /** Too close to home for them: the airfield's own defences reach this far. */
   sheltered(s: Flight) { return s.onGround || (Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < DUEL.safe.range && s.pos.y - base.elevation < DUEL.safe.height); }
 
   protected at: Flight | null = null;
   private nearest(fresh = false) { return this.at && fresh ? this.best(this.at) : this.selected; }
-  protected shown(i: number): Vec3 | null { return this.radar.tracks[i]?.pos ?? this.report[i]?.pos ?? super.shown(i); }
+  protected shown(i: number): Vec3 | null { return this.radar.tracks[i]?.pos ?? this.picture.place(this.trackOf(i)) ?? super.shown(i); }
   protected best(s: Flight) {
     // A known enemy comes before a stranger, unless a missile is on its way to it and the stranger is close.
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), fwd = axes(s.att).fwd;
     const cost = (i: number) => { const to = sub(this.contact(i)!.pos, s.pos); return len(to) * (1.6 - 0.6 * dot(norm(to), fwd)) * (chased.has(i) ? 5 : 1) * (this.sideOf(i) === 'hostile' ? 0.35 : 1); };
     return this.flying().flatMap((up, i) => up ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
   }
-  protected inSight(s: Flight, b: { pos: Vec3 }) { return len(sub(b.pos, s.pos)) < DUEL.sight && clearLine(s.pos, b.pos); }
-  fix(s: Flight): Fix | null {
-    const i = this.selected, b = this.contact(i);
-    if (!b || b.gone || this.sideOf(i) === 'friend') return null;
-    const who = { name: this.title(i), side: this.sideOf(i) };
-    if (this.inSight(s, b)) return { source: 'VISUAL', ...who, pos: { ...b.pos }, vel: { ...b.vel } };
-    const t = this.radar.tracks[i];
-    return t ? { source: sourceOf(t), ...who, pos: t.pos, vel: t.vel } : { source: 'GROUND', ...who, ...this.report[i] };
+  fix(s: Flight): Fix | null { return this.locate(s, this.selected); }
+  /** What you know about where this contact is. */
+  locate(s: Flight, i: number): Fix | null {
+    const p = this.plane(i), n = this.trackOf(i);
+    return p && this.picture.fix(s, n, p, this.radar.tracks[n], { name: this.title(i), side: this.sideOf(i) }, this.time);
   }
   others(s: Flight): Other[] {
     // The chosen one is told apart by fix(), but not while STEER leads to a place, or once the fight is over.
     const f = this.fix(s), told = !!f && f.source !== 'FLY TO' && f.source !== 'SEARCH';
+    return this.sighted(s, told ? this.selected : -1);
+  }
+  /** Everything you see or have on radar, but for the one with this number. */
+  sighted(s: Flight, but: number): Other[] {
     return this.known.flatMap((k, i): Other[] => {
-      const b = this.contact(i), who = { id: i, name: this.title(i), side: k.side };
-      if (!b || b.gone || told && i === this.selected && k.side !== 'friend') return [];
+      const b = this.contact(i), n = this.trackOf(i), who = { id: n, name: this.title(i), side: k.side };
+      if (!b || b.gone || n === but && k.side !== 'friend') return [];
       // Once you know it is a friend, everybody tells you where it is.
-      return k.side === 'friend' || this.inSight(s, b) ? [{ ...who, pos: b.pos, vel: b.vel }] : this.radar.tracks[i] ? [{ ...this.radar.tracks[i]!, ...who }] : [];
+      return k.side === 'friend' || eyesOn(s, b.pos, this.sizeOf(i)) ? [{ ...who, pos: b.pos, vel: b.vel }] : this.radar.tracks[n] ? [{ ...this.radar.tracks[n]!, ...who }] : [];
     });
+  }
+  /** Where those are that you do not see now, by the last report or from memory. */
+  get traces(): Trace[] { return this.known.flatMap((_, i) => { const n = this.trackOf(i); return this.plane(i) ? this.picture.trace(n, this.sizeOf(i), { name: this.title(i), side: this.sideOf(i) }, this.time, n === this.selected) ?? [] : []; }); }
+  /** A fighter that is after you from behind, where neither your eyes nor your radar find it. */
+  stalker(s: Flight): Threat | null {
+    if (this.sheltered(s)) return null;
+    const near = this.fighters.filter(b => !b.gone && b.plan === 'attack' && len(sub(b.pos, s.pos)) < DUEL.warn && !inView(s, b.pos) && this.prey(b, s) === s && clearLine(b.pos, s.pos));
+    return near.map(b => clockTo(s, b.pos)).sort((a, b) => a.range - b.range)[0] ?? null;
   }
 
   /** Seconds the transport can still wait. */
@@ -320,6 +339,7 @@ export class Duel extends UnderFire {
     const alive = this.alive();
     this.radar.primary = this.selected;
     this.radar.step(s, this.known.map((_, i) => { const b = this.contact(i); return !b || b.gone ? null : b; }).map(b => b && !('plan' in b) ? { pos: b.pos, vel: b.vel, ...('heat' in b ? { heat: b.heat } : {}), ...('range' in b ? { range: b.range } : {}) } : b && { pos: b.pos, vel: b.vel, heat: b.throttle > 0.95 ? 1.3 : 1, ...(this.drowned(s, b) ? { range: DUEL.hide.range } : {}) }), dt);
+    this.observe(s, dt);
     for (const h of this.weapons.step(s, alive, this.selected, dt)) if (leads) this.wound(h); else this.link!.hit(h);
     if (this.phase !== 'defend' && this.phase !== 'home') return;
     this.identify(s, dt);

@@ -96,6 +96,20 @@ export abstract class UnderFire extends Armed {
   }
   /** Every missile coming at you, the nearest first. */
   threats(s: Flight): Threat[] { return this.missiles.filter(m => !m.spent && m.target === 0).map(m => ({ ...clockTo(s, m.pos), heat: m.own?.heat ?? this.heat, time: arrival(s, m), outrun: this.outrun(s, m) })).sort((a, b) => a.range - b.range); }
+  /** A fighter behind you that you do not see. */
+  stalker(_s: Flight): Threat | null { return null; }
+  /** Seconds it has been there, and until somebody may say so again. */
+  private stalked = 0;
+  private hush = 0;
+  /** What to call out now about a fighter behind you, or null. How soon depends on the level, and a missile on its way comes first. */
+  behind(s: Flight, dt: number): string | null {
+    const t = this.stalker(s);
+    this.stalked = t ? this.stalked + dt : 0;
+    this.hush -= dt;
+    if (!t || this.hush > 0 || this.stalked <= this.skill.warn || this.threat(s)) return null;
+    this.hush = 15;
+    return `Fighter behind you, ${said(t)}, ${Math.max(1, Math.round(t.range / 1000))} km`;
+  }
   /** The nearest missile coming at you. */
   threat(s: Flight): Threat | null { return this.threats(s)[0] ?? null; }
   /** `target` is 0 for you, and for others the number of their jet. */

@@ -46,11 +46,15 @@ export function showLobby(status = '') {
 
 /** Topics learnt so far, kept in the browser. */
 const TOPICS = ['flying', 'weapons', 'defence', 'displays'] as const satisfies CourseId[];
-function learnt(): string[] {
+export function learnt(): string[] {
   try { const v: unknown = JSON.parse(localStorage.getItem('lessons') ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; }
 }
 export function trained(course: CourseId) {
   try { localStorage.setItem('lessons', JSON.stringify([...new Set([...learnt(), ...(course === 'full' ? TOPICS : [course])])])); } catch { /* storage is optional */ }
+}
+/** Lessons done on another device count here too. */
+export function learn(more: string[]) {
+  try { localStorage.setItem('lessons', JSON.stringify([...new Set([...learnt(), ...more.filter(l => (TOPICS as string[]).includes(l))])])); } catch { /* storage is optional */ }
 }
 /** Offer the training prominently until some of it has been flown, or the pilot clearly does not need it. */
 export function untrained() {

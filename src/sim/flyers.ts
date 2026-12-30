@@ -1,11 +1,12 @@
+import { type Plane, Picture, eyesOn } from './memory';
 import { Airframe, HELO, type Plan, SU24, inside } from './airframe';
 import { BorderRaid, sub } from './border';
 import { DUEL } from './duel';
 import { type Fighter, fighterAttitude } from './fighter';
 import { type Flight, axes } from './flight';
-import type { Fix } from './intercept';
+import type { Fix, Other } from './intercept';
 import { type Vec3, clamp, len, norm, scale, v3 } from './math';
-import { clearLine, sourceOf } from './radar';
+import { clearLine } from './radar';
 import { groundHeight } from './terrain';
 import type { Hit, Own, Target } from './weapons';
 
@@ -103,10 +104,24 @@ export abstract class Flown extends BorderRaid {
   protected get airArms() { return this.weapons.count('ir') + this.weapons.count('rdr') > 0; }
   protected called(f: Flyer) { return f.what === 'helo' ? 'HELICOPTER' : 'SU-24'; }
   fix(s: Flight): Fix | null {
-    const f = this.flyers[this.selected - this.targets.length], t = this.radar.tracks[this.selected];
+    const f = this.flyers[this.selected - this.targets.length];
     if (!f) return super.fix(s);
     if (f.gone) return null;
-    const who = { name: this.called(f), side: 'hostile' as const }, seen = len(sub(f.pos, s.pos)) < 8000 && clearLine(s.pos, f.pos);
-    return seen || !t ? { source: seen ? 'VISUAL' : 'GROUND', ...who, pos: { ...f.pos }, vel: { ...f.vel } } : { source: sourceOf(t), ...who, pos: t.pos, vel: t.vel };
+    return this.picture.fix(s, this.selected, this.plane(f), this.radar.tracks[this.selected], { name: this.called(f), side: 'hostile' }, this.time);
   }
+  /** What you know about where they are. */
+  private readonly picture = new Picture(this.skill);
+  private plane(f: Flyer): Plane { return { pos: f.pos, vel: f.vel, size: f.what === 'helo' ? 'helicopter' : 'striker' }; }
+  step(s: Flight, dt: number) {
+    super.step(s, dt);
+    this.picture.step(s, this.flyers.map(f => [this.targets.length + f.id, f.gone ? null : this.plane(f)] as const), this.radar.tracks, this.time, dt);
+  }
+  /** Those you see or have on radar, but for the chosen one. */
+  protected sighted(s: Flight): Other[] {
+    return this.flown.flatMap(f => {
+      const id = this.targets.length + f.id, p = this.plane(f), at = eyesOn(s, p.pos, p.size) ? p : this.radar.tracks[id];
+      return id === this.selected || !at ? [] : [{ id, name: this.called(f), side: 'hostile' as const, pos: at.pos, vel: at.vel }];
+    });
+  }
+  get traces() { return this.flown.flatMap(f => { const id = this.targets.length + f.id; return this.picture.trace(id, this.plane(f).size, { name: this.called(f), side: 'hostile' }, this.time, id === this.selected) ?? []; }); }
 }

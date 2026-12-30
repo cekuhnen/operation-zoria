@@ -5,7 +5,6 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, len, norm, scale, v3 } from './math';
 import { Pair, YAVIR } from './pair';
-import { sourceOf } from './radar';
 import { Scramble } from './scramble';
 import { block } from './solid';
 import { groundHeight } from './terrain';
@@ -179,13 +178,13 @@ export class Airfield extends BorderRaid {
   }
   fix(s: Flight): Fix | null {
     if (this.phase === 'strike' && this.awaits(this.picked)) return this.tryst;
-    const b = this.jet(this.selected), t = this.radar.tracks[this.selected];
+    const b = this.jet(this.selected);
     if (!b) return super.fix(s);
-    if (b.gone) return null;
-    const who = { name: this.scramble.title(b.id), side: 'hostile' as const };
-    return this.inSight(s, b as unknown as Mark) || !t ? { source: this.inSight(s, b as unknown as Mark) ? 'VISUAL' : 'GROUND', ...who, pos: { ...b.pos }, vel: { ...b.vel } } : { source: sourceOf(t), ...who, pos: t.pos, vel: t.vel };
+    return this.scramble.locate(s, b.id);
   }
-  others(s: Flight): Other[] { const n = this.targets.length; return [...super.others(s), ...this.friends(s), ...this.scramble.up.filter(b => n + b.id !== this.selected).map(b => ({ id: n + b.id, name: this.scramble.title(b.id), side: 'hostile' as const, pos: b.pos, vel: b.vel }))]; }
+  others(s: Flight): Other[] { return [...super.others(s), ...this.friends(s), ...this.scramble.sighted(s, this.selected)]; }
+  get traces() { return this.scramble.traces; }
+  stalker(s: Flight) { return this.scramble.stalker(s); }
   watched(s: Flight) { return super.watched(s) ?? this.scramble.watched(s); }
 
   alert(s: Flight): string {
