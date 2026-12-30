@@ -1,6 +1,7 @@
 import type { Hole, Scenery, Struck } from './weapons';
 import { type Block, type Meeting, type Solid, beside, block, drum, meet } from './solid';
 import { type Vec3, v3 } from './math';
+import { SHELTER, SHELTERS } from './shelter';
 import { FIELD, STATION, type Strip, groundHeight, region } from './terrain';
 
 type Make = 'wall' | 'fuel' | 'metal' | 'earth';
@@ -92,7 +93,7 @@ export class Structures implements Scenery {
     this.add('fire station', at(232, 150), [block(0, 0, 20, 10, -1, 7), block(16, 7, 2.6, 2.6, 7, 13)], 0.015);
     for (const k of [-1, 0, 1]) this.add('fuel tank', at(398 + k * 13.5, 170), [drum(0, 0, 5.45, -1, 8.6)], 0.09, 'fuel');
     this.add('radar tower', at(405, 40), [block(0, 0, 2.6, 2.6, -1, 14.5), drum(0, 0, 3.6, 14.5, 21)], 0.04);
-    for (const z of [860, 930, 1000]) this.add('shelter', at(235, z), [block(0, 0, 13, 14, -1, 5), block(0, 0, 13, 8, 5, 9)], 0, 'earth');
+    for (const z of SHELTERS) this.add('shelter', at(SHELTER.x - (SHELTER.front + SHELTER.back) / 2, z), [block(0, 0, 18.5, 14, -1, 5), block(0, 0, 18.5, 8, 5, 9)], 0, 'earth');
     for (const [x, z, turn, what] of LORRIES) this.lorry(at(x, z), -turn, what);
     for (const x of CARS) this.add('car', at(x, CARS_Z), [block(0, 0, 0.95, 2.2, 0.35, 0.95), block(0, -0.2, 0.82, 1.2, 0.95, 1.5)], 0.2, 'metal').bang = 10;
     JETS.forEach(([x, z, turn], i) => { const b = this.add('parked jet', at(x, z), JET, 0.1, 'fuel', true, -turn); b.bang = 30; b.jet = i; });

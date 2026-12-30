@@ -100,7 +100,7 @@ export function paint() {
   // Arming and debriefing
   const wait = !joined ? '' : room!.ready ? 'You are ready. Waiting for your friend.' : room!.friendReady ? 'Your friend is ready and waits for you.' : room!.friendFlying ? 'Your friend is still flying.' : 'Both take off together, as soon as both are ready.';
   $('arm-friend').textContent = $('debrief-friend').textContent = wait;
-  $('arm-go').textContent = !joined ? 'Go to the runway' : room!.ready ? 'Wait, I am not ready' : 'I am ready';
+  $('arm-go').textContent = !joined ? 'Climb in' : room!.ready ? 'Wait, I am not ready' : 'I am ready';
   $('again').textContent = !joined ? 'Fly again' : room!.ready ? 'Wait, I am not ready' : 'Fly again together';
 }
 

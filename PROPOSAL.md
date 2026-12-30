@@ -65,7 +65,7 @@ proportions in our low-poly style; sensors and weapons are simplified.
 ### Screens
 
 1. **Intro** (built): "Before dawn" (`src/sim/intro.ts`), one alarm start of 82 seconds. A dark page waits for a key, because browsers allow no sound before one.
-   Then a radar scope with the true coast and one unknown contact (`src/screens/scope.ts`), the shelter whose lamps come on row by row and whose door rolls up on
+   Then a radar scope with the true coast and one unknown contact (`src/screens/scope.ts`), the shelter whose lamps come on row by row and whose doors slide apart on
    a snowy night, with white ground whatever the region's season (`film()` in `src/render/bay.ts`), the cockpit waking with your hand on the throttle, the take-off with the flame on the wet runway, and the
    climb into the cloud. Above it a Tu-95 in the last of the night with you coming up beside it, and the sunrise behind both, with the title on the loudest bar of
    the music, 42 seconds after the key. Every cut falls on a bar. It plays in full at every start, and a second key leaves at any time. With less motion wished
@@ -101,10 +101,10 @@ proportions in our low-poly style; sensors and weapons are simplified.
    weapon stations and the sensor pod; the board below shows what the chosen station can carry, ready-made loads, fuel and wingman.
    Lifts that drive themselves bring each weapon and raise it, a boom under the roof plugs in the hose for full tanks, and the crew chief says one line by radio.
    Nobody is to be seen: simple figures looked wrong beside the jet. A dashed label means the work is still going on. This is only for show: you never wait for them, and your choice counts at once.
-   Through the door you see the mission's sky, with snow in Lapland and a net over the door in Ukraine. The shelter, its equipment and the place
+   The shelter is number three on the airfield, closed at the back, with doors that slide apart (`src/render/shelter.ts`); they are shut while the jet is armed. The shelter, its equipment and the place
    of the fuel connection are our own design. Each store is drawn on its card in its own outline, made from the same numbers
    as its 3D model (`src/render/forms.ts`) but up to 1.8 times as wide, because true missiles are too slim to read. Every store and the extra fuel cost ground crew time while the other side keeps coming.
-   "Go to the runway" plays a shot of five seconds: up the ladder on the jet's right side, over the edge and into the seat,
+   "Climb in" plays a shot of five seconds: up the ladder on the jet's right side, over the edge and into the seat,
    while the canopy stands open to the left. Any key, click or tap ends it, "Fly again" goes without it, and so does everybody
    who asked their device for less motion.
 6. **Flight**: takeoff, ingress, attack, return, landing (auto-land optional).
@@ -1054,6 +1054,16 @@ Pausing shows the same plan with its orders in full and the last eight radio cal
 On the map, friendly groups and the meeting point carry their names; the meeting point is amber, not red.
 Missions without other groups have a shorter plan from their briefing. `src/sim/plan.ts` works it all out from the
 mission itself, so it cannot disagree with it. This is our own design, not a page of the real Gripen.
+
+### Starting in the shelter, and driving back in (built)
+
+- You begin in shelter 3 (`src/sim/shelter.ts`): the doors open with the engine, L asks to taxi, L again at the yellow bars asks for the take-off. It takes about a minute.
+- Two begins in shelter 2 and Three in shelter 1 (`src/sim/taxi.ts`). They come out behind you, keep their distance, wait at the bars until you point north on the runway, and stand beside you.
+- The mission stands still until everybody is lined up (`Sortie.holding`), or until you take off without waiting, or for one minute at most. So no mission is harder than before. Shift+L, a key during the climb and "Fly again" go straight to the runway.
+- After landing you and the wingmen drive back into your own shelters. The doors open for a jet that comes near and shut when its engine is off. A yellow line in the middle of the runway shortens the way.
+- Buildings stop a jet on the ground (`WALLS`): below 6 m/s it only stops, faster ends the flight. After a flight it ends only above 15 m/s, so that no mission is lost at the doors of the shelter.
+- Two players: Lead has shelter 3 and the friend shelter 2, on the way out and on the way back (`berthOf`). The friend lines up on the left side of the runway. Lead's computer starts the clock for both: it waits for the friend without a limit, or begins when either of you takes off. Each goes to the debriefing on their own, after parking.
+- The opening film shows the same shelter, whose doors slide apart on the night with snow.
 
 ### Control tower and game speed (built)
 

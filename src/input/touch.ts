@@ -10,7 +10,7 @@ export interface TouchState {
   /** The jet burns and the extinguisher is full. */ fire: boolean;
   /** The ejection seat: offered when the jet is in trouble, and lit once it waits for the second tap. */ eject: boolean; sure: boolean;
   /** What the radar jammer's button says, or null where no radar shoots. */ jam: string | null; jamming: boolean;
-  wing: boolean; /** On the practice range the same button brings other targets. */ range?: boolean; target: boolean; tower: boolean; following: boolean;
+  wing: boolean; /** On the practice range the same button brings other targets. */ range?: boolean; target: boolean; tower: boolean; /** You are on your way out of the shelter and may skip it. */ runway?: boolean; following: boolean;
   /** Looking down at the hands and legs, or null in a cockpit where that is not possible. */ down: boolean | null;
 }
 
@@ -47,7 +47,7 @@ export class Touch {
     this.button(side, 'KeyC', 'GUN', on => { input.touch.trigger = on; if (on) input.onKey('KeyC'); });
     this.button(side, 'Space', 'BRAKE', on => { input.touch.brake = on; });
     this.button(far, 'KeyQ', 'TARGET'); this.button(far, 'KeyU', 'WEAPON'); this.button(far, 'KeyJ', 'TWO', on => { input.touch.order = on; if (on) input.onKey('KeyJ'); }); this.button(far, 'KeyG', 'GEAR');
-    this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE'); this.button(extra, 'Eject', 'EJECT'); this.button(extra, 'Weapons', 'WEAPONS');
+    this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'Runway', 'TO RUNWAY'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE'); this.button(extra, 'Eject', 'EJECT'); this.button(extra, 'Weapons', 'WEAPONS');
     this.button(tl, 'KeyP', 'PAUSE'); this.button(tl, 'Tab', 'x1');
     this.button(tr, 'Digit5', 'EYES'); this.button(tr, 'Comma', 'LOOK DOWN'); this.button(tr, 'KeyV', 'VIEW');
 
@@ -110,7 +110,7 @@ export class Touch {
     set('KeyQ', s.armed, false, s.hunt === 'mark' ? 'STORE' : 'TARGET'); set('KeyU', s.armed && !s.hunt); set('KeyJ', s.wing || !!s.range, false, s.range ? 'NEXT DRILL' : 'TWO'); set('KeyG', true, s.gear);
     // In the 3D cockpit its own button switches them off again.
     set('Weapons', s.armed && !s.hunt && (s.safe || s.down === null), !s.safe);
-    set('KeyL', s.tower, true); set('Backspace', s.fire, true); set('Eject', s.eject, s.sure); set('Tab', true, s.pace > 1, `x${s.pace}`); set('Digit5', s.target, s.following); set('Comma', s.down !== null, !!s.down);
+    set('KeyL', s.tower, true); set('Runway', !!s.runway); set('Backspace', s.fire, true); set('Eject', s.eject, s.sure); set('Tab', true, s.pace > 1, `x${s.pace}`); set('Digit5', s.target, s.following); set('Comma', s.down !== null, !!s.down);
     this.lever.style.bottom = `${leverAt(s.throttle, s.burner) * 100}%`;
     this.way.classList.toggle('burning', s.burner);
   }

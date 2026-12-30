@@ -50,7 +50,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
   const where = (p: Vec3 | null) => { if (!p) return ''; const t = clockTo(s, p); return t.range < 300 ? 'beside you' : `${t.range < 9950 ? (t.range / 1000).toFixed(1) : Math.round(t.range / 1000)} km${s.onGround ? '' : `, ${t.clock} o'clock`}`; };
   const add = (name: string, what: string, does: string, pos: Vec3 | null = null, bad = false, side: Party['side'] = 'friend') => parties.push({ name, what, does, where: where(pos), pos: pos && { ...pos }, side, bad });
   const foe = (name: string, does: string, bad = true, pos: Vec3 | null = null) => add(name, '', does, pos, bad, 'enemy');
-  const drafts: Draft[] = [['off', 'Take off', 'Ask the tower (L), take off and follow STEER.']];
+  const drafts: Draft[] = [['off', 'Take off', `${run.holding ? 'Ask the tower (L) to taxi, and again at the yellow bars for the take-off. The clock starts on the runway. Then' : 'Ask the tower (L), take off and'} follow STEER.`]];
   let now = '', limit: MissionPlan['limit'] = null;
   const missed = new Set<string>();
 

@@ -1,4 +1,4 @@
-import { EXITS, PLACE, TAXIWAY, backHome, next } from '../sim/parking';
+import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
 import { type Switch, type Switches, waking } from '../sim/startup';
 import { COVER, type Cover, ago } from '../sim/listening';
 import { type Fault, Watch, blank } from './watch';
@@ -427,10 +427,10 @@ export class Cockpit {
     this.picture = null;
     const power = waking(s.awake);
     this.live = power.main >= 1;
-    const home = backHome(s), on = home ? next(s) : null;
+    const out = this.leaving = outbound(s), home = out || backHome(s), on = out ? nextOut(s) : home ? next(s) : null;
     if (!home) this.field = 'off'; else if (this.field === 'off') this.field = 'on';
     // In your place the mark stays ahead of you, and does not turn back to a point under the jet.
-    this.rolling = on && { name: on.sign, x: on.at.x + (on.at.x === PLACE.x && s.pos.x > PLACE.from ? 40 : 0), z: on.at.z };
+    this.rolling = on && { name: on.sign, x: on.at.x + (home && !out && on.at.x === placeOf(s).x && s.pos.x > placeOf(s).from ? 40 : 0), z: on.at.z };
     room?.shine(power.main, power.engine, power.horizon, power.lamps);
 
     const c = this.behind;
@@ -471,7 +471,7 @@ export class Cockpit {
     this.allies = allies(this.wings, [...o.others, ...o.convoy ? [{ ...o.convoy, name: 'SHIP', side: 'friend' as const }] : [], ...(o.sea?.friends ?? []).map((h, i) => ({ ...h, name: `HELICOPTER ${i + 1}`, side: 'friend' as const }))], o.plan?.parties ?? []);
     this.coast = o.coast ?? null;
     this.again = c => { const { panes, onMap } = this, { spots } = this.pages; this.screens(c, s, heading, nav, null, o, 0, true); this.panes = panes; this.onMap = onMap; this.pages.spots = spots; };
-    const to = contact ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : this.rolling ?? waypoints()[land ? 0 : this.waypoint];
+    const to = contact && !out ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : this.rolling ?? waypoints()[land ? 0 : this.waypoint];
     const nav = steer(s.pos, heading, to);
     // On the way home the steering mark shows what the tower says.
     this.led = o.tower != null && !contact && !this.rolling && this.waypoint === 0;
@@ -790,16 +790,18 @@ export class Cockpit {
   }
 
   /** Your own airfield from close by: runway, taxiway, apron, and the way to your place. */
-  private airfield(c: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], k: number, label: (text: string, x: number, y: number) => void) {
+  private airfield(c: CanvasRenderingContext2D, place: ReturnType<typeof placeOf>, at: (x: number, z: number) => [number, number], k: number, label: (text: string, x: number, y: number) => void) {
     const pave = (x: number, z: number, w: number, d: number, hue: string) => { const [a, b] = at(x - w, z - d); c.fillStyle = hue; c.fillRect(a, b, w * 2 * k, d * 2 * k); };
     for (const z of EXITS) pave(95, z, 75, 13, '#a3aaa6');
     pave(260, 500, 80, 260, '#8a918e'); pave(TAXIWAY, 500, 13, 700, '#a3aaa6'); pave(0, 0, FIELD.halfWidth, FIELD.halfLength, '#3a4144');
     c.strokeStyle = '#6b5310'; c.lineWidth = 2; c.beginPath();
     for (const z of EXITS) { c.moveTo(...at(0, z)); c.lineTo(...at(TAXIWAY, z)); }
-    c.moveTo(...at(TAXIWAY, EXITS[0])); c.lineTo(...at(TAXIWAY, EXITS[1])); c.moveTo(...at(TAXIWAY, PLACE.z)); c.lineTo(...at(PLACE.x, PLACE.z)); c.stroke();
-    const [x, y] = at(PLACE.x, PLACE.z);
-    c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.strokeRect(x - 13, y - 13, 26, 26); c.font = mono(20); c.textAlign = 'center'; label(PLACE.name.toUpperCase(), x, y - 28);
+    c.moveTo(...at(TAXIWAY, EXITS[0])); c.lineTo(...at(TAXIWAY, EXITS[1])); c.moveTo(...at(TAXIWAY, place.z)); c.lineTo(...at(place.x, place.z)); c.stroke();
+    // On the way out the mark stands where you line up.
+    const [px, pz, sign] = this.leaving ? [0, OUT.line, 'RUNWAY'] as const : [place.x, place.z, place.name.toUpperCase()] as const, [x, y] = at(px, pz);
+    c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.strokeRect(x - 13, y - 13, 26, 26); c.font = mono(20); c.textAlign = 'center'; label(sign, x, y - 28);
   }
+  private leaving = false;
 
   /** The map fills the glass. The jet is in the middle of `free`, the part between the windows. */
   private mapZone(c: CanvasRenderingContext2D, s: Flight, free: Pane, heading: number, bearing: number) {
@@ -827,7 +829,7 @@ export class Cockpit {
     c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
     c.strokeStyle = '#1c2422'; c.setLineDash([6 / k, 4 / k]); c.stroke(this.rails);
     c.strokeStyle = '#c2452f'; c.lineWidth = 3 / k; c.setLineDash([14 / k, 5 / k, 3 / k, 5 / k]); c.stroke(this.frontier); c.setLineDash([]); c.restore();
-    if (near) this.airfield(c, at, k, label);
+    if (near) this.airfield(c, placeOf(s), at, k, label);
     // The scale stands in the lower right corner, or left of the windows that reach down there.
     const len = bar * 1000 * k, low = panes.filter(p => p.y + p.h > BOX.bottom - 60).sort((a, b) => b.x - a.x);
     let right = BOX.x + BOX.w - 20;
@@ -1208,7 +1210,8 @@ export class Cockpit {
       c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
       c.fillStyle = color; c.fillText(value, x0 + at, y0 + i * gap, w - at - 48); // Long names stay clear of the power bar.
     };
-    if (this.contact) {
+    // On the way to the runway STEER and DIST belong to the taxiway, not to the target.
+    if (this.contact && !this.leaving) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
       row(0, t.mark ? 'MEMORY' : sourceWord(t, s), t.name, AMBER);

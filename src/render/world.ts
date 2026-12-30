@@ -3,7 +3,7 @@ import type { Quat, Vec3 } from '../sim/math';
 import type { Loadout, Store } from '../sim/loadout';
 import { BOATS } from '../sim/boats';
 import { singleMesh } from './stores';
-import { STATION, footing, groundHeight, region } from '../sim/terrain';
+import { FIELD, STATION, footing, groundHeight, region } from '../sim/terrain';
 import { CruiseModel, DroneModel, type Effects, EffectsMesh, EjectedModel, chuteMesh, missileMesh } from './arms';
 import { Gripen, lid } from './gripen';
 import { GEAR_HEIGHT } from '../sim/flight';
@@ -57,7 +57,8 @@ import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
 import type { Shot } from '../sim/follow';
 import { TerrainMesh, airfieldLamps } from './terrainMesh';
-import { buildAirfield, burnJets, buildStation, signal } from './base';
+import { buildAirfield, burnJets, buildStation, openShelter, signal } from './base';
+import { SHELTER, SHELTERS, covered, inShelter } from '../sim/shelter';
 
 export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby' | 'weapon';
 const NONE: readonly never[] = [];
@@ -103,8 +104,26 @@ export class World {
   private water = new Sea();
   private terrain = new TerrainMesh(this.water.inland);
   private airfield = buildAirfield();
-  /** Which lamp shines at the end of your parking place. */
-  parking(on: Parameters<typeof signal>[1]) { signal(this.airfield, on); }
+  /** Which lamp shines on the back wall of your shelter. */
+  parking(on: Parameters<typeof signal>[0], berth: number) { signal(on, berth); }
+  /** The shelters: how far your doors are open, and by its place those of everybody else. Without a number you do not belong there, and it is shut. */
+  shelter(door: number | undefined, jet: Vec3, berth: number, others: { berth: number; door: number }[] = []) {
+    const { ahead, right } = inShelter(jet, berth), inside = door !== undefined && covered(jet, berth);
+    SHELTERS.forEach((z, i) => { const d = z === berth ? door ?? 0 : others.find(o => o.berth === z)?.door ?? 0; openShelter(i, d, d > 0 || z === berth && inside); });
+    this.gate = door ?? 0; this.berth = berth; this.indoors = door !== undefined && ahead > SHELTER.back && ahead < SHELTER.clear && Math.abs(right) < SHELTER.wide;
+  }
+  private berth = SHELTER.z;
+  private gate = 0;
+  private indoors = false;
+  /** A camera outside the jet stays under the roof as long as it is there, and does not look in through the earth. */
+  private keepIn(eye: THREE.Vector3) {
+    const { ahead, right } = inShelter(eye, this.berth), shut = this.gate < 0.9;
+    eye.y = Math.min(eye.y, FIELD.elevation + 5.2);
+    // Behind a jet that comes in it looks through the open doors, not over them.
+    if (ahead > SHELTER.front - 2 && !shut) { const wide = SHELTER.door.wide - 1.5; if (ahead < SHELTER.front + 14) eye.z = this.berth - Math.max(-wide, Math.min(wide, right)); return; }
+    const side = SHELTER.wide - 2.2;
+    eye.x = SHELTER.x - Math.min(shut ? SHELTER.front - 1 : Infinity, Math.max(SHELTER.back + 1, ahead)); eye.z = this.berth - Math.max(-side, Math.min(side, right))
+  }
   private jet = new Gripen();
   private models = Object.fromEntries(Object.keys(MODELS).map(k => [k, [] as Model[]])) as Record<Kind, Model[]>;
   private debris = new Debris((kind, far) => this.grown(kind, far), (x, z) => this.terrain.surface(x, z));
@@ -161,7 +180,6 @@ export class World {
     this.terrain.cover = cover && this.renderer.capabilities.maxTextureSize >= 8000 ? new Cover(cover, this.terrain.map) : null;
     this.scene.remove(this.airfield);
     for (const c of this.airfield.children) if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); }
-    this.airfield.getObjectByName('stop lamps')?.traverse(c => { if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); } });
     this.airfield = solid(buildAirfield());
     if (region.road) this.airfield.add(solid(buildRoadBase(region.road)));
     this.scene.add(this.airfield);
@@ -448,6 +466,7 @@ export class World {
         eye.copy(this.flybyPos);
       }
       if (!scene.film) eye.y = Math.max(eye.y, groundHeight(eye.x, eye.z) + 3);
+      if (this.indoors && view === 'chase' && !scene.film) this.keepIn(eye);
       this.camera.position.set(0, 0, 0);
       this.camera.up.set(0, 1, 0);
       const target = jetPos.clone().sub(eye);

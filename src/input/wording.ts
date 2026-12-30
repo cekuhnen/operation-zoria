@@ -4,7 +4,7 @@ export const ways = { touch: false };
 /** Every sentence that names a key, said for a touch screen. Earlier rules win. */
 const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   // The tower, the wheels and the wingman
-  [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'],
+  [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'], [/Shift\+L puts/g, 'TO RUNWAY puts'],
   [/\bPress G\b/g, 'Tap GEAR'], [/\bpress G\b/g, 'tap GEAR'], [/ \(G\)/g, ' (GEAR)'], [/\bPress J\b/g, 'Tap TWO'], [/\bJ brings\b/g, 'NEXT DRILL brings'], [/\bHold J\b/g, 'Hold TWO'], [/\bhold J\b/g, 'hold TWO'],
   // The pages of the displays
   [/\b[Pp]ress [06789] for ([^.(]*) \((\w+)\)/g, 'Tap $2 for $1'], [/\bPress Enter for the debriefing/g, 'Tap TOWER for the debriefing'], [/\bPress Enter for the plan/g, 'Tap PLN for the plan'], [/\bPress 8 to\b/g, 'Tap THR to'], [/\bPress M to change the range of the map/g, 'Tap the map to change its range'],

@@ -1,4 +1,4 @@
-import { PLACE } from '../sim/parking';
+import { EXITS } from '../sim/parking';
 import { CARS, CARS_Z, JETS, LORRIES, STATION_LORRIES } from '../sim/structures';
 import * as THREE from 'three';
 import { FIELD, hash2, region } from '../sim/terrain';
@@ -6,6 +6,8 @@ import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { cab, chassis, hatch, lamp, wheels } from './kit';
 import { type P, type Paint, Shape, placed } from './shape';
+import { Hangar, apron, mound } from './shelter';
+import { SHELTER, SHELTERS } from '../sim/shelter';
 
 /** The home airfield and the power station. Both are invented; sizes are typical ones. */
 const WALL = 0xb9b3a4, CONCRETE = 0x9c9a92, STEEL = 0x7c8791, DARK = 0x2a2f34, ROOF = 0x47505a, GLASS = 0x2c4450, FRAME = 0x59636a, WHITE = 0xe9e4d4, RED = 0xb0402f, YELLOW = 0xd8b34a, OLIVE = 0x55603f, RAIL = 0xaeb6ba;
@@ -50,7 +52,7 @@ function pavement(b: Shape, y: number) {
   // Runway in poured strips, no two quite alike, and the rubber of many landings
   for (let i = 0; i < 40; i++) for (let j = 0; j < 4; j++) slab(-W + W / 4 + j * W / 2, -L + L / 40 + i * L / 20, W / 4, L / 40, 0.25, tone([0x3c3f47, 0x3f4249, 0x393c44, 0x3c3f47], j * 31 + 7, i * 17));
   for (const e of [-1, 1]) for (let k = 0; k < 22; k++) { const v = hash2(k + 3, e + 9), s = k % 2 ? 1 : -1; slab(s * (2.2 + v * 3.4), e * (L - 250 - v * 190 - k * 6), 0.28, 30 + v * 45, 0.32, 0x2c2e34); }
-  slab(170, 500, 11, 700, 0.25, 0x4a4d55); slab(95, 1150, 75, 11, 0.25, 0x4a4d55); slab(95, -150, 75, 11, 0.25, 0x4a4d55);
+  slab(170, 500, 11, 700, 0.25, 0x4a4d55); for (const z of EXITS) slab(95, z, 75, 11, 0.25, 0x4a4d55);
   // Apron of square slabs with dark joints, service road
   slab(260, 500, 80, 260, 0.2, 0x43464d);
   for (let i = 0; i < 8; i++) for (let j = 0; j < 26; j++) slab(190 + i * 20, 250 + j * 20, 9.85, 9.85, 0.27, tone([0x565962, 0x595c65, 0x53565f, 0x5b5e66], i * 13, j * 29));
@@ -70,7 +72,7 @@ function pavement(b: Shape, y: number) {
   }
   for (let z = -L; z <= L; z += 100) for (const s of [-1, 1]) b.lathe('y', [s * (W + 3), y, z], [[0, 0.45, DARK], [0.3, 0.35, 0xffd27a], [0.85, 0.28], [1, 0]], DARK, 8);
   // Yellow lines to follow on the ground, stop bars, parking places
-  const YEL = 0xc9a33a; slab(170, 500, 0.25, 700, 0.36, YEL); for (const z of [1150, -150]) { slab(95, z, 75, 0.25, 0.36, YEL); for (const k of [0, 1.2]) slab(48 + k * 2, z, 0.3, 10, 0.38, YEL); }
+  const YEL = 0xc9a33a; slab(170, 500, 0.25, 700, 0.36, YEL); for (const z of EXITS) { slab(95, z, 75, 0.25, 0.36, YEL); for (const k of [0, 1.2]) slab(48 + k * 2, z, 0.3, 10, 0.38, YEL); }
   for (let k = 0; k < 7; k++) { const z = 290 + k * 70; slab(250, z, 80, 0.2, 0.36, YEL); slab(322, z, 0.3, 3, 0.37, YEL); for (const s of [-1, 1]) slab(300, z + s * 12, 24, 0.15, 0.36, WHITE); } slab(206, 500, 0.2, 235, 0.36, YEL);
   for (const z of [242, 758]) slab(260, z, 78, 0.3, 0.36, RED);
 }
@@ -149,19 +151,6 @@ function radarTower(b: Shape, x: number, y: number, z: number) {
   for (const s of [-0.3, 0.3]) b.rod([x + 3.1, y, z + s], [x + 2.6, y + 14.5, z + s], 0.05, RAIL, 5); for (let k = 0; k < 28; k++) b.rod([x + 3.1 - k * 0.0178, y + 0.5 + k * 0.5, z - 0.3], [x + 3.1 - k * 0.0178, y + 0.5 + k * 0.5, z + 0.3], 0.035, RAIL, 4);
   office(b, x - 9, z, 4, 3, y, 3.4, 1, WALL, { units: 1, door: false });
 }
-/** A shelter of concrete under earth and grass, with a sliding steel door. */
-function shelter(b: Shape, x: number, y: number, z: number) {
-  const n = 18, W = 13, green = region.winter ? [0xdfe4ec, 0xd3daea] : [0x5d7440, 0x546b3f, 0x66753f], arc = (k: number, r: number, h: number): [number, number] => { const a = Math.PI * k / n; return [-Math.cos(a) * r, y + Math.sin(a) ** 0.8 * h]; };
-  for (let k = 0; k < n; k++) {
-    const p = (i: number, X: number, r: number, h: number): P => { const [q, up] = arc(i, r, h); return [X, up - 0.3, z + q]; };
-    for (let i = 0; i < 6; i++) b.quad(p(k, x - W + i * W / 3, 15 - i * 0.2, 9.6 - i * 0.25), p(k, x - W + (i + 1) * W / 3, 14.8 - i * 0.2, 9.35 - i * 0.25), p(k + 1, x - W + (i + 1) * W / 3, 14.8 - i * 0.2, 9.35 - i * 0.25), p(k + 1, x - W + i * W / 3, 15 - i * 0.2, 9.6 - i * 0.25), green[(k * 3 + i * 5) % green.length]);
-    b.quad(p(k, x + W, 13.8, 8.1), p(k, x + W + 8, 9, 0.2), p(k + 1, x + W + 8, 9, 0.2), p(k + 1, x + W, 13.8, 8.1), green[k % green.length]);
-    b.quad(p(k, x - W, 15, 9.6), p(k + 1, x - W, 15, 9.6), p(k + 1, x - W - 0.4, 10.4, 7), p(k, x - W - 0.4, 10.4, 7), CONCRETE); b.quad(p(k, x - W - 0.4, 10.4, 7), p(k + 1, x - W - 0.4, 10.4, 7), p(k + 1, x - W + 1.4, 10.2, 6.8), p(k, x - W + 1.4, 10.2, 6.8), 0x7f7d76);
-    b.quad([x - W + 1.4, y - 0.3, p(k, 0, 10.2, 6.8)[2]], p(k, x - W + 1.4, 10.2, 6.8), p(k + 1, x - W + 1.4, 10.2, 6.8), [x - W + 1.4, y - 0.3, p(k + 1, 0, 10.2, 6.8)[2]], k % 2 ? 0x5d6a5c : 0x586557);
-  }
-  for (let k = -4; k <= 4; k++) b.box(x - W + 1.3, z + k * 2, 0.1, y, y + 6.4 * Math.sqrt(Math.max(0.05, 1 - (k * 2 / 10.4) ** 2)), 0.12, FRAME, undefined, 0); b.box(x - W + 1.2, z, 0.12, y, y + 2.3, 0.6, DARK, undefined, 0); for (const s of [-1, 1]) for (let k = 0; k < 4; k++) b.box(x - W - 0.45, z + s * 11.6, 0.05, y + k * 0.6, y + 0.3 + k * 0.6, 0.6, YELLOW, undefined, 0);
-  b.quad([x - W - 40, y + 0.26 * THIN, z - 6], [x - W - 40, y + 0.26 * THIN, z + 6], [x - W + 1.4, y + 0.26 * THIN, z + 9], [x - W + 1.4, y + 0.26 * THIN, z - 9], 0x565962); b.lathe('y', [x + 4, y + 8.4, z + 2], [[0, 0.5], [1.4, 0.5, DARK], [1.5, 0.8], [1.8, 0.7], [1.9, 0]], CONCRETE, 12);
-}
 function windsock(b: Shape, x: number, y: number, z: number) {
   b.lathe('y', [x, y, z], [[0, 0.5, CONCRETE], [0.3, 0.5, WHITE], [0.3, 0.14], [7.5, 0.08], [7.6, 0]], WHITE, 10);
   b.through(placed(x, y + 7.2, z, 0.18, 2.4), () => b.lathe('z', [0, 0, 0], [[0.1, 0.62, 0xe0692f], [0.95, 0.56, WHITE], [1.8, 0.5, 0xe0692f], [2.65, 0.43, WHITE], [3.5, 0.36, 0xe0692f], [4.3, 0.3]], WHITE, 14));
@@ -191,20 +180,13 @@ export function burnJets(burnt: boolean[]) {
     g.traverse(c => { if (!(c instanceof THREE.Mesh)) return; if (now) { c.userData.own = c.material; c.material = CHARRED; } else if (c.userData.own) { c.material = c.userData.own; c.userData.own = null; } });
   });
 }
-const LAMPS = { go: 0x59e08a, slow: 0xffb43c, stop: 0xff4a3a } as const;
 /** Three lamps on a post at the end of your place, one above the other as at a crossing, and high enough to stand clear of the marks on the head-up display. */
-function stopLamps(y: number) {
-  const group = new THREE.Group(), post = new Shape(), { lamps: x, z } = PLACE;
-  post.box(x, z, 0.6, y, y + 0.4, 0.6, CONCRETE); post.rod([x, y, z], [x, y + 4.9, z], 0.11, STEEL, 8); post.box(x, z, 0.16, y + 4.7, y + 9, 0.8, DARK);
-  group.add(post.mesh());
-  group.userData.bulbs = (['stop', 'slow', 'go'] as const).map((k, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.58, 20, 14).scale(0.25, 1, 1), new THREE.MeshBasicMaterial()); m.position.set(x - 0.17, y + 8.2 - i * 1.35, z); m.name = k; group.add(m); return m; });
-  group.name = 'stop lamps';
-  return group;
-}
-/** Light one of them, or none. */
-export function signal(field: THREE.Object3D, on: keyof typeof LAMPS | null) {
-  for (const m of (field.getObjectByName('stop lamps')?.userData.bulbs ?? []) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) m.material.color.setHex(m.name === on ? LAMPS[on] : 0x14181a);
-}
+/** The lamps on the back wall of your shelter tell you when to stop. Everywhere else they are dark. */
+export const signal = (lit: Parameters<Hangar['signal']>[0], berth: number) => shelters.forEach((h, i) => h.signal(SHELTERS[i] === berth ? lit : null));
+
+let shelters: Hangar[] = [];
+/** The doors of a shelter, 0 shut to 1 open, and whether you can see into it. They count from the north. */
+export const openShelter = (i: number, door: number, seen: boolean) => shelters[i]?.update(door, seen);
 
 /** Runway, markings, lights and the buildings of the base. The buildings are a child of their own, so they can be left out from far away. */
 export function buildAirfield() {
@@ -217,7 +199,7 @@ export function buildAirfield() {
   b.box(232, 150, 20, y - 1, y + 7, 10, 0xa65b45, roofOf(ROOF), 0); b.box(232, 150, 20.3, y + 6.6, y + 7.5, 10.3, WHITE, undefined, 0); b.box(248, 143, 2.6, y, y + 13, 2.6, 0xa65b45, roofOf(ROOF), 0); b.panes([245.4, 140.35], [250.6, 140.35], y + 9.5, y + 11.8, 2, GLASS, 0.6);
   for (let k = 0; k < 3; k++) { const x = 218.5 + k * 11; b.box(x, 160.1, 4, y, y + 5, 0.1, k === 1 ? DARK : 0xd9d5c8, undefined, 0); if (k !== 1) for (let j = 0; j < 6; j++) b.box(x, 160.22, 4, y + 0.7 + j * 0.75, y + 0.76 + j * 0.75, 0.03, FRAME, undefined, 0); b.panes([x - 3.8, 160.27], [x + 3.8, 160.27], y + 3.4, y + 4.1, k === 1 ? 0 : 5, GLASS, 0.75); }
   for (const [x, z, turn, what] of LORRIES) lorry(b, x, y, z, turn, what);
-  fuel(b, 398, y, 170); radarTower(b, 405, y, 40); for (const z of [860, 930, 1000]) shelter(b, 235, y, z); windsock(b, 62, y, 1040); windsock(b, 62, y, -1040);
+  fuel(b, 398, y, 170); radarTower(b, 405, y, 40); SHELTERS.forEach((z, i) => { mound(b, SHELTER.x, y, z, i + 1); apron(ground, SHELTER.x, y, z, THIN); }); windsock(b, 62, y, 1040); windsock(b, 62, y, -1040);
   // Everyday things around the apron: lorries, trolleys, ladders, blast walls, light masts
   for (const [x, z] of [[308, 352], [308, 422], [330, 560], [334, 566]]) { b.box(x, z, 0.9, y + 0.7, y + 1.8, 1.4, YELLOW); for (const s of [-1, 1]) for (const q of [-0.9, 0.9]) b.drum('x', [x + s * 0.85, y + 0.62, z + q], -0.1, 0.1, 0.33, DARK, 12); b.rod([x, y + 0.7, z - 1.4], [x, y + 0.7, z - 2.6], 0.05, FRAME, 5); for (let k = 0; k < 4; k++) b.box(x + 0.91, z, 0.01, y + 0.95 + k * 0.18, y + 1.03 + k * 0.18, 0.9, DARK, undefined, 0); }
   for (const z of [395, 465, 535, 605, 675]) { b.through(placed(322, y, z), () => { for (let k = 0; k < 5; k++) { b.box(0, -7.2 + k * 3.6, 0.35, 0, 2.6, 1.75, k % 2 ? 0x8f8d86 : CONCRETE); b.box(0, -7.2 + k * 3.6, 0.9, 0, 0.5, 1.75, 0x85837c); } }); }
@@ -227,9 +209,11 @@ export function buildAirfield() {
   // Fence along the landward side
   for (let z = 20; z < 800; z += 4) { b.rod([431, y - 0.5, z], [431, y + 2.4, z], 0.05, RAIL, 4); b.rod([431, y + 2.4, z], [431.4, y + 2.8, z], 0.04, RAIL, 3); } for (const h of [0.2, 0.7, 1.2, 1.7, 2.2]) b.quad([431, y + h, 20], [431, y + h, 800], [431, y + h + 0.05, 800], [431, y + h + 0.05, 20], RAIL);
   const group = new THREE.Group(), buildings = b.mesh();
-  group.add(ground.mesh(), buildings, squadron());
-  group.userData.near = [buildings, group.children[2]];
-  group.add(stopLamps(y));
+  // Made once: they look the same everywhere.
+  if (!shelters.length) shelters = SHELTERS.map(() => new Hangar());
+  shelters.forEach((h, i) => { h.group.position.set(SHELTER.x, y + 0.3 * THIN, SHELTERS[i]); h.update(0, false); });
+  group.add(ground.mesh(), buildings, squadron(), ...shelters.map(h => h.group));
+  group.userData.near = [buildings, group.children[2], ...shelters.map(h => h.group)];
   return group;
 }
 

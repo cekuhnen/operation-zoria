@@ -33,20 +33,22 @@ import { DUEL, Duel } from './duel';
 import { BOMBERS, ESCORT, Escort } from './escort';
 import { TRANSPORT } from './transport';
 import { BEAR, BearHunt } from './bearHunt';
-import { createFlight, type Flight } from './flight';
+import { GEAR_HEIGHT, axes, createFlight, type Flight } from './flight';
 import { IDENTITY } from './identity';
 import { Intercept, RULES } from './intercept';
 import { LEVELS, type Level } from './levels';
 import { type Sky, usualSky } from './skies';
 import { Fuel, kilos, startFuel } from './fuel';
 import { HOME, type Kind, type Loadout, WING_LOADS, allowed, describe, inWords, isArmed, loadingTime } from './loadout';
-import { type Vec3, clamp, len } from './math';
+import { type Vec3, clamp, fromHeadingPitch, len, v3 } from './math';
 import { bomberVelocity } from './bomber';
 import { Radio } from './radio';
 import type { Friend } from './pair';
 import { Tower } from './tower';
 import { UnderFire, said } from './underFire';
-import { inPlace, wayIn } from './parking';
+import { OUT, inPlace, linedUp, outbound, wayIn } from './parking';
+import { NEAR, SHELTER, covered, slide, stand } from './shelter';
+import { FORM, obstructed } from './taxi';
 import { LANDING } from './landing';
 import { type Order, THREE, TWO, Wingman } from './wingman';
 import type { Outcome, Setup, Story } from './campaign';
@@ -83,6 +85,8 @@ export const GRADES: [number, string][] = [[90, 'Outstanding'], [75, 'Very good'
 /** Seconds until the jet can roll. A campaign can make the crew quicker or slower. */
 export const crewTime = (task: Pick<Task, 'setup'> & { level?: Level }, load: Loadout) => Math.max(0, loadingTime(task.level === 'cadet' ? { ...load, full: false } : load) - (task.setup?.start ?? 0));
 
+/** Lead stands no further south than this when Two comes onto the runway behind it. */
+const ROOM = 1118;
 /** How long the end waits for wingmen: seconds while you stand on the runway, at the end when all are down, and at most, and how near they must be in metres. */
 const LINGER = { runway: 15, /** With everything off. */ after: 4, /** Standing about somewhere, or in your own place with the engine running. */ still: 25, place: 90, most: 420, near: 40000 };
 
@@ -134,12 +138,35 @@ export class Sortie {
   /** Before you roll: your wingmen stand beside you on every mission, and you take off together. */
   lineUp(s: Flight) {
     if (this.party && s.onGround) {
-      // The second player's jet stands where Two always stands.
-      if (!this.party.leads) { const two = new Wingman(this.radio, true); two.park(s); s.pos = { ...two.pos, y: s.pos.y }; }
+      this.beside(s);
       this.wings.forEach((w, i) => w.park(i && !this.party!.leads ? { ...s, pos: { ...this.wings[0].pos } } : s));
       return;
     }
     if (s.onGround) for (const w of this.wings) w.park(s);
+  }
+
+  /** The second player's jet stands where Two always stands, and its shelter is Two's as well. */
+  private beside(s: Flight) {
+    if (!this.party || this.party.leads) return;
+    const two = new Wingman(this.radio, true); two.park(s);
+    s.pos = { ...two.pos, y: s.pos.y }; s.berth = two.berth;
+  }
+  /** You are still on the way to the runway. The mission, and every clock in it, begins once you are lined up there. */
+  holding = false;
+  /** Two players: Lead's computer says that the mission has begun. */
+  begun = false;
+  /** Begin in the shelter, everybody else in theirs. */
+  depart(s: Flight) {
+    for (const w of this.wings) w.shelter();
+    Object.assign(s, { pos: stand(GEAR_HEIGHT, s.berth), vel: v3(), att: fromHeadingPitch(-Math.PI / 2, 0), door: 0 });
+    this.holding = true;
+  }
+  /** Straight to the runway, as if you had taxied there. */
+  hurry(s: Flight) {
+    const { pos, vel, att } = createFlight('runway');
+    Object.assign(s, { pos, vel, att, door: undefined });
+    // A friend may still be on the way, and is seen where they really are.
+    if (this.party) { this.beside(s); for (const w of this.wings) if (!w.remote) w.park(s); } else this.lineUp(s);
   }
 
   /** Kilograms on board when you roll out. */
@@ -275,6 +302,13 @@ export class Sortie {
   }
 
   step(s: Flight, dt: number) {
+    slide(s, dt);
+    for (const w of this.wings) this.doorOf(w, dt);
+    if (this.holding) {
+      // Who loses the jet on the way with a friend there does not start the clock: the friend goes on.
+      if ((!s.crashed || this.link) && !this.out && !this.formed(s, dt)) { this.last = s; this.escort(s, dt); this.talk(s, dt); this.link?.step(s, dt); return; }
+      this.holding = false;
+    }
     const m = this.mission, was = m.log.length;
     const twist = m instanceof Intercept ? 'none' : m.twist, phase = m.phase, left = m instanceof Strike || m instanceof Column || m instanceof BorderRaid ? m.left : 0, hits = m instanceof Raid || m instanceof LowRaid || m instanceof Boats ? m.arrived : m instanceof Column ? m.through : 0;
     // The narrow search looks where the chosen target is thought to be.
@@ -290,6 +324,45 @@ export class Sortie {
     this.offer(m);
     this.log(s, dt, { was, twist, phase, left, hits });
     this.link?.step(s, dt);
+  }
+  /** You are lined up, and so is everybody else. If you take off without them, or a wingman takes too long, it begins as well. With a friend Lead's computer decides, and it waits for the friend. */
+  private formed(s: Flight, dt: number) {
+    const mate = this.link && !this.link.partner.down ? this.link.partner : null;
+    this.lined = !s.crashed && linedUp(s);
+    if (mate && !this.party!.leads) return this.begun;
+    if (mate && !mate.grounded || this.lined && (!s.onGround || len(s.vel) > FORM.go)) return true;
+    if (!this.lined && !(s.crashed && mate) || mate && !linedUp(mate.body)) { this.late = 0; return false; }
+    this.late += dt;
+    return !this.wings.some(w => w.taxi) || this.late > FORM.most;
+  }
+  private lined = false;
+  private late = 0;
+  /** What to read while you stand on the runway and they are still coming. */
+  get joining() {
+    const late = this.holding && this.lined ? this.wings.filter(w => w.taxi || w.remote && !w.down && !linedUp(w.body)) : [], s = this.last;
+    if (!late.length) return '';
+    if (this.party?.leads && late[0].human && s.pos.z > ROOM && s.pos.z < OUT.line) return 'Roll forward a little, to make room for Two';
+    return `Wait here for ${late.map(w => w.who.name).join(' and ')}, or just take off. Then the mission begins`;
+  }
+  /** On the way out your friend is close in front of you. */
+  behind(s: Flight) {
+    const w = this.link?.partner, { fwd } = axes(s.att);
+    return w && !w.down && w.grounded && outbound(s) && !covered(s.pos, s.berth) && obstructed(s.pos, Math.atan2(fwd.x, -fwd.z), [w]) ? `${w.who.name} is right in front of you. Keep your distance` : '';
+  }
+  /** The doors of a wingman's shelter: open for its engine and when it comes home, shut behind it. */
+  private doorOf(w: Wingman, dt: number) {
+    // The other computer says how far the doors of its jets are open.
+    if (w.remote) return;
+    const near = w.grounded && Math.hypot(w.pos.x - SHELTER.x, w.pos.z - w.berth) < (w.taxi ? SHELTER.clear : NEAR);
+    const open = near && !w.down && (w.taxi ? w.taxi.awake : w.landing?.stage === 'taxi');
+    w.door = clamp(w.door + (open ? dt : -dt) / SHELTER.slide, 0, 1);
+  }
+  /** The tower and the radio, and what the tower did not like. */
+  private talk(s: Flight, dt: number) {
+    const rules = this.tower.broken.length;
+    this.tower.step(s, dt);
+    this.radio.step(dt);
+    for (const text of this.tower.broken.slice(rules)) this.note(s, text);
   }
   private escort(s: Flight, dt: number) {
     const m = this.mission, open = !(m instanceof RoadBase && m.closed), over = !this.out && s.onGround && s.flown && (m.phase === 'home' || m.phase === 'done');
@@ -341,10 +414,7 @@ export class Sortie {
     }
     this.listen(s, phase, left, hits, dt);
     this.surprise(twist);
-    const rules = this.tower.broken.length;
-    this.tower.step(s, dt);
-    this.radio.step(dt);
-    for (const text of this.tower.broken.slice(rules)) this.note(s, text);
+    this.talk(s, dt);
     for (const text of m.log.slice(was)) this.note(s, text);
     if (this.airborne && s.onGround && len(s.vel) === 0) { if (!this.landed) this.note(s, 'Landed'); this.landed = true; }
     else if (!s.onGround) this.landed = false;
@@ -382,6 +452,9 @@ export class Sortie {
   watch(s: Flight, dt: number) {
     const m = this.mission, p = this.link?.partner;
     if (!(m instanceof Duel) || !p) return;
+    // You lost your jet before the mission began: the friend goes on to the runway.
+    if (this.holding && !p.down && !this.formed(s, dt)) { this.escort(p.body, dt); this.radio.step(dt); this.link!.step(s, dt); return; }
+    this.holding = false;
     const { phase, twist } = m, was = m.log.length;
     m.step(p.body, dt);
     this.link!.overhear();
@@ -884,7 +957,7 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     const { first, second, escort, radars, guns, time, between } = bridgeRules(level, setup?.edge);
     return {
       title: 'The bridge', place,
-      situation: `The Russian army has laid a floating bridge over the river Seim. Everything for the front near Sumy crosses it in convoys. A first convoy with ${count(first)} lorries is on its way there now. A second one with ${count(second)} follows, and must not get across. It reaches the bridge about ${clock(time)} minutes after you roll out.`,
+      situation: `The Russian army has laid a floating bridge over the river Seim. Everything for the front near Sumy crosses it in convoys. A first convoy with ${count(first)} lorries is on its way there now. A second one with ${count(second)} follows, and must not get across. It reaches the bridge about ${clock(time)} minutes after you line up.`,
       task: ['Take off, stay low and follow STEER to the bridge', 'Cut the bridge before the second convoy is there. It takes two heavy bombs that hit', 'Two (J) carries two heavy bombs as well, and two radar hunters', 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'It is an army bridge, and only army lorries use it. No house stands within 2 km of it.',
       expect: `The first convoy is about ${count(Math.round(between / 60))} minutes ahead of the second. Each brings ${escort === 1 ? 'a gun vehicle' : `${count(escort)} gun vehicles`}. Come early, and both convoys are stuck on the wrong side, but you attack into the guns of the first one. Between the two it is quieter: then only ${guns === 1 ? 'the gun' : `the ${count(guns)} guns`} beside the bridge ${guns === 1 ? 'is' : 'are'} there. ${big(count(radars))} radar${radars === 1 ? ' watches' : 's watch'} the river. A convoy that loses a vehicle stops for ${SPAN.halt} seconds, ${clock(SPAN.most)} minutes at most, so the cannon can buy you time. Only heavy bombs break the bridge.`,
@@ -894,7 +967,7 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     const { parties, seen, hidden, radars, hunters, time } = rescueRules(level, setup?.edge), all = parties.reduce((a, b) => a + b, 0);
     return {
       title: 'Bring them home', place,
-      situation: `A Ukrainian pilot had to eject over the occupied strip and is hiding in an open field. ${big(count(all))} vehicles are searching for them, on two ways, and the first arrives ${time / 60} minutes after you roll out. A rescue helicopter, call sign Leleka, waits behind our lines. It cannot go in without you.`,
+      situation: `A Ukrainian pilot had to eject over the occupied strip and is hiding in an open field. ${big(count(all))} vehicles are searching for them, on two ways, and the first arrives ${time / 60} minutes after you line up. A rescue helicopter, call sign Leleka, waits behind our lines. It cannot go in without you.`,
       task: ['Take off and follow STEER to Leleka', `Silence the ${seen === 1 ? 'gun' : 'guns'} on its way in`, 'Stop the searchers before they reach the pilot', `Protect Leleka while it lands, waits ${RESCUE.load} seconds and flies back`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'No house stands within 2.5 km of the field. The pilot lights white smoke when Leleka comes near. Leleka and the pilot are green on your displays, and your weapons cannot be pointed at them.',
       expect: `Leleka flies low and slowly, and stops in front of a gun that it knows of. ${hidden ? 'Another gun may stand near its way that nobody has seen: fly ahead and look, or it will find Leleka first. ' : ''}${hunters ? `Once it goes in, ${hunters === 1 ? 'an attack helicopter comes' : `${count(hunters)} attack helicopters come`} from the far side. ${hunters === 1 ? 'It fires' : 'They fire'} at Leleka from about ${(RESCUE.hunter.stand / 1000).toFixed(1)} km, and a helicopter that has to run from your missile misses. Each also has one heat seeker for you. ` : ''}${big(count(radars))} radar${radars === 1 ? ' watches' : 's watch'} the field from further back, so stay low. The cannon is enough for the searchers. Two (J) attacks guns and searchers and leaves the helicopters to you.`,
@@ -1064,38 +1137,38 @@ export function timeLeft(task: Task, load: Loadout): string {
   const m = new Sortie(task, load).mission;
   if (m instanceof Raid) {
     const first = Math.min(...m.main.map(d => Math.hypot(d.pos.x - STATION.x, d.pos.z - STATION.z))) / RAID.speed;
-    return `The first drone reaches the power station ${clock(first)} after you roll out.`;
+    return `The first drone reaches the power station ${clock(first)} after you line up.`;
   }
-  if (m instanceof LowRaid) return `The first drone reaches the power station ${clock(Math.min(...m.flyers.filter(f => !f.gone && f.what !== 'decoy').map(f => m.timeTo(f))))} after you roll out.`;
-  if (m instanceof Strike) return m.sea ? `${m.words.soon} ${clock(m.left)} after you roll out.` : NO_LIMIT;
-  if (m instanceof Four) return `${m.pair.sent ? `Korp reaches the meeting point ${clock(m.pair.due)} after you roll out, and waits 90 seconds. ` : ''}The supplies stay where they are: no time limit.`;
+  if (m instanceof LowRaid) return `The first drone reaches the power station ${clock(Math.min(...m.flyers.filter(f => !f.gone && f.what !== 'decoy').map(f => m.timeTo(f))))} after you line up.`;
+  if (m instanceof Strike) return m.sea ? `${m.words.soon} ${clock(m.left)} after you line up.` : NO_LIMIT;
+  if (m instanceof Four) return `${m.pair.sent ? `Korp reaches the meeting point ${clock(m.pair.due)} after you line up, and waits 90 seconds. ` : ''}The supplies stay where they are: no time limit.`;
   if (m instanceof Corridor && !m.pair.sent) return NO_LIMIT;
-  if (m instanceof Corridor) return `The F-35s reach the meeting point ${clock(m.pair.due)} after you roll out, and wait 90 seconds.`;
-  if (m instanceof Advance) return `The troops are ready ${clock(m.due)} after you roll out, and wait ${ADVANCE.wait} seconds for you. There is no time limit after that.`;
-  if (m instanceof Airfield) return `${m.pair.sent ? `${big(m.pair.called)} ${m.pair.sent > 1 ? 'reach' : 'reaches'} the meeting point ${clock(m.pair.due)} after you roll out. ` : ''}${NO_LIMIT}`;
-  if (m instanceof LongNight) return `The first drone arrives ${clock(Math.min(...m.danger.map(f => m.arrives(f))))} after you roll out.`;
-  if (m instanceof Northwester) return `Falk reaches the meeting point ${clock(m.falk.due)} after you roll out, and waits 90 seconds. The first bomber reaches its launch line after ${clock(m.toLine)}.`;
-  if (m instanceof Heavies) return `The first bomber reaches its launch line ${clock(m.toLine)} after you roll out.`;
-  if (m instanceof Rooks) return `They can be over our troops ${clock(m.reaches)} after you roll out.`;
-  if (m instanceof GlideHunt) return `The first bomber can drop its bombs ${clock(m.toLine)} after you roll out.`;
+  if (m instanceof Corridor) return `The F-35s reach the meeting point ${clock(m.pair.due)} after you line up, and wait 90 seconds.`;
+  if (m instanceof Advance) return `The troops are ready ${clock(m.due)} after you line up, and wait ${ADVANCE.wait} seconds for you. There is no time limit after that.`;
+  if (m instanceof Airfield) return `${m.pair.sent ? `${big(m.pair.called)} ${m.pair.sent > 1 ? 'reach' : 'reaches'} the meeting point ${clock(m.pair.due)} after you line up. ` : ''}${NO_LIMIT}`;
+  if (m instanceof LongNight) return `The first drone arrives ${clock(Math.min(...m.danger.map(f => m.arrives(f))))} after you line up.`;
+  if (m instanceof Northwester) return `Falk reaches the meeting point ${clock(m.falk.due)} after you line up, and waits 90 seconds. The first bomber reaches its launch line after ${clock(m.toLine)}.`;
+  if (m instanceof Heavies) return `The first bomber reaches its launch line ${clock(m.toLine)} after you line up.`;
+  if (m instanceof Rooks) return `They can be over our troops ${clock(m.reaches)} after you line up.`;
+  if (m instanceof GlideHunt) return `The first bomber can drop its bombs ${clock(m.toLine)} after you line up.`;
   if (m instanceof Depot) return NO_LIMIT;
-  if (m instanceof Bridge) return `The second convoy reaches the bridge ${clock(m.left)} after you roll out, the first one after ${clock(m.ahead)}.`;
-  if (m instanceof Hornets) return `Shershen sets off without you ${clock(m.due)} after you roll out. ${NO_LIMIT}`;
-  if (m instanceof Rescue) return `The searchers reach the pilot ${clock(m.left)} after you roll out.`;
-  if (m instanceof Train) return `The train reaches the next town ${clock(m.left)} after you roll out.`;
+  if (m instanceof Bridge) return `The second convoy reaches the bridge ${clock(m.left)} after you line up, the first one after ${clock(m.ahead)}.`;
+  if (m instanceof Hornets) return `Shershen sets off without you ${clock(m.due)} after you line up. ${NO_LIMIT}`;
+  if (m instanceof Rescue) return `The searchers reach the pilot ${clock(m.left)} after you line up.`;
+  if (m instanceof Train) return `The train reaches the next town ${clock(m.left)} after you line up.`;
   if (m instanceof Command) return NO_LIMIT;
-  if (m instanceof Column) return `The first armoured vehicle gets through ${clock(m.left)} after you roll out.`;
+  if (m instanceof Column) return `The first armoured vehicle gets through ${clock(m.left)} after you line up.`;
   if (m instanceof RadarHunt) return NO_LIMIT;
-  if (m instanceof Boats) return `The first boat reaches the ${m.ship.name} ${clock(Math.min(...m.boats.map(b => m.timeTo(b))))} after you roll out.`;
-  if (m instanceof SubHunt) return `The submarine slips away ${clock(m.left)} after you roll out.`;
-  if (m instanceof SilentShip) return `The silent ship reaches the cable ${clock(m.left)} after you roll out.`;
-  if (m instanceof Defection) return `The defector needs ${clock(m.toCover)} more to reach the cover of your airfield when you roll out. The sooner you are beside him, the further out you meet the MiG-29s.`;
-  if (m instanceof Escort && m.job.cargo) return m.passing > 0 ? `The transport passes your airfield ${clock(m.passing)} after you roll out.` : 'The transport will already be on its way to the drop zone when you roll out.';
-  if (m instanceof Escort) return m.passing > 0 ? `The bombers pass over your airfield ${clock(m.passing)} after you roll out.` : 'The bombers will already be on their way out to sea when you roll out.';
-  if (m instanceof BearHunt) return `The bomber reaches its launch line ${clock(m.toLine)} after you roll out.`;
+  if (m instanceof Boats) return `The first boat reaches the ${m.ship.name} ${clock(Math.min(...m.boats.map(b => m.timeTo(b))))} after you line up.`;
+  if (m instanceof SubHunt) return `The submarine slips away ${clock(m.left)} after you line up.`;
+  if (m instanceof SilentShip) return `The silent ship reaches the cable ${clock(m.left)} after you line up.`;
+  if (m instanceof Defection) return `The defector needs ${clock(m.toCover)} more to reach the cover of your airfield when you line up. The sooner you are beside him, the further out you meet the MiG-29s.`;
+  if (m instanceof Escort && m.job.cargo) return m.passing > 0 ? `The transport passes your airfield ${clock(m.passing)} after you line up.` : 'The transport will already be on its way to the drop zone when you line up.';
+  if (m instanceof Escort) return m.passing > 0 ? `The bombers pass over your airfield ${clock(m.passing)} after you line up.` : 'The bombers will already be on their way out to sea when you line up.';
+  if (m instanceof BearHunt) return `The bomber reaches its launch line ${clock(m.toLine)} after you line up.`;
   if (m instanceof Duel) {
     const b = m.fighters[0], left = (Math.hypot(b.pos.x, b.pos.z) - DUEL.hold) / DUEL.cruise;
-    return left < 5 ? 'The fighters will already be near your airfield when you roll out.' : `The fighter${m.fighters.length > 1 ? 's reach' : ' reaches'} your area ${clock(left)} after you roll out.`;
+    return left < 5 ? 'The fighters will already be near your airfield when you line up.' : `The fighter${m.fighters.length > 1 ? 's reach' : ' reaches'} your area ${clock(left)} after you line up.`;
   }
-  return `The aircraft reaches ${m.visitors.goal} ${clock((Math.hypot(m.bomber.pos.x, m.bomber.pos.z) - RULES.border) / RULES.inbound)} after you roll out.`;
+  return `The aircraft reaches ${m.visitors.goal} ${clock((Math.hypot(m.bomber.pos.x, m.bomber.pos.z) - RULES.border) / RULES.inbound)} after you line up.`;
 }

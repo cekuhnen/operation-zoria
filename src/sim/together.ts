@@ -91,7 +91,7 @@ export class Together implements Link {
   /** What is new among the things that change now and then. */
   private tell() {
     const m = this.mission, e = packExtra({ missiles: m.weapons.count('ir') + m.weapons.count('rdr'), rounds: m.weapons.rounds, target: m.selected, emits: m.radar.emits, locks: m.fighters.filter(b => !b.gone && m.locks(b)).map(b => b.id), stores: m.weapons.stores, down: m.watching || !!this.jet?.crashed, damage: m.damage });
-    const all = new Map<string, Json>([...(this.leads ? m.facts() : []), ['-known', m.knowledge()], ['-jet', e[0]], ['-body', e[1]]]);
+    const all = new Map<string, Json>([...(this.leads ? [...m.facts(), ['-begun', !this.run.holding] as [string, Json]] : []), ['-known', m.knowledge()], ['-jet', e[0]], ['-body', e[1]]]);
     for (const w of this.leads ? this.run.wings : []) if (!w.human) {
       const [more, body] = packExtra({ missiles: w.missiles, rounds: w.rounds, target: w.target, emits: true, locks: [], stores: m.weapons.stores, down: w.down, damage: w.damage });
       all.set(`-wing${w.who.mark}`, more); all.set(`-hull${w.who.mark}`, body);
@@ -99,7 +99,7 @@ export class Together implements Link {
     for (const [name, x] of all) { const text = JSON.stringify(x); if (this.facts.get(name) !== text) { this.facts.set(name, text); this.events.push(['=', name, x]); } }
   }
   /** Where Three is, for the second player. */
-  private get flock(): Json { return this.leads ? this.run.wings.filter(w => !w.human).map(w => w.down ? null : [w.who.mark, packJet({ ...w.body, pos: w.pos, vel: w.vel, wheels: w.gear, power: 0.7, burning: w.thrusts })]) : null; }
+  private get flock(): Json { return this.leads ? this.run.wings.filter(w => !w.human).map(w => w.down ? null : [w.who.mark, packJet({ ...w.body, door: w.door, pos: w.pos, vel: w.vel, wheels: w.gear, power: 0.7, burning: w.thrusts })]) : null; }
 
   /** What has been fired, dropped, fooled or used up since the last step. */
   private watch(s: Flight) {
@@ -255,6 +255,7 @@ export class Together implements Link {
     else if (name === '-jet') p.tellMore(x);
     else if (name === '-body') p.wear(x);
     else if (this.leads) return;
+    else if (name === '-begun') { if (x === true) this.run.begun = true; }
     else if (name.startsWith('-wing')) wing()?.tellMore(x);
     else if (name.startsWith('-hull')) wing()?.wear(x);
     else m.fact(name, x);
