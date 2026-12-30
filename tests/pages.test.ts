@@ -178,6 +178,12 @@ describe('the range of the radar page', () => {
     r.fit(4); r.show('air', 4, 3000);
     expect([r.step('air', 1), r.show('air', 4, 3000), r.auto]).toEqual([10, 10, false]);
   });
+  it('stays as it shows when AUTO is switched off, and fits the target again when it is switched on', () => {
+    const r = new Reach(); r.fit(3); r.show('air', 3, 12000); r.hold();
+    expect([r.auto, r.show('air', 3, 3000), r.show('ground', 3, null)]).toEqual([false, 20, 40]);
+    r.fit(3);
+    expect([r.show('air', 3, 3000), r.auto]).toEqual([5, true]);
+  });
 });
 
 describe('after a launch', () => {

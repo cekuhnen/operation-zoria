@@ -26,7 +26,7 @@ export const PAGES: { id: Page; tab: string; name: string }[] = [
   { id: 'weapons', tab: 'WPN', name: 'Weapons' }, { id: 'jet', tab: 'JET', name: 'Your jet' }, { id: 'ahead', tab: 'FWD', name: 'Ground ahead' }, { id: 'plan', tab: 'PLN', name: 'Mission plan' },
 ];
 /** What a tap on the display does. */
-export type Tap = { page: Page } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { /** Fire the extinguisher. */ extinguish: true } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 };
+export type Tap = { page: Page } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { /** Fire the extinguisher. */ extinguish: true } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 } | { /** Let the range fit the target, or stop that. */ auto: true };
 export interface Box { x: number; y: number; w: number; h: number }
 export const TABS = 32;
 /** Height of a page without its tabs, for a window of this width, or null for all there is. */
@@ -80,7 +80,7 @@ export const watchWord = (t: Threat, aimed: number, seen = 'RADAR') => t.air ? a
 /** The ranges of the radar pages, in kilometres, and the one each starts with. */
 export const RANGES = { air: [5, 10, 20, 40, 90], ground: [5, 10, 20, 40] };
 type Kind = keyof typeof RANGES;
-/** How far the radar pages look. The pilot sets it by hand. Only a target that the pilot has chosen sets it by itself, until the range is changed by hand or the target is another one. */
+/** How far the radar pages look. The pilot sets it by hand. Only a target that the pilot has chosen, or has switched AUTO on for, sets it by itself, until the range is changed by hand, AUTO is switched off or the target is another one. */
 export class Reach {
   private own: Record<Kind, number> = { air: 90, ground: 40 };
   private now: Record<Kind, number> = { ...this.own };
@@ -90,6 +90,8 @@ export class Reach {
   reset() { this.own = { air: 90, ground: 40 }; this.now = { ...this.own }; this.on = null; }
   /** The pilot has chosen this target. */
   fit(id: number) { this.on = id; }
+  /** AUTO off by hand: the range stays as it shows now. */
+  hold() { this.own = { ...this.now }; this.on = null; }
   /** One step further or closer than what shows now. Returns the new range. */
   step(kind: Kind, by: 1 | -1) {
     const all = RANGES[kind];
@@ -267,7 +269,11 @@ export class Pages {
       c.font = mono(16); c.textAlign = 'center'; c.fillStyle = last ? FINE : MINT; c.fillText(by < 0 ? '[- KM]' : '[+ KM]', x, y);
       this.spots.push({ x, y, reach: 30, what: { range: by }, chosen: false });
     }
-    if (this.reach.auto) { c.font = mono(15); c.textAlign = 'right'; c.fillStyle = DIM; c.fillText('AUTO', p.x + p.w - 12, p.y + 42); }
+    // Filled while the range fits the target, dark while there is no target on this page that it could fit.
+    const auto = this.reach.auto;
+    if (auto) { c.fillStyle = MINT; c.fillRect(p.x + p.w - 72, p.y + 36, 62, 20); }
+    c.font = mono(16); c.textAlign = 'center'; c.fillStyle = auto ? GLASS : t ? MINT : FINE; c.fillText('[AUTO]', p.x + p.w - 41, p.y + 47);
+    this.spots.push({ x: p.x + p.w - 41, y: p.y + 46, reach: 32, what: { auto: true }, chosen: false });
     c.font = mono(19);
     if (o.lost) { c.textAlign = 'center'; c.fillStyle = RED; c.fillText('RADAR LOST', cx, cy - r * 0.3); if (!radar.dead) { c.fillStyle = AMBER; c.fillText('INFRARED ONLY', cx, cy - r * 0.3 + 24); } }
     else if (s.onGround) { c.textAlign = 'center'; c.fillStyle = DIM; c.fillText('STANDBY', cx, cy - r * 0.3); }

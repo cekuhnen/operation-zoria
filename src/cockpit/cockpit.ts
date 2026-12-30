@@ -19,7 +19,7 @@ import { Art } from './art';
 import { Room } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onSight, sightGlass, straight, toScreen } from './seat';
 import { type Head, turned } from './head';
-import { type Ally, type Contact, type Spot, allies, gather, hueOf, marks, sourceWord, under } from './contacts';
+import { type Ally, type Contact, type Spot, allies, flies, gather, hueOf, marks, sourceWord, under } from './contacts';
 import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
 import { Sunbeam, sunInside } from './sunbeam';
 import { LAMPS, displayBox, displayPath, displayPoints, lampPositions, layout, onMirror } from './layout';
@@ -346,6 +346,19 @@ export class Cockpit {
     if (!this.panes.page || page !== 'air' && page !== 'ground') return null;
     this.pages.expand = false; this.called = true;
     return this.pages.reach.step(page, by);
+  }
+  /** Let the range of the radar page that shows fit the target you have, or stop that. Returns what to say. */
+  autoRange(): string {
+    const page = this.shown, reach = this.pages.reach;
+    if (!this.panes.page || page !== 'air' && page !== 'ground') return 'The radar range changes on the AIR and GND pages: press 6 or 7';
+    this.called = true;
+    if (reach.auto) { reach.hold(); return 'Radar range by hand'; }
+    const t = this.contacts.find(q => q.chosen);
+    if (!t || t.id === null) return 'No target for the radar range to fit';
+    if (flies(t) !== (page === 'air')) return `Your target is on the ${page === 'air' ? 'GND page: press 7' : 'AIR page: press 6'}`;
+    this.pages.expand = false;
+    reach.fit(t.id);
+    return 'Radar range fits your target';
   }
   /** Is this point of the stage on the radar page? */
   onRadar(x: number, y: number) { const at = this.onGlass(x, y); return !!at && (this.shown === 'air' || this.shown === 'ground') && this.windowAt(at.x, at.y) === 'page'; }
