@@ -127,13 +127,13 @@ describe('orders for Two', () => {
     run.give('join'); s.vel = v3(0, 0, -150); cruise(run, s, 150);
     expect(gap(w.pos, s.pos)).toBeLessThan(200);
   });
-  it('flies home when sent, circles there, and can be called back', () => {
+  it('flies home when sent, comes in to land, and can be called back', () => {
     const { run, m, w, s } = duel();
     m.fighters.forEach(b => { b.pos = v3(60000, 6000, 60000); });
     run.give('home');
     cruise(run, s, 110);
     expect(Math.hypot(w.pos.x, w.pos.z)).toBeLessThan(6000);
-    expect([w.hurt, w.doing]).toEqual([false, 'Going home']);
+    expect([w.hurt, w.doing]).toEqual([false, 'On final approach']);
     run.give('join'); expect(w.order).toBe('join');
   });
   it('tells a decoy from a drone', () => {

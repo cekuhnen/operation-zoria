@@ -147,7 +147,7 @@ export class Duel extends UnderFire {
   /** Its number among the radar's contacts. */
   protected trackOf(i: number) { return i; }
   /** Who else can tell you what a contact is, and from how far. */
-  protected get spotters(): { who: string; pos: Vec3; reach: number }[] { return this.wings.filter(w => !w.hurt && !w.down).map(w => ({ who: w.who.name, pos: w.pos, reach: IDENTITY.eyes })); }
+  protected get spotters(): { who: string; pos: Vec3; reach: number }[] { return this.wings.filter(w => w.watches && !w.down).map(w => ({ who: w.who.name, pos: w.pos, reach: IDENTITY.eyes })); }
   /** Read the type of what is hostile already: by radar, camera or eye, or because somebody else reports it. */
   protected readType(s: Flight, dt: number) {
     this.known.forEach((k, i) => {
@@ -215,7 +215,7 @@ export class Duel extends UnderFire {
       const how = k.step(s, t, i, { radar: this.radar, chosen: i === this.selected, answers: mine && !this.ally.mute, pod: this.weapons.load.pod, overcast: this.radar.overcast, alike: this.alike }, dt);
       if (how) { this.log.push(`Identified ${mine ? this.sides.mine : this.sides.a} ${how === 'answer' ? 'when ' : ''}${FOUND[how]}`); this.settle(i, side, `Identified ${how === 'answer' ? '' : `${FOUND[how]}`}${how === 'answer' ? `: ${FOUND.answer}. It is ` : ': '}${what}`); }
       else if (k.silent && !was && i === this.selected) this.news = 'No answer. That alone does not make it an enemy';
-      else if (w && !w.hurt && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `${w.who.name} has seen it: ${what}`);
+      else if (w?.watches && len(sub(w.pos, t.pos)) < IDENTITY.eyes && clearLine(w.pos, t.pos)) this.settle(i, side, `${w.who.name} has seen it: ${what}`);
     });
     this.weapons.doubt = this.sideOf(this.selected) === 'unknown';
   }

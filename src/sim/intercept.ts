@@ -38,6 +38,8 @@ export class Intercept {
   readonly radar = new Radar();
   /** Your wingman, if one flies with you. Unarmed, like you. */
   wing: Wingman | null = null;
+  /** Everything is done, but the end waits until your wingman is down too. */
+  lingers = false;
   time = 0;
   closest = Infinity;
   identifiedAt = 0;
@@ -146,7 +148,7 @@ export class Intercept {
     } else if (this.phase === 'escort') {
       if (range < RULES.escortRange) this.escorted += dt;
       if (this.escorted >= RULES.escortTime) { this.phase = 'home'; this.log.push('Escort complete'); }
-    } else if (this.phase === 'home' && s.flown && s.onGround && len(s.vel) === 0) this.phase = 'done';
+    } else if (this.phase === 'home' && s.flown && s.onGround && len(s.vel) === 0 && !this.lingers) this.phase = 'done';
 
     const early = this.phase === 'find' || this.phase === 'identify' || this.phase === 'signal';
     if (early && Math.hypot(b.pos.x, b.pos.z) < RULES.border) {

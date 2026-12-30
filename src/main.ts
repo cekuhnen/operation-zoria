@@ -295,7 +295,7 @@ function landedAlone() {
   if (sortie) { exit.out.finish(flight); toDebrief(); } else setMode('over', `${EJECTED}. Try again?`);
 }
 function traffic(): Seen[] {
-  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.grounded && len(w.vel) > 5, power: w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
+  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.thrusts, power: w.landing?.stage === 'parked' ? undefined : w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
 }
 const near = (p: Vec3) => Math.hypot(p.x - flight.pos.x, p.z - flight.pos.z) < 30000;
 /** Two's missiles hang on the wingtips, or under the wings when they are ground missiles. */
@@ -464,6 +464,8 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   if (!next) leaveRoom();
   const two = task && pair?.flying && pair.friendFlying ? pair : null;
   sortie = task && new Sortie({ ...task, wing: withWing(task) }, chosenLoad(task), two && { leads: two.leads, crew: crewsReady });
+  // You may want to see your wingmen land. Two players go to the debriefing together.
+  if (sortie) sortie.waits = !two;
   if (sortie && two) sortie.link = new Together(sortie, two.leads, (fast, x) => two.send(fast, x), () => performance.now() / 1000, two.flight);
   flight.fuel = sortie?.fuel ?? TANK.full;
   sortie?.lineUp(flight);
@@ -824,6 +826,7 @@ const orders = new OrderMenu($('orders'), order => { sortie?.give(order); if (or
 function askOrders() {
   const list = sortie?.orders(flight);
   if (list?.choices.length) orders.show(list, performance.now());
+  else if (sortie?.wings.some(w => w.landed)) say(sortie.wings.length > 1 ? 'Your wingmen are on the ground' : 'Two is on the ground', 3);
   else say(sortie?.link && sortie.wings.length < 2 ? 'Your friend decides alone' : sortie?.wings.length ? `${sortie.wings.length > 1 ? 'Two and Three were' : 'Two was'} shot down. You are flying alone` : 'You are flying alone', 3);
 }
 /** When J went down, on a mission where holding it speaks to the helicopters, or to Korp, at once. */
@@ -871,6 +874,7 @@ input.onKey = code => {
   if (code === 'KeyG') { if (flight.onGround) say('The gear is locked on the ground', 2); else c.gear = !c.gear; }
   if (code === 'Tab' && sortie?.link) { say('Two players fly at normal speed', 2); return; }
   if (code === 'Tab') { if (pace === 1 && danger()) say('Not now: danger', 2); else pace = pace === 1 ? 2 : pace === 2 ? 4 : 1; }
+  if (code === 'KeyL' && ways.touch && sortie?.ending) { sortie.leave(); return; }
   if (code === 'KeyL') talk().tower.ask(flight);
   if (code === 'Eject' || code === 'KeyE' && input.shift) { handle(); return; }
   if (code === 'KeyE') say(`Steering to ${cockpit.nextWaypoint(!!mission)}`, 2);
@@ -897,6 +901,8 @@ input.onKey = code => {
     if (mission instanceof Range) { mission.cycle(flight); impact.clear(); cockpit.fresh(onSurface() ? 'ground' : 'air'); cockpit.follow = true; }
     else { askOrders(); if (mission instanceof Hornets && mission.phase === 'strike' || mission instanceof Northwester && mission.phase === 'defend') ordering = performance.now(); }
   }
+  // Your wingmen are still coming in, but you have seen enough. On a touch screen the button of the tower does it.
+  if (sortie?.ending && (code === 'Enter' || code === 'NumpadEnter')) { sortie.leave(); return; }
   if (code === 'Enter' || code === 'NumpadEnter') {
     // The plan stands on the main display, so from anywhere else you look there first.
     const away = !isCockpit(view) || view === 'left' || view === 'right' || view === 'rear', no = away && cockpit.shown === 'plan' ? '' : cockpit.togglePlan();
@@ -1529,7 +1535,7 @@ function frame(now: number) {
   input.menu = orders.open;
   const hint = mode === 'flying' && !exit ? talk().tower.hint(flight) : '';
   const engine = exit || flight.crashed || watching() ? '' : flight.starting ? 'The engine is starting' : input.controls.off ? 'The engine is off: press W to start it' : '';
-  $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
+  $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : sortie?.ending ? said(sortie.ending) : said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
   if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
