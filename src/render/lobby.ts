@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { release } from './release';
 import { Outdoors } from './outdoors';
 import { LIT } from './airbase';
+import { casement } from './casement';
+import { halls } from './halls';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
 import { EXITS, OUT, TAXIWAY } from '../sim/parking';
@@ -40,8 +42,8 @@ const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * 
 
 /** Walls, floor, roof, and all that never moves. */
 function room() {
-  const b = new Stuff(), glow = new Stuff(), halls = new Stuff(), bulbs = new Stuff(), of = (k: Kind, draw: () => void) => b.of(k, draw), doors = [LEFT_DOOR, RIGHT_DOOR];
-  of('lino', () => { b.quad([-SIDE, 0, WALL], [-SIDE, 0, NEAR], [SIDE, 0, NEAR], [SIDE, 0, WALL], 0x656d6e); halls.of('lino', () => { for (const x of doors) halls.quad([x - 0.7, 0, WALL - 1.6], [x - 0.7, 0, WALL], [x + 0.7, 0, WALL], [x + 0.7, 0, WALL - 1.6], 0x656d6e); }); });
+  const b = new Stuff(), glow = new Stuff(), of = (k: Kind, draw: () => void) => b.of(k, draw), doors = [LEFT_DOOR, RIGHT_DOOR];
+  of('lino', () => { b.quad([-SIDE, 0, WALL], [-SIDE, 0, NEAR], [SIDE, 0, NEAR], [SIDE, 0, WALL], 0x656d6e); });
   // The way out to the jets, marked on the floor, and the edge that stays clear before the door
   of('paint', () => { const y = 0.0015, line = (x0: number, z0: number, x1: number, z1: number) => b.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], 0xc29a24); line(RIGHT_DOOR - 0.52, WALL + 0.05, RIGHT_DOOR - 0.46, NEAR); line(RIGHT_DOOR + 0.46, WALL + 0.05, RIGHT_DOOR + 0.52, WALL + 1.0); line(RIGHT_DOOR - 0.46, WALL + 0.94, RIGHT_DOOR + 0.46, WALL + 1.0); });
   of('concrete', () => { b.quad([-SIDE, ROOF, WALL], [SIDE, ROOF, WALL], [SIDE, ROOF, NEAR], [-SIDE, ROOF, NEAR], 0xaaa99f); for (const z of [-2.6, 0.6, 3.8]) b.box(0, z, SIDE, ROOF - 0.2, ROOF, 0.14, 0xa3a299, undefined, 0.012); });
@@ -55,28 +57,25 @@ function room() {
   });
   // A rubber skirting, its joints a little apart
   of('rubber', () => { for (const [x0, x1] of [[-SIDE, LEFT_DOOR - DOOR.half - 0.05], [LEFT_DOOR + DOOR.half + 0.05, RIGHT_DOOR - DOOR.half - 0.05], [RIGHT_DOOR + DOOR.half + 0.05, SIDE]]) b.box((x0 + x1) / 2, WALL + 0.006, (x1 - x0) / 2, 0, 0.1, 0.006, 0x2a2e2d, undefined, 0); });
-  // The window in a thick wall: cast reveal, steel frame, a housing for the blackout blind, and film against splinters
+  // The window in a thick wall: cast reveal, a housing for the blackout blind, and film against splinters
   const mid = (PANE.left + PANE.right) / 2, half = (PANE.right - PANE.left) / 2, back = WALL - DEEP;
   of('concrete', () => {
     for (const x of [PANE.left, PANE.right]) b.quad([x, PANE.low, back], [x, PANE.low, WALL], [x, PANE.high, WALL], [x, PANE.high, back], 0xb9b7aa); b.quad([PANE.left, PANE.high, back], [PANE.left, PANE.high, WALL], [PANE.right, PANE.high, WALL], [PANE.right, PANE.high, back], 0xb9b7aa); b.quad([PANE.left, PANE.low, back], [PANE.left, PANE.low, WALL], [PANE.right, PANE.low, WALL], [PANE.right, PANE.low, back], 0xb9b7aa);
     for (const [x0, x1, y0, y1] of [[-SIDE, PANE.left, 0, ROOF], [PANE.right, SIDE, 0, ROOF], [PANE.left, PANE.right, 0, PANE.low], [PANE.left, PANE.right, PANE.high, ROOF]]) if (x0 > -SIDE && x1 < SIDE) b.quad([x0, y0, back], [x1, y0, back], [x1, y1, back], [x0, y1, back], 0x8a897f);
   });
+  casement(b, glow, { ...PANE, z: back + 0.05 });
   of('enamel', () => {
-    const z = back + 0.05; for (const y of [PANE.low + 0.03, PANE.high - 0.03]) b.box(mid, z, half, y - 0.03, y + 0.03, 0.035, 0x4d5856, undefined, 0.006); for (const x of [PANE.left + 0.03, mid - half / 3, mid + half / 3, PANE.right - 0.03]) b.box(x, z, 0.028, PANE.low, PANE.high, 0.035, 0x4d5856, undefined, 0.006);
-    for (const x of [mid - half / 3, mid + half / 3]) { b.box(x + 0.06, z + 0.045, 0.012, 1.56, 1.6, 0.012, STEEL, undefined, 0.003); b.box(x + 0.06, z + 0.06, 0.01, 1.47, 1.6, 0.007, STEEL, undefined, 0.003); }
     b.box(mid, WALL + 0.05, half + 0.09, PANE.high + 0.02, PANE.high + 0.15, 0.05, 0x5b6663, undefined, 0.01); b.box(mid, WALL + 0.02, half + 0.05, PANE.low - 0.035, PANE.low, 0.06, 0x5b6663, undefined, 0.006);
     // Under it a flat radiator with its valve and two pipes
     b.box(mid, WALL + 0.11, 0.8, 0.2, 0.78, 0.02, WHITE, undefined, 0.008); b.box(mid, WALL + 0.06, 0.8, 0.2, 0.78, 0.012, WHITE, undefined, 0); for (let k = 0; k < 40; k++) b.box(mid - 0.76 + k * 0.039, WALL + 0.131, 0.012, 0.24, 0.74, 0.004, 0xd2cfc3, undefined, 0); for (let k = 0; k < 32; k++) b.box(mid - 0.775 + k * 0.05, WALL + 0.085, 0.004, 0.77, 0.785, 0.03, 0xb9b7ad, undefined, 0);
     for (const x of [0.86, 0.92]) b.rod([mid + x, 0, WALL + 0.09], [mid + x, x < 0.9 ? 0.26 : 0.7, WALL + 0.09], 0.011, WHITE, 10); b.rod([mid + 0.8, 0.26, WALL + 0.09], [mid + 0.86, 0.26, WALL + 0.09], 0.011, WHITE, 10); b.rod([mid + 0.8, 0.7, WALL + 0.09], [mid + 0.92, 0.7, WALL + 0.09], 0.011, WHITE, 10); b.drum('x', [mid + 0.92, 0.7, WALL + 0.09], 0, 0.06, 0.022, WHITE, 18);
   });
-  // Steel door frames, and short passages behind: to the lockers, and to operations
-  for (const [i, x] of doors.entries()) {
+  // Steel door frames; what lies behind them is a part of its own
+  for (const x of doors) {
     of('enamel', () => { for (const q of [-1, 1]) b.box(x + q * (DOOR.half + 0.025), WALL + 0.005, 0.03, 0, DOOR.high + 0.05, 0.035, 0x3f4b48, undefined, 0.006); b.box(x, WALL + 0.005, DOOR.half + 0.055, DOOR.high, DOOR.high + 0.055, 0.035, 0x3f4b48, undefined, 0.006); });
-    const z = WALL - 1.5; halls.of('block', () => { halls.quad([x - 0.7, 0, z], [x + 0.7, 0, z], [x + 0.7, 2.5, z], [x - 0.7, 2.5, z], i ? 0x9aa39c : UPPER); for (const q of [-1, 1]) halls.quad([x + q * 0.7, 0, z], [x + q * 0.7, 0, WALL - 0.02], [x + q * 0.7, 2.5, WALL - 0.02], [x + q * 0.7, 2.5, z], i ? 0x8d968f : 0xbdbbae); halls.quad([x - 0.7, 2.5, z], [x + 0.7, 2.5, z], [x + 0.7, 2.5, WALL], [x - 0.7, 2.5, WALL], 0xa0a099); });
-    bulbs.box(x, z + 0.4, 0.07, 2.44, 2.48, 0.3, 0xfff1d8, undefined, 0);
   }
   services(b, glow); fittings(b, glow); furniture(b, glow);
-  const lit = (s: Stuff) => { const m = s.mesh(true); (m.material as THREE.MeshBasicMaterial).color.setScalar(2.6); return m; }, g = new THREE.Group(), behind = new THREE.Group(); behind.name = 'halls'; behind.add(solid(halls.mesh()), lit(bulbs)); g.add(solid(b.mesh()), lit(glow), behind); return g;
+  const lit = (s: Stuff) => { const m = s.mesh(true); (m.material as THREE.MeshBasicMaterial).color.setScalar(2.6); return m; }, g = new THREE.Group(); g.add(solid(b.mesh()), lit(glow), halls({ z: WALL, deep: DEEP, half: DOOR.half, high: DOOR.high, rail: RAIL }, LEFT_DOOR, RIGHT_DOOR)); return g;
 }
 
 /** What runs under the roof: an air duct, a tray with cables, pipes, and the lamps. */
@@ -400,6 +399,8 @@ export class ReadyRoom {
     if (at === 'manual') { const y = (TABLET.glass.low + TABLET.glass.high) / 2, m = this.tablet.matrixWorld; return frame(V(0, y, 0.95).applyMatrix4(m), V(0, y, 0).applyMatrix4(m), this.close ? this.page() : this.corners.manual, free, 1.03, 1.03); }
     // The paper with the preferences hangs on the right, and the board stays in view beside it.
     if (at === 'help') return frame(to.clone().add(V(-to.x * 0.12, 0.12, 2.6)), to, this.corners.help, { ...free, right: free.left + (free.right - free.left) * this.beside }, 0.88, 0.8);
+    // From the left you look through the door along the hallway.
+    if (at === 'europe') return frame(V(0.75, 1.6, -1.75), V(2.75, 1.25, WALL - 0.75), this.corners.europe, free, 0.9, 0.95);
     return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
   }
   /** Where you look at the window: turned to the left and up in radians, and leaning to the right, up and back in metres. */
@@ -429,7 +430,7 @@ export class ReadyRoom {
     const goal = this.framing(this.at, free), t = ease(this.walk), a = this.from, mix = (p: number, q: number) => p + (q - p) * t;
     const f = this.seen = a && t < 1 ? { at: a.at.clone().lerp(goal.at, t), to: a.to.clone().lerp(goal.to, t), k: mix(a.k, goal.k), x: mix(a.x, goal.x), y: mix(a.y, goal.y) } : goal;
     look(this.camera, f, this.still || this.at === 'school' || this.at === 'manual' || this.at === 'window' ? 0 : this.time);
-    for (const k of ['pilots', 'europe'] as const) { const to = +(this.over === k || this.at === k); this.swing[k] = this.still ? to : this.swing[k] + (to - this.swing[k]) * (1 - Math.exp(-dt * 7)); this.doors[k].rotation.y = this.swing[k] * (this.at === k ? 1.25 : 0.55); }
+    for (const k of ['pilots', 'europe'] as const) { const to = +(this.over === k || this.at === k); this.swing[k] = this.still ? to : this.swing[k] + (to - this.swing[k]) * (1 - Math.exp(-dt * 7)); this.doors[k].rotation.y = this.swing[k] * (this.at === k ? 1.35 : 0.95); }
     const clock = this.still ? 0.6 : this.time; if (!this.still && this.time - this.drawn > 0.066) { this.drawn = this.time; demo(this.tube.c, this.tube.w, this.tube.h, clock); this.tube.map.needsUpdate = true; }
     this.halo.intensity = (this.over === 'school' ? 0.9 : 0.4) + (this.calling && !this.still ? 0.3 * Math.sin(this.time * 3) : 0);
     this.steam.forEach((s, k) => { const q = (clock * 0.22 + k / 5) % 1; s.position.set(MUG.x + 0.02 * Math.sin(q * 6 + k), 0.84 + q * 0.26, MUG.z); s.scale.setScalar(0.04 + q * 0.1); s.material.opacity = 0.35 * Math.sin(q * Math.PI); });
