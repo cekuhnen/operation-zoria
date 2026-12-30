@@ -5,6 +5,7 @@ import type { Sky } from '../sim/skies';
 import { type Region, hash2, region } from '../sim/terrain';
 import { type P, Shape } from './shape';
 import { BACK, FRONT, Hangar, mound } from './shelter';
+import { type Bulk, type Spark, type Strip, airbase, beside, lightUp } from './airbase';
 import { lookAt } from './sky';
 import { type Tree, atlas, dice, painted, tree } from './woods';
 
@@ -15,6 +16,8 @@ export interface Net { wide: number; deep: number; high: number; low: number; he
 const NET: Net = { wide: 7.2, deep: 6.4, high: 5.75, low: 4.75, hem: 0.8 };
 /** The part of the ground whose shadows are painted. */
 const SHADE = { x: 64, from: 8, to: 136 };
+/** The same, coarser, for the large buildings of the whole base. */
+const WIDE = { x: 200, to: 240 };
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const noise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return (hash2(i, j) * (1 - u) + hash2(i + 1, j) * u) * (1 - v) + (hash2(i, j + 1) * (1 - u) + hash2(i + 1, j + 1) * u) * v; };
 const rough = (x: number, y: number) => noise(x, y) * 0.6 + noise(x * 2.3 + 9, y * 2.3 + 4) * 0.28 + noise(x * 5.1, y * 5.1 + 7) * 0.12;
@@ -77,9 +80,9 @@ const wood = (u: Light) => paint({ ...u, atlas: { value: atlas() } }, /* glsl */
   }`, { alphaToCoverage: true });
 
 /** The ground: concrete, grass or snow, by how far it is from the edge of the pavement. */
-const ground = (u: Light, shade: THREE.Texture, land: Land, white: boolean) => paint({ ...u, shade: { value: shade }, grass: { value: new THREE.Color(land.grass[0]) }, straw: { value: new THREE.Color(land.grass[1]) }, white: { value: +white } }, /* glsl */`
+const ground = (u: Light, shade: THREE.Texture, land: Land, white: boolean, wide: THREE.Texture | null = null) => paint({ ...u, shade: { value: shade }, wide: { value: wide }, base: { value: +!!wide }, grass: { value: new THREE.Color(land.grass[0]) }, straw: { value: new THREE.Color(land.grass[1]) }, white: { value: +white } }, /* glsl */`
   attribute float edge; varying float vEdge; varying vec3 vUp; void main() { vec3 p = position; vN = normal; vUp = normalMatrix * normal; vEdge = edge; ${PLACE} }`, /* glsl */`
-  uniform sampler2D shade; uniform vec3 grass, straw; uniform float white; varying float vEdge; varying vec3 vUp;
+  uniform sampler2D shade, wide; uniform vec3 grass, straw; uniform float white, base; varying float vEdge; varying vec3 vUp;
   void main() {
     #include <logdepthbuf_fragment>
     vec2 p = vAt.xz; vec3 n = normalize(vN); if (n.y < 0.0) n = -n; float px = max(length(dFdx(p)), length(dFdy(p))) * 0.7, edge = max(vEdge, p.y - ${END}.0), broad = f2(p * 0.16), mid = f2(p * 1.3), fine = mix(0.5, f2(p * 9.0), seen(0.12, px)), dust = mix(0.5, n2(p * 95.0), seen(0.02, px));
@@ -100,6 +103,7 @@ const ground = (u: Light, shade: THREE.Texture, land: Land, white: boolean) => p
       c = mix(mix(hard * 0.55, packed_, film * 0.9), pure * (1.0 - 0.22 * (1.0 - smoothstep(0.2, 2.2, edge)) * (0.4 + fine)), smoothstep(-0.7, 0.0, edge + 0.7 * (mid - 0.5)));
     } else wet = 0.25 * smoothstep(0.55, 0.75, broad) * (1.0 - over);
     vec2 at = vec2(p.x / ${(SHADE.x * 2).toFixed(1)} + 0.5, (p.y - ${SHADE.from}.0) / ${SHADE.to - SHADE.from}.0), in_ = step(abs(at - 0.5), vec2(0.5)); vec3 dark = mix(vec3(1.0), texture2D(shade, at).rgb, in_.x * in_.y);
+    if (base > 0.5) dark = min(dark, texture2D(wide, vec2(p.x / ${(WIDE.x * 2).toFixed(1)} + 0.5, p.y / ${WIDE.to}.0)).rgb);
     vec3 light = sunLight * max(0.0, dot(n, sunWay)) * dark.r + mix(landLight, skyLight, 0.5 + 0.5 * n.y) * dark.g; c *= light;
     vec3 v = normalize(vEye); float up = abs(dot(v, normalize(vUp))); c += haze * wet * 0.55 * pow(1.0 - up, 4.0) * dark.g;
     if (white > 0.5) c += sunLight * 0.7 * step(0.9965, n2(p * 210.0)) * seen(0.012, px) * dark.r * (1.0 - wet);
@@ -161,6 +165,11 @@ const plain = (u: Light) => paint(u, /* glsl */`attribute vec3 hue; varying vec3
     #include <logdepthbuf_fragment>
     vec3 n = normalize(vN); gl_FragColor = vec4(vHue.r > 1.5 ? vHue * 0.12 * vec3(0.35, 0.8, 5.0) : sent(vHue * (0.8 + 0.3 * n2(vAt.xy * 40.0)) * (sunLight * max(0.0, dot(n, sunWay)) + mix(landLight, skyLight, n.y * 0.5 + 0.5))), 1.0); }`);
 
+/** Lamps so far away that only their light is seen. */
+const glints = (u: Light) => paint(u, /* glsl */`attribute vec3 hue; attribute float size; varying vec3 vHue; void main() { vec3 p = position; vN = vec3(0.0, 1.0, 0.0); vHue = hue; ${PLACE} gl_PointSize = max(2.5, size * 1000.0 * projectionMatrix[1][1] / gl_Position.w); }`, /* glsl */`varying vec3 vHue; void main() {
+    #include <logdepthbuf_fragment>
+    float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vHue * exp(-3.5 * r * r) * exp(-length(vEye) / far_) * tint, 1.0); }`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+
 /** Your shelter: its concrete and steel, or the earth over it, with grass or snow. It stands in the same light and mist. */
 const built = (u: Light, land: Land, earth: boolean) => paint({ ...u, earth: { value: +earth }, grass: { value: new THREE.Color(land.grass[0]) }, straw: { value: new THREE.Color(land.grass[1]) } }, /* glsl */`
   attribute vec3 color; varying vec3 vHue; void main() { vec3 p = position; vN = normal; vHue = color; ${PLACE} }`, /* glsl */`
@@ -173,7 +182,8 @@ const built = (u: Light, land: Land, earth: boolean) => paint({ ...u, earth: { v
       c = mix(grass, straw, smoothstep(0.35, 0.7, broad + 0.3 * (mid - 0.5)) * 0.75) * (0.55 + 0.5 * mid + 0.6 * (fine - 0.5)); c = mix(c, vec3(0.16, 0.125, 0.085), 0.5 * smoothstep(0.66, 0.78, n2(p * 0.7 + 2.0)));
       // Snow slides off where the sides are steep, and stalks look out of it
       c = mix(c, pure * (0.9 + 0.12 * mid), snow * smoothstep(0.12, 0.34, n.y + 0.35 * (mid - 0.5)));
-    } else {
+    } else if (vHue.r > 1.5) { gl_FragColor = vec4(sent((vHue - 1.5) * (0.75 + 0.5 * mid)), 1.0); return; }
+    else {
       // Rain has run down the concrete, and the boards it was cast in have left their joints
       float run = n2(vec2(p.x * 2.3, p.y * 0.18)), joint = (1.0 - smoothstep(0.02, 0.02 + px, abs(fract(vAt.y / 1.25) - 0.5) * 1.25)) * seen(0.25, px);
       c = vHue * (0.72 + 0.3 * broad + 0.22 * mid + 0.2 * (fine - 0.5)) * (1.0 - 0.3 * smoothstep(0.5, 0.85, run)) * (1.0 - 0.2 * joint); c = mix(c, pure, snow * smoothstep(0.35, 0.6, n.y));
@@ -191,12 +201,12 @@ const within = (h: Home, x: number, z: number): [number, number] => { const c = 
 /** The other way round. */
 const from = (h: Home, x: number, z: number): [number, number] => { const c = Math.cos(h.turn), s = Math.sin(h.turn), q = z - FRONT + SHELTER.thick; return [h.x + x * c + q * s, h.z - x * s + q * c]; };
 
-export interface Outside { /** Your shelter, number three, with light inside. The pavement leads up to its doors. */ home?: Home; /** Metres from the middle to the edge of the pavement. */ pave?: number; /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
+export interface Outside { /** Your shelter, number three, with light inside. The pavement leads up to its doors. */ home?: Home; /** Metres from the middle to the edge of the pavement. */ pave?: number; /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** The rest of the base stands round your shelter, for a window at which you can look about. */ base?: boolean; /** What you see of your own building from outside, drawn into this shape. */ own?: (b: Shape) => void; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
 
 /** The view through a window or an open door. It has its own light, so that no lamp of the room falls on it. */
 export class Outdoors extends THREE.Group {
   private light: Light; private own: { dispose(): void }[] = []; private net: Net;
-  constructor(sky: Sky, { fresh = false, pave = 6, jet, net = NET, sun = [0.8, -0.25], home }: Outside = {}) {
+  constructor(sky: Sky, { fresh = false, pave = 6, jet, net = NET, sun = [0.8, -0.25], home, base = false, own: mine }: Outside = {}) {
     super(); this.net = net;
     const look = lookAt(sky, 0), white = fresh || !!region.winter, land = fresh ? SNOWED : LANDS[region.id], high = sky === 'evening' ? 0.3 : sky === 'night' ? 0.55 : sky === 'cloud' ? 1.4 : 0.75, way = new THREE.Vector3(sun[0], high, sun[1]).normalize(), of = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
     this.light = {
@@ -204,17 +214,19 @@ export class Outdoors extends THREE.Group {
       haze: { value: new THREE.Color(look.fog) }, tint: { value: new THREE.Color(1, 1, 1) }, far_: { value: sky === 'cloud' ? 300 : 900 }, snow: { value: +white },
     };
     const wide = (z: number) => Math.max(pave + (jet ? 7 * (1 - smooth(9, 21, Math.abs(z - jet.z))) : 0), home ? 13 * smooth(home.z - 18, home.z - 3, z) : 0);
+    const all = base && home ? airbase((a, q) => from(home, a, q + FRONT - SHELTER.thick)) : null;
     /** From 0, where a shelter stands, to 1. */
-    const clear = (x: number, z: number) => { if (!home) return 1; const [a, b] = within(home, x, z), out = Math.max(Math.abs(a) - 11, FRONT - 2 - b, b - BACK); return smooth(0, 4, out); };
+    const clear = (x: number, z: number) => { if (!home) return 1; const [a, b] = within(home, x, z), out = Math.max(Math.abs(a) - 11, FRONT - 2 - b, b - BACK); return smooth(0, 4, out) * (all ? smooth(3, 10, all.room(x, z)) : 1); };
     /** No tree grows on it, or stands in front of it. */
-    const bare = (x: number, z: number) => { if (!home) return true; const [a, b] = within(home, x, z); return Math.abs(a) > 18 || b > BACK + 12 || b < FRONT - 30; };
+    const bare = (x: number, z: number) => { if (!home) return true; const [a, b] = within(home, x, z); if (all) return b > BACK + 12 && a > -30 && all.room(x, z) > 8; return Math.abs(a) > 18 || b > BACK + 12 || b < FRONT - 30; };
     /** Height of the ground beside the pavement. */
     const lift = (e: number, x: number, z: number) => {
       if (e <= 0 || z > END) return 0;
       return swell(e, x, z) * clear(x, z);
     };
     const swell = (e: number, x: number, z: number) => {
-      const far = smooth(18, 70, e) * (0.4 + 1.6 * rough(x * 0.03, z * 0.03));
+      // An airfield is flat, and the wood round it far away.
+      const far = smooth(18, 70, e) * (0.4 + 1.6 * rough(x * 0.03, z * 0.03)) * (all ? 0.15 : 1);
       if (!white) return -0.05 - 0.3 * smooth(0.3, 3, e) * (1 - smooth(3.5, 9, e)) + 0.22 * (rough(x * 0.22, z * 0.22) - 0.4) * smooth(0.6, 5, e) + far;
       const crest = fresh ? 0.62 : 0.4, lump = rough(x * 0.9 + 3, z * 0.9), bank = smooth(0, 1.05, e) * (1 - 0.72 * smooth(1.2, 3.2, e)); return bank * crest * (0.5 + 0.85 * lump) + 0.16 * smooth(1, 5, e) * rough(x * 0.16, z * 0.16) + far;
     };
@@ -226,6 +238,7 @@ export class Outdoors extends THREE.Group {
       const px = x + (r() - 0.5) * step, pz = z0 + (r() - 0.5) * 7 + 9 * (noise(px * 0.05 + 2, z0 * 0.1) - 0.5), free = pz > END + 1 ? -1 : wide(pz) + (z0 < 40 ? 13 : z0 < 50 ? 8 : 5.5) + 4 * noise(pz * 0.09, 3); if (Math.abs(px) < free || r() < (land.open ?? 0.06) || !bare(px, pz)) continue;
       plant(pick(), px, pz, land.high * (0.62 + r() * 0.55) / 10); if (r() < 0.55 && z0 < 100) plant(white ? 'twigs' : 'shrub', px + (r() - 0.5) * 4, pz - 1.8 - r() * 2, 0.5 + r() * 0.55); if (r() < 0.2 && land.trees[0][0] === 'spruce') plant('spruce', px + (r() - 0.5) * 5, pz - 2.5, 0.2 + r() * 0.24);
     }
+    if (all) for (const [k, reach] of [[0, 214], [1, 222], [2, 230]]) for (let a = -1.45; a < 1.45; a += 0.021) { const q = a + (r() - 0.5) * 0.02, d = reach + (r() - 0.5) * 8 + 14 * noise(a * 5, k), x = Math.sin(q) * d, z = FROM + Math.cos(q) * d; if (all.room(x, z) > 9) plant(pick(), x, z, land.high * (0.75 + r() * 0.6) / 10); }
     const shade = own(this.shadows(spots, way, sky, jet, home)), m = wood(this.light); this.own.push(m, { dispose: () => forget(shade) });
     const sets = new Map<string, typeof spots>(); spots.forEach((s, i) => { const key = `${s.kind} ${i % (s.kind === 'spruce' ? 3 : 2)} ${s.near}`; const l = sets.get(key); if (l) l.push(s); else sets.set(key, [s]); });
     const o = new THREE.Object3D(), hue = new THREE.Color();
@@ -234,8 +247,11 @@ export class Outdoors extends THREE.Group {
       list.forEach((s, k) => { o.position.set(s.x, s.y, s.z); o.rotation.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05); const w = s.size * (0.88 + r() * 0.24); o.scale.set(w, s.size, w); o.updateMatrix(); i.setMatrixAt(k, o.matrix); i.setColorAt(k, hue.setHex(GREEN[s.kind][k % 3]).multiplyScalar(0.85 + r() * 0.35)); });
       this.own.push(i); this.add(i);
     }
-    this.lay(wide, lift, shade, land, white); this.sow(wide, lift, shade, land, white); this.vault(look, sky, land, white); this.fittings(wide, lift, !!region.war && !fresh, sky, home ? home.z - 6 : END);
+    const cast = all && own(this.cast(all.bulks, way)); if (cast) this.own.push({ dispose: () => forget(cast) });
+    const hard = this.lay(wide, lift, shade, land, white, cast); this.sow(wide, lift, shade, land, white, all ? (x, z) => all.room(x, z) > 1 : undefined); this.vault(look, sky, land, white); this.fittings(wide, lift, !!region.war && !fresh, sky, home ? home.z - 6 : END, all?.room);
     if (home) this.shelter(home, land);
+    if (mine) { const b = new Shape(); mine(b); this.put(lightUp(b.geometry()), built(this.light, land, false)); }
+    if (all && home) { this.pave(all.strips, hard, (x, z) => Math.abs(x) - wide(z)); this.sparks(all.sparks); this.put(all.geometry(), built(this.light, land, false)); for (const b of all.berths) this.shelter({ ...b, turn: home.turn }, land, b.number); }
     if (region.war && !fresh) this.hang();
   }
   /**
@@ -284,46 +300,72 @@ export class Outdoors extends THREE.Group {
   }
 
   /** The ground in strips along the pavement, fine near its edge. */
-  private lay(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, shade: THREE.Texture, land: Land, white: boolean) {
-    const out = [0, 0.25, 0.5, 0.8, 1.1, 1.5, 1.9, 2.4, 3, 3.8, 5, 7, 10, 14, 20, 28, 40, 60, 95, 160, 260], cols = [...out.slice().reverse().map(e => [-1, e]), [-0.5, -1], [0, -1], [0.5, -1], ...out.map(e => [1, e])], rows: number[] = []; for (let z = FROM; z < SHORE; z += z < 70 ? 0.45 : z < 125 ? 1.6 : 12) rows.push(z); rows.push(SHORE);
+  private lay(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, shade: THREE.Texture, land: Land, white: boolean, cast: THREE.Texture | null) {
+    const out = [0, 0.25, 0.5, 0.8, 1.1, 1.5, 1.9, 2.4, 3, 3.8, 5, 7, 10, 14, ...(cast ? Array.from({ length: 42 }, (_, k) => 18 + k * 4) : [20, 28, 40, 60, 95, 160]), 260], cols = [...out.slice().reverse().map(e => [-1, e]), [-0.5, -1], [0, -1], [0.5, -1], ...out.map(e => [1, e])], rows: number[] = []; for (let z = FROM; z < SHORE; z += z < 70 ? 0.45 : z < 125 ? 1.6 : 12) rows.push(z); rows.push(SHORE);
     const p: number[] = [], e: number[] = [], index: number[] = [];
     for (const z of rows) for (const [s, d] of cols) { const w = wide(z), x = d < 0 ? s * w : s * (w + d), q = d < 0 ? Math.abs(x) - w : d; p.push(x, lift(q, x, z), z); e.push(q); }
     const n = cols.length; for (let i = 1; i < rows.length; i++) for (let k = 1; k < n; k++) { const a = (i - 1) * n + k, b = i * n + k; index.push(a - 1, b - 1, a, a, b - 1, b); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(e, 1)); g.setIndex(index); g.computeVertexNormals();
-    const m = ground(this.light, shade, land, white); this.put(g, m);
+    const m = ground(this.light, shade, land, white, cast); this.put(g, m); return m;
+  }
+  /** More pavement, a few centimetres over the ground: its edge fades into the snow or grass like that of the taxiway. */
+  private pave(strips: Strip[], m: THREE.Material, main: (x: number, z: number) => number) {
+    const p: number[] = [], e: number[] = [], index: number[] = [];
+    for (const [n, s] of strips.entries()) {
+      const ux = s.to[0] - s.from[0], uz = s.to[1] - s.from[1], long = Math.hypot(ux, uz), across = [-s.half - 0.6, -s.half, -s.half + 2, s.half - 2, s.half, s.half + 0.6], steps = Math.ceil(long / 1.5), first = p.length / 3;
+      for (let i = 0; i <= steps; i++) for (const q of across) { const d = i / steps, x = s.from[0] + ux * d - uz / long * q, z = s.from[1] + uz * d + ux / long * q; p.push(x, 0.03 + n * 0.006, z);
+        // Where two pavements meet there is no edge between them.
+        e.push(Math.min(Math.abs(q) - s.half, main(x, z), ...strips.filter(o => o !== s).map(o => beside(o, x, z)))); }
+      for (let i = 1; i <= steps; i++) for (let k = 1; k < 6; k++) { const a = first + (i - 1) * 6 + k, b = a + 6; index.push(a - 1, a, b - 1, a, b, b - 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => +(i % 3 === 1)), 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(e, 1)); g.setIndex(index); this.put(g, m);
+  }
+  private sparks(all: Spark[]) {
+    const g = new THREE.BufferGeometry(), set = (k: string, v: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); set('position', all.flatMap(s => s.at), 3); set('hue', all.flatMap(s => s.hue), 3); set('size', all.map(s => s.size), 1);
+    const m = glints(this.light), o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 2; this.own.push(g, m); this.add(o);
+  }
+  /** The long shadows of the large buildings, and the darker ground at their feet. */
+  private cast(bulks: Bulk[], way: THREE.Vector3) {
+    const W = 1024, far = [-way.x / way.y, -way.z / way.y], X = (x: number) => (x / (WIDE.x * 2) + 0.5) * W, Y = (z: number) => z / WIDE.to * W, t = painted(W, g => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, W); g.globalCompositeOperation = 'multiply';
+      // One path for all, so that nothing is counted twice
+      const all = (reach: number) => { g.beginPath(); for (const { foot, high } of bulks) for (let i = 0; i <= reach * 24; i++) { const h = high * i / 24; foot.forEach(([x, z], k) => g[k ? 'lineTo' : 'moveTo'](X(x + far[0] * h), Y(z + far[1] * h))); g.closePath(); } g.fill('nonzero'); };
+      g.filter = 'blur(1.5px)'; g.fillStyle = 'rgb(0,255,255)'; all(1); g.filter = 'blur(7px)'; g.fillStyle = 'rgb(255,130,255)'; all(0); g.filter = 'none';
+    }); t.flipY = false; return t;
   }
   /** Tufts beside the pavement, where you look closest. */
-  private sow(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, shade: THREE.Texture, land: Land, white: boolean) {
+  private sow(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, shade: THREE.Texture, land: Land, white: boolean, free: (x: number, z: number) => boolean = () => true) {
     const r = dice(41), p: number[] = [], t: number[] = [];
     for (let k = 0; k < 7; k++) { const a = r() * 6.283, d = r() * 0.07, x = Math.cos(a) * d, z = Math.sin(a) * d, w = 0.006 + r() * 0.005, h = 0.6 + r() * 0.4, bend = 0.12 + r() * 0.3, q = a + (r() - 0.5), u = Math.cos(q), v = Math.sin(q), s = (at: number): P => [x + u * bend * at * at, h * at, z + v * bend * at * at]; const m = s(0.55), top = s(1); p.push(x - v * w, 0, z + u * w, x + v * w, 0, z - u * w, m[0] + v * w * 0.8, m[1], m[2] - u * w * 0.8, x - v * w, 0, z + u * w, m[0] + v * w * 0.8, m[1], m[2] - u * w * 0.8, m[0] - v * w * 0.8, m[1], m[2] + u * w * 0.8, m[0] - v * w * 0.8, m[1], m[2] + u * w * 0.8, m[0] + v * w * 0.8, m[1], m[2] - u * w * 0.8, ...top); t.push(0, 0, 0, 0, 0, 0.55, 0, 0, 0, 0.55, 0, 0.55, 0, 0.55, 0, 0.55, 0, 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2));
     const count = white ? 900 : 9000, m = new THREE.InstancedMesh(g, blades(this.light, shade), count), o = new THREE.Object3D(), a = new THREE.Color(land.grass[0]), b = new THREE.Color(land.grass[1]), hue = new THREE.Color();
-    for (let k = 0; k < count; k++) { const s = r() < 0.5 ? -1 : 1, z = FROM + 2 + r() ** 1.5 * 62, e = (white ? 1.6 : 0.02) + r() ** 2.2 * 16, x = s * (wide(z) + e), h = (white ? 0.2 + r() * 0.5 : 0.07 + 0.13 * r() + 0.3 * smooth(3, 9, e) * r()); o.position.set(x, lift(e, x, z) - 0.02, z); o.rotation.y = r() * 6.283; o.scale.set(0.7 + h, h, 0.7 + h); o.updateMatrix(); m.setMatrixAt(k, o.matrix); m.setColorAt(k, hue.copy(a).lerp(b, white ? 0.7 : Math.min(1, noise(x * 0.12, z * 0.12) * 0.9 + r() * 0.35)).multiplyScalar(0.8 + r() * 0.4)); }
+    for (let k = 0; k < count; k++) { const s = r() < 0.5 ? -1 : 1, z = FROM + 2 + r() ** 1.5 * 62, e = (white ? 1.6 : 0.02) + r() ** 2.2 * 16, x = s * (wide(z) + e), h = (white ? 0.2 + r() * 0.5 : 0.07 + 0.13 * r() + 0.3 * smooth(3, 9, e) * r()); o.position.set(x, lift(e, x, z) - 0.02, z); o.rotation.y = r() * 6.283; o.scale.set(0.7 + h, h, 0.7 + h); if (!free(x, z)) o.scale.setScalar(0); o.updateMatrix(); m.setMatrixAt(k, o.matrix); m.setColorAt(k, hue.copy(a).lerp(b, white ? 0.7 : Math.min(1, noise(x * 0.12, z * 0.12) * 0.9 + r() * 0.35)).multiplyScalar(0.8 + r() * 0.4)); }
     m.frustumCulled = false; this.own.push(g, m.material as THREE.Material, m); this.add(m);
   }
   private vault(look: ReturnType<typeof lookAt>, sky: Sky, land: Land, white: boolean) {
     const g = new THREE.CylinderGeometry(SHORE, SHORE, 330, 72, 1, true, -1.35, 2.7); g.translate(0, 135, 0); const o = this.put(g, heaven(this.light, look, sky, land, white)); o.renderOrder = -1;
   }
   /** Blue lamps along the taxiway; and the poles, pegs and ropes of the net. */
-  private fittings(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, net: boolean, sky: Sky, end: number) {
+  private fittings(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, net: boolean, sky: Sky, end: number, room: (x: number, z: number) => number = () => 1) {
     const p: number[] = [], n: number[] = [], c: number[] = [];
     const rod = (a: P, b: P, r0: number, r1: number, hue: P, sides = 10) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), t = d.clone().cross(s); for (let k = 0; k < sides; k++) { const q = [k, k + 1].map(i => { const w = i / sides * 6.2832; return s.clone().multiplyScalar(Math.cos(w)).addScaledVector(t, Math.sin(w)); }); for (const [i, end] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const o = end ? b : a, w = end ? r1 : r0, v = q[i]; p.push(o[0] + v.x * w, o[1] + v.y * w, o[2] + v.z * w); n.push(v.x, v.y, v.z); c.push(...hue); } } };
-    const lit = sky === 'day' ? 0 : 1; for (let z = 16; z < end; z += 15) for (const s of [-1, 1]) { const e = 0.75, x = s * (wide(z) + e), y = lift(e, x, z); rod([x, y - 0.05, z], [x, y + 0.3, z], 0.022, 0.022, [0.45, 0.3, 0.05]); rod([x, y + 0.3, z], [x, y + 0.34, z], 0.06, 0.06, [0.05, 0.05, 0.05]); rod([x, y + 0.34, z], [x, y + 0.45, z], 0.05, 0.028, lit ? [2, 2, 2] : [0.03, 0.08, 0.3]); }
+    const lit = sky === 'day' ? 0 : 1; for (let z = 16; z < end; z += 15) for (const s of [-1, 1]) { const e = 0.75, x = s * (wide(z) + e), y = lift(e, x, z); if (room(x, z) < 0.5) continue; rod([x, y - 0.05, z], [x, y + 0.3, z], 0.022, 0.022, [0.45, 0.3, 0.05]); rod([x, y + 0.3, z], [x, y + 0.34, z], 0.06, 0.06, [0.05, 0.05, 0.05]); rod([x, y + 0.34, z], [x, y + 0.45, z], 0.05, 0.028, lit ? [2, 2, 2] : [0.03, 0.08, 0.3]); }
     if (net) for (const [u, v] of [[-0.93, 0.97], [-0.31, 0.98], [0.31, 0.98], [0.93, 0.97]] as const) {
       const [x, y, z] = this.sag(u, v); if (Math.abs(u) > 0.5) { rod([x, -0.1, z], [x, y - 0.02, z], 0.035, 0.03, [0.1, 0.12, 0.07]); rod([x, y - 0.06, z], [x, y, z], 0.17, 0.2, [0.07, 0.08, 0.05], 14); rod([x, y, z], [x + Math.sign(u) * 2.1, -0.1, z + 1.6], 0.008, 0.008, [0.2, 0.18, 0.12], 5); }
     }
     if (net) for (const v of [0, 0.985]) for (let k = 0; k < 40; k++) rod(this.sag(k / 20 - 1, v), this.sag((k + 1) / 20 - 1, v), 0.011, 0.011, [0.13, 0.12, 0.08], 5);
     const g = new THREE.BufferGeometry(); for (const [k, v] of [['position', p], ['normal', n], ['hue', c]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); this.put(g, plain(this.light));
   }
-  /** The shelter you start from and come home to, as it is on the airfield. Its lamps light the room behind the doors. */
-  private shelter(home: Home, land: Land) {
+  /** The shelter you start from and come home to, as it is on the airfield. Its lamps light the room behind the doors. The others are shut. */
+  private shelter(home: Home, land: Land, number = 3) {
     const [x, z] = from(home, 0, 0), b = new Shape(), soil = new Shape(), hangar = new Hangar(), hard = built(this.light, land, false), at = hangar.group;
-    mound(b, x, 0, z, 3, home.turn, soil); this.put(b.geometry(), hard); this.put(soil.geometry(), built(this.light, land, true));
+    mound(b, x, 0, z, number, home.turn, soil); this.put(b.geometry(), hard); this.put(soil.geometry(), built(this.light, land, true));
     // The floor lies just above the pavement, which goes on under it.
-    at.position.set(x, 0.05, z); at.rotation.y = home.turn; hangar.update(1, true); this.add(at); at.updateMatrixWorld(true);
+    at.position.set(x, 0.05, z); at.rotation.y = home.turn; hangar.update(+(number === 3), true); this.add(at); at.updateMatrixWorld(true);
     const leaves: THREE.Mesh[] = []; at.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = false; this.own.push(m.geometry); if (m.material instanceof THREE.MeshLambertMaterial) leaves.push(m); else { const lit = (m.material as THREE.MeshBasicMaterial).clone(); lit.color.multiply(GLOW); m.material = lit; this.own.push(lit); } });
     // The outsides of the doors stand in the light of the sky, like the concrete.
     for (const m of leaves) { this.put(m.geometry.clone().applyMatrix4(m.matrixWorld), hard); m.removeFromParent(); }
+    if (number !== 3) at.removeFromParent();
   }
   /** Where the net hangs: `u` across from -1 to 1, `v` outwards from 0 to 1. It is held at the building, and by poles at its outer edge. */
   private sag(u: number, v: number): P {

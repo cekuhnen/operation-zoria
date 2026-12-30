@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { release } from './release';
 import { Outdoors } from './outdoors';
+import { LIT } from './airbase';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
 import { EXITS, OUT, TAXIWAY } from '../sim/parking';
@@ -10,7 +11,7 @@ import { Gripen } from './gripen';
 import { BOX, KIT, gear, helmet } from './locker';
 import { solid } from './light';
 import { type Kind, Stuff, dress, matter } from './matter';
-import { type P, type Surface, placed } from './shape';
+import { type P, type Shape, type Surface, placed } from './shape';
 import { NEUTRAL } from './surfaces';
 import { type Framing, type Free, frame, look } from './table';
 import { type Pen, FONT, sheet } from './sheet';
@@ -32,15 +33,15 @@ const TABLET = { x: -1.36, y: 0.742, z: -0.98, turn: 0.42, wide: 0.33, high: 0.2
 const MUG = { x: -0.96, z: -1.28 };
 
 /** What you can choose in the room. */
-export type Spot = 'pilots' | 'europe' | 'school' | 'film' | 'help' | 'manual';
-export const SPOTS: Spot[] = ['pilots', 'europe', 'school', 'film', 'help', 'manual'];
+export type Spot = 'pilots' | 'europe' | 'school' | 'film' | 'help' | 'manual' | 'window';
+export const SPOTS: Spot[] = ['pilots', 'europe', 'school', 'film', 'help', 'manual', 'window'];
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
 /** Walls, floor, roof, and all that never moves. */
 function room() {
-  const b = new Stuff(), glow = new Stuff(), of = (k: Kind, draw: () => void) => b.of(k, draw), doors = [LEFT_DOOR, RIGHT_DOOR];
-  of('lino', () => b.quad([-SIDE, 0, WALL - 1.6], [-SIDE, 0, NEAR], [SIDE, 0, NEAR], [SIDE, 0, WALL - 1.6], 0x656d6e));
+  const b = new Stuff(), glow = new Stuff(), halls = new Stuff(), bulbs = new Stuff(), of = (k: Kind, draw: () => void) => b.of(k, draw), doors = [LEFT_DOOR, RIGHT_DOOR];
+  of('lino', () => { b.quad([-SIDE, 0, WALL], [-SIDE, 0, NEAR], [SIDE, 0, NEAR], [SIDE, 0, WALL], 0x656d6e); halls.of('lino', () => { for (const x of doors) halls.quad([x - 0.7, 0, WALL - 1.6], [x - 0.7, 0, WALL], [x + 0.7, 0, WALL], [x + 0.7, 0, WALL - 1.6], 0x656d6e); }); });
   // The way out to the jets, marked on the floor, and the edge that stays clear before the door
   of('paint', () => { const y = 0.0015, line = (x0: number, z0: number, x1: number, z1: number) => b.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], 0xc29a24); line(RIGHT_DOOR - 0.52, WALL + 0.05, RIGHT_DOOR - 0.46, NEAR); line(RIGHT_DOOR + 0.46, WALL + 0.05, RIGHT_DOOR + 0.52, WALL + 1.0); line(RIGHT_DOOR - 0.46, WALL + 0.94, RIGHT_DOOR + 0.46, WALL + 1.0); });
   of('concrete', () => { b.quad([-SIDE, ROOF, WALL], [SIDE, ROOF, WALL], [SIDE, ROOF, NEAR], [-SIDE, ROOF, NEAR], 0xaaa99f); for (const z of [-2.6, 0.6, 3.8]) b.box(0, z, SIDE, ROOF - 0.2, ROOF, 0.14, 0xa3a299, undefined, 0.012); });
@@ -71,11 +72,11 @@ function room() {
   // Steel door frames, and short passages behind: to the lockers, and to operations
   for (const [i, x] of doors.entries()) {
     of('enamel', () => { for (const q of [-1, 1]) b.box(x + q * (DOOR.half + 0.025), WALL + 0.005, 0.03, 0, DOOR.high + 0.05, 0.035, 0x3f4b48, undefined, 0.006); b.box(x, WALL + 0.005, DOOR.half + 0.055, DOOR.high, DOOR.high + 0.055, 0.035, 0x3f4b48, undefined, 0.006); });
-    const z = WALL - 1.5; of('block', () => { b.quad([x - 0.7, 0, z], [x + 0.7, 0, z], [x + 0.7, 2.5, z], [x - 0.7, 2.5, z], i ? 0x9aa39c : UPPER); for (const q of [-1, 1]) b.quad([x + q * 0.7, 0, z], [x + q * 0.7, 0, WALL - 0.02], [x + q * 0.7, 2.5, WALL - 0.02], [x + q * 0.7, 2.5, z], i ? 0x8d968f : 0xbdbbae); b.quad([x - 0.7, 2.5, z], [x + 0.7, 2.5, z], [x + 0.7, 2.5, WALL], [x - 0.7, 2.5, WALL], 0xa0a099); });
-    glow.box(x, z + 0.4, 0.07, 2.44, 2.48, 0.3, 0xfff1d8, undefined, 0);
+    const z = WALL - 1.5; halls.of('block', () => { halls.quad([x - 0.7, 0, z], [x + 0.7, 0, z], [x + 0.7, 2.5, z], [x - 0.7, 2.5, z], i ? 0x9aa39c : UPPER); for (const q of [-1, 1]) halls.quad([x + q * 0.7, 0, z], [x + q * 0.7, 0, WALL - 0.02], [x + q * 0.7, 2.5, WALL - 0.02], [x + q * 0.7, 2.5, z], i ? 0x8d968f : 0xbdbbae); halls.quad([x - 0.7, 2.5, z], [x + 0.7, 2.5, z], [x + 0.7, 2.5, WALL], [x - 0.7, 2.5, WALL], 0xa0a099); });
+    bulbs.box(x, z + 0.4, 0.07, 2.44, 2.48, 0.3, 0xfff1d8, undefined, 0);
   }
   services(b, glow); fittings(b, glow); furniture(b, glow);
-  const lamps = glow.mesh(true); (lamps.material as THREE.MeshBasicMaterial).color.setScalar(2.6); const g = new THREE.Group(); g.add(solid(b.mesh()), lamps); return g;
+  const lit = (s: Stuff) => { const m = s.mesh(true); (m.material as THREE.MeshBasicMaterial).color.setScalar(2.6); return m; }, g = new THREE.Group(), behind = new THREE.Group(); behind.name = 'halls'; behind.add(solid(halls.mesh()), lit(bulbs)); g.add(solid(b.mesh()), lit(glow), behind); return g;
 }
 
 /** What runs under the roof: an air duct, a tray with cables, pipes, and the lamps. */
@@ -289,10 +290,42 @@ function demo(c: Pen, w: number, h: number, t: number) {
   c.fillStyle = '#0003'; for (let k = 0; k < h; k += 5) c.fillRect(0, k, w, 2);
 }
 
+/** Where the view outside stands behind the window. */
+const YARD = { x: 0.6, y: -0.78, z: 6 };
+/**
+ * The two wings of the building on both sides of the window, seen from outside: the doors lead into them. The one with the lockers reaches farther out;
+ * the one with operations is a passage beside the window that turns away behind the wall, so the tower stays in view.
+ */
+function wings(b: Shape) {
+  const wall = 0x59645c, rib = 0x65716a, foot = 0x6c6a64, edge = 0x4d5856, back = WALL - DEEP, low = YARD.y - 0.2, top = ROOF + 0.35, long = 14;
+  b.through(([x, y, z]) => [YARD.x - x, y - YARD.y, YARD.z - z], () => {
+    for (const [s, inner, out] of [[-1, LEFT_DOOR + 0.7 + 0.1, 1.9], [1, RIGHT_DOOR - 0.7 + 0.06, 1.3]] as const) {
+      const mid = inner + s * long / 2, z = back - out / 2;
+      b.box(mid, z, long / 2, low, top, out / 2, wall, undefined, 0); b.box(mid, z, long / 2 + 0.02, low, YARD.y + 0.55, out / 2 + 0.02, foot, undefined, 0);
+      // Clad in ribbed steel
+      for (let k = 0; k < Math.floor(out / 0.18); k++) b.box(inner - s * 0.012, back - 0.09 - k * 0.18, 0.014, YARD.y + 0.55, top, 0.045, rib, undefined, 0.004);
+      for (let k = 0; k < 24; k++) b.box(inner + s * (0.09 + k * 0.18), back - out - 0.012, 0.045, YARD.y + 0.55, top, 0.014, rib, undefined, 0.004);
+      // The edge of the roof stands out a little, with snow on it, and a pipe brings the water down at the corner
+      b.box(mid, z, long / 2 + 0.09, top, top + 0.16, out / 2 + 0.09, edge, undefined, 0); b.box(mid, z, long / 2 + 0.05, top + 0.16, top + 0.3, out / 2 + 0.05, 0xdfe4ec, undefined, 0.05);
+      const p = inner - s * 0.05, c = back - out + 0.12; b.rod([p, YARD.y, c], [p, top, c], 0.035, edge, 10); for (const y of [0.2, 1.4, 2.6]) b.box(p, c, 0.045, y, y + 0.03, 0.045, 0x2f3638, undefined, 0);
+      // A lamp on the wall, and the pipe with its cable
+      const q = back - out * 0.45, h = s < 0 ? 2.5 : 2.02; b.box(inner - s * 0.04, q, 0.035, h, h + 0.22, 0.07, edge, undefined, 0.005); b.box(inner - s * 0.09, q, 0.03, h + 0.02, h + 0.19, 0.05, LIT, undefined, 0); b.rod([inner - s * 0.045, h + 0.2, q], [inner - s * 0.045, top, q], 0.012, 0x8a949b, 8);
+    }
+    // Fresh air for the passage to operations: a grille with slats
+    { const x = RIGHT_DOOR - 0.64, z = back - 0.72; b.box(x - 0.03, z, 0.03, 1.12, 1.52, 0.24, edge, undefined, 0.006); for (let k = 0; k < 7; k++) b.box(x - 0.068, z, 0.012, 1.155 + k * 0.05, 1.18 + k * 0.05, 0.21, 0x7d8984, undefined, 0.003); }
+    // Light in the window of the lockers
+    const x = LEFT_DOOR + 0.8, z = back - 1.0; b.box(x + 0.012, z, 0.012, 1.18, 2.12, 0.42, edge, undefined, 0); b.box(x + 0.026, z, 0.006, 1.24, 2.06, 0.36, LIT, undefined, 0); b.box(x + 0.036, z, 0.008, 1.24, 2.06, 0.018, edge, undefined, 0); b.box(x + 0.05, z, 0.05, 1.12, 1.17, 0.46, foot, undefined, 0);
+  });
+}
+
 /** Where each thing is, as the corners of a box round it. */
+/** Standing at the window: eyes this high and this far from the glass, what the picture takes in from top to bottom, and how far you step aside to look along the wall. */
+const STAND = { high: 1.62, off: 0.7, tall: 43 * Math.PI / 180, aside: 0.95, near: 0.2 };
 const BOXES: Record<Exclude<Spot, 'school' | 'manual'>, [P, P]> = {
   pilots: [[LEFT_DOOR - 0.55, 0, WALL], [LEFT_DOOR + 0.55, 2.17, WALL + 0.06]], europe: [[RIGHT_DOOR - 0.55, 0, WALL], [RIGHT_DOOR + 0.55, 2.17, WALL + 0.06]],
   film: [[SET.x - SET.wide / 2, SET.y - SET.high / 2 - 0.02, SET.z], [SET.x + SET.wide / 2, SET.y + SET.high / 2, SET.z]], help: [[-3.31, 1.28, WALL + 0.04], [-2.19, 2.12, WALL + 0.04]],
+  // Nobody tells you: whoever goes to the coffee maker finds the window.
+  window: [[0.5, 0.83, WALL + 0.2], [0.74, 1.24, WALL + 0.5]],
 };
 const EYE: P = [-0.3, 1.5, 0.6];
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
@@ -307,6 +340,7 @@ export class ReadyRoom {
   private halo = new THREE.PointLight(0x9affd0, 0, 2.2, 1.8); private steam: THREE.Sprite[] = [];
   private walls: THREE.Vector3[]; private corners: Record<Spot, THREE.Vector3[]>;
   private yard = new THREE.Scene(); private seed = new THREE.HemisphereLight(0xf3efe4, 0x8c8a80, 1.1); private sky = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshBasicMaterial({ color: 0xd9b4b0 })); private lit = false; private was = -1; private stir = 0;
+  private glazing = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshStandardMaterial({ color: 0x8fa3a0, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false })); private halls: THREE.Object3D | undefined;
   private time = 0; private drawn = 0; private seen: Framing | null = null; private from: Framing | null = null; private walk = 1; private at: Spot | null = null;
   /** Motion off. */
   still = false;
@@ -329,7 +363,7 @@ export class ReadyRoom {
     const state = sheet(0.86, 0.19, 1024, true, (c, w, h) => { c.fillStyle = '#0c0e0f'; c.fillRect(0, 0, w, h); ['15 MIN', '5 MIN', '2 MIN', 'SCRAMBLE'].forEach((t, k) => { const x = w * [0.015, 0.265, 0.48, 0.695][k], q = w * [0.24, 0.205, 0.205, 0.29][k]; c.fillStyle = k === 0 ? '#5fe08a' : k === 3 ? '#3a1410' : '#262a26'; c.fillRect(x, h * 0.16, q, h * 0.68); c.fillStyle = k === 0 ? '#0c2415' : k === 3 ? '#8c4a40' : '#6d736c'; c.font = `bold ${h * 0.215}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x + q / 2, h * 0.51); }); }); state.m.position.set(0.72, 2.6, WALL + 0.046);
     for (const [k, x] of [['pilots', LEFT_DOOR], ['europe', RIGHT_DOOR]] as const) { this.doors[k].position.set(x - DOOR.half + 0.01, 0, WALL + 0.02); this.scene.add(this.doors[k]); }
     // Snow outside, and your jet waiting in the evening light before its shelter. It has its own light, so it is a scene of its own.
-    const view = new Outdoors('evening', { fresh: true, jet: { x: -2.4, z: 69, yaw: 2.15 - Math.PI }, home: { x: -7.5, z: 113, turn: 0.32 } }); view.rotation.y = Math.PI; view.position.set(0.6, -0.78, 6); this.jet.update(1, false, 0); this.jet.steer(NEUTRAL, 10); this.jet.manned = false; this.jet.group.position.set(3, 1.62, -63); this.jet.group.rotation.y = 2.15;
+    const view = new Outdoors('evening', { fresh: true, base: true, own: wings, jet: { x: -2.4, z: 69, yaw: 2.15 - Math.PI }, home: { x: -7.5, z: 113, turn: 0.32 } }); view.rotation.y = Math.PI; view.position.set(YARD.x, YARD.y, YARD.z); this.jet.update(1, false, 0); this.jet.steer(NEUTRAL, 10); this.jet.manned = false; this.jet.group.position.set(3, 1.62, -63); this.jet.group.rotation.y = 2.15;
     const low = new THREE.DirectionalLight(0xffc9a0, 1.7); low.position.set(-30, 14, 10); this.yard.add(view, solid(this.jet.group), low, new THREE.HemisphereLight(0xe6d6e2, 0xaab4c6, 1.5));
     const puff = document.createElement('canvas'); puff.width = puff.height = 64; const c = puff.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#ffffff50'); g.addColorStop(1, '#ffffff00'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(puff);
     for (let k = 0; k < 5; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); this.steam.push(s); this.scene.add(s); }
@@ -347,19 +381,19 @@ export class ReadyRoom {
     const { glass: pane } = TABLET, lit = sheet(pane.wide, pane.high - pane.low, 1024, true, start), shell = sheet(TABLET.wide - 0.01, TABLET.high - 0.01, 2048, false, worn, 0.7), stand = new THREE.Group(); lit.m.position.set(0, (pane.low + pane.high) / 2, 0.0012); shell.m.position.set(0, TABLET.high / 2, 0.0004);
     this.tablet.position.set(0, TABLET.thick * Math.sin(TABLET.lean), TABLET.front); this.tablet.rotation.x = -TABLET.lean; this.tablet.add(shell.m, lit.m); stand.add(this.tablet); stand.position.set(TABLET.x, TABLET.y, TABLET.z); stand.rotation.y = TABLET.turn;
     // While the room lights itself, the evening sky stands in the window.
-    this.sky.position.set((PANE.left + PANE.right) / 2, (PANE.low + PANE.high) / 2, WALL - DEEP + 0.02); const glass = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshStandardMaterial({ color: 0x8fa3a0, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false })); glass.position.copy(this.sky.position); glass.position.z += 0.02;
+    this.sky.position.set((PANE.left + PANE.right) / 2, (PANE.low + PANE.high) / 2, WALL - DEEP + 0.02); const glass = this.glazing; glass.position.copy(this.sky.position); glass.position.z += 0.02;
     this.scene.add(room(), this.sim, this.set.m, board.m, badge.m, clocks.m, state.m, chart.m, stand, kit, solid(lid.mesh()), this.sky, glass, this.seed); dress(this.scene, stuff, KIT, 'enamel');
-    this.sim.updateMatrixWorld(true); stand.updateMatrixWorld(true);
+    this.halls = this.scene.getObjectByName('halls'); this.sim.updateMatrixWorld(true); stand.updateMatrixWorld(true);
     this.walls = [-4.62, 5.15].flatMap(x => [0.12, 2.98].map(y => V(x, y, WALL)));
     const box = ([a, b]: [P, P]) => [a[0], b[0]].flatMap(x => [a[1], b[1]].flatMap(y => [a[2], b[2]].map(z => V(x, y, z)))), inTablet = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.tablet.matrixWorld)), inSim = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.sim.matrixWorld));
-    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), manual: inTablet([-TABLET.wide / 2, 0, -TABLET.thick], [TABLET.wide / 2, TABLET.high, 0.004]), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.08, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
+    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), window: box(BOXES.window), manual: inTablet([-TABLET.wide / 2, 0, -TABLET.thick], [TABLET.wide / 2, TABLET.high, 0.004]), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.08, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
   }
   /** The glass of the simulator: its four corners. */
   private glass() { const { wide, low, high, z } = TUBE; return [-1, 1].flatMap(s => [low, high].map(y => V(s * wide / 2, y, z + 0.012).applyMatrix4(this.sim.matrixWorld))); }
   /** The glass of the tablet: its four corners. */
   private page() { const { wide, low, high } = TABLET.glass; return [-1, 1].flatMap(s => [low, high].map(y => V(s * wide / 2, y, 0.0012).applyMatrix4(this.tablet.matrixWorld))); }
   private framing(at: Spot | null, free: Free): Framing {
-    const wide = frame(V(-0.35, 1.62, 5.4), V(-0.1, 1.5, WALL), this.walls, { ...free, bottom: 0.86 }, 0.99, 0.99); if (!at) return wide;
+    const wide = frame(V(-0.35, 1.62, 5.4), V(-0.1, 1.5, WALL), this.walls, { ...free, bottom: 0.86 }, 0.99, 0.99); if (!at) return wide; if (at === 'window') return this.outlook();
     if (at === 'school') { const y = (TUBE.low + TUBE.high) / 2, eye = V(0, y, 0.5), to = V(0, y, TUBE.z); return frame(eye.applyMatrix4(this.sim.matrixWorld), to.applyMatrix4(this.sim.matrixWorld), this.glass(), free, 0.93, 0.9); }
     const to = this.corners[at].reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(8);
     // The camera stops square before the tablet, so that its page lies flat on the glass. In a small window only the glass counts. `frame` measures with a slightly narrower lens, so 1.03 still leaves a margin.
@@ -367,6 +401,16 @@ export class ReadyRoom {
     // The paper with the preferences hangs on the right, and the board stays in view beside it.
     if (at === 'help') return frame(to.clone().add(V(-to.x * 0.12, 0.12, 2.6)), to, this.corners.help, { ...free, right: free.left + (free.right - free.left) * this.beside }, 0.88, 0.8);
     return { ...frame(to.clone().add(V(-to.x * 0.12, 0.12, at === 'film' ? 2.6 : 3.6)), to, this.corners[at], free, 0.8, 0.8), x: wide.x, y: wide.y };
+  }
+  /** Where you look at the window: turned to the left and up in radians, and leaning to the right, up and back in metres. */
+  gaze = { yaw: 0, pitch: 0, x: 0, y: 0, z: 0 };
+  /** At the window. To look along the wall you step to the other side and nearer to the glass, as anybody would. */
+  private outlook(): Framing {
+    const { yaw, pitch, x, y, z } = this.gaze, side = Math.sin(yaw), glass = WALL - DEEP + 0.09, mid = (PANE.left + PANE.right) / 2, reach = (PANE.right - PANE.left) / 2 - 0.2;
+    const at = V(mid + Math.max(-reach, Math.min(reach, side * STAND.aside + x)), Math.max(PANE.low + 0.22, Math.min(PANE.high - 0.25, STAND.high + y)), Math.max(glass + STAND.near, glass + STAND.off - 0.45 * side * side + z));
+    // The camera's own lens is narrow; a picture larger than the full one makes it wide.
+    const k = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(STAND.tall / 2);
+    return { at, to: V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(6).add(at), k, x: (k - 1) / 2, y: (k - 1) / 2 };
   }
   /** How much of the picture is left of the paper with the preferences. */
   beside = 0.46;
@@ -381,14 +425,16 @@ export class ReadyRoom {
   screen(free: Free, of: 'school' | 'manual' = 'school') { const c = this.camera.clone(); look(c, this.framing(of, free)); c.updateMatrixWorld(); return this.rect(of === 'school' ? this.glass() : this.page(), c); }
 
   draw(r: THREE.WebGLRenderer, dt: number, free: Free) {
-    this.time += dt; this.walk = Math.min(1, this.walk + dt / 0.6); this.jet.wear(home());
+    this.time += dt; this.walk = Math.min(1, this.walk + dt / (this.at === 'window' ? 1 : 0.6)); this.jet.wear(home());
     const goal = this.framing(this.at, free), t = ease(this.walk), a = this.from, mix = (p: number, q: number) => p + (q - p) * t;
     const f = this.seen = a && t < 1 ? { at: a.at.clone().lerp(goal.at, t), to: a.to.clone().lerp(goal.to, t), k: mix(a.k, goal.k), x: mix(a.x, goal.x), y: mix(a.y, goal.y) } : goal;
-    look(this.camera, f, this.still || this.at === 'school' || this.at === 'manual' ? 0 : this.time);
+    look(this.camera, f, this.still || this.at === 'school' || this.at === 'manual' || this.at === 'window' ? 0 : this.time);
     for (const k of ['pilots', 'europe'] as const) { const to = +(this.over === k || this.at === k); this.swing[k] = this.still ? to : this.swing[k] + (to - this.swing[k]) * (1 - Math.exp(-dt * 7)); this.doors[k].rotation.y = this.swing[k] * (this.at === k ? 1.25 : 0.55); }
     const clock = this.still ? 0.6 : this.time; if (!this.still && this.time - this.drawn > 0.066) { this.drawn = this.time; demo(this.tube.c, this.tube.w, this.tube.h, clock); this.tube.map.needsUpdate = true; }
     this.halo.intensity = (this.over === 'school' ? 0.9 : 0.4) + (this.calling && !this.still ? 0.3 * Math.sin(this.time * 3) : 0);
     this.steam.forEach((s, k) => { const q = (clock * 0.22 + k / 5) % 1; s.position.set(MUG.x + 0.02 * Math.sin(q * 6 + k), 0.84 + q * 0.26, MUG.z); s.scale.setScalar(0.04 + q * 0.1); s.material.opacity = 0.35 * Math.sin(q * Math.PI); });
+    // From the window you would see the passages from behind, and the lamps of the room shining in the glass.
+    const out = this.at === 'window' && this.walk > 0.6; if (this.halls) this.halls.visible = !out; this.glazing.visible = !out;
     // The room lights itself once: twice over, so that the light has gone from wall to wall.
     if (!this.lit) { this.lit = true; this.sky.visible = true; const eye = V(...EYE); echo(r, this.scene, eye, 1); this.seed.intensity = 0; echo(r, this.scene, eye, 1.45); this.sky.visible = false; this.stir = 2; }
     // Shadows are drawn again only while a door moves.

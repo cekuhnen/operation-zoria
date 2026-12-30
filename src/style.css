@@ -145,6 +145,11 @@ button.plain span { color: #8ff0c4; }
 .spot span { z-index: 2; } #to-europe { z-index: 1; }
 @media (max-width: 480px) { #to-europe span { left: 0; } }
 #lobby.walking .spot { visibility: hidden; }
+/* The coffee maker keeps its secret: no label and no frame for the mouse. With the keys the frame shows where you are, and a screen reader hears its name. */
+#to-window span { clip-path: inset(50%); } #to-window:hover { border-color: transparent; }
+/* At the window: the picture is free, and the line of help goes away by itself. */
+#lookout { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; } #lookout.held { cursor: grabbing; } #lookout button { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); }
+#lookout p { position: absolute; left: 0; right: 0; bottom: calc(3% + 5.6em); margin: 0; text-align: center; color: #fff0d6; text-shadow: 0 0 8px #14120e, 0 1px 2px #14120e; pointer-events: none; animation: told 7s forwards; } #lookout #lookout-head { bottom: calc(3% + 4.1em); } @keyframes told { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 #lobby-title { position: absolute; left: 0; right: 0; top: 4%; text-align: center; font-size: clamp(16px, 2.4vw, 34px); font-weight: normal; letter-spacing: 0.2em; text-indent: 0.2em; text-transform: uppercase; color: #fff0d6; text-shadow: 0 0 12px #14120e, 0 2px 0 #14120e; pointer-events: none; }
 #lobby-status { position: absolute; left: 0; right: 0; bottom: 11%; text-align: center; text-shadow: 0 0 6px #14120e; } #lobby-status:empty { display: none; }
 /* The pilot manual: the screen of the tablet in the ready room, laid exactly over its glass. Chapters on the left, the open page beside them. */
