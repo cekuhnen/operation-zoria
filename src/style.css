@@ -138,8 +138,8 @@ button.plain span { color: #8ff0c4; }
 .spot { position: absolute; padding: 0; background: none; border: 2px solid transparent; border-radius: 4px; color: #ffb84d; text-align: center; }
 .spot span { position: absolute; left: 50%; top: 0; transform: translate(-50%, -100%); padding: 3px 9px 4px; white-space: nowrap; background: #14211de6; border-bottom: 2px solid #ffb84d; }
 .spot b { display: block; font-size: 15px; line-height: 1.25; } .spot small { display: block; font-size: 12px; line-height: 1.25; color: #e9e4d4; }
-/* The room opens with one thing already chosen for the Enter key. Its name shows that; the frame waits for the mouse or the keys. */
-.spot:hover, .spot:focus-visible { background: none; outline: none; } .spot:hover, #lobby.keys .spot:focus-visible { border-color: #ffb84d; } .spot:hover span, .spot:focus-visible span, .spot.call span { background: #ffb84d; color: #10201c; } .spot:hover small, .spot:focus-visible small, .spot.call small { color: #10201c; }
+/* The room opens with one thing already chosen for the Enter key. All names look alike until the mouse or the keys point at one. */
+.spot:hover, .spot:focus-visible { background: none; outline: none; } .spot:hover, #lobby.keys .spot:focus-visible { border-color: #ffb84d; } .spot:hover span, #lobby.keys .spot:focus-visible span { background: #ffb84d; color: #10201c; } .spot:hover small, #lobby.keys .spot:focus-visible small { color: #10201c; }
 #to-help span, #to-manual span { top: 100%; transform: translate(-50%, 0); } /* Below the edge of the table */ #to-manual span { top: 175%; } #to-intro span { top: -9px; } #to-training span { left: auto; right: 0; transform: translate(0, -100%); }
 /* The door and all names lie above the wide frame of the simulator. */
 .spot span { z-index: 2; } #to-europe { z-index: 1; }

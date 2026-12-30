@@ -3,6 +3,9 @@ import { release } from './release';
 import { Outdoors } from './outdoors';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
+import { EXITS, OUT, TAXIWAY } from '../sim/parking';
+import { SHELTER, SHELTERS } from '../sim/shelter';
+import { FIELD } from '../sim/terrain';
 import { Gripen } from './gripen';
 import { BOX, KIT, gear, helmet } from './locker';
 import { solid } from './light';
@@ -222,21 +225,35 @@ const worn = (c: Pen, w: number, h: number) => {
   for (let k = 0; k < 130; k++) { const x = any(k + 4000) * w, y = any(k + 5000) * h, a = any(k + 6000) * 3.2, l = 10 + any(k + 7000) ** 2 * 90; c.strokeStyle = k % 3 ? '#a4a89648' : '#15181570'; c.lineWidth = 0.8 + any(k + 8000) * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
   c.save(); c.translate(w * 0.76, h * 0.967); c.rotate(-0.012); c.fillStyle = '#d8d2b8'; c.fillRect(-w * 0.075, -h * 0.019, w * 0.15, h * 0.038); c.fillStyle = '#6b644a40'; c.fillRect(-w * 0.075, h * 0.011, w * 0.15, h * 0.008); c.fillStyle = '#23282a'; c.font = `bold ${h * 0.028}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ALERT 07', 0, h * 0.002); c.restore();
 };
-/** What a squadron pins up: the form with your preferences in the middle, large, and round them a weather chart, the roster, orders, and a photograph. */
+/** What a squadron pins up: the taxi chart of the airfield in the middle, large, and round it a weather chart, the roster, orders, and a photograph. */
 const notes = (c: Pen, w: number, h: number) => {
   c.fillStyle = '#8f7450'; c.fillRect(0, 0, w, h); for (let k = 0; k < 9000; k++) { c.fillStyle = ['#6f5637', '#a88b62', '#7c623f', '#b59a72'][k % 4] + '70'; c.fillRect((k * 7919) % w, (k * 104729 + k * k * 31) % h, 1.5 + k % 3, 1.5 + k % 2); }
   const card = (x: number, y: number, a: number, b: number, turn: number, hue: string, draw: (W: number, H: number) => void, pins = ['#a8281c']) => { const W = a * w, H = b * h; c.save(); c.translate(x * w, y * h); c.rotate(turn); c.shadowColor = '#0009'; c.shadowBlur = 9; c.shadowOffsetX = 3; c.shadowOffsetY = 5; c.fillStyle = hue; c.fillRect(0, 0, W, H); c.shadowColor = 'transparent'; const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#ffffff18'); g.addColorStop(1, '#0000001c'); c.fillStyle = g; c.fillRect(0, 0, W, H); draw(W, H); pins.forEach((p, k) => { const X = W * (k + 1) / (pins.length + 1), Y = H * 0.025 + 5; c.fillStyle = '#0006'; c.beginPath(); c.arc(X + 3, Y + 4, 7, 0, 7); c.fill(); c.fillStyle = p; c.beginPath(); c.arc(X, Y, 7, 0, 7); c.fill(); c.fillStyle = '#fff9'; c.beginPath(); c.arc(X - 2, Y - 2, 2, 0, 7); c.fill(); }); c.restore(); };
   const write = (t: string, x: number, y: number, size: number, hue = '#23282a', align: CanvasTextAlign = 'left') => { c.fillStyle = hue; c.font = `bold ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(t, x, y); };
+  // The taxi chart of this airfield, from the places that are really there. North is up; it is drawn wider than it is, and the runway goes on past the top
   card(0.335, 0.05, 0.345, 0.88, -0.006, '#ece8da', (W, H) => {
-    c.fillStyle = '#23382e'; c.fillRect(0, H * 0.055, W, H * 0.085); write('PREFERENCES', W / 2, H * 0.099, H * 0.046, '#ece8da', 'center'); const u = W * 0.085;
-    // A form: what you want in the left column, two boxes to choose from, and a tick in blue ink
-    [['Cockpit', 0], ['Sharpness', 1], ['Shadows', 0], ['Head', 1], ['Eyes', 0], ['Stick', 0], ['Sound', 0], ['Backup', 1]].forEach(([t, on], i) => { const y = H * 0.185 + i * H * 0.091; write(t as string, W * 0.08, y + u * 0.54, W * 0.068); for (const n of [0, 1]) { const x = W * (0.66 + n * 0.17); c.strokeStyle = '#23282a'; c.lineWidth = 3; c.strokeRect(x, y, u, u); if (n === on) { c.strokeStyle = '#2b4470'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + u * 0.15, y + u * 0.45); c.lineTo(x + u * 0.42, y + u * 0.82); c.lineTo(x + u * 1.08, y - u * 0.12); c.stroke(); } } c.fillStyle = '#23282a40'; c.fillRect(W * 0.08, y + u * 1.3, W * 0.84, 2); }); c.fillStyle = '#6a6e6c'; print(c, W * 0.08, H * 0.955, W * 0.8, 1, 6);
+    const INK = '#23282a', PAVE = '#a9adaa', X = (x: number) => W * (0.2 + x * 0.00163), Y = (z: number) => H * (0.28 + z * 0.000455), top = H * 0.165, foot = H * 0.935;
+    const block = (x: number, z: number, a: number, b: number, hue: string) => { c.fillStyle = hue; c.fillRect(X(x - a), Y(z - b), X(x + a) - X(x - a), Y(z + b) - Y(z - b)); };
+    write('TAXI CHART', W * 0.07, H * 0.085, H * 0.042); write('NOT TO SCALE', W * 0.07, H * 0.124, H * 0.02, '#5d6462'); c.fillStyle = INK; c.fillRect(W * 0.07, H * 0.145, W * 0.86, 3);
+    c.save(); c.beginPath(); c.rect(W * 0.05, top, W * 0.9, foot - top); c.clip(); c.fillStyle = '#cfd6bf'; c.fillRect(W * 0.05, top, W * 0.9, foot - top);
+    // Taxiway with its lines to the runway, the apron, and the ground before each shelter
+    block(TAXIWAY, 500, 13, 700, PAVE); for (const z of EXITS) block(95, z, 75, 16, PAVE); block(290, 490, 120, 250, PAVE); for (const z of SHELTERS) block(205, z, 40, 13, PAVE);
+    block(0, 0, FIELD.halfWidth + 6, FIELD.halfLength, '#3d4344'); c.strokeStyle = '#f2efe4'; c.lineWidth = 3; c.setLineDash([16, 12]); c.beginPath(); c.moveTo(X(0), top); c.lineTo(X(0), Y(1270)); c.stroke(); c.setLineDash([]); write('36', X(0), Y(1325), H * 0.027, '#f2efe4', 'center');
+    // Hangars, tower and fuel, and the three shelters with their numbers
+    for (let k = 0; k < 4; k++) block(390, 320 + k * 120, 34, 38, '#4f5a5c'); block(300, 150, 16, 20, '#a8281c'); block(398, 170, 19, 14, '#4f5a5c');
+    write('TOWER', X(300), Y(85), H * 0.026, INK, 'center'); write('FUEL', X(398), Y(85), H * 0.026, INK, 'center'); write('HANGARS', X(278), Y(500), H * 0.026, INK, 'center');
+    SHELTERS.forEach((z, k) => { block(262, z, 24, 29, '#5c6b48'); write(`${k + 1}`, X(262), Y(z), H * 0.025, '#f2efe4', 'center'); }); write('SHELTERS', X(300), Y(SHELTERS[1]), H * 0.026);
+    // Somebody has marked the way out of shelter 3 in blue: along the taxiway to the bars, where you call the tower
+    c.strokeStyle = c.fillStyle = '#1f4f8a'; c.lineWidth = 5; c.lineJoin = 'round'; c.beginPath(); for (const [x, z] of [[232, SHELTER.z], [TAXIWAY, SHELTER.z], [TAXIWAY, OUT.line], [OUT.hold + 16, OUT.line]]) c.lineTo(X(x), Y(z)); c.stroke(); c.beginPath(); c.moveTo(X(OUT.hold + 6), Y(OUT.line)); c.lineTo(X(OUT.hold + 26), Y(OUT.line) - 10); c.lineTo(X(OUT.hold + 26), Y(OUT.line) + 10); c.fill();
+    c.fillStyle = '#a8281c'; c.fillRect(X(OUT.hold) - 5, Y(OUT.line - 24), 5, Y(48) - Y(0)); write('HOLD, CALL TOWER', X(OUT.hold - 14), Y(OUT.line + 62), H * 0.026, '#a8281c');
+    c.fillStyle = INK; c.beginPath(); c.moveTo(W * 0.1, H * 0.185); c.lineTo(W * 0.125, H * 0.235); c.lineTo(W * 0.1, H * 0.224); c.lineTo(W * 0.075, H * 0.235); c.fill(); write('N', W * 0.1, H * 0.255, H * 0.026, INK, 'center');
+    c.restore(); c.strokeStyle = INK; c.lineWidth = 2; c.strokeRect(W * 0.05, top, W * 0.9, foot - top);
   }, ['#27364a', '#27364a']);
   // Weather: pressure lines over the coast of Norway
   card(0.035, 0.06, 0.265, 0.4, 0.012, '#e4e6df', (W, H) => {
     c.save(); c.beginPath(); c.rect(W * 0.05, H * 0.12, W * 0.9, H * 0.8); c.clip(); c.fillStyle = '#c7d6da'; c.fillRect(0, 0, W, H); c.fillStyle = '#d6d2b8'; c.strokeStyle = '#5d665f'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(W, H * 0.05); for (const [x, y] of [[0.86, 0.12], [0.74, 0.2], [0.66, 0.31], [0.52, 0.42], [0.46, 0.55], [0.38, 0.62], [0.36, 0.74], [0.43, 0.82], [0.5, 0.78], [0.55, 0.88], [0.62, 0.84], [0.63, 0.68], [0.7, 0.56], [0.8, 0.44], [0.82, 0.54], [0.74, 0.66], [0.78, 0.76], [1, 0.72]]) c.lineTo(x * W, y * H); c.fill(); c.stroke();
     c.strokeStyle = '#34506b'; c.lineWidth = 1.6; for (let k = 0; k < 9; k++) { c.beginPath(); c.ellipse(W * 0.2, H * 0.36, W * (0.07 + k * 0.085), H * (0.06 + k * 0.08), 0.5 + k * 0.05, 0, 7); c.stroke(); } write('L', W * 0.2, H * 0.36, H * 0.11, '#a8281c', 'center'); write('H', W * 0.85, H * 0.8, H * 0.11, '#1f4f8a', 'center');
-    c.strokeStyle = c.fillStyle = '#1f4f8a'; c.lineWidth = 3; c.beginPath(); c.arc(W * 0.02, H * 0.72, W * 0.46, -0.95, 0.15); c.stroke(); for (let k = 0; k < 6; k++) { const a = -0.88 + k * 0.18; c.beginPath(); c.arc(W * 0.02 + Math.cos(a) * W * 0.47, H * 0.72 + Math.sin(a) * W * 0.47, W * 0.022, 0, 7); c.fill(); } c.restore(); write('WEATHER 1200Z', W * 0.05, H * 0.07, H * 0.055);
+    c.strokeStyle = c.fillStyle = '#1f4f8a'; c.lineWidth = 3; c.beginPath(); c.arc(W * 0.02, H * 0.72, W * 0.46, -0.95, 0.15); c.stroke(); for (let k = 0; k < 6; k++) { const a = -0.88 + k * 0.18; c.beginPath(); c.arc(W * 0.02 + Math.cos(a) * W * 0.47, H * 0.72 + Math.sin(a) * W * 0.47, W * 0.022, 0, 7); c.fill(); } c.restore(); write('WEATHER 12Z', W * 0.05, H * 0.07, H * 0.055);
   });
   // The roster of the week
   card(0.045, 0.51, 0.26, 0.42, -0.018, '#ebe7da', (W, H) => {
@@ -304,8 +321,7 @@ export class ReadyRoom {
   dispose() { release(this.scene, this.yard); }
   constructor() {
     this.sim.position.set(SIM.x, 0, SIM.z); this.sim.rotation.y = SIM.turn; this.tube.m.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.012);
-    const sign = sheet(0.98, 0.13, 1024, true, (c, w, h) => { c.fillStyle = '#5a2c12'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffb84d'; c.fillRect(8, 8, w - 16, h - 16); c.fillStyle = '#3a1c0c'; c.font = `bold ${h * 0.66}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FLIGHT SIMULATOR', w / 2, h * 0.54); }); sign.m.position.set(0, TUBE.high + 0.145, TUBE.z - 0.045);
-    this.halo.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.5); this.sim.add(trainer(), this.tube.m, sign.m, this.halo);
+    this.halo.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.5); this.sim.add(trainer(), this.tube.m, this.halo);
     this.set.m.position.set(SET.x, SET.y, SET.z + 0.0005);
     const board = sheet(1.05, 0.77, 1400, false, notes); board.m.position.set(-2.75, 1.7, WALL + 0.046); const badge = sheet(0.46, 0.46, 512, false, crest); (badge.m as THREE.Mesh).geometry = new THREE.CircleGeometry(0.2, 64); badge.m.position.set(-2.75, 2.5, WALL + 0.012);
     // Two clocks, and the lamps that show how soon the jets must be in the air
@@ -336,7 +352,7 @@ export class ReadyRoom {
     this.sim.updateMatrixWorld(true); stand.updateMatrixWorld(true);
     this.walls = [-4.62, 5.15].flatMap(x => [0.12, 2.98].map(y => V(x, y, WALL)));
     const box = ([a, b]: [P, P]) => [a[0], b[0]].flatMap(x => [a[1], b[1]].flatMap(y => [a[2], b[2]].map(z => V(x, y, z)))), inTablet = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.tablet.matrixWorld)), inSim = (a: P, b: P) => box([a, b]).map(p => p.applyMatrix4(this.sim.matrixWorld));
-    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), manual: inTablet([-TABLET.wide / 2, 0, -TABLET.thick], [TABLET.wide / 2, TABLET.high, 0.004]), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.23, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
+    this.corners = { pilots: box(BOXES.pilots), europe: box(BOXES.europe), film: box(BOXES.film), help: box(BOXES.help), manual: inTablet([-TABLET.wide / 2, 0, -TABLET.thick], [TABLET.wide / 2, TABLET.high, 0.004]), school: [...inSim([-0.66, TUBE.low, TUBE.z - 0.05], [0.66, TUBE.high + 0.08, TUBE.z]), ...inSim([-0.47, 0.05, CUT], [0.47, 1, CUT])] };
   }
   /** The glass of the simulator: its four corners. */
   private glass() { const { wide, low, high, z } = TUBE; return [-1, 1].flatMap(s => [low, high].map(y => V(s * wide / 2, y, z + 0.012).applyMatrix4(this.sim.matrixWorld))); }
