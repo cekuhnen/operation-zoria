@@ -52,6 +52,11 @@ the gear below about 270 knots, add lift and a little drag, and lower the stall 
 The landing gear takes 6 seconds each way: the doors open, the legs swing, and in the body the doors shut over them. Its drag grows as it comes
 out. Touching down before it is locked is a crash.
 
+**Flags.** Every jet of ours carries the small flag of its country, and no unit markings. Your Gripens are Ukrainian over Ukraine and
+Swedish everywhere else, because Norway, Finland and Latvia fly none; the jets in the rooms follow the map too. The other
+groups keep their own flag wherever they fly: Falk Norwegian, Haukka Finnish, Korp Swedish, Yavir and Kalyna Ukrainian. The flight suit in
+the locker always has the Ukrainian and the Swedish flag, for the two homes of this game. Rules in `src/sim/nation.ts`, drawn by `src/render/flags.ts`.
+
 **Other aircraft (stage 3 on).** Friendly: F-16, MiG-29, Mirage 2000 in Ukraine; F-35 and
 F/A-18 in the north. Enemy: Su-35S, Su-34, long-range bombers and patrol aircraft,
 attack drones, cruise missiles, mobile air defences. "Accurate" means shape and

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Outdoors } from './outdoors';
 import { develop, echo } from './film';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { BOX, KIT, gear, helmet } from './locker';
 import { solid } from './light';
@@ -311,7 +312,7 @@ export class ReadyRoom {
   screen(free: Free) { const c = this.camera.clone(); look(c, this.framing('school', free)); c.updateMatrixWorld(); return this.rect(this.glass(), c); }
 
   draw(r: THREE.WebGLRenderer, dt: number, free: Free) {
-    this.time += dt; this.walk = Math.min(1, this.walk + dt / 0.6);
+    this.time += dt; this.walk = Math.min(1, this.walk + dt / 0.6); this.jet.wear(home());
     const goal = this.framing(this.at, free), t = ease(this.walk), a = this.from, mix = (p: number, q: number) => p + (q - p) * t;
     const f = this.seen = a && t < 1 ? { at: a.at.clone().lerp(goal.at, t), to: a.to.clone().lerp(goal.to, t), k: mix(a.k, goal.k), x: mix(a.x, goal.x), y: mix(a.y, goal.y) } : goal;
     look(this.camera, f, this.still || this.at === 'school' ? 0 : this.time);

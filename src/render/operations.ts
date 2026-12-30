@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLACES, type Place } from '../screens/europe';
 import type { Table } from '../screens/map';
+import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { develop, settle } from './film';
 import { solid } from './light';
@@ -176,7 +177,7 @@ export class OperationsRoom {
   }
   /** Draw the map or the table. `free` is what the paper beside it leaves uncovered. */
   draw(r: THREE.WebGLRenderer, dt: number, at: 'map' | 'table', free: Free, sizes: { w: number; h: number }[]) {
-    this.time += dt; this.tick();
+    this.time += dt; this.tick(); for (const j of this.jets) j.model.wear(home());
     const goal = +(at === 'table'); this.walk = this.still ? goal : this.walk + Math.sign(goal - this.walk) * Math.min(Math.abs(goal - this.walk), dt / 0.7);
     const t = this.walk * this.walk * (3 - 2 * this.walk), a = frame(new THREE.Vector3(0.9, MAP - 0.1, 5.6), new THREE.Vector3(0.12, MAP - 0.08, WALL), this.stays, free, 0.9, 0.84), b = this.table.view({ ...free, top: 0.17, bottom: 1 }), mix = (p: number, q: number) => p + (q - p) * t;
     // Fit the signs as they will be when the camera has arrived.

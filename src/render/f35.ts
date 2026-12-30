@@ -1,18 +1,23 @@
 import * as THREE from 'three';
+import { type Nation, host } from '../sim/nation';
+import { flag } from './flags';
 import { type P, Shape, camouflage } from './shape';
 
 const SKIN = 0x6e767c, PATCH = 0x646c72, UNDER = 0x767e84, EDGE = 0x838b90, DARK = 0x15181c, METAL = 0x4b4a48, GLASS = 0x6b5a34, SEAM = 0x5b6369;
 
 /**
  * F-35A, modelled by hand from published dimensions: 15.7 m long, 10.7 m span, 4.4 m high on its wheels, tailplanes 6.9 m across.
- * One engine, two fins that lean outwards, weapons inside. Sweep and body shape are estimated by eye. No unit markings.
+ * One engine, two fins that lean outwards, weapons inside. Sweep and body shape are estimated by eye. A small Norwegian or Finnish flag on the outside of each fin, no unit markings.
  */
 export class F35 {
   readonly group = new THREE.Group();
   private body = new THREE.Group();
+  private flags: Record<'norway' | 'finland', THREE.Object3D>;
+  /** Paint a nation's flag on the fins. */
+  wear(nation: Nation) { this.flags.norway.visible = nation === 'norway'; this.flags.finland.visible = nation === 'finland'; }
 
   constructor() {
-    const b = new Shape(), top = camouflage([SKIN, PATCH, SKIN], 3.2);
+    const b = new Shape(), norway = new Shape(), finland = new Shape(), top = camouflage([SKIN, PATCH, SKIN], 3.2);
     // Nose with a sharp edge running round it, wide shoulders behind the cockpit, one round engine at the back
     const hull = b.skin([[-7.85, 0.02, -0.18, -0.24, 2], [-7.1, 0.32, 0.08, -0.44, 1.7], [-6, 0.62, 0.36, -0.62, 1.7], [-4.6, 0.95, 0.6, -0.82, 1.9], [-3, 1.25, 0.8, -0.98, 2.3], [-0.5, 1.45, 0.86, -1.06, 2.8], [2.6, 1.35, 0.76, -1.02, 2.7], [4.8, 0.95, 0.6, -0.86, 2.3], [6.2, 0.68, 0.48, -0.74, 2]], [top, UNDER], { sides: 32, steps: 5, back: false });
     for (const z of [-6.5, -4.7, -2.2, 0.4, 3, 4.9]) b.patch(hull, z, z + 0.04, 0, 1, EDGE, { nv: 32 });
@@ -47,6 +52,7 @@ export class F35 {
       for (const f of [tail.top, tail.bottom]) b.patch(f, 0, 0.06, 0, 1, EDGE, { nv: 4 });
       const fin = b.foil([p(1.15, 0.3, 2.75), p(1.15, 0.3, 5.75)], [p(2.1, 2.55, 5.05), p(2.1, 2.55, 6.4)], [0.12, 0.045], top, { up: [s * 0.92, -0.39, 0], chord: 10, span: 6 });
       for (const f of [fin.top, fin.bottom]) { b.patch(f, 0, 0.05, 0, 1, EDGE, { nv: 6 }); b.patch(f, 0.7, 0.71, 0.08, 0.92, SEAM, { nv: 5 }); }
+      flag(norway, fin.top, 'norway', 4.45, 1.2, 0.42); flag(finland, fin.top, 'finland', 4.45, 1.2, 0.42);
     }
     // One large nozzle with a toothed edge
     b.lathe('z', [0, -0.13, 0], [[6.0, 0.66], [6.5, 0.63, METAL], [7.15, 0.52]], 0x6b6862, 30);
@@ -54,7 +60,8 @@ export class F35 {
     for (let k = 0; k < 15; k++) { const q = (t: number, r: number, z: number): P => { const a = (k + t) / 15 * Math.PI * 2; return [Math.cos(a) * r, -0.13 + Math.sin(a) * r, z]; }; b.tri(q(0, 0.52, 7.14), q(1, 0.52, 7.14), q(0.5, 0.48, 7.32), METAL); }
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
-    this.body.add(b.mesh(), pane);
+    this.flags = { norway: norway.mesh(), finland: finland.mesh() }; this.wear(host());
+    this.body.add(b.mesh(), this.flags.norway, this.flags.finland, pane);
     this.group.add(this.body);
   }
   size() { return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }

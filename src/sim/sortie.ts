@@ -64,7 +64,7 @@ export type Bidding = Order | 'search' | 'ask' | 'helos' | 'korp' | 'whom';
 /** One line of the menu. `note` says what it means now, or why it cannot be given. */
 export interface Choice { key: number; order: Bidding; text: string; note: string; can: boolean; /** Two is doing it. */ now: boolean }
 export interface OrderList { title: string; state: string; choices: Choice[]; /** What the key gives when pressed again. */ usual: Bidding }
-export interface Path { /** What it was, where the mission alone does not say. */ craft?: Friend['squad']['kind']; who: 'you' | 'wing' | 'bomber' | 'fighter' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'ship' | 'sub' | 'boat' | 'convoy' | 'vehicle' | 'friend'; points: Point[] }
+export interface Path { /** What it was, where the mission alone does not say. */ craft?: Friend['squad']['kind']; /** And whose. */ nation?: Friend['squad']['nation']; who: 'you' | 'wing' | 'bomber' | 'fighter' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'ship' | 'sub' | 'boat' | 'convoy' | 'vehicle' | 'friend'; points: Point[] }
 export interface Report {
   success: boolean; headline: string; score: number; grade: string;
   lines: { text: string; points: number }[]; facts: [string, string][]; events: LogEntry[]; paths: Path[]; duration: number;
@@ -122,7 +122,7 @@ export class Sortie {
       for (const w of this.wings) if (!w.remote) w.load(this.mission.carries);
     }
     this.mission.radar.overcast = (task.sky ?? usualSky(task)) === 'cloud';
-    this.paths = [{ who: 'you', points: [] }, ...this.targets().map(t => ({ who: t.who, points: [], ...(t.craft ? { craft: t.craft } : {}) }))];
+    this.paths = [{ who: 'you', points: [] }, ...this.targets().map(t => ({ who: t.who, points: [], ...(t.craft ? { craft: t.craft, nation: t.nation } : {}) }))];
   }
 
   /** Before you roll: your wingmen stand beside you on every mission, and you take off together. */
@@ -141,10 +141,10 @@ export class Sortie {
   /** What to know about the fuel now, if anything. */
   fuelNote(s: Flight) { return this.tanks.note(s); }
 
-  private targets(): { who: Path['who']; pos: Vec3; gone: boolean; craft?: Path['craft'] }[] {
+  private targets(): { who: Path['who']; pos: Vec3; gone: boolean; craft?: Path['craft']; nation?: Path['nation'] }[] {
     return [...this.enemies(), ...this.wings.map(w => ({ who: 'wing' as const, pos: w.pos, gone: w.down }))];
   }
-  private enemies(): { who: Path['who']; pos: Vec3; gone: boolean; craft?: Path['craft'] }[] {
+  private enemies(): { who: Path['who']; pos: Vec3; gone: boolean; craft?: Path['craft']; nation?: Path['nation'] }[] {
     const m = this.mission;
     // Ground targets do not move, so they need no track.
     if (m instanceof Strike) return m.sea ? m.sites.map(t => ({ who: 'ship', pos: t.pos, gone: t.gone })) : [];
@@ -165,7 +165,7 @@ export class Sortie {
     // The cruise missiles have a place from the start, and a track only once they fly.
     if (m instanceof BearHunt) return [{ who: 'bomber', pos: m.bear.pos, gone: !!m.bear.gone }, ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone })), ...Array.from({ length: BEAR.cruise.count }, (_, i) => ({ who: 'cruise' as const, pos: m.cruise[i]?.pos ?? m.bear.pos, gone: !m.cruise[i] || !!m.cruise[i].gone }))];
     // What the bombers launch has a place from the start, and a track only once it flies.
-    if (m instanceof Heavies) return [...m.covers.flatMap(g => g.jets).map(j => ({ who: 'friend' as const, pos: j.pos, gone: !j.flying, craft: j.squad.kind })), ...m.bears.map(b => ({ who: 'bomber' as const, pos: b.pos, gone: !!b.gone })), ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone })), ...Array.from({ length: m.most }, (_, i) => { const f = m.flyers[i]; return { who: f?.what ?? 'cruise' as const, pos: f?.pos ?? m.bears[0].pos, gone: !f || !!f.gone || !m.inbound.includes(f) }; })];
+    if (m instanceof Heavies) return [...m.covers.flatMap(g => g.jets).map(j => ({ who: 'friend' as const, pos: j.pos, gone: !j.flying, craft: j.squad.kind, nation: j.squad.nation })), ...m.bears.map(b => ({ who: 'bomber' as const, pos: b.pos, gone: !!b.gone })), ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone })), ...Array.from({ length: m.most }, (_, i) => { const f = m.flyers[i]; return { who: f?.what ?? 'cruise' as const, pos: f?.pos ?? m.bears[0].pos, gone: !f || !!f.gone || !m.inbound.includes(f) }; })];
     if (m instanceof GlideHunt) return [...m.covers.flatMap(g => g.jets).map(j => ({ who: 'friend' as const, pos: j.pos, gone: !j.flying })), ...m.bombers.map(b => ({ who: 'bomber' as const, pos: b.pos, gone: !!b.gone })), ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone }))];
     if (m instanceof Duel) return m.fighters.map(b => ({ who: 'fighter', pos: b.pos, gone: !!b.gone }));
     if (m instanceof Rooks) return m.rooks.map(b => ({ who: b.ours ? 'friend' as const : 'bomber' as const, pos: b.pos, gone: !!b.gone }));

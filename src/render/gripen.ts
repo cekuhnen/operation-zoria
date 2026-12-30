@@ -8,6 +8,8 @@ import { storeMesh } from './stores';
 import { Hinged, type Pair, both } from './hinged';
 import { type Hole, type P, type Paint, type Row, Shape, type Surface, placed } from './shape';
 import { curve } from './shape';
+import { type Nation, home } from '../sim/nation';
+import { flag } from './flags';
 import { NEUTRAL, type Surfaces, gearStages, moveSurfaces } from './surfaces';
 
 const UPPER = 0x87929b, LOWER = 0xa4adb3, PANEL = 0x5b646c, DARK = 0x15181c, METAL = 0x4b4e55, GLASS = 0x2d4a5c;
@@ -82,7 +84,9 @@ function gunBay(q: Shape, hull: Surface) {
  */
 export class Gripen {
   readonly group = new THREE.Group();
-  readonly flash: THREE.Object3D;
+  private flags: Record<'ukraine' | 'sweden', THREE.Object3D>;
+  /** Paint a nation's colours on the fin. */
+  wear(nation: Nation) { this.flags.ukraine.visible = nation === 'ukraine'; this.flags.sweden.visible = nation === 'sweden'; }
   /** Moving parts, hinged where the real ones are. */
   readonly parts: { canard: Pair; inner: Pair; outer: Pair; slatIn: Pair; slatOut: Pair; brake: Pair; rudder: Hinged };
   private pistons: { group: THREE.Group; bar: THREE.Mesh; end: THREE.Vector3; panel: THREE.Mesh }[] = [];
@@ -122,7 +126,7 @@ export class Gripen {
   readonly nozzle = new Nozzle(ENGINE);
 
   constructor() {
-    const b = new Shape(), flash = new Shape();
+    const b = new Shape(), flash = new Shape(), cross = new Shape();
     const upper: Paint = p => p[2] < -6.8 ? RADOME : UPPER, lower: Paint = p => p[2] < -6.8 ? RADOME : LOWER;
     // Fuselage: z, half width, top, bottom, squareness
     const hull = b.skin([[-8.6, 0.015, -0.435, -0.465, 2], [-7.75, 0.045, -0.39, -0.49, 2], [-7.6, 0.09, -0.34, -0.53, 2], [-6.8, 0.34, -0.12, -0.8, 2], [-5.7, 0.5, 0.12, -1.0, 2.2],
@@ -219,7 +223,8 @@ export class Gripen {
       for (const v of [0.22, 0.52, 0.8]) b.patch(f, 0, 1, v, v + 0.014, JOINT, { nu: 10 });
       b.patch(f, 0.6, 0.612, 0.08, 1, JOINT, { nv: 6 }); b.frame(f, 0.66, 0.88, 0.28, 0.46, 0.012, 0.014, JOINT);
       b.patch(f, 0.3, 0.7, 0.86, 0.9, STRIP, { nu: 3 });
-      // Ukrainian colours on both sides of the fin, shown only when flying there
+      // Ukrainian or Swedish colours on both sides of the fin
+      flag(cross, f, 'sweden', 3.62, 1.2, 0.42);
       flash.patch(f, 0.18, 0.72, 0.67, 0.76, BLUE, { nu: 5, lift: 0.02 }); flash.patch(f, 0.18, 0.72, 0.58, 0.67, YELLOW, { nu: 5, lift: 0.02 });
     }
     b.skin([[3.75, 0.01, 2.0, 1.97], [3.95, 0.055, 2.08, 1.92], [4.8, 0.07, 2.1, 1.92], [5.35, 0.055, 2.08, 1.94], [5.45, 0.02, 2.03, 1.98]], PANEL, { sides: 14, steps: 3 });
@@ -228,8 +233,8 @@ export class Gripen {
     b.drum('x', [0, 2.0, 5.42], -0.03, 0.03, 0.03, WHITE, 8);
     this.canopy();
     this.group.add(b.mesh(), this.well, this.glass);
-    this.flash = flash.mesh();
-    this.group.add(this.flash, this.pod);
+    this.flags = { ukraine: flash.mesh(), sweden: cross.mesh() }; this.wear(home());
+    this.group.add(this.flags.ukraine, this.flags.sweden, this.pod);
 
     this.parts = {
       canard: both([0.95, 0.06, -1.85], [2.15, 0.16, -1.85], (q, p) => {

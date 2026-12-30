@@ -1,3 +1,4 @@
+import type { Nation } from './nation';
 import { type Bandit, banditAttitude, climbNeeded } from './bandit';
 import { Airframe, F16, F35, GRIPEN, MIG29, type Part, type Plan, twinTop } from './airframe';
 import { falcon, fulcrum, gripenWith, laden, lightning } from './burden';
@@ -30,6 +31,7 @@ export const PAIR = {
 
 /** Everything that makes one group of allies different from another: who they are, what they fly, and what they say. */
 export interface Squad {
+  nation: Nation;
   key: 'falk' | 'yavir' | 'kalyna' | 'haukka' | 'korp'; voice: Voice; name: string; kind: 'f35' | 'mig29' | 'f16' | 'gripen'; plan: Plan;
   /** Weapons under each jet, kilograms of fuel, and what both do to it. */ load: number; fuel: number; weigh(weapons: number, fuel: number): Heft;
   /** Metres above the ground at the target. It follows from the job: low for those whom radars see from far away or who come as a surprise, high for fighters on patrol and for the F-35s, whom radars hardly see. */ height: number;
@@ -37,17 +39,20 @@ export interface Squad {
   /** When they go in, with you and without you. */ together: string; alone: string;
 }
 /** Two Norwegian F-35s. They carry their radar hunters inside, and a radar sees one from far only while its doors are open. */
-export const FALK: Squad = { key: 'falk', voice: 'FALK', name: 'Falk', kind: 'f35', plan: F35, load: 2, fuel: 6000, weigh: lightning, height: 5200, hidden: 7500, open: 12000, together: 'We see you. Going in. Stay behind us until we call the corridor open', alone: 'We cannot wait any longer. Going in now' };
+export const FALK: Squad = { key: 'falk', nation: 'norway', voice: 'FALK', name: 'Falk', kind: 'f35', plan: F35, load: 2, fuel: 6000, weigh: lightning, height: 5200, hidden: 7500, open: 12000, together: 'We see you. Going in. Stay behind us until we call the corridor open', alone: 'We cannot wait any longer. Going in now' };
 /** Two Ukrainian MiG-29s from a field further south. Every radar sees them from far away. */
-export const YAVIR: Squad = { key: 'yavir', voice: 'YAVIR', name: 'Yavir', kind: 'mig29', plan: MIG29, load: 2, fuel: 3000, weigh: fulcrum, height: 2600, hidden: 14000, open: 14000, together: 'We see you. We take the radars, you take the airfield. Stay low until they are down', alone: 'We cannot wait any longer. Going for the radars now' };
+export const YAVIR: Squad = { key: 'yavir', nation: 'ukraine', voice: 'YAVIR', name: 'Yavir', kind: 'mig29', plan: MIG29, load: 2, fuel: 3000, weigh: fulcrum, height: 2600, hidden: 14000, open: 14000, together: 'We see you. We take the radars, you take the airfield. Stay low until they are down', alone: 'We cannot wait any longer. Going for the radars now' };
 /** Two Ukrainian F-16s with long-range missiles, for the fighters. */
-export const KALYNA: Squad = { key: 'kalyna', voice: 'KALYNA', name: 'Kalyna', kind: 'f16', plan: F16, load: 2, fuel: 3000, weigh: falcon, height: 6500, hidden: 14000, open: 14000, together: 'We see you. We take their fighters, the bombers are yours', alone: 'We cannot wait any longer. Going for their fighters' };
+export const KALYNA: Squad = { key: 'kalyna', nation: 'ukraine', voice: 'KALYNA', name: 'Kalyna', kind: 'f16', plan: F16, load: 2, fuel: 3000, weigh: falcon, height: 6500, hidden: 14000, open: 14000, together: 'We see you. We take their fighters, the bombers are yours', alone: 'We cannot wait any longer. Going for their fighters' };
 
 /** Two Finnish F-35s with long-range missiles, for the fighters. */
-export const HAUKKA: Squad = { ...FALK, key: 'haukka', voice: 'HAUKKA', name: 'Haukka', height: 6500, together: 'We see you. We take their fighters, the bombers are yours', alone: 'We cannot wait any longer. Going for their fighters' };
+export const HAUKKA: Squad = { ...FALK, key: 'haukka', nation: 'finland', voice: 'HAUKKA', name: 'Haukka', height: 6500, together: 'We see you. We take their fighters, the bombers are yours', alone: 'We cannot wait any longer. Going for their fighters' };
 
 /** Two Swedish Gripens from a field beyond the mountains, with a radar hunter and two guided bombs each. */
-export const KORP: Squad = { key: 'korp', voice: 'KORP', name: 'Korp', kind: 'gripen', plan: GRIPEN, load: 3, fuel: 2300, weigh: (n, fuel) => gripenWith(n, 'gbu', fuel), height: 2700, hidden: 11000, open: 13000, together: 'We see you. We take the other site. When you go in, we go in', alone: 'We cannot wait any longer. Going to our site' };
+export const KORP: Squad = { key: 'korp', nation: 'sweden', voice: 'KORP', name: 'Korp', kind: 'gripen', plan: GRIPEN, load: 3, fuel: 2300, weigh: (n, fuel) => gripenWith(n, 'gbu', fuel), height: 2700, hidden: 11000, open: 13000, together: 'We see you. We take the other site. When you go in, we go in', alone: 'We cannot wait any longer. Going to our site' };
+
+/** Whose jet this is, from its key in the picture, also once it is a wreck. Nothing for one that belongs to no group. */
+export const nationOf = (key: string) => [FALK, YAVIR, KALYNA, HAUKKA, KORP].find(q => key.replace(/\d+$/, '') === q.key)?.nation;
 
 /** One jet of an allied group. It breaks part by part, like every other jet. */
 export class Friend implements Fighter {

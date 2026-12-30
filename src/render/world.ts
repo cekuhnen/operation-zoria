@@ -13,6 +13,7 @@ import { type Runner, Wakes } from './wakes';
 import { Su24 } from './su24';
 import { Mig31, longMissile } from './mig31';
 import { Su35 } from './su35';
+import { type Nation, home, host } from '../sim/nation';
 import { F35 } from './f35';
 import { Su25 } from './su25';
 import { MockSu34, Su34 } from './su34';
@@ -58,14 +59,14 @@ import { buildAirfield, burnJets, buildStation } from './base';
 export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby';
 const NONE: readonly never[] = [];
 export type Kind = 'tu95' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'pallet' | 'gripen' | 'f35' | 'su34' | 'mocksu34' | 'su25' | 'redsu25' | 'mig29' | 'redmig29' | 'f16' | 'fuelstore' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'missile' | 'long' | 'launcher' | 'radar' | 'gun' | 'depot' | 'truck' | Rolling | Earthwork | Crossing | 'canopy' | 'tank' | 'apc' | 'cargo' | 'sam' | 'mast' | 'flak' | 'pickup' | 'gunship' | 'hind' | 'tower' | 'dugtank' | 'dugapc' | 'landing' | 'warship' | 'submarine' | 'boat' | 'missileboat' | 'freighter' | 'ferry' | 'trawler' | 'tanker' | 'silent' | 'buoy' | 'charge' | 'helo' | 'chute' | Exclude<Store, 'ir'>;
-export interface Plane { key: string; kind: Kind; pos: Vec3; att: Quat; /** Where a Gripen's landing gear is, from 0 (in) to 1 (out). */ gear?: number; stick?: Stick; burning?: boolean; /** How hard a Gripen's engine works, from 0 (idle) to 1. Without it the engine is off. */ power?: number; dead?: boolean; /** Flies without lights. */ unlit?: boolean; /** Not moving, so it leaves no wake. */ still?: boolean; /** What has been hit, for aircraft that show it. */ frame?: Airframe; /** Its missiles are gone. */ empty?: boolean; /** Its wheels are down. */ wheels?: boolean; /** Long-range missiles still under a MiG-31. */ left?: number; /** A building that has fallen down altogether. */ down?: boolean; stores?: Loadout }
+export interface Plane { key: string; kind: Kind; /** Whose flag a Gripen or an F-35 carries. Without it, the usual one here. */ nation?: Nation; pos: Vec3; att: Quat; /** Where a Gripen's landing gear is, from 0 (in) to 1 (out). */ gear?: number; stick?: Stick; burning?: boolean; /** How hard a Gripen's engine works, from 0 (idle) to 1. Without it the engine is off. */ power?: number; dead?: boolean; /** Flies without lights. */ unlit?: boolean; /** Not moving, so it leaves no wake. */ still?: boolean; /** What has been hit, for aircraft that show it. */ frame?: Airframe; /** Its missiles are gone. */ empty?: boolean; /** Its wheels are down. */ wheels?: boolean; /** Long-range missiles still under a MiG-31. */ left?: number; /** A building that has fallen down altogether. */ down?: boolean; stores?: Loadout }
 export interface Scene { planes: Plane[]; /** What the tactical view shows together with the jet. */ duel?: Vec3 | null; effects: Effects | null; /** What the air shows of hard turns. */ vapour?: Shown; stores: Loadout; vel: Vec3; /** Slide the picture sideways to make room for a panel, in stage pixels. */ shift?: number; /** What the pilot's head follows in the 'track' view. */ look?: Vec3 | null; /** Ground that the target camera looks at. */ spot?: Vec3 | null;
   /** The 3D cockpit is in use: the head turns smoothly in it, or at once for those who want less motion. */ seat?: 'smooth' | 'still' | null;
   /** Pictures for the cockpit's own glass, drawn just before the world itself is. */ glass?: () => void;
   /** A film camera for the 'chase' view instead of the one behind the jet. */ film?: { eye: Vec3; look: Vec3; fov: number; /** From the seat: the way the head points, in the jet's own axes. */ head?: Quat; /** Light of your own flame on the ground. */ flare?: number; /** Falling snow. */ snow?: boolean } }
 /** What the target camera shows: where on the 1920x1080 stage, which place, and how wide an angle. */
 export interface Zoom { x: number; y: number; w: number; h: number; at: Vec3; wide: number }
-interface Model { group: THREE.Object3D; update?: (time: number, dead?: boolean, still?: boolean, empty?: boolean, wheels?: boolean, left?: number, down?: boolean) => void; /** Shows damage. */ hurt?: (f?: Airframe) => void; /** What has just come off it. */ shed?: Shed[]; /** A MiG-31 steers with its tail alone. */ heavy?: Mig31; steer?: Su35['steer']; /** Another Gripen moves its own way. */ jet?: Gripen }
+interface Model { group: THREE.Object3D; update?: (time: number, dead?: boolean, still?: boolean, empty?: boolean, wheels?: boolean, left?: number, down?: boolean) => void; /** Shows damage. */ hurt?: (f?: Airframe) => void; /** What has just come off it. */ shed?: Shed[]; /** A MiG-31 steers with its tail alone. */ heavy?: Mig31; steer?: Su35['steer']; /** Another Gripen moves its own way. */ jet?: Gripen; /** An F-35 carries the flag of its country. */ wear?: F35['wear'] }
 const SHOTS: Exclude<Store, 'ir'>[] = ['rdr', 'ag', 'arm', 'gbu', 'sdb', 'mk', 'asm', 'ffar'];
 export const MODELS: Record<Kind, () => Model> = {
   tu95: () => new Tu95(), su35: () => new Su35(), f35: () => new F35(), su34: () => new Su34(), mocksu34: () => new MockSu34(), su25: () => new Su25(), redsu25: () => new Su25(true), mig29: () => new Mig29(), redmig29: () => new Mig29(true), f16: () => new F16(), fuelstore: () => new FuelStore(), tower: () => new Watchtower(), mig31: () => { const m = new Mig31(); return { group: m.group, update: (t, dead, still, empty, wheels, left) => m.update(t, dead, still, empty, wheels, left), heavy: m }; }, su24: () => new Su24(), tp84: () => new Tp84(), pallet: () => new Pallet(), gripen: () => { const jet = new Gripen(); jet.update(0, false, 0); return { group: jet.group, jet }; }, drone: () => new DroneModel(), decoy: () => new DroneModel('decoy'), jet: () => new DroneModel('jet'), cruise: () => new CruiseModel(), missile: () => ({ group: missileMesh() }), long: () => ({ group: longMissile() }),
@@ -161,8 +162,7 @@ export class World {
     this.lit = this.shown = '';
     this.shadows();
     this.warm();
-    for (const m of this.models.gripen) m.jet!.flash.visible = !!region.war;
-    this.jet.flash.visible = !!region.war;
+    this.jet.wear(home());
     this.station.visible = !!region.station;
   }
   private abroad: { at: Place; group: THREE.Group; gaps: { x: number; z: number; r: number }[] } | null = null;
@@ -502,6 +502,8 @@ export class World {
           runners.push({ key: p.key, pos: p.pos, ahead: new THREE.Vector3(0, 0, -1).applyQuaternion(m.group.quaternion), still: !!(p.dead || p.still), grow: m.group.scale.x });
         }
         if (kind in HEIGHTS) m.group.position.y += HEIGHTS[kind as keyof typeof HEIGHTS] * (m.group.scale.x - 1);
+        m.jet?.wear(p.nation ?? home());
+        m.wear?.(p.nation ?? host());
         m.hurt?.(p.frame);
         if (m.shed) this.debris.take(p.key, p.pos, m.group.quaternion, m.shed, time);
         m.update?.(time, p.dead, p.still, p.empty, p.wheels, p.left, p.down);

@@ -4,6 +4,7 @@ import type { Room } from '../cockpit/room';
 import { type Loadout, RAILS, type Store, seat } from '../sim/loadout';
 import type { Sky } from '../sim/skies';
 import { region } from '../sim/terrain';
+import { home } from '../sim/nation';
 import { Gripen, podMesh } from './gripen';
 import { develop, echo, settle } from './film';
 import { solid } from './light';
@@ -235,7 +236,7 @@ export class ArmingBay {
     const look = lookAt(sky, 0);
     this.daylight.color.setHex(look.sun[0]); this.daylight.intensity = look.sun[1] * 0.4;
     this.ambient.color.setHex(look.ambient[0]).lerp(new THREE.Color(0xfff4e6), 0.5); this.ambient.groundColor.setHex(0x7a7872); this.bright = 1.15 + look.ambient[2] * 0.25; this.relit = true;
-    this.jet.flash.visible = !!region.war;
+    this.jet.wear(home());
   }
   /** Show the screen for a mission. The load is on already, except one pair under the wings: that is just being brought. */
   open(l: Loadout, sky: Sky) {
