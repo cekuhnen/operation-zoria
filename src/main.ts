@@ -33,6 +33,7 @@ import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
+import { setUpManual, showManual } from './screens/manual';
 import { OrderMenu } from './screens/orderMenu';
 import type { Win } from './cockpit/windows';
 import { setUpArrange } from './screens/arrange';
@@ -140,7 +141,7 @@ let dimmed = 1;
 let view: View = 'front';
 /** Following the target with the eyes, once switched on. */
 const eyes = new Eyes();
-let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
+let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pilots' | 'help' | 'manual' | 'brief' | 'arming' | 'boarding' | 'flying' | 'paused' | 'arrange' | 'over' | 'debrief' = 'loading';
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = false;
 try { pixels = localStorage.getItem('pixels') === 'on'; } catch { /* storage is optional */ }
@@ -478,7 +479,7 @@ function setMode(next: typeof mode, reason = '') {
   if (next === 'flying') clearRooms(); else if (next === 'paused') showCheck();
   mouse.modeChanged();
   $('menu').hidden = !['help', 'paused', 'over'].includes(next);
-  for (const id of ['intro', 'lobby', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
+  for (const id of ['intro', 'lobby', 'manual', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
   $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
   $('restart').hidden = next === 'help' || pair?.leads === false;
@@ -490,7 +491,7 @@ function setMode(next: typeof mode, reason = '') {
   leavePilots();
   leaveCampaign();
   playMusic();
-  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', help: 'abandon', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
+  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', help: 'abandon', manual: 'manual-page', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
   if (next === 'campaign' && $<HTMLButtonElement>('campaign-go').disabled) document.querySelector<HTMLElement>('#front-threats button')?.focus();
   else if (focus) $(focus).focus();
   else if (next === 'europe') (document.querySelector<HTMLElement>('#place-missions button') ?? $('to-lobby')).focus();
@@ -612,7 +613,7 @@ const lobby = () => { lounge ??= new ReadyRoom(); lounge.still = still.matches; 
 let bound: (() => void) | null = null;
 function arrive() { const then = bound; bound = null; then?.(); }
 function walkTo(to: Spot, then: () => void) { if (bound) arrive(); else if (still.matches) then(); else { lobby().go(to); bound = then; } }
-function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'help'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
+function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'help' || mode === 'manual'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
 function toSchool(status = '') { leaveRoom(); const near = mode === 'lobby'; task = null; if (ready) park(); showSchool(status); setMode('school'); lobby().go('school', !near); run(); }
 function toEurope(status = '') { if (!pair?.leads) leaveRoom(); parted(); task = null; if (ready) park(); showEurope(status); setMode('europe'); run(); }
 function toCampaign(status = '') { leaveRoom(); task = null; if (ready) park(); showCampaign(status); setMode('campaign'); }
@@ -794,7 +795,7 @@ input.onKey = code => {
   if (mode === 'flying' && !(strain.out > 0) && orders.key(code, performance.now())) return;
   if (code === 'KeyP' || code === 'Escape') {
     if (mode === 'flying') setMode('paused', 'Paused'); else if (mode === 'paused') setMode('flying'); else if (mode === 'arrange') leaveArrange();
-    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'help' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
+    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'help' || mode === 'manual' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
     return;
   }
   if (mode !== 'flying') return;
@@ -928,9 +929,11 @@ setUpCareer({
   },
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
-$('school-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
+$('school-back').onclick = $('manual-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
 $('to-europe').onclick = () => walkTo('europe', toEurope);
-for (const [i, id] of ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help'].entries()) {
+/** The button for each thing in the ready room, in the order of SPOTS. */
+const LEADS = ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help', 'to-manual'];
+for (const [i, id] of LEADS.entries()) {
   const b = $(id); b.onpointerenter = b.onfocus = () => { lobby().over = SPOTS[i]; }; b.onpointerleave = b.onblur = () => { lobby().over = null; };
 }
 $('lobby').onpointerdown = () => { if (bound) arrive(); };
@@ -976,6 +979,8 @@ $('to-campaign').onclick = $('campaign-next').onclick = () => toCampaign();
 $('campaign-back').onclick = () => toEurope();
 $('to-pilots').onclick = () => walkTo('pilots', toPilots);
 $('to-help').onclick = () => walkTo('help', () => setMode('help', 'Controls'));
+$('to-manual').onclick = () => walkTo('manual', () => { void showManual(); setMode('manual'); lobby().go('manual'); });
+setUpManual();
 $('to-intro').onclick = () => walkTo('film', () => void toIntro(true));
 $('pilots-go').onclick = () => toEurope();
 $('pilot-guest').onclick = () => { log.choose(null); toEurope(); };
@@ -1362,12 +1367,13 @@ function frame(now: number) {
     sound.update(flight, false, true);
     return;
   }
-  if (mode === 'lobby' || mode === 'school' || mode === 'help') {
+  if (mode === 'lobby' || mode === 'school' || mode === 'help' || mode === 'manual') {
     const o = lobby(), f = $('frame'), tall = f.offsetHeight, wide = tall * 16 / 9, part = f.offsetWidth / wide, free = { left: 0.5 - part / 2, right: 0.5 + part / 2, top: 0, bottom: 1 };
     const put = (e: HTMLElement, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => { const l = f.offsetWidth / 2 + (x0 - 0.5) * wide; e.style.left = `${l.toFixed(1)}px`; e.style.top = `${(y0 * tall).toFixed(1)}px`; e.style.width = `${((x1 - x0) * wide).toFixed(1)}px`; e.style.height = `${((y1 - y0) * tall).toFixed(1)}px`; };
     o.draw(world.renderer, dt, free);
-    if (mode === 'lobby') { o.spots().forEach((r, i) => put($(['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help'][i]), r)); $('lobby').classList.toggle('walking', !!bound || !o.there); if (bound && o.there) arrive(); }
+    if (mode === 'lobby') { o.spots().forEach((r, i) => put($(LEADS[i]), r)); $('lobby').classList.toggle('walking', !!bound || !o.there); if (bound && o.there) arrive(); }
     else if (mode === 'school') { put($('school'), o.screen(free)); $('school').classList.toggle('on', o.there); }
+    else if (mode === 'manual') { o.close = tall < 700; put($('manual'), o.screen(free, 'manual')); $('manual').classList.toggle('on', o.there); }
     for (const id of ['behind', 'panel', 'front']) $(id).style.visibility = 'hidden';
     sound.update(flight, false, true);
     return;

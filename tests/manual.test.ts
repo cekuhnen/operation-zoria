@@ -1,0 +1,40 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { FLARES } from '../src/sim/underFire';
+import { DEFENCE, JAMMER } from '../src/sim/groundFire';
+import { LEVELS } from '../src/sim/levels';
+import { INFRARED, RADAR } from '../src/sim/radar';
+import { TOSS } from '../src/sim/toss';
+import { APPROACH_RANGE } from '../src/sim/nav';
+import { DRILLS } from '../src/sim/range';
+import { GEAR_TIME } from '../src/sim/flight';
+
+const html = readFileSync('src/screens/manual.html', 'utf8'), text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+describe('the pilot manual', () => {
+  it('has a chapter for everything a new pilot asks about', () => {
+    expect([...html.matchAll(/<article data-title="([^"]+)"/g)].map(m => m[1])).toEqual(['Take-off', 'The displays (MFD)', 'Radar', 'Selecting targets', 'Free-fall bombs', 'Evading SAMs and missiles', 'Landing', 'The main keys']);
+  });
+  it('shows twelve pictures that exist and say what they show', () => {
+    const pictures = [...html.matchAll(/<img src="([^"]+)" width="\d+" height="\d+" alt="([^"]+)">/g)];
+    expect(pictures).toHaveLength(12); expect(html.match(/<img/g)).toHaveLength(12);
+    for (const [, file, alt] of pictures) { expect(existsSync(`public/${file}`), file).toBe(true); expect(alt.length).toBeGreaterThan(20); }
+  });
+  it('gives the numbers that the game uses', () => {
+    const km = (m: number) => `${+(m / 1000).toFixed(1)} km`, ft = (m: number) => Math.round(m * 3.281);
+    expect(text).toContain(`sees ${km(DEFENCE.see)} and shoots from ${DEFENCE.near / 1000} to ${km(DEFENCE.range)}`);
+    expect(text).toContain(`Guns reach ${km(DEFENCE.gun.range)}`);
+    expect(text).toContain(`For ${JAMMER.run} seconds the radar aims more slowly`); expect(text).toContain(`cools down for ${JAMMER.rest} seconds`); expect(text).toContain(`within ${km(JAMMER.near)} of the radar`);
+    expect(text).toContain(`${LEVELS.cadet.aiming} seconds on Cadet, ${LEVELS.pilot.aiming} on Pilot and ${LEVELS.veteran.aiming} on Veteran`);
+    expect(text).toContain(`uses 2 of your ${FLARES.count}`);
+    expect(text).toContain(`up to ${km(RADAR.range)}`); expect(text).toContain(`${RADAR.sweep} seconds`); expect(text).toContain(`about ${km(INFRARED.range)} from the side`);
+    expect(text).toContain(`within ${km(APPROACH_RANGE)}`); expect(text).toContain(`They take ${GEAR_TIME} seconds`);
+    // "Less than 2,000 feet above the target": below this the bomb has to be thrown.
+    expect(Math.abs(ft(TOSS.low) - 2000)).toBeLessThan(50);
+  });
+  it('sends you to drills that the simulator has', () => {
+    const drills = Object.values(DRILLS).map(d => d.name);
+    for (const [, name] of html.matchAll(/Simulator &gt; ([^<]+)</g)) if (name !== 'Defence') expect(drills).toContain(name);
+    expect(html).toContain('Simulator &gt; Bombing');
+  });
+});
