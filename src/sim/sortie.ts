@@ -1,4 +1,5 @@
 import { SEEKERS } from './weapons';
+import { HARM_COST, HOME_COST, OVER_COST, OWN_COST } from './structures';
 import { LEAD, Partner } from './partner';
 import type { Together } from './together';
 import { Strike } from './strike';
@@ -73,8 +74,7 @@ export interface Report {
 /** The region a task is flown in. */
 export const placeOf = (t: Pick<Task, 'kind' | 'place' | 'setup'>): Region['id'] => t.place ?? t.setup?.where ?? HOME[t.kind];
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-/** Points lost for each civilian building destroyed. */
-export const HOME_COST = 5;
+export { HOME_COST };
 export const GRADES: [number, string][] = [[90, 'Outstanding'], [75, 'Very good'], [55, 'Good'], [0, 'Completed']];
 
 /** Seconds until the jet can roll. A campaign can make the crew quicker or slower. */
@@ -632,9 +632,18 @@ export class Sortie {
     facts.push(['Load', (isArmed(this.task.kind) ? describe(this.load) || 'Cannon only' : 'Unarmed') + (this.load.pod ? ', sensor pod' : '')], ['Ground crew time', clock(crewTime(this.task, this.load))], ['Fuel left', kilos(s.fuel)], ['Mission time', clock(m.time)]);
     if (success) facts.push(['Touchdown', `${rate.toFixed(0)} feet per minute`]);
 
-    const homes = m instanceof Intercept ? 0 : m.structures.homesLost, earned = lines.reduce((n, l) => n + l.points, 0);
+    const homes = m instanceof Intercept ? 0 : m.structures.homesLost;
+    let earned = Math.max(0, lines.reduce((n, l) => n + l.points, 0));
+    const pay = (text: string, cost: number) => { const p = Math.min(earned, cost); earned -= p; add(text, -p); };
     // Lost missions pay for them too, but no score falls below zero.
-    if (homes) add(homes === 1 ? 'A civilian building was destroyed' : `${homes} civilian buildings were destroyed`, -Math.min(Math.max(0, earned), homes * HOME_COST));
+    if (homes) pay(homes === 1 ? 'A civilian building was destroyed' : `${homes} civilian buildings were destroyed`, homes * HOME_COST);
+    // Drones come over towns and villages, so there you also answer for where they fall.
+    if (m instanceof Raid || m instanceof LowRaid) {
+      const over = m.overHomes, { homesHurt: hurt, ownLost: own } = m.structures;
+      if (over) pay(over === 1 ? 'One shot down over houses' : `${over} shot down over houses`, over * OVER_COST);
+      if (hurt) pay(hurt === 1 ? 'A civilian building was damaged' : `${hurt} civilian buildings were damaged`, hurt * HARM_COST);
+      if (own) pay(own === 1 ? 'One of our own buildings or vehicles was destroyed' : `${own} of our own buildings and vehicles were destroyed`, own * OWN_COST);
+    }
     const score = lines.reduce((n, l) => n + l.points, 0);
     const headline = success ? 'Mission complete' : this.watching && m.phase !== 'failed' && m.phase !== 'defend' ? 'Your jet was lost, but your friend finished the job' : s.crashed ? `Mission lost. ${s.crashed}` : `Mission lost. ${m.failure}`;
     return { success, headline, score, grade: success ? GRADES.find(([n]) => score >= n)![1] : 'Not completed', lines, facts, events, paths: this.paths, duration: m.time };
@@ -688,6 +697,7 @@ function pairFacts(m: Northwester): [string, string][] {
 /** How the other group fared, in words and points. Nobody can lose points for jets that never set out. */
 const matesHome = (sent: number, safe: number, type: string): [string, number] => !sent ? [`No ${type} was left to come`, 10]
   : sent === 1 ? [safe ? `The ${type} came through` : `The ${type} was lost`, safe * 10] : [safe === 2 ? `Both ${type}s came through` : safe ? `One ${type} was lost` : `Both ${type}s were lost`, safe * 5];
+const OVER_HOUSES = 'Do not shoot one down over houses: it costs points, and so does every building the wreck hits. Wait until open land is below it.';
 export function briefing(task: Pick<Task, 'kind' | 'level' | 'setup' | 'step' | 'place'>): Briefing {
   const b = usual(task), { setup, step } = task;
   return setup ? { ...b, title: `${step ? `${step.orders ? 'Day' : 'Mission'} ${step.number}: ` : ''}${setup.title}`, place: `${b.title}, ${b.place}`, situation: setup.story } : b;
@@ -698,7 +708,7 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     title: 'Drone raid', place,
     situation: where === 'odesa' ? 'Ground radar has found two groups of three attack drones coming in low over the Black Sea. They are heading for the power station near your airfield.' : 'Ground radar has found two groups of three attack drones flying low towards the power station east of your airfield.',
     task: ['Take off and follow STEER to the first group', hits ? `Stop the drones: the station can take ${hits} hit${hits > 1 ? 's' : ''}, not ${hits + 1}` : 'Stop every drone: the station cannot take a hit', 'Return and land. Landing mid-raid rearms and refuels you'],
-    rules: 'You may fire at the drones without asking. Bring back missiles if the cannon will do.',
+    rules: `You may fire at the drones without asking. ${OVER_HOUSES} Bring back missiles if the cannon will do.`,
     expect: 'Drones fly at about 97 knots, 160 m above the ground. They do not turn away or shoot back.',
   };
   if (kind === 'low') {
@@ -707,7 +717,7 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
       title: 'Low raid', place,
       situation: `Two groups of drones are ${where === 'odesa' ? 'coming in just above the Black Sea' : 'creeping through the valleys'} towards the power station near your airfield, too low for ground radar. Listening posts have heard their engines. Some are decoys. Expect ${fast} and ${missiles} later in the raid.`,
       task: ['Follow STEER to a circle on the map. The drones are inside it, and it grows until they are heard again', 'Find them with radar, target camera and eyes, and shoot them down. Leave decoys alone. Q changes the target or the circle', `Stop ${missiles} too: you get about three minutes' warning`, `${hits ? `The station can take ${hits} hit${hits > 1 ? 's' : ''}, not ${hits + 1}` : 'The station cannot take a hit'}. Return and land. Landing mid-raid rearms and refuels you`],
-      rules: `You may fire without asking. ${setup?.guns === false ? 'The gun team beside the power station cannot help while enemy fighters are near.' : 'A gun team beside the power station may stop one slow drone.'}`,
+      rules: `You may fire without asking. ${OVER_HOUSES} ${setup?.guns === false ? 'The gun team beside the power station cannot help while enemy fighters are near.' : 'A gun team beside the power station may stop one slow drone.'}`,
       expect: `From above, your radar loses them against the ground: they show up late, and come and go. Fly as low as they do and they stand out against the sky${where === 'odesa' ? '' : ', but then hills hide them'}. A decoy looks like a drone until your camera is within 2.5 km, or 4.5 km with the sensor pod. Drones fly at 97 knots, ${jets ? 'jet drones at 194, ' : ''}cruise missiles at 380${LOW_LEVELS[level].flares ? ', and those drop flares against your missiles' : ''}.`,
     };
   }

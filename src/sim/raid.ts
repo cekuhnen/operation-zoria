@@ -196,7 +196,8 @@ export class Raid extends Armed {
     if (by === 'wing') this.wing!.kills++;
     this.wreck(`drone${d.id}`, 'drone', d.body, d, how, 14);
     this.log.push(`Drone shot down by ${by === 'wing' ? 'your wingman' : by === 'gun' ? 'cannon' : 'missile'}: ${ENDS[how]}`);
-    this.news = this.left ? `Drone down: ${ENDS[how]}. ${this.left} left` : `Last drone down: ${ENDS[how]}`;
+    const homes = this.comesDown(`drone${d.id}`, d.pos, by !== 'wing');
+    this.news = this.left ? `Drone down: ${ENDS[how]}${homes}. ${this.left} left` : `Last drone down: ${ENDS[how]}${homes}`;
   }
   private arrive(d: Drone) {
     d.gone = 'arrived';
@@ -214,8 +215,11 @@ export class Raid extends Armed {
     if (this.arrived > this.allowed) { this.phase = 'failed'; this.failure = `${this.arrived === 1 ? 'A drone' : `${this.arrived} drones`} reached the power station`; }
   }
 
-  alert() {
+  alert(s: Flight) {
     if (this.crew) return this.crew;
+    return [this.homesBelow(s, this.alive()[this.selected]), this.nearing()].filter(Boolean).join('\n');
+  }
+  private nearing() {
     const d = this.drones.filter(d => !d.gone && !d.body.astray).sort((a, b) => toGoal(a) - toGoal(b))[0], eta = d ? toGoal(d) / (RAID.speed * d.body.pace) : Infinity;
     return eta < 120 ? `A drone reaches ${d.late ? 'your weapons store' : 'the power station'} in ${Math.ceil(eta)} s` : '';
   }

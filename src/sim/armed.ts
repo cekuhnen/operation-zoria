@@ -13,7 +13,7 @@ import { type Help, MADE_FOR, type Target, Weapons, keep } from './weapons';
 import type { Missile } from './weapons';
 import type { Hunt, Look, Wingman } from './wingman';
 import { CRASH, HOLE, type Scar, thin } from './scars';
-import { Structures } from './structures';
+import { OVER_COST, Structures } from './structures';
 import { type Loss, type Wreck, fall, wreckOf } from './wreck';
 
 export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean }
@@ -203,6 +203,23 @@ export abstract class Armed {
     if (how !== 'guidance' && kind !== 'decoy' && !FRIENDS.has(kind)) frame.fire ??= 0;
     this.wrecks.push(wreckOf({ key, kind, frame, pos: f.pos, vel: f.vel, bank, att: f.att ?? fighterAttitude({ ...f, bank }), how, side, size }));
   }
+  /** How often you shot something down over people's homes. */
+  overHomes = 0;
+  /** A drone was shot down here. What is left of it falls on whatever stands below. Returns what to add to the news. */
+  protected comesDown(key: string, pos: Vec3, yours: boolean): string {
+    const w = this.wrecks.find(q => q.key === key);
+    if (w) w.falls = yours ? 'yours' : 'others';
+    if (!yours || !this.structures.lived(pos.x, pos.z)) return '';
+    this.overHomes++;
+    this.log.push('That was over houses');
+    return `. Over houses: ${OVER_COST} points lost`;
+  }
+  /** A warning while the drone you are after has homes below it. */
+  protected homesBelow(s: Flight, d: { pos: Vec3; vel: Vec3 } | null | undefined): string {
+    if (!d || s.onGround || len(sub(d.pos, s.pos)) > 5000) return '';
+    const t = this.structures.homesFor(d.pos, d.vel);
+    return !t ? '' : `Houses below the target${t < Infinity ? ` for ${t} s` : ''}. Wait, or lose points`;
+  }
   protected ageBlasts(dt: number) {
     const thrown = this.weapons.thrown;
     if (thrown) {
@@ -220,7 +237,14 @@ export abstract class Armed {
     keep(this.smoke, p => p.age < (p.kind === 'fuel' ? LEAK.life : PLUME));
     for (const w of this.wrecks) {
       this.stream(`wreck ${w.key}`, w.frame, w.pos, w.att, dt);
-      if (!fall(w, dt)) continue;
+      const was = w.pos;
+      let down = fall(w, dt);
+      if (w.falls) {
+        const hit = this.structures.crash(was, w.pos, w.kind !== 'decoy', w.falls);
+        if (hit) { w.pos = hit; w.down = down = true; }
+        if (down) this.structures.blast(w.pos, w.size * 1.4, w.falls);
+      }
+      if (!down) continue;
       this.explode({ pos: { ...w.pos }, size: w.size * 1.4, vel: w.vel, water: groundHeight(w.pos.x, w.pos.z) <= 0 }, undefined, w.kind);
     }
     keep(this.wrecks, w => !w.down);
@@ -230,13 +254,13 @@ export abstract class Armed {
   private collapse(dt: number) {
     const s = this.structures;
     s.step(dt);
-    for (const b of s.struck.splice(0)) if (b.ours) this.news = `Cease fire! That is our own ${b.name}`; else if (b.home !== undefined) this.news = `Cease fire! That is ${a(b.name)}`;
+    for (const b of s.struck.splice(0)) if (b.fell) this.news = `The wreck has hit ${b.ours ? `our own ${b.name}` : a(b.name)}`; else if (b.ours) this.news = `Cease fire! That is our own ${b.name}`; else if (b.home !== undefined) this.news = `Cease fire! That is ${a(b.name)}`;
     let homes = 0, last = '';
     for (const b of s.ruined.splice(0)) {
       this.blast(v3(b.pos.x, b.pos.y + 3, b.pos.z), b.bang ?? (b.make === 'fuel' ? 38 : 16));
       if (b.home !== undefined) { homes++; last = b.name; continue; }
       this.news = b.make === 'fuel' ? `The ${b.name} has blown up` : b.bang ? `The ${b.name} is destroyed` : `The ${b.name} is in ruins`;
-      this.log.push(b.ours ? `You destroyed our own ${b.name}` : `${b.name.replace(/^./, c => c.toUpperCase())} destroyed`);
+      this.log.push(b.fell && b.ours ? `A falling wreck destroyed our own ${b.name}` : b.ours ? `You destroyed our own ${b.name}` : `${b.name.replace(/^./, c => c.toUpperCase())} destroyed`);
     }
     if (homes) this.log.push(this.news = homes > 1 ? `${homes} civilian buildings were destroyed` : `${a(last).replace(/^./, c => c.toUpperCase())} was destroyed`);
   }
