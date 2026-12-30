@@ -4,7 +4,7 @@ export const ways = { touch: false };
 /** Every sentence that names a key, said for a touch screen. Earlier rules win. */
 const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   // The tower, the wheels and the wingman
-  [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'],
+  [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'], [/Shift\+L puts/g, 'TO RUNWAY puts'],
   [/\bPress G\b/g, 'Tap GEAR'], [/\bpress G\b/g, 'tap GEAR'], [/ \(G\)/g, ' (GEAR)'], [/\bPress J\b/g, 'Tap TWO'], [/\bJ brings\b/g, 'NEXT DRILL brings'], [/\bHold J\b/g, 'Hold TWO'], [/\bhold J\b/g, 'hold TWO'],
   // The pages of the displays
   [/\b[Pp]ress [06789] for ([^.(]*) \((\w+)\)/g, 'Tap $2 for $1'], [/\bPress Enter for the debriefing/g, 'Tap TOWER for the debriefing'], [/\bPress Enter for the plan/g, 'Tap PLN for the plan'], [/\bPress 8 to\b/g, 'Tap THR to'], [/\bPress M to change the range of the map/g, 'Tap the map to change its range'],
@@ -15,7 +15,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   [/\b(P|p)ress H\b/g, 'tap FLARES CHAFF'], [/\bPress O for the jammer/g, 'Tap JAM for the jammer'], [/press B for the afterburner/g, 'slide the throttle to BURN'],
   [/\b(P|p)ress Shift\+E\b/g, (_, p) => `${p === 'P' ? 'T' : 't'}ap EJECT`], [/Press any key to go on/g, 'Tap to go on'],
   // Power and brakes
-  [/Press Shift\+S to switch everything off/g, 'Tap the ENGINE lever, then POWER, to switch everything off'], [/\bor click (POWER|START)/g, 'or tap $1'],
+  [/Press Shift\+S to switch everything off/g, 'Tap ENGINE, then POWER, to switch everything off'], [/press Shift\+C(, or click WEAPONS)?/g, 'tap WEAPONS'], [/\bor click (POWER|ENGINE)/g, 'or tap $1'],
   [/press W to start it/g, 'slide the throttle up to start it'], [/Hold W to start the engine, until it runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL: the engine starts and runs up. It stays there when you let go'],
   [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],
   [/hold W for more power/g, 'more throttle'], [/W gives more power, S less/g, 'set your power with the throttle on the left'],

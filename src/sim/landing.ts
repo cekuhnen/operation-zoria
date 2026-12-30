@@ -1,6 +1,8 @@
 import type { Fighter, Mover } from './fighter';
 import { GEAR_HEIGHT, G } from './flight';
 import { type Quat, type Vec3, clamp, fromHeadingPitch, len, qmul, v3 } from './math';
+import { SHELTER } from './shelter';
+import { ROLL, obstructed, rollTo } from './taxi';
 import { FIELD, groundHeight } from './terrain';
 
 /**
@@ -9,14 +11,14 @@ import { FIELD, groundHeight } from './terrain';
  */
 export const LANDING = {
   gate: { along: 6500, side: 1900, near: 900 }, aim: 1200, slope: Math.tan(3 * Math.PI / 180),
-  /** Metres a second on final, rolling to the parking place, and round a corner. */ final: 77, taxi: 14, bend: 8,
+  /** Metres a second on final. */ final: 77,
   /** How hard it turns in, and how hard it brakes on the ground, in metres a second squared. */ turn: 22, brake: 4.2,
   /** Metres before the runway at which it must be free, and how far off the ideal way it may be there: to the side, and up or down. */ decide: 900, off: [14, 14],
   /** Seconds until the wheels are out, and metres before the runway at which they start to come. */ wheels: 6, lower: 4800,
   /** The runway with the ground beside it that must be free. */ wide: FIELD.halfWidth + 12, long: FIELD.halfLength + 60,
   /** You come first if you are not further out than this many metres behind it. */ yours: 3500,
-  /** Off the runway in the middle, along the taxiway, and to a place of its own on the apron. */
-  way: [[0, -150], [170, -150]], stands: [570, 640], stand: 285,
+  /** Off the runway in the middle, or further on if it is still too fast there, along the taxiway, and into the shelter it came from. */
+  exits: [350, -150], taxiway: 170, stand: SHELTER.x - 6,
 };
 const L = LANDING;
 export type Stage = 'wait' | 'out' | 'final' | 'around' | 'roll' | 'taxi' | 'parked';
@@ -41,16 +43,18 @@ export class Landing {
   /** Times it had to go around. */ rounds = 0;
   private side = 1;
   private leg = 0;
+  private exit = L.exits[0];
   private heading = 0;
   private nose = 0;
-  constructor(private readonly place: number, private readonly say: (text: string) => void) {}
+  /** `berth`: its shelter. */
+  constructor(private readonly berth: number, private readonly say: (text: string) => void) {}
 
   /** On its wheels. */
   get down() { return this.stage === 'roll' || this.stage === 'taxi' || this.stage === 'parked'; }
   /** In the air on the way in: nobody else starts an approach now. */
   get coming() { return this.stage === 'out' || this.stage === 'final'; }
   /** What it does, short enough for the displays. */
-  get words() { return { wait: 'Waiting for the runway', out: 'Lining up to land', final: 'On final approach', around: 'Going around', roll: 'Landed, rolling out', taxi: 'Rolling to its place', parked: 'Landed and parked' }[this.stage]; }
+  get words() { return { wait: 'Waiting for the runway', out: 'Lining up to land', final: 'On final approach', around: 'Going around', roll: 'Landed, rolling out', taxi: 'Rolling to its shelter', parked: 'Landed, in its shelter' }[this.stage]; }
   /** The way it points, on the ground and on the way down. */
   att(f: Fighter): Quat { return qmul(fromHeadingPitch(this.heading, this.nose), { x: 0, y: 0, z: -Math.sin(f.bank / 2), w: Math.cos(f.bank / 2) }); }
   /** It is steered here and not by the usual rules. */
@@ -109,6 +113,7 @@ export class Landing {
     f.pos = v3(f.pos.x, FIELD.elevation + GEAR_HEIGHT, f.pos.z);
     f.vel = v3(f.vel.x, 0, f.vel.z);
     this.stage = 'roll';
+    this.exit = (f.pos.z - L.exits[0]) * this.end - ROLL.corner > (len(f.vel) ** 2 - ROLL.bend ** 2) / 2 / L.brake + 15 || this.end < 0 ? L.exits[0] : L.exits[1];
     this.gear = 1;
     this.say('Wheels are down');
   }
@@ -132,7 +137,7 @@ export class Landing {
 
   /** On the ground: brake, off the runway, along the taxiway and into its place. */
   private drive(f: Fighter, traffic: Traffic[], dt: number) {
-    const z = L.stands[this.place] ?? L.stands[0], way = [...L.way, [170, z], [L.stand, z]], last = this.leg === way.length - 1, corner = last ? 0 : 18;
+    const z = this.berth, way = [[0, this.exit], [L.taxiway, this.exit], [L.taxiway, z], [L.stand, z]], last = this.leg === way.length - 1, corner = last ? 0 : ROLL.corner;
     const [tx, tz] = way[this.leg], dx = tx - f.pos.x, dz = tz - f.pos.z, d = Math.hypot(dx, dz), v = len(f.vel);
     f.bank = 0;
     this.nose = Math.max(0, Math.min(this.nose, v > 50 ? 0.15 : this.nose - 0.08 * dt));
@@ -141,13 +146,11 @@ export class Landing {
       if (!this.leg++) { this.stage = 'taxi'; this.say('Leaving the runway'); }
       return;
     }
-    const off = wrap(Math.atan2(dx, -dz) - this.heading), sin = Math.sin(this.heading), cos = Math.cos(this.heading);
+    const off = wrap(Math.atan2(dx, -dz) - this.heading);
     // It stops behind whoever stands in its way.
-    const stop = this.stage === 'taxi' && traffic.some(({ who: { pos: p } }) => { const x = p.x - f.pos.x, z = p.z - f.pos.z, ahead = x * sin - z * cos; return high(p) < 10 && ahead > 0 && ahead < 45 && Math.abs(x * cos + z * sin) < 14; });
-    const slow = Math.sqrt((last ? 0.5 : L.bend ** 2) + 2 * (this.leg ? 1.5 : L.brake) * Math.max(0, d - corner));
-    const want = stop ? 0 : Math.min(this.leg ? L.taxi : Infinity, slow, Math.abs(off) > 0.15 && this.leg ? L.bend : Infinity), now = v + clamp(want - v, -6 * dt, (this.leg || v < 10 ? 1.5 : 0) * dt);
-    this.heading += clamp(off * 2, -0.45, 0.45) * Math.min(1, now / 5) * dt;
-    f.vel = v3(Math.sin(this.heading) * now, 0, -Math.cos(this.heading) * now);
-    f.pos = v3(f.pos.x + f.vel.x * dt, FIELD.elevation + GEAR_HEIGHT, f.pos.z + f.vel.z * dt);
+    const stop = this.stage === 'taxi' && obstructed(f.pos, this.heading, traffic.map(q => q.who));
+    const slow = Math.sqrt((last ? 0.5 : ROLL.bend ** 2) + 2 * (this.leg ? 1.5 : L.brake) * Math.max(0, d - corner));
+    const want = stop ? 0 : Math.min(this.leg ? ROLL.fast : Infinity, slow, Math.abs(off) > 0.15 && this.leg ? ROLL.bend : Infinity);
+    this.heading = rollTo(f, this.heading, tx, tz, want, this.leg || v < 10 ? 1.5 : 0, dt);
   }
 }

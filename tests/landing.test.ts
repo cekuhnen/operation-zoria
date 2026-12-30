@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Flight, GEAR_HEIGHT, STEP, axes, createFlight } from '../src/sim/flight';
 import { Duel } from '../src/sim/duel';
 import { LANDING, onStripNow } from '../src/sim/landing';
+import { SHELTERS } from '../src/sim/shelter';
 import { loadout } from '../src/sim/loadout';
 import { type Vec3, len, v3 } from '../src/sim/math';
 import { Sortie, type Task } from '../src/sim/sortie';
@@ -53,7 +54,7 @@ describe('wingmen land', () => {
       expect(Math.abs(seen.touch!.x)).toBeLessThan(6); expect(Math.abs(seen.touch!.z)).toBeLessThan(1300); expect(Math.abs(seen.touch!.z)).toBeGreaterThan(600);
       expect(seen.sink).toBeLessThan(2); expect(seen.speed).toBeLessThan(82); expect(seen.wheels).toBe(1);
       expect(seen.low).toBeGreaterThan(60); expect(seen.jump).toBeLessThan(5); expect(seen.off).toBeLessThan(0.01);
-      expect([Math.round(w.pos.x / 3), Math.round(w.pos.z / 3)]).toEqual([LANDING.stand / 3, LANDING.stands[0] / 3]);
+      expect([Math.round(w.pos.x / 3), Math.round(w.pos.z / 3)]).toEqual([LANDING.stand / 3, SHELTERS[1] / 3]);
       expect(len(w.vel)).toBe(0);
       expect(Math.abs(axes(w.att).fwd.x)).toBeGreaterThan(0.99);
     }

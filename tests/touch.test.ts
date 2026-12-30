@@ -22,6 +22,7 @@ describe('controls on the screen', () => {
     expect(left.filter(t => !/press K|main\.ts: (Up|Down) arrow|main\.ts: 3D|lesson\.ts: (Up|Down) arrow$/.test(t))).toEqual([]);
   });
   it('reads as proper sentences', () => {
+    for (const more of ['', ', or click WEAPONS']) expect(forTouch(`The weapons are off: press Shift+C${more}`)).toBe('The weapons are off: tap WEAPONS');
     expect(forTouch('Press L to ask the tower for take-off, and wait for the answer')).toBe('Tap TOWER to ask for take-off, and wait for the answer');
     expect(forTouch('Turn to the point: roll with Left, then hold the Down arrow.')).toBe('Turn to the point: push the stick to the left, then pull the stick down.');
     expect(forTouch('Missile, left, 2.0 km. Turn hard and drop flares (H)')).toBe('Missile, left, 2.0 km. Turn hard and drop flares');

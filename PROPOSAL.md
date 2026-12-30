@@ -65,7 +65,7 @@ proportions in our low-poly style; sensors and weapons are simplified.
 ### Screens
 
 1. **Intro** (built): "Before dawn" (`src/sim/intro.ts`), one alarm start of 82 seconds. A dark page waits for a key, because browsers allow no sound before one.
-   Then a radar scope with the true coast and one unknown contact (`src/screens/scope.ts`), the shelter whose lamps come on row by row and whose door rolls up on
+   Then a radar scope with the true coast and one unknown contact (`src/screens/scope.ts`), the shelter whose lamps come on row by row and whose doors slide apart on
    a snowy night, with white ground whatever the region's season (`film()` in `src/render/bay.ts`), the cockpit waking with your hand on the throttle, the take-off with the flame on the wet runway, and the
    climb into the cloud. Above it a Tu-95 in the last of the night with you coming up beside it, and the sunrise behind both, with the title on the loudest bar of
    the music, 42 seconds after the key. Every cut falls on a bar. It plays in full at every start, and a second key leaves at any time. With less motion wished
@@ -101,10 +101,10 @@ proportions in our low-poly style; sensors and weapons are simplified.
    weapon stations and the sensor pod; the board below shows what the chosen station can carry, ready-made loads, fuel and wingman.
    Lifts that drive themselves bring each weapon and raise it, a boom under the roof plugs in the hose for full tanks, and the crew chief says one line by radio.
    Nobody is to be seen: simple figures looked wrong beside the jet. A dashed label means the work is still going on. This is only for show: you never wait for them, and your choice counts at once.
-   Through the door you see the mission's sky, with snow in Lapland and a net over the door in Ukraine. The shelter, its equipment and the place
+   The shelter is number three on the airfield, closed at the back, with doors that slide apart (`src/render/shelter.ts`); they are shut while the jet is armed. The shelter, its equipment and the place
    of the fuel connection are our own design. Each store is drawn on its card in its own outline, made from the same numbers
    as its 3D model (`src/render/forms.ts`) but up to 1.8 times as wide, because true missiles are too slim to read. Every store and the extra fuel cost ground crew time while the other side keeps coming.
-   "Go to the runway" plays a shot of five seconds: up the ladder on the jet's right side, over the edge and into the seat,
+   "Climb in" plays a shot of five seconds: up the ladder on the jet's right side, over the edge and into the seat,
    while the canopy stands open to the left. Any key, click or tap ends it, "Fly again" goes without it, and so does everybody
    who asked their device for less motion.
 6. **Flight**: takeoff, ingress, attack, return, landing (auto-land optional).
@@ -342,7 +342,7 @@ The bow, the mirrors, the shield and the head-up glass follow photos of a Gripen
 The windscreen and the canopy each have a round hoop that rises from the canopy rail; the mirrors lie between the
 hoops and follow their curve. The shield is one folded black sheet with a flat top and sloping shoulders. Its side plates sweep down and back and go on
 without a break as the side panels (`LINER`), past the pilot to behind the seat, inside the canopy rail and lower than it. Ahead of the panel the sheet runs on into the nose. The walls and their rail close in
-beside it, so the panel stands free in the cockpit, with open space on both sides. The two small screens stand on pedestals nearer to the pilot, and the side consoles start at the foot of these pedestals, low beside the thighs. Above each small screen is a small panel, as in the real jet: two covered starting switches and a lever on the left, a covered handle and an air grille on the right. The screens all face the same way. The head-up glass has no frame, only two
+beside it, so the panel stands free in the cockpit, with open space on both sides. The two small screens stand on pedestals nearer to the pilot, and the side consoles start at the foot of these pedestals, low beside the thighs. Above each small screen is a small panel, as in the real jet: two covered buttons on the left, POWER and ENGINE, that switch the jet on and off, a covered fire extinguisher button (FIRE EXT) and WEAPONS, which switches all weapons on and off, on the right. The screens all face the same way. The head-up glass has no frame, only two
 thin grey posts that lean outwards a little (about 6 degrees as the pilot sees them). All its symbols fit on that glass, and are cut off at its edge when the head turns. Beside the display are a column of keys (left) and a slotted vent (right). On the left stand a key block, the throttle and the lights;
 on the right a narrow strip and a second panel tipped towards the pilot; behind, a black seat box with upright ribbed cushions.
 An F-35 simulator (https://www.youtube.com/watch?v=JSy8DcLaRDo) was a second source, for how windows share one glass.
@@ -938,7 +938,7 @@ Each part works, is damaged, or has failed.
 | Fuselage | Turn less hard | Close to breaking; past that the jet is lost |
 
 - An undamaged, empty jet flies exactly as approved. Only damage and the load change that, and a badly damaged jet stays controllable.
-- Fire: throttle back below 40% for four seconds to put it out. After 30 seconds it reaches the tanks.
+- Fire: throttle back below 40% for four seconds to put it out. After 30 seconds it reaches the tanks. One extinguisher bottle holds the fire down for eight seconds, and then one second of low power is enough. Backspace, the JET page or the covered FIRE EXT button empties it. We found no source on whether the real Gripen has one.
 - Leaking fuel is a broad, yellowish spray that streams from the hit wing along the path flown. Close behind the wing its curve is drawn stronger than true (`BEND` in `src/sim/trail.ts`), because the real one is too slight to see from behind the jet.
 - Hard turns show in damp air (`src/sim/vapour.ts`): fine white lines from both wing tips from 5 G, fullest at 9 G, and mist over the wings above 7 G. Strongest low over the sea and beside clouds, gone in the dry air high up. The same rule holds for you, wingmen and enemy fighters. No streaks from the canards.
 - High up, jets, Bears and transports leave white condensation trails (`src/sim/contrails.ts`): from 4 km, fullest from 5 km, for 90 seconds. They bend with the turn, spread, and show a distant dogfight as circles in the sky. A Bear leaves four that join into two. Real ones often need 8 km; the lower limit is a choice, so that the fights show them. They change only what you see: no radar, missile or pilot uses them.
@@ -1055,12 +1055,28 @@ On the map, friendly groups and the meeting point carry their names; the meeting
 Missions without other groups have a shorter plan from their briefing. `src/sim/plan.ts` works it all out from the
 mission itself, so it cannot disagree with it. This is our own design, not a page of the real Gripen.
 
+### Starting in the shelter, and driving back in (built)
+
+- You begin in shelter 3 (`src/sim/shelter.ts`): the doors open with the engine, L asks to taxi, L again at the yellow bars asks for the take-off. It takes about a minute.
+- Two begins in shelter 2 and Three in shelter 1 (`src/sim/taxi.ts`). They come out behind you, keep their distance, wait at the bars until you point north on the runway, and stand beside you.
+- The mission stands still until everybody is lined up (`Sortie.holding`), or until you take off without waiting, or for one minute at most. So no mission is harder than before. Shift+L, a key during the climb and "Fly again" go straight to the runway.
+- After landing you and the wingmen drive back into your own shelters. The doors open for a jet that comes near and shut when its engine is off. A yellow line in the middle of the runway shortens the way.
+- Buildings stop a jet on the ground (`WALLS`): below 6 m/s it only stops, faster ends the flight. After a flight it ends only above 15 m/s, so that no mission is lost at the doors of the shelter.
+- Two players: Lead has shelter 3 and the friend shelter 2, on the way out and on the way back (`berthOf`). The friend lines up on the left side of the runway. Lead's computer starts the clock for both: it waits for the friend without a limit, or begins when either of you takes off. Each goes to the debriefing on their own, after parking.
+- The opening film shows the same shelter, whose doors slide apart on the night with snow.
+
 ### Control tower and game speed (built)
 
 You ask the tower with one key (L): for take-off on the runway, for landing within 30 km. It answers
 after a moment by radio. Nothing stops you from flying without asking, but the tower complains and the
 flight log and debrief mention it; it costs no points. A reminder of the key appears when it is time to
 ask, and training teaches both calls. After every stop on the ground the next take-off needs a new permission.
+
+Once you are cleared to land, the tower leads you in (`src/sim/talkdown.ts`): heading, height, speed and wheels, one short
+call at a time. Too near, you first fly out beside the runway, clear of the hills, then turn in and join the line from below
+the 3 degree path. On the way down it calls what to correct, and sends you around if the wheels, line, height or speed are
+wrong 1.5 km before touchdown. The orders stay at the top left, and the steering mark follows them. L repeats them. An order you
+do not follow is repeated less and less often. In training the lesson leads instead. It also works for the road base.
 
 Tab switches the game between normal speed, x2 and x4. It returns to normal by itself when a missile
 comes, you are hit, stall or fly towards the ground, and when the mission changes.

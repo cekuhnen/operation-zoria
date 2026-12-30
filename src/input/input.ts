@@ -1,17 +1,21 @@
-import type { Controls } from '../sim/flight';
+import type { Controls, Flight } from '../sim/flight';
 import { clamp } from '../sim/math';
-import { ready, toggleEngine } from '../sim/startup';
+import { press, ready, toggleEngine } from '../sim/startup';
 import { PadEyes } from './pad';
 
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab']);
 
 /** Keyboard, gamepad and mouse. Key presses ramp the stick, so taps give small corrections. */
 export class Input {
-  readonly controls: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true, off: false, lever: true, dead: false, rest: false };
+  readonly controls: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true, off: false, safe: false, dead: false, rest: false };
   /** Held to fire the cannon. */
   trigger = false;
   /** Held to keep firing rockets. */
   launching = false;
+  /** Somebody tried to fire with the weapons off. */
+  asked = false;
+  /** Fingers that were on a trigger while the weapons were off, or as they were switched, must let go before anything fires. */
+  private stuck = false;
   /** Only take over Tab, Space and the arrows in flight, so the menus stay usable by keyboard. */
   flying = false;
   invertPitch = false;
@@ -41,14 +45,16 @@ export class Input {
   /** Is this key down now? The wingman's key can also be held on a gamepad or on the screen. */
   holds(code: string) { return this.down.has(code) || code === 'KeyJ' && (this.touch.order || !!this.padButtons[8]); }
 
+  /** All weapons on or off. Returns what to say about it. */
+  weapons(s: Flight) { this.stuck = true; return press('weapons', this.controls, s); }
   /** Switch the engine off, or start it again. */
   engine() { toggleEngine(this.controls); }
   /** Full power and the afterburner at once. With both there already, only the afterburner goes out. */
   full() { const c = this.controls; c.burner = !(c.burner && c.throttle >= 0.95); c.throttle = 1; ready(c); }
 
-  /** On the runway the jet is dark and the engine stands still until the pilot starts it. */
-  reset(air: boolean) {
-    Object.assign(this.controls, { pitch: 0, roll: 0, yaw: 0, throttle: air ? 0.6 : 0, burner: false, brake: false, gear: !air, off: !air, dead: !air, lever: air, rest: false });
+  /** On the runway the jet is dark and the engine stands still until the pilot starts it. The weapons are off there too, unless told otherwise. */
+  reset(air: boolean, safe = !air) {
+    Object.assign(this.controls, { pitch: 0, roll: 0, yaw: 0, throttle: air ? 0.6 : 0, burner: false, brake: false, gear: !air, off: !air, safe, dead: !air, rest: false });
   }
 
   /** Called once per simulation step. */
@@ -74,6 +80,10 @@ export class Input {
     if (c.throttle < 0.95) c.burner = false;
     this.trigger = this.touch.trigger || this.mouse.trigger || !!held('KeyC') || !!pad?.buttons[5].pressed;
     this.launching = this.touch.launch || !!held('KeyX') || !!pad?.buttons[4].pressed;
+    const pulled = this.trigger || this.launching;
+    this.asked = pulled && !!c.safe && !this.stuck;
+    this.stuck = pulled && (!!c.safe || this.stuck);
+    if (this.stuck) this.trigger = this.launching = false;
     c.brake = this.touch.brake || !!held('Space') || !!pad?.buttons[0].pressed;
     pad?.buttons.forEach((b, i) => {
       if (b.pressed && !this.padButtons[i]) {

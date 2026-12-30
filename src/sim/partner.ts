@@ -1,18 +1,19 @@
-import { type Flight, axes } from './flight';
+import { type Flight, GEAR_HEIGHT, axes } from './flight';
 import { type Loadout, RAILS, STORES, type Store } from './loadout';
-import { type Quat, type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
+import { type Quat, type Vec3, clamp, dot, fromHeadingPitch, len, norm, scale, v3 } from './math';
 import type { Radio } from './radio';
 import { Course, type Json, flat, numbers, packFrame, round, spin, towards, vec, wearFrame } from './shared';
 import type { Damage } from './damage';
+import { SHELTER, stand } from './shelter';
 import { type Crew, PAIRED, type Hunt, Wingman } from './wingman';
 import type { Mover } from './fighter';
 
 /** The first player as the second one sees them: ahead and to the right. */
-export const LEAD: Crew = { name: 'Lead', voice: 'LEAD', mark: 1, side: 1 };
+export const LEAD: Crew = { name: 'Lead', voice: 'LEAD', mark: 1, side: 1, berth: SHELTER.z };
 
-/** Where a jet is and what it does at this moment, as twenty numbers. */
-export const packJet = (s: Flight): Json => [...flat(s.pos), ...flat(s.vel), round(s.att.x, 4), round(s.att.y, 4), round(s.att.z, 4), round(s.att.w, 4), ...flat(s.rates, 3), round(s.g, 2), round(s.power, 2), round(s.wheels, 2), +s.onGround, +s.burning];
-const NUMBERS = 18;
+/** Where a jet is and what it does at this moment, as a short list of numbers. */
+export const packJet = (s: Flight): Json => [...flat(s.pos), ...flat(s.vel), round(s.att.x, 4), round(s.att.y, 4), round(s.att.z, 4), round(s.att.w, 4), ...flat(s.rates, 3), round(s.g, 2), round(s.power, 2), round(s.wheels, 2), +s.onGround, +s.burning, round(s.door ?? 0, 3)];
+const NUMBERS = 19;
 /** What hangs under it, station by station. */
 const packLoad = (l: Loadout): Json => [l.pod, ...RAILS.map((_, i) => l.rails[i] ?? '')];
 function readLoad(x: Json): Loadout | null {
@@ -53,6 +54,13 @@ export class Partner extends Wingman {
     this.standing = true; this.wheels = 1;
     this.reflect();
   }
+  /** In its shelter, until its own computer says that it moves. */
+  shelter() {
+    this.pos = stand(GEAR_HEIGHT, this.berth); this.vel = v3();
+    this.q = this.aimed = fromHeadingPitch(-Math.PI / 2, 0);
+    this.standing = true; this.wheels = 1; this.door = 0;
+    this.reflect();
+  }
   /** A report of where it is. `at`: when that was, by the sender's clock. `late`: seconds since then. */
   report(x: Json, at: number, late: number) {
     const n = numbers(x, NUMBERS);
@@ -63,7 +71,7 @@ export class Partner extends Wingman {
     this.aimed = spin({ x: n[6], y: n[7], z: n[8], w: n[9] || 1e-6 }, this.rates, clamp(late, 0, 0.3));
     this.q ??= this.aimed;
     this.body.g = n[13];
-    this.power = clamp(n[14], 0, 1); this.wheels = clamp(n[15], 0, 1); this.standing = !!n[16]; this.burning = !!n[17];
+    this.power = clamp(n[14], 0, 1); this.wheels = clamp(n[15], 0, 1); this.standing = !!n[16]; this.burning = !!n[17]; this.door = clamp(n[18], 0, 1);
   }
   /** What it carries and how it is. */
   tellMore(x: Json) {

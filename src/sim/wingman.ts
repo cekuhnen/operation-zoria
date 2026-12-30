@@ -10,6 +10,9 @@ import { clearLine } from './radar';
 import type { Radio } from './radio';
 import { type Carry, type Store, hung } from './loadout';
 import { eased, endure, fresh } from './strain';
+import { linedUp } from './parking';
+import { SHELTERS } from './shelter';
+import { Taxi } from './taxi';
 import { AIRFIELD, FIELD, base, groundHeight, hash2 } from './terrain';
 import { type Bullet, GUN, type Missile, SEEKERS, type Target, bombReach, muzzle } from './weapons';
 
@@ -37,7 +40,7 @@ const made = (w: Store, t: Target) => { const h = SEEKERS[w].hits; return h === 
 export const PAIRED = { beside: 15, back: 7, begins: 1.5, reacts: 0.4, push: 13, lift: 80, gear: 45, /** Low beside you: metres above the ground at least, how hard Two turns there, in metres a second squared, and how far from the field the takeoff is over. */ floor: 45, turn: 40, out: 7000 };
 
 /** Who sits in it: the name, the voice on the radio, the number that enemy missiles at this jet carry, and on which side of you it flies. */
-export interface Crew { name: 'Two' | 'Three' | 'Lead'; voice: 'TWO' | 'THREE' | 'LEAD'; mark: number; side: -1 | 1 }
+export interface Crew { name: 'Two' | 'Three' | 'Lead'; voice: 'TWO' | 'THREE' | 'LEAD'; mark: number; side: -1 | 1; /** Its shelter, by its place south of the runway's middle, if not the one that goes with its number. */ berth?: number }
 export const TWO: Crew = { name: 'Two', voice: 'TWO', mark: 1, side: -1 }, THREE: Crew = { name: 'Three', voice: 'THREE', mark: 2, side: 1 };
 
 /** What you can tell Two to do: fire at will, attack one target, look at it, keep the enemy off you, wait, come back to your wing, or go home. */
@@ -112,7 +115,15 @@ export class Wingman implements Fighter {
   private evading: Missile | null = null;
   private look: Look | null = null;
   /** Taking off with you: on the runway, or in the air until Two is on your wing. */
-  private start: 'stand' | 'roll' | 'climb' | null = null;
+  private start: 'taxi' | 'stand' | 'roll' | 'climb' | null = null;
+  /** The way from its shelter to the runway. */
+  taxi: Taxi | null = null;
+  /** How far the doors of its shelter are open. */
+  door = 0;
+  /** Its own shelter. */
+  get berth() { return this.who.berth ?? SHELTERS[SHELTERS.length - 1 - this.who.mark]; }
+  /** Begin in its shelter, behind you. */
+  shelter() { this.taxi = new Taxi(this, this.berth, this.who.mark, this.who.side, t => this.radio.say(this.who.voice, t, false, 0)); this.start = 'taxi'; this.way = v3(0, 0, -1); this.mirror(); }
   private delay = 0;
   private pitch = 0;
   private looked = 0;
@@ -150,6 +161,7 @@ export class Wingman implements Fighter {
     this.way = dir;
     this.vel = scale(dir, 0.01);
     this.start = 'stand';
+    this.taxi = null;
     this.delay = PAIRED.reacts;
     this.mirror();
   }
@@ -175,14 +187,14 @@ export class Wingman implements Fighter {
     if (on && !this.landed && this.order !== 'home') this.join();
   }
   /** Still standing or rolling on the runway, or on the ground again. */
-  get grounded() { return this.start === 'stand' || this.start === 'roll' || this.landed; }
+  get grounded() { return this.start === 'taxi' || this.start === 'stand' || this.start === 'roll' || this.landed; }
   /** Off the ground with you, on the way to your wing. */
   get climbing() { return this.start === 'climb'; }
   /** Where the landing gear is, from 0 (in) to 1 (out). */
   get gear() { return this.grounded ? 1 : this.start === 'climb' ? this.tucked : this.landing?.gear ?? 0; }
   /** The gear once off the ground: it only goes in, also where the ground falls away again. */
   private tucked = 1;
-  get att() { return this.landing?.steers ? this.landing.att(this) : this.start && this.start !== 'climb' ? fromHeadingPitch(Math.atan2(this.way.x, -this.way.z), this.pitch) : fighterAttitude(this); }
+  get att() { return this.landing?.steers ? this.landing.att(this) : this.start === 'taxi' ? fromHeadingPitch(this.taxi!.heading, 0) : this.start && this.start !== 'climb' ? fromHeadingPitch(Math.atan2(this.way.x, -this.way.z), this.pitch) : fighterAttitude(this); }
   /** Down the runway beside you: Two rolls when you do, stays a little behind, and stops if you stop. An order sends Two off at once. */
   private takeoff(s: Flight, dt: number) {
     const ordered = this.order !== 'join', v = len(this.vel), yours = s.onGround ? len(s.vel) : Infinity;
@@ -190,7 +202,7 @@ export class Wingman implements Fighter {
     if (this.start === 'stand' && this.delay <= 0) this.start = 'roll';
     if (this.start !== 'roll') return;
     const gap = dot(sub(s.pos, this.pos), this.way) - PAIRED.back, stops = !ordered && s.onGround && yours < 1 && v < PAIRED.lift * 0.7;
-    const want = stops ? 0 : ordered || !s.onGround ? Infinity : Math.max(0, yours + gap * 0.6);
+    const want = stops ? 0 : ordered || !s.onGround ? Infinity : Math.max(0, yours + (yours < 5 ? Math.min(gap * 0.6, Math.sqrt(8 * Math.max(0, gap))) : gap * 0.6));
     const speed = Math.max(0.01, v + clamp((want - v) * 4, -5, PAIRED.push) * dt);
     this.pitch = clamp(this.pitch + (speed > PAIRED.lift - 8 && (ordered || !s.onGround) ? 0.12 : -0.12) * dt, 0, 0.17);
     this.vel = scale(this.way, speed);
@@ -240,6 +252,7 @@ export class Wingman implements Fighter {
   get doing() {
     if (this.down) return 'Shot down, pilot is safe';
     if (this.landing) return this.landing.words;
+    if (this.taxi) return this.taxi.words;
     if (this.hurt) return 'Damaged, going home';
     return { attack: 'Attacking', target: this.look ? 'Looking at your target' : 'Attacking your target', look: 'Looking at your target', cover: this.target >= 0 ? 'Fighting off your attacker' : 'Protecting you', hold: 'Waiting', join: 'On your wing', home: 'Going home' }[this.order];
   }
@@ -303,6 +316,14 @@ export class Wingman implements Fighter {
     const near = [{ who: s as Mover, radius: 32 }, ...clear];
     if (this.down) return;
     if (this.landed) { this.land(near, dt); this.mirror(); return; }
+    if (this.start === 'taxi') {
+      // Three rolls behind Two, and Two behind you. On the runway Three waits until Two has found its place.
+      const two = clear.find(({ who }) => who instanceof Wingman && !who.landed && who.who.mark < this.who.mark)?.who as Wingman | undefined;
+      // Another player in Two's place does not hold Three up once you are in the air.
+      const ahead = two && !(two.human && !s.onGround) ? [s, two] : [s], waits = ahead.includes(two!) && (two!.human ? two!.grounded && !linedUp(two!.body) : !!two!.taxi && !two!.taxi.aside);
+      if (this.taxi!.step(this, s, ahead, near.map(n => n.who), waits, this.door, dt)) { this.start = len(this.vel) > 0.5 ? 'roll' : 'stand'; this.taxi = null; this.delay = PAIRED.reacts; }
+      this.mirror(); return;
+    }
     if (this.grounded) { this.takeoff(s, dt); this.mirror(); return; }
     this.suffer(dt);
     if (this.down) return;
@@ -404,7 +425,7 @@ export class Wingman implements Fighter {
     }
     if (this.returns && (this.landing && this.landing.stage !== 'wait' || Math.hypot(this.pos.x - base.x, this.pos.z - base.z) < WING.orbit * 5)) {
       this.joined = false;
-      this.landing ??= new Landing(this.who.mark - 1, t => this.radio.say(this.who.voice, t));
+      this.landing ??= new Landing(this.berth, t => this.radio.say(this.who.voice, t));
       if (this.land(near, dt)) return;
     }
     if (this.hurt || this.order === 'home' || s.onGround || (home && low) || len(s.vel) < 95) {

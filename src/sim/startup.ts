@@ -1,50 +1,47 @@
 import { type Controls, type Flight, running } from './flight';
 
-/** The three switches above the small engine screen. */
-export type Switch = 'power' | 'start' | 'engine';
-/** What the cockpit shows of them: how far each cover is open and which button is lit, 0 to 1, and whether the lever is up. */
-export interface Switches { power: number; start: number; powerLit: number; startLit: number; lever: boolean }
-/** In flight: both covers shut, the lever up. */
-export const FLYING: Switches = { power: 0, start: 0, powerLit: 1, startLit: 0, lever: true };
+/** The covered buttons: two above the small engine screen, which each switch their thing on and off, and two above the standby horizon: the fire extinguisher, and all weapons on and off. */
+export type Switch = 'power' | 'engine' | 'fire' | 'weapons';
+/** What the cockpit shows of them: how far each cover is open, 0 to 1, and how each button is lit: green for on, amber while the engine starts or the extinguisher works, red to be pressed now. */
+export interface Switches { power: number; engine: number; powerLit: boolean; engineLit: 'off' | 'starting' | 'on'; fire: number; fireLit: 'off' | 'now' | 'working'; /** The cover stands open and the button is lit as long as you can fire. */ weapons: number }
+/** In flight: power and engine on, nothing burns, the weapons off, every cover shut. */
+export const FLYING: Switches = { power: 0, engine: 0, powerLit: true, engineLit: 'on', fire: 0, fireLit: 'off', weapons: 0 };
 
 /** Everything that a running engine needs, at once: what the W key does. */
-export function ready(c: Controls) { c.off = c.dead = c.rest = false; c.lever = true; }
-function stop(c: Controls) { c.off = true; c.lever = false; c.throttle = 0; c.burner = false; }
+export function ready(c: Controls) { c.off = c.dead = c.rest = false; }
+function stop(c: Controls) { c.off = true; c.throttle = 0; c.burner = false; }
 /** Engine off, and the power by itself once the engine has run down: at the end of a flight. */
-export function shutDown(c: Controls) { stop(c); c.rest = true; }
+export function shutDown(c: Controls) { stop(c); c.rest = c.safe = true; }
 /** Engine off and nothing else, or everything on again. */
 export function toggleEngine(c: Controls) { if (c.off) { ready(c); c.throttle = 0; c.burner = false; } else { stop(c); c.rest = false; } }
 /** Called once per step: the power goes off when it was asked to. */
 export function settle(c: Controls, s: Flight) { if (c.rest && s.onGround && s.spin < 0.5) { c.dead = true; c.rest = false; } }
 
-/** Press one of the switches by hand. Returns what to say about it. */
-export function press(which: Switch, c: Controls, s: Flight): string {
+/** Press one of the buttons by hand. Returns what to say about it. */
+export function press(which: Exclude<Switch, 'fire'>, c: Controls, s: Flight): string {
   if (which === 'power') {
     if (!s.onGround) return 'POWER stays on in the air';
-    if (!c.dead && !c.off) return 'First move the ENGINE lever down';
+    if (!c.dead && !c.off) return 'First switch ENGINE off';
     c.dead = !c.dead; c.rest = false;
-    return c.dead ? 'Power off' : 'Power on';
+    return c.dead ? 'Power off' : 'Power on. Next is ENGINE';
   }
-  if (which === 'engine') {
-    if (c.lever) { stop(c); return 'Engine off'; }
-    c.lever = true; c.rest = false;
-    return c.dead ? 'ENGINE lever up. POWER is still off' : 'ENGINE lever up. Now press START';
-  }
-  if (!c.off) return running(s) ? 'The engine is running' : 'The engine is starting';
   if (c.dead) return 'First switch POWER on';
-  if (!c.lever) return 'First move the ENGINE lever up';
+  if (which === 'weapons') { c.safe = !c.safe; return c.safe ? 'Weapons off' : 'Weapons on'; }
+  c.rest = false;
+  if (!c.off) { stop(c); return 'Engine off'; }
   c.off = false;
   return 'Starting the engine';
 }
 
-/** What the switches look like now. When one key does everything, they still move one after another. */
-export function shown(c: Controls, s: Flight): Switches {
-  const cold = !running(s), power = !c.dead;
+/** What the buttons look like now. On the ground their covers stand open, so that you see what is on. When one key does everything, they still move one after another. The cover of the extinguisher opens when the engine burns, and stays open once the bottle is used. */
+export function shown(c: Controls, s: Flight, d: { fire: number | null; bottle: boolean; smothered: number } | null = null): Switches {
+  const power = !c.dead, engine = power && (!!c.off || running(s) || s.awake > 0.75);
   return {
-    power: cold && s.onGround && (power || s.awake > 0) ? 1 : 0, powerLit: power ? 1 : 0,
-    // The lever waits for the displays, unless your own hand has moved it.
-    lever: !!c.lever && (!!c.off || !cold || s.awake > 0.5),
-    start: cold && power && c.lever && (c.off || s.awake > 0.75) ? 1 : 0, startLit: s.starting ? 1 : 0,
+    power: s.onGround && (power || s.awake > 0) ? 1 : 0, powerLit: power,
+    engine: engine && (s.onGround || !running(s)) ? 1 : 0, engineLit: c.off || !engine ? 'off' : running(s) ? 'on' : 'starting',
+    fire: d && (d.fire !== null || !d.bottle) ? 1 : 0,
+    fireLit: !d || d.fire === null ? 'off' : d.smothered > 0 ? 'working' : d.bottle && Math.floor(s.time * 4) % 2 === 0 ? 'now' : 'off',
+    weapons: power && !c.safe ? 1 : 0,
   };
 }
 /** How bright each display is while the jet wakes up, `t` from 0 to 1: first the small ones, last the head-up display. */

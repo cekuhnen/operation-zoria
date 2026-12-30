@@ -1,4 +1,4 @@
-import { EXITS, PLACE, TAXIWAY, backHome, next } from '../sim/parking';
+import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
 import { type Switch, type Switches, waking } from '../sim/startup';
 import { COVER, type Cover, ago } from '../sim/listening';
 import { type Fault, Watch, blank } from './watch';
@@ -112,7 +112,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The switches that start the jet. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -139,6 +139,8 @@ export class Cockpit {
   private art = new Art(() => { this.panelFor = null; });
   private map = drawMap(true);
   private pixelated = true;
+  /** The tower leads the way to the runway. */
+  private led = false;
   private panelFor: View | null = null;
   /** The 3D cockpit. */
   readonly room = new Room();
@@ -295,7 +297,7 @@ export class Cockpit {
   /** The closest scale, for reading buoys. */
   zoomIn(scale = MAP_SCALES.length - 1) { this.mapScale = scale; }
 
-  /** The switch at this point of the stage: POWER, START or the ENGINE lever. Only the 3D cockpit has them. */
+  /** The switch at this point of the stage: POWER, ENGINE, FIRE EXT or WEAPONS. Only the 3D cockpit has them. */
   switchAt(x: number, y: number): Switch | null {
     const p = this.seated ? straight(x, y, this.seen) : null;
     if (!p) return null;
@@ -425,10 +427,10 @@ export class Cockpit {
     this.picture = null;
     const power = waking(s.awake);
     this.live = power.main >= 1;
-    const home = backHome(s), on = home ? next(s) : null;
+    const out = this.leaving = outbound(s), home = out || backHome(s), on = out ? nextOut(s) : home ? next(s) : null;
     if (!home) this.field = 'off'; else if (this.field === 'off') this.field = 'on';
     // In your place the mark stays ahead of you, and does not turn back to a point under the jet.
-    this.rolling = on && { name: on.sign, x: on.at.x + (on.at.x === PLACE.x && s.pos.x > PLACE.from ? 40 : 0), z: on.at.z };
+    this.rolling = on && { name: on.sign, x: on.at.x + (home && !out && on.at.x === placeOf(s).x && s.pos.x > placeOf(s).from ? 40 : 0), z: on.at.z };
     room?.shine(power.main, power.engine, power.horizon, power.lamps);
 
     const c = this.behind;
@@ -462,15 +464,18 @@ export class Cockpit {
     this.lane = o.lane ?? null;
     this.incoming = o.fight?.threats ?? [];
     this.lens = land ? null : o.lens ?? null;
-    this.lock = o.arms?.lock ?? 0;
+    this.lock = o.arms?.lock ?? 0; this.held = o.switches?.weapons === 0;
     const onFire = o.fight?.damage.fire != null;
     this.wings = (o.wings ?? []).filter(w => !w.down);
     this.convoy = o.convoy ?? null;
     this.allies = allies(this.wings, [...o.others, ...o.convoy ? [{ ...o.convoy, name: 'SHIP', side: 'friend' as const }] : [], ...(o.sea?.friends ?? []).map((h, i) => ({ ...h, name: `HELICOPTER ${i + 1}`, side: 'friend' as const }))], o.plan?.parties ?? []);
     this.coast = o.coast ?? null;
     this.again = c => { const { panes, onMap } = this, { spots } = this.pages; this.screens(c, s, heading, nav, null, o, 0, true); this.panes = panes; this.onMap = onMap; this.pages.spots = spots; };
-    const to = contact ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : this.rolling ?? waypoints()[land ? 0 : this.waypoint];
+    const to = contact && !out ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : this.rolling ?? waypoints()[land ? 0 : this.waypoint];
     const nav = steer(s.pos, heading, to);
+    // On the way home the steering mark shows what the tower says.
+    this.led = o.tower != null && !contact && !this.rolling && this.waypoint === 0;
+    if (this.led) { nav.bearing = o.tower!; nav.turn = wrap180(o.tower! - heading * DEG); }
     // In front of the posts of the glass, but behind the shield
     const view = room ? c : this.front;
     if (room) room.head = sway;
@@ -785,16 +790,18 @@ export class Cockpit {
   }
 
   /** Your own airfield from close by: runway, taxiway, apron, and the way to your place. */
-  private airfield(c: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], k: number, label: (text: string, x: number, y: number) => void) {
+  private airfield(c: CanvasRenderingContext2D, place: ReturnType<typeof placeOf>, at: (x: number, z: number) => [number, number], k: number, label: (text: string, x: number, y: number) => void) {
     const pave = (x: number, z: number, w: number, d: number, hue: string) => { const [a, b] = at(x - w, z - d); c.fillStyle = hue; c.fillRect(a, b, w * 2 * k, d * 2 * k); };
     for (const z of EXITS) pave(95, z, 75, 13, '#a3aaa6');
     pave(260, 500, 80, 260, '#8a918e'); pave(TAXIWAY, 500, 13, 700, '#a3aaa6'); pave(0, 0, FIELD.halfWidth, FIELD.halfLength, '#3a4144');
     c.strokeStyle = '#6b5310'; c.lineWidth = 2; c.beginPath();
     for (const z of EXITS) { c.moveTo(...at(0, z)); c.lineTo(...at(TAXIWAY, z)); }
-    c.moveTo(...at(TAXIWAY, EXITS[0])); c.lineTo(...at(TAXIWAY, EXITS[1])); c.moveTo(...at(TAXIWAY, PLACE.z)); c.lineTo(...at(PLACE.x, PLACE.z)); c.stroke();
-    const [x, y] = at(PLACE.x, PLACE.z);
-    c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.strokeRect(x - 13, y - 13, 26, 26); c.font = mono(20); c.textAlign = 'center'; label(PLACE.name.toUpperCase(), x, y - 28);
+    c.moveTo(...at(TAXIWAY, EXITS[0])); c.lineTo(...at(TAXIWAY, EXITS[1])); c.moveTo(...at(TAXIWAY, place.z)); c.lineTo(...at(place.x, place.z)); c.stroke();
+    // On the way out the mark stands where you line up.
+    const [px, pz, sign] = this.leaving ? [0, OUT.line, 'RUNWAY'] as const : [place.x, place.z, place.name.toUpperCase()] as const, [x, y] = at(px, pz);
+    c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.strokeRect(x - 13, y - 13, 26, 26); c.font = mono(20); c.textAlign = 'center'; label(sign, x, y - 28);
   }
+  private leaving = false;
 
   /** The map fills the glass. The jet is in the middle of `free`, the part between the windows. */
   private mapZone(c: CanvasRenderingContext2D, s: Flight, free: Pane, heading: number, bearing: number) {
@@ -822,7 +829,7 @@ export class Cockpit {
     c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
     c.strokeStyle = '#1c2422'; c.setLineDash([6 / k, 4 / k]); c.stroke(this.rails);
     c.strokeStyle = '#c2452f'; c.lineWidth = 3 / k; c.setLineDash([14 / k, 5 / k, 3 / k, 5 / k]); c.stroke(this.frontier); c.setLineDash([]); c.restore();
-    if (near) this.airfield(c, at, k, label);
+    if (near) this.airfield(c, placeOf(s), at, k, label);
     // The scale stands in the lower right corner, or left of the windows that reach down there.
     const len = bar * 1000 * k, low = panes.filter(p => p.y + p.h > BOX.bottom - 60).sort((a, b) => b.x - a.x);
     let right = BOX.x + BOX.w - 20;
@@ -963,11 +970,13 @@ export class Cockpit {
     c.restore();
   }
 
+  /** The weapons are switched off. */
+  private held = false;
   /** Ammunition, the lead circle for the cannon, and the missile seeker's ring. */
   private aim(c: CanvasRenderingContext2D, s: Flight, arms: Weapons, target: Fix | null, bomb: Vec3 & { time?: number } | null) {
     const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.fillStyle = MINT;
-    c.textAlign = 'left'; g.text(`GUN ${arms.rounds}`, cx - LINES, cy + 165);
+    c.textAlign = 'left'; if (this.held) c.fillStyle = AMBER; g.text(this.held ? 'WPN OFF' : `GUN ${arms.rounds}`, cx - LINES, cy + 165); c.fillStyle = MINT;
     c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
     if (arms.toss) this.toss(c, s, arms.toss);
     else if (bomb) {
@@ -1093,7 +1102,7 @@ export class Cockpit {
     c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
     c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
     c.font = mono(20);
-    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
     c.fillText(items.join('   '), cx, 166);
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);
@@ -1201,7 +1210,8 @@ export class Cockpit {
       c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
       c.fillStyle = color; c.fillText(value, x0 + at, y0 + i * gap, w - at - 48); // Long names stay clear of the power bar.
     };
-    if (this.contact) {
+    // On the way to the runway STEER and DIST belong to the taxiway, not to the target.
+    if (this.contact && !this.leaving) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
       row(0, t.mark ? 'MEMORY' : sourceWord(t, s), t.name, AMBER);
@@ -1219,7 +1229,7 @@ export class Cockpit {
         row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
     } else {
-    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
+    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', this.led ? 'TOWER' : (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
     row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
     row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
     row(3, 'HEIGHT', `${radar.toFixed(0)} FT`);

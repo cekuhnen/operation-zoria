@@ -1,4 +1,5 @@
 import { type Quat, type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, qmul, qnorm, rotate, scale, smooth, v3 } from './math';
+import { BUMP, blocked } from './shelter';
 import { FIELD, footing, landable, region } from './terrain';
 
 export const STEP = 1 / 60;
@@ -45,7 +46,7 @@ export type Tuning = typeof defaultTuning;
 export interface Controls {
   pitch: number; roll: number; yaw: number; throttle: number;
   burner: boolean; brake: boolean; gear: boolean;
-  /** The engine is switched off. */ off?: boolean; /** The ENGINE lever is up. */ lever?: boolean;
+  /** The engine is switched off. */ off?: boolean; /** The weapons are switched off: nothing can be fired by accident. */ safe?: boolean;
   /** The jet's own power is off, so the displays are dark. Only on the ground. */ dead?: boolean; /** The power goes off by itself once the engine has run down. */ rest?: boolean;
 }
 /** Load and fuel: `mass` as a share of the jet without a load and with the usual fuel (that is 1, and less means lighter), `drag` as what the load adds to its drag (0 is none). */
@@ -58,6 +59,7 @@ export interface Flight {
   alpha: number; g: number; stalled: boolean; onGround: boolean; flown: boolean;
   /** Where the gear handle stands: true is down. */ gear: boolean; /** Where the wheels are, 0 locked in to 1 locked out. */ wheels: number; /** Landing flaps, 0 in to 1 out. */ flaps: number; crashed: string | null; touchdown: number;
   /** Weight and drag. Without them the jet flies clean, whatever its fuel. */ load?: Heft;
+  /** You began in your shelter: how far its doors are open, 0 to 1. */ door?: number; /** Which shelter is yours, if not the usual one. See `berthOf`. */ berth?: number;
 }
 
 export function createFlight(start: 'runway' | 'air'): Flight {
@@ -196,10 +198,12 @@ function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
   const { fwd } = axes(s.att);
   let speed = Math.hypot(s.vel.x, s.vel.z);
   const steer = clamp(c.yaw + c.roll, -1, 1) * 0.6 * clamp(speed / 8, 0, 1) / (1 + speed / 25);
-  const heading = headingOf(fwd) + steer * dt;
+  const was = headingOf(fwd), from = { x: s.pos.x, z: s.pos.z };
+  let heading = was + steer * dt;
   const pitchGoal = speed > 45 && c.pitch > 0 ? c.pitch * 0.23 : 0;
   const pitch = Math.asin(clamp(fwd.y, -1, 1));
-  s.att = fromHeadingPitch(heading, pitch + clamp(pitchGoal - pitch, -0.12 * dt, 0.16 * dt));
+  const nose = pitch + clamp(pitchGoal - pitch, -0.12 * dt, 0.16 * dt);
+  s.att = fromHeadingPitch(heading, nose);
 
   const hx = Math.sin(heading), hz = -Math.cos(heading);
   const friction = (c.brake ? WHEEL_BRAKES : 0.2) * dt;
@@ -208,6 +212,14 @@ function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
   s.pos.x += s.vel.x * dt;
   s.pos.z += s.vel.z * dt;
   s.stalled = false;
+  if (blocked(s.pos, heading, s.door, s.berth)) {
+    Object.assign(s.pos, from);
+    if (speed > (s.flown ? BUMP.home : BUMP.hard)) { s.crashed = 'You drove into a building'; s.vel = v3(); return; }
+    // The wheels stop, but you can still turn away from the wall.
+    if (blocked(s.pos, heading, s.door, s.berth)) { heading = was; s.att = fromHeadingPitch(heading, nose); }
+    speed = Math.min(speed, BUMP.creep);
+    s.vel = v3(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed);
+  }
   if (!landable(s.pos.x, s.pos.z)) { s.crashed = region.road && Math.hypot(s.pos.x - region.road.x, s.pos.z - region.road.z) < 3000 ? 'Ran off the road' : 'Ran off the airfield'; s.vel = v3(); return; }
   if (s.vel.y > 0) {
     s.onGround = false;

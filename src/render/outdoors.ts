@@ -159,19 +159,19 @@ const plain = (u: Light) => paint(u, /* glsl */`attribute vec3 hue; varying vec3
     #include <logdepthbuf_fragment>
     vec3 n = normalize(vN); gl_FragColor = vec4(vHue.r > 1.5 ? vHue * 0.12 * vec3(0.35, 0.8, 5.0) : sent(vHue * (0.8 + 0.3 * n2(vAt.xy * 40.0)) * (sunLight * max(0.0, dot(n, sunWay)) + mix(landLight, skyLight, n.y * 0.5 + 0.5))), 1.0); }`);
 
-export interface Outside { /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
+export interface Outside { /** Metres from the middle to the edge of the pavement. */ pave?: number; /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
 
 /** The view through a window or an open door. It has its own light, so that no lamp of the room falls on it. */
 export class Outdoors extends THREE.Group {
   private light: Light; private own: { dispose(): void }[] = []; private net: Net;
-  constructor(sky: Sky, { fresh = false, jet, net = NET, sun = [0.8, -0.25] }: Outside = {}) {
+  constructor(sky: Sky, { fresh = false, pave = 6, jet, net = NET, sun = [0.8, -0.25] }: Outside = {}) {
     super(); this.net = net;
     const look = lookAt(sky, 0), white = fresh || !!region.winter, land = fresh ? SNOWED : LANDS[region.id], high = sky === 'evening' ? 0.3 : sky === 'night' ? 0.55 : sky === 'cloud' ? 1.4 : 0.75, way = new THREE.Vector3(sun[0], high, sun[1]).normalize(), of = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
     this.light = {
       sunWay: { value: way }, sunLight: { value: of(sky === 'night' ? 0xa9b8d8 : look.sun[0], look.sun[1] * 0.42) }, skyLight: { value: of(sky === 'night' ? 0x7c86a0 : look.ambient[0], look.ambient[2] * (sky === 'night' ? 0.34 : 0.4)).lerp(new THREE.Color(0.5, 0.5, 0.5), sky === 'night' ? 0 : 0.6) }, landLight: { value: of(white ? look.ambient[0] : look.ambient[1], look.ambient[2] * (white ? 0.24 : 0.26)) },
       haze: { value: new THREE.Color(look.fog) }, tint: { value: new THREE.Color(1, 1, 1) }, far_: { value: sky === 'cloud' ? 300 : 900 }, snow: { value: +white },
     };
-    const wide = (z: number) => 6 + (jet ? 7 * (1 - smooth(9, 21, Math.abs(z - jet.z))) : 0);
+    const wide = (z: number) => pave + (jet ? 7 * (1 - smooth(9, 21, Math.abs(z - jet.z))) : 0);
     /** Height of the ground beside the pavement. */
     const lift = (e: number, x: number, z: number) => {
       if (e <= 0 || z > END) return 0;
