@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Scar } from '../sim/scars';
+import { fragile } from '../sim/breakup';
 import { groundHeight, hash2 } from '../sim/terrain';
 import type { Surface } from './fire';
 import { type P, type Paint, Shape, placed } from './shape';
@@ -64,15 +65,17 @@ function wreckage(s: Scar) {
   };
   const tube = (l: number, r: number) => b.skin([[-l / 2, r * 0.75, r * 0.6, -r * 0.8, 2.3], [-l * 0.1, r, r, -r, 2.1], [l * 0.3, r * 0.95, r * 0.8, -r, 2.2], [l / 2, r * 0.7, r * 0.9, -r * 0.5, 2.4]], paint, { sides: 18, steps: 6 });
   lay(long * 0.12, long * 0.05, body * 0.45, 0.35 + rnd(1, 1) * 0.4, -0.08, 0.5, () => tube(long * 0.34, body));
-  lay(long * 0.75, -long * 0.14, body * 0.3, -0.9 + rnd(2, 1), 0.05, 1.2, () => tube(long * 0.2, body * 0.85));
+  // The wings, fins and engine of a drone lie where they fell (debris.ts).
+  const loose = fragile(s.of!);
+  if (!loose) lay(long * 0.75, -long * 0.14, body * 0.3, -0.9 + rnd(2, 1), 0.05, 1.2, () => tube(long * 0.2, body * 0.85));
   // The tail, with its fin still up
-  lay(-long * 0.28, -long * 0.06, body * 0.55, -0.25 + rnd(3, 1) * 0.5, 0.14, 0.22, () => {
+  if (!loose) lay(-long * 0.28, -long * 0.06, body * 0.55, -0.25 + rnd(3, 1) * 0.5, 0.14, 0.22, () => {
     tube(long * 0.24, body * 0.8);
     b.foil([[0, body * 0.5, -chord * 0.35], [0, body * 0.5, chord * 0.35]], [[0, body * 0.5 + fin * 0.85, chord * 0.2], [0, body * 0.5 + fin * 0.8, chord * 0.55]], [fin * 0.05, fin * 0.02], paint, { up: [1, 0, 0], chord: 10, span: 10 });
   });
-  for (const e of [-1, 1]) lay(long * (0.1 + rnd(4, e + 2) * 0.35), e * span * (0.2 + rnd(5, e + 2) * 0.12), chord * 0.05, e * (0.5 + rnd(6, e + 2) * 0.8), 0.03, e * 0.09, () =>
+  if (!loose) for (const e of [-1, 1]) lay(long * (0.1 + rnd(4, e + 2) * 0.35), e * span * (0.2 + rnd(5, e + 2) * 0.12), chord * 0.05, e * (0.5 + rnd(6, e + 2) * 0.8), 0.03, e * 0.09, () =>
     b.foil([[0, 0, -chord * 0.45], [0, 0, chord * 0.45]], [[e * span * 0.33, 0, chord * 0.1], [e * span * 0.3, 0, chord * 0.5]], [chord * 0.06, chord * 0.03], paint, { chord: 12, span: 16 }));
-  const engines = s.of === 'tu95' || s.of === 'tp84' ? 4 : ['su35', 'mig31', 'su24', 'su34', 'mig29', 'redmig29', 'su25', 'redsu25'].includes(s.of!) ? 2 : 1;
+  const engines = loose ? 0 : s.of === 'tu95' || s.of === 'tp84' ? 4 : ['su35', 'mig31', 'su24', 'su34', 'mig29', 'redmig29', 'su25', 'redsu25'].includes(s.of!) ? 2 : 1;
   for (let k = 0; k < engines; k++) lay(long * (0.5 + rnd(k, 7) * 0.7), span * (rnd(k, 8) - 0.5) * 0.7, body * 0.3, rnd(k, 9) * 6, 0, 0, () => b.drum('z', [0, 0, 0], -body * 1.2, body * 1.2, body * 0.42, 0x2b2724, 12, 0x14120f));
   // Torn sheets
   for (let k = 0; k < 34; k++) {

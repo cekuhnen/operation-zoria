@@ -9,8 +9,10 @@ import { BANDS, Wisps, veil } from './wisps';
 import { PLUME } from '../sim/armed';
 import { hash2 } from '../sim/terrain';
 import type { Scar } from '../sim/scars';
-import { type Bang, Fire, type Surface, explosion, splash, impact, launchCloud, strike } from './fire';
+import { type Bang, Fire, type Put, type Surface, explosion, splash, impact, launchCloud, strike } from './fire';
 import { type P, Shape, placed } from './shape';
+import type { Breakup, Chunk, Fragile } from '../sim/breakup';
+import { type Cut, Remains, cutUp } from './dronePieces';
 
 const SKIN = 0x5d6266, EDGE = 0x3f4448, PLAIN = SKIN, FIN = EDGE, FOAM = 0xd9d2bd, TAPE = 0x8a5a3a, BLACK = 0x2b2f33, DARK = 0x1d2023, WHITE = 0xd5d8d6, BAND = 0xc9a33a;
 
@@ -23,7 +25,8 @@ export class DroneModel {
   readonly group = new THREE.Group();
   private prop: THREE.Mesh | null = null;
   private body: THREE.Mesh;
-  constructor(what: 'drone' | 'decoy' | 'jet' = 'drone') {
+  private remains: Remains;
+  constructor(readonly what: 'drone' | 'decoy' | 'jet' = 'drone') {
     const b = new Shape(), fake = what === 'decoy', SKIN = fake ? FOAM : what === 'jet' ? BLACK : PLAIN, EDGE = fake ? TAPE : FIN;
     const JOINT = fake ? 0xb9b19a : what === 'jet' ? 0x43484c : 0x474c50, paint: [number, number] = [SKIN, fake ? 0xc9c1ab : EDGE];
     const hull = b.skin([[-1.75, 0.015, 0.015, -0.015, 2], [-1.66, 0.08, 0.075, -0.075, 2], [-1.4, 0.17, 0.17, -0.16, 2], [-0.4, 0.24, 0.24, -0.2, 2.2], [1.1, 0.23, 0.24, -0.2, 2.2], [1.6, 0.15, 0.18, -0.14, 2]], paint, { sides: 20, steps: 5 });
@@ -56,6 +59,7 @@ export class DroneModel {
     if (fake) for (const s of [-1, 1]) for (const y of [-1, 1]) for (let k = 0; k < 8; k++) { const t = (n: number, x: number): P => { const z = -0.24 + n * 0.2125 + (x - 0.62) * 1.83 * (1 - n / 8); return [s * x, y * (0.02 + 0.055 * Math.sin(Math.PI * Math.min(1, (n + 0.6) / 8)) ** 0.7), z]; }; b.quad(t(k, 0.62), t(k, 0.74), t(k + 1, 0.74), t(k + 1, 0.62), TAPE); }
     this.body = b.mesh();
     this.group.add(this.body);
+    this.remains = new Remains(this.group, this.body, () => piecesOf(what));
     if (fake) this.group.scale.setScalar(0.85);
     if (what === 'jet') return;
     const s = new Shape();
@@ -68,7 +72,15 @@ export class DroneModel {
     this.prop.position.set(0, 0.02, 1.7);
     this.group.add(this.prop);
   }
-  update(time: number) { if (this.prop) this.prop.rotation.z = time * 60; }
+  /** Show it without what has been torn off. */
+  tear(torn?: readonly Chunk[]) {
+    this.remains.tear(torn);
+    if (this.prop) this.prop.visible = !torn?.includes('prop') && !torn?.includes('engine');
+  }
+  /** `still`: its engine has stopped, and the propeller with it. */
+  update(time: number, _dead?: boolean, still?: boolean) { if (this.prop && !still) this.prop.rotation.z = time * 60; }
+  /** Its pieces, cut from this one. */
+  cut() { return cutUp(this.body.geometry, this.what, this.prop); }
   size() { this.group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }
 }
 
@@ -93,9 +105,25 @@ export class CruiseModel {
     b.lathe('z', [0, -0.55, 0], [[1.5, 0.13, WHITE], [1.48, 0.15], [1.54, 0.18], [1.7, 0.2, 0x474c50], [1.74, 0.205, SKIN], [2.5, 0.19, DARK], [2.9, 0.12], [2.88, 0.1], [2.7, 0.11], [2.7, 0]], WHITE, 20);
     b.lathe('z', [0, -0.55, 0], [[1.5, 0.13], [1.68, 0.12], [1.68, 0]], DARK, 18);
     b.foil([[0, -0.3, 1.6], [0, -0.3, 2.7]], [[0, -0.42, 1.7], [0, -0.42, 2.6]], [0.05, 0.05], EDGE, { up: [1, 0, 0], span: 1 });
-    this.group.add(b.mesh());
+    this.body = b.mesh();
+    this.group.add(this.body);
+    this.remains = new Remains(this.group, this.body, () => piecesOf('cruise'));
   }
+  private body: THREE.Mesh;
+  private remains: Remains;
+  /** Show it without what has been torn off. */
+  tear(torn?: readonly Chunk[]) { this.remains.tear(torn); }
+  /** Its pieces, cut from this one. */
+  cut() { return cutUp(this.body.geometry, 'cruise', null); }
   size() { return new THREE.Box3().setFromObject(this.group).getSize(new THREE.Vector3()); }
+}
+
+const CUTS = new Map<Fragile, Map<Chunk, Cut>>();
+/** What a drone or cruise missile comes apart into. Cut once, then shared. */
+export function piecesOf(kind: Fragile): Map<Chunk, Cut> {
+  let c = CUTS.get(kind);
+  if (!c) CUTS.set(kind, c = (kind === 'cruise' ? new CruiseModel() : new DroneModel(kind)).cut());
+  return c;
 }
 
 /** Short-range heat seeker: 2.94 m long, 127 mm across. Drawn slightly thick so it reads at 480x270. */
@@ -149,6 +177,8 @@ export interface Effects {
   impacts: { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; age: number; metal?: boolean; stone?: boolean; drift?: { x: number; y: number; z: number }; scale?: number }[];
   /** Where damaged buildings and wrecks smoke. */
   fires: { x: number; y: number; z: number; size: number; /** 1 burns with open flames, 0 only smokes. */ heat?: number; /** How dense the smoke is. */ solid?: number; /** 2 is white, as of a signal. */ tone?: number; /** Keeps its puffs apart from others, whatever else is burning. */ seed?: number }[];
+  /** Drones and cruise missiles that have just come apart. */
+  breakups?: readonly Breakup[];
   /** Craters, burnt ground and crashed aircraft. */
   scars: readonly Scar[];
   /** What rounds left in walls, and the buildings around with their damage. */
@@ -179,7 +209,7 @@ export class EffectsMesh {
     this.group.add(this.tracers, this.incoming, this.sparks, this.streaks.mesh, this.high.mesh, this.gun.mesh, this.wisps.mesh, this.fire.mesh, this.flares.group);
   }
 
-  update(fx: Effects | null, eye: THREE.Vector3, shipVel: { x: number; y: number; z: number }, time: number, vapour?: Shown) {
+  update(fx: Effects | null, eye: THREE.Vector3, shipVel: { x: number; y: number; z: number }, time: number, vapour?: Shown, /** Smoke of what is drawn elsewhere. */ more?: (put: Put) => void) {
     this.fire.begin();
     this.streaks.begin();
     this.wisps.begin();
@@ -240,6 +270,7 @@ export class EffectsMesh {
         impact(b, on, eye, put, spark);
       }
     }
+    more?.(put);
     this.flares.update(fx?.flares ?? NO_FLARES, eye, time, least);
     const w = this.thin ? 0.0011 : 0.0019;
     strips(this.tracers, seg, w);

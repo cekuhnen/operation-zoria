@@ -957,6 +957,11 @@ Each part works, is damaged, or has failed.
 - Whatever is shot down counts at once, but nothing stops in the air: it keeps its speed and falls the way real ones do in videos.
   Without its engine a drone burns and holds level for a few seconds, then slants down at about 40 degrees. With a broken wing it
   rolls over and dives nose first. Without guidance it curves down under power. The target camera follows it for a few seconds.
+- Drones come apart (`src/sim/breakup.ts`, `src/render/dronePieces.ts`, `src/render/debris.ts`). The cannon cuts off the wing it hit, or the tail with the engine. A missile takes a wing
+  and usually the tail as well, and a warhead that goes off throws all pieces out of its fireball. The wreck rolls towards the missing wing, and without its tail it goes head over heels.
+  A drone whose engine is hit loses its propeller, one without guidance a fin. Wings sail down in circles, engines drop fast, and burning pieces trail smoke.
+  At the impact the remaining pieces jump out of the fire, bounce, burn for a while and stay on the ground, up to 90 of them. They hurt nobody and pass through houses.
+  Cruise missiles come apart in the same way: the cannon cuts off a wing, or the tail with its tailplanes and the engine pod; a missile takes both; a hit engine drops off. Without its tail the rest goes over more slowly than a drone.
 - Explosions follow the same videos: a white flash, a ball of fire that flies on with the target, burning pieces that fall in arcs,
   and dark smoke that stays. On the ground they throw up earth and go on burning for about 20 seconds.
   Seen in: https://www.youtube.com/shorts/CkIH7tQtjUw (burning drone), https://www.youtube.com/shorts/rs8Y_FvPQTo (drone hit by gunfire),
@@ -988,7 +993,7 @@ Each part works, is damaged, or has failed.
 - `src/sim/scars.ts` keeps every impact for the rest of the mission, `src/render/scars.ts` draws it. A crashed aircraft leaves burnt ground, broken parts
   and a column of smoke: it burns fiercely for 2 to 10 minutes by size, then smoulders until you leave. Far away the smoke is drawn up to three times larger.
 - Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. Trees are gone from the spot.
-- An enemy aircraft with a crew always leaves a wreck, even if it blows up in the air. A drone whose warhead goes off leaves nothing.
+- An enemy aircraft with a crew always leaves a wreck, even if it blows up in the air. A drone or cruise missile whose warhead goes off leaves only its scattered pieces.
 - The sea and lakes close over everything. Not more than 80 marks are kept; craters go first.
 - Large aircraft fall slowly and heavily: a Tu-95 without a wing rolls at about 25 degrees a second, a small drone at nearly 200 (`NIMBLE` in `src/sim/wreck.ts`).
 

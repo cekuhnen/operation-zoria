@@ -69,6 +69,7 @@ import { Heavies } from './sim/heavies';
 import { Northwester } from './sim/northwester';
 import { LongNight } from './sim/longNight';
 import { Advance } from './sim/advance';
+import { fragile } from './sim/breakup';
 import { Bridge } from './sim/bridge';
 import { Flown } from './sim/flyers';
 import { Hornets } from './sim/hornets';
@@ -228,7 +229,7 @@ type Seen = Plane & { brake?: boolean };
 function wrecks(): Seen[] {
   if (!(mission instanceof Armed)) return [];
   const chutes = mission instanceof UnderFire ? [...mission.chutes.entries()] : [];
-  return [...mission.wrecks.map(w => ({ key: w.key, kind: w.kind, pos: { ...w.pos }, att: { ...w.att }, dead: true, frame: w.frame })),
+  return [...mission.wrecks.map(w => ({ key: w.key, kind: w.kind, pos: { ...w.pos }, att: { ...w.att }, dead: true, frame: w.frame, torn: w.torn, still: fragile(w.kind) && w.how !== 'guidance' })),
     ...chutes.map(([n, pos]) => ({ key: `chute${n}`, kind: 'chute' as const, pos: { ...pos }, att: fromHeadingPitch(0, Math.sin(mission!.time * 1.1 + n) * 0.12), dead: true }))];
 }
 /** The power at which your friends' engines are drawn in the air. */
@@ -1431,7 +1432,7 @@ function frame(now: number) {
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
   const att = nose ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: 0, w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
-    key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
+    key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, torn: n.torn, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
     att: qnorm({ x: lerp(p.att.x, n.att.x, t), y: lerp(p.att.y, n.att.y, t), z: lerp(p.att.z, n.att.z, t), w: lerp(p.att.w, n.att.w, t) }),
   }));
@@ -1445,7 +1446,7 @@ function frame(now: number) {
     rockets: [...armed.weapons.flying.filter(m => m.kind !== 'asm' && SEEKERS[m.kind ?? 'ir'].glide === undefined).map(m => ({ m, burn: SEEKERS[m.kind ?? 'ir'].burn, smoke: smokeOf(m), yours: !m.wing && !m.post })),
       ...(fight?.missiles ?? []).map(m => ({ m, burn: fight!.motor(m).burn, smoke: smokeAtYou(m, fight!.heat), yours: false }))]
       .map(({ m, burn, ...more }) => ({ ...more, pos: planes.find(p => p.key === `missile${m.id}`)?.pos ?? m.pos, vel: m.vel, lit: !m.spent && m.age < burn, trail: m.trail, from: m.from, age: m.age })),
-    trails: armed.mist(late, view === 'flyby' || view === 'weapon' ? null : pos), blasts: armed.blasts, impacts: (fight ? [...armed.weapons.impacts, ...fight.marks] : armed.weapons.impacts).map(m => 'drift' in m && m.drift ? { ...m, pos: v3(m.pos.x - m.drift.x * late, m.pos.y - m.drift.y * late, m.pos.z - m.drift.z * late) } : m), scars: armed.scars, holes: armed.weapons.holes, buildings: armed.structures.list,
+    trails: armed.mist(late, view === 'flyby' || view === 'weapon' ? null : pos), blasts: armed.blasts, breakups: armed.breakups, impacts: (fight ? [...armed.weapons.impacts, ...fight.marks] : armed.weapons.impacts).map(m => 'drift' in m && m.drift ? { ...m, pos: v3(m.pos.x - m.drift.x * late, m.pos.y - m.drift.y * late, m.pos.z - m.drift.z * late) } : m), scars: armed.scars, holes: armed.weapons.holes, buildings: armed.structures.list,
     fires: [...armed.structures.burning, ...(mission instanceof Lesson ? mission.hulks.filter(h => h.holed && h.sunk === null).map(h => ({ ...h.pos, y: 14, size: 0.2 })) : []), ...(mission instanceof Lesson ? mission.hulks.filter(h => h.sunk !== null && armed.time - h.sunk < 40).map(h => ({ ...h.pos, size: 0.9 })) : []),
       ...(raid?.arrived || low?.arrived ? [{ x: STATION.x + 25, y: groundHeight(STATION.x, STATION.z) + 30, z: STATION.z, size: 1 }] : []),
       ...(raid?.twist === 'missed' ? [{ x: STORE.x, y: groundHeight(STORE.x, STORE.z) + 12, z: STORE.z, size: 0.8 }] : []),

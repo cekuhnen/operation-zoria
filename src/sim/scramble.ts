@@ -18,9 +18,9 @@ const HEAT: Own = { turn: 230, hurt: 42, heat: true };
 export class Scramble extends Duel {
   constructor(private host: UnderFire, /** Their number among its targets: the first one. */ private base: number, field: Vec3, seed: number, load: Loadout, level: Level, private fire: (pos: Vec3, vel: Vec3, target: number, own: Own) => void) {
     super(seed ^ 0x2c1b, load, level);
-    const { radar, weapons, damage, bullets, missiles, flares, marks, blasts, smoke, wrecks, scars, log } = host;
+    const { radar, weapons, damage, bullets, missiles, flares, marks, blasts, smoke, wrecks, breakups, scars, log } = host;
     // Explosions count on from a number the mission never reaches.
-    Object.assign(this, { radar, weapons, damage, bullets, missiles, flares, marks, blasts, smoke, wrecks, scars, log, blastId: 500000, hold: v3(field.x, field.y + 3000, field.z) });
+    Object.assign(this, { radar, weapons, damage, bullets, missiles, flares, marks, blasts, smoke, wrecks, breakups, scars, log, blastId: 500000, hold: v3(field.x, field.y + 3000, field.z) });
     this.ally.gone = 'left';
     for (const k of this.known) k.side = 'hostile';
     for (const b of this.fighters) b.gone = 'left';
