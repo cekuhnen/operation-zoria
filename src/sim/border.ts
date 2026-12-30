@@ -253,7 +253,7 @@ export abstract class BorderRaid extends Allied {
     const worse = this.damage.burst(inside(s.att, sub(pos, s.pos)), k * 1.6, k * 0.35);
     this.struck++;
     const news = this.damage.report(worse, this.roll());
-    if (this.damage.lost) { this.stop(s, 'You were too close to the explosion'); return; }
+    if (this.damage.lost) { if (!this.doom) this.breaks(s, 'You were too close to the explosion', 'an explosion'); return; }
     this.news = news ? `${news}. You are too close to the explosions` : 'You are too close to the explosions';
     this.log.push('Hit by flying debris');
   }

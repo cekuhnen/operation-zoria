@@ -4,8 +4,8 @@ import type { Loadout, Store } from '../sim/loadout';
 import { BOATS } from '../sim/boats';
 import { singleMesh } from './stores';
 import { STATION, footing, groundHeight, region } from '../sim/terrain';
-import { CruiseModel, DroneModel, type Effects, EffectsMesh, chuteMesh, missileMesh } from './arms';
-import { Gripen } from './gripen';
+import { CruiseModel, DroneModel, type Effects, EffectsMesh, EjectedModel, chuteMesh, missileMesh } from './arms';
+import { Gripen, lid } from './gripen';
 import { GEAR_HEIGHT } from '../sim/flight';
 import { type Stick, type Surfaces, su35Surfaces, surfacesFor } from './surfaces';
 import { Helicopter, Ship, buoyMesh, chargeMesh } from './ships';
@@ -61,11 +61,12 @@ import { buildAirfield, burnJets, buildStation } from './base';
 
 export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby' | 'weapon';
 const NONE: readonly never[] = [];
-export type Kind = 'tu95' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'pallet' | 'gripen' | 'f35' | 'su34' | 'mocksu34' | 'su25' | 'redsu25' | 'mig29' | 'redmig29' | 'f16' | 'fuelstore' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'missile' | 'long' | 'launcher' | 'radar' | 'gun' | 'depot' | 'truck' | Rolling | Earthwork | Crossing | 'canopy' | 'tank' | 'apc' | 'cargo' | 'sam' | 'mast' | 'flak' | 'pickup' | 'gunship' | 'hind' | 'tower' | 'dugtank' | 'dugapc' | 'landing' | 'warship' | 'submarine' | 'boat' | 'missileboat' | 'freighter' | 'ferry' | 'trawler' | 'tanker' | 'silent' | 'buoy' | 'charge' | 'helo' | 'chute' | Exclude<Store, 'ir'>;
+export type Kind = 'tu95' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'pallet' | 'gripen' | 'f35' | 'su34' | 'mocksu34' | 'su25' | 'redsu25' | 'mig29' | 'redmig29' | 'f16' | 'fuelstore' | 'drone' | 'decoy' | 'jet' | 'cruise' | 'missile' | 'long' | 'launcher' | 'radar' | 'gun' | 'depot' | 'truck' | Rolling | Earthwork | Crossing | 'canopy' | 'tank' | 'apc' | 'cargo' | 'sam' | 'mast' | 'flak' | 'pickup' | 'gunship' | 'hind' | 'tower' | 'dugtank' | 'dugapc' | 'landing' | 'warship' | 'submarine' | 'boat' | 'missileboat' | 'freighter' | 'ferry' | 'trawler' | 'tanker' | 'silent' | 'buoy' | 'charge' | 'helo' | 'chute' | 'ejected' | 'lid' | Exclude<Store, 'ir'>;
 export interface Plane { key: string; kind: Kind; /** Whose flag a Gripen or an F-35 carries. Without it, the usual one here. */ nation?: Nation; pos: Vec3; att: Quat; /** Where a Gripen's landing gear is, from 0 (in) to 1 (out). */ gear?: number; stick?: Stick; burning?: boolean; /** How hard a Gripen's engine works, from 0 (idle) to 1. Without it the engine is off. */ power?: number; dead?: boolean; /** Flies without lights. */ unlit?: boolean; /** Not moving, so it leaves no wake. */ still?: boolean; /** What has been hit, for aircraft that show it. */ frame?: Airframe; /** Its missiles are gone. */ empty?: boolean; /** Its wheels are down. */ wheels?: boolean; /** Long-range missiles still under a MiG-31. */ left?: number; /** A building that has fallen down altogether. */ down?: boolean; /** What has come off a drone. */ torn?: readonly Chunk[]; stores?: Loadout }
 export interface Scene { planes: Plane[]; /** What the tactical view shows together with the jet. */ duel?: Vec3 | null; /** The camera of the 'weapon' view, behind something you fired. */ shot?: Shot | null; effects: Effects | null; /** What the air shows of hard turns. */ vapour?: Shown; stores: Loadout; vel: Vec3; /** Slide the picture sideways to make room for a panel, in stage pixels. */ shift?: number; /** What the pilot's head follows in the 'track' view. */ look?: Vec3 | null; /** Ground that the target camera looks at. */ spot?: Vec3 | null;
   /** The 3D cockpit is in use: the head turns smoothly in it, or at once for those who want less motion. */ seat?: 'smooth' | 'still' | null;
   /** Pictures for the cockpit's own glass, drawn just before the world itself is. */ glass?: () => void;
+  /** You have ejected: your jet flies on without canopy and pilot, or it has already come down. */ left?: 'empty' | 'gone' | null;
   /** A film camera for the 'chase' view instead of the one behind the jet. */ film?: { eye: Vec3; look: Vec3; fov: number; /** From the seat: the way the head points, in the jet's own axes. */ head?: Quat; /** Light of your own flame on the ground. */ flare?: number; /** Falling snow. */ snow?: boolean } }
 /** What the target camera shows: where on the 1920x1080 stage, which place, and how wide an angle. */
 export interface Zoom { x: number; y: number; w: number; h: number; at: Vec3; wide: number }
@@ -78,7 +79,8 @@ export const MODELS: Record<Kind, () => Model> = {
   bunker: () => new Earthworks('bunker'), fullbunker: () => new Earthworks('fullbunker'), post: () => new Earthworks('post'), camp: () => new Earthworks('camp'),
   launcher: () => new Vehicle('launcher'), radar: () => new Vehicle('radar'), gun: () => new Vehicle('gun'), depot: () => new Vehicle('depot'), truck: () => new Vehicle('truck'),
   tank: () => new Armour('tank'), apc: () => new Armour('apc'), cargo: () => new Armour('cargo'), sam: () => new Armour('sam'), mast: () => new Armour('mast'), flak: () => new Armour('flak'), pickup: () => new Armour('pickup'), gunship: () => new Gunship(), hind: () => new Hind(), dugtank: () => new Dug('tank'), dugapc: () => new Dug('apc'),
-  landing: () => new Ship('landing'), warship: () => new Ship('warship'), submarine: () => new Ship('submarine'), boat: () => new Ship('boat'), missileboat: () => new Ship('missileboat'), freighter: () => new Ship('freighter'), ferry: () => new Ship('ferry'), trawler: () => new Ship('trawler'), tanker: () => new Ship('tanker'), silent: () => new Ship('silent'), buoy: () => ({ group: buoyMesh() }), charge: () => ({ group: chargeMesh() }), helo: () => new Helicopter(), chute: () => ({ group: chuteMesh() }),
+  landing: () => new Ship('landing'), warship: () => new Ship('warship'), submarine: () => new Ship('submarine'), boat: () => new Ship('boat'), missileboat: () => new Ship('missileboat'), freighter: () => new Ship('freighter'), ferry: () => new Ship('ferry'), trawler: () => new Ship('trawler'), tanker: () => new Ship('tanker'), silent: () => new Ship('silent'), buoy: () => ({ group: buoyMesh() }), charge: () => ({ group: chargeMesh() }), helo: () => new Helicopter(), chute: () => ({ group: chuteMesh() }), ejected: () => new EjectedModel(),
+  lid: () => { const { frames, panes } = lid(), inner = new THREE.Group().add(frames.children[1], panes.children[1]); inner.position.set(0, -0.6, 3.55); return { group: new THREE.Group().add(inner) }; },
   ...Object.fromEntries(SHOTS.map(w => [w, () => ({ group: singleMesh(w) })])) as unknown as Record<Exclude<Store, 'ir'>, () => Model>,
 };
 /** Metres across for things too small to see far away. They are drawn at least a few pixels wide. */
@@ -480,7 +482,8 @@ export class World {
     for (const o of this.airfield.userData.near as THREE.Object3D[]) o.visible = Math.hypot(eye.x - 300, eye.z - 400) < 22000;
     this.water.move(eye, time);
     // Following something, you see your own wings and tail, which tells you where the nose is.
-    this.jet.group.visible = !inside || !!seat || view === 'track' || view === 'rear';
+    this.jet.left = !!scene.left;
+    this.jet.group.visible = scene.left !== 'gone' && (!inside || !!seat || view === 'track' || view === 'rear');
     this.jet.fromSeat = !!seat || !!scene.film?.head || view === 'rear' || view === 'track';
     this.jet.group.position.copy(jetPos).sub(eye);
     this.jet.group.quaternion.copy(q);
@@ -551,10 +554,10 @@ export class World {
       ...(this.abroad ? [{ mesh: this.abroad.group.children[0] as THREE.Mesh, at: { x: this.abroad.at.x, y: this.abroad.group.userData.base as number, z: this.abroad.at.z } }] : []),
     ], b => this.terrain.map?.walls(b.pos.x, b.pos.z) ?? []);
     this.effects.update(scene.effects, eye, scene.vel, time, scene.vapour, put => this.debris.smoke(put, eye, time));
-    this.beacons(scene.planes, inside ? null : { pos: jetPos, q }, eye, look, time);
+    this.beacons(scene.planes, inside || scene.left === 'gone' ? null : { pos: jetPos, q }, eye, look, time);
     this.moving.draw(null, look.lamps ? 1 : 0, Math.max(far, 4000), lines);
     const ground = footing(pos.x, pos.z);
-    this.shadow.visible = !inside && pos.y - ground < 400 && !(sharp && this.near.on);
+    this.shadow.visible = !inside && scene.left !== 'gone' && pos.y - ground < 400 && !(sharp && this.near.on);
     this.shadow.position.set(pos.x, ground + (pos.y - ground < 4 ? 0.12 : 0.7), pos.z).sub(eye);
     this.shadow.rotation.y = -state.heading;
     this.glass.leisure.step(dt);

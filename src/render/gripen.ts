@@ -107,7 +107,7 @@ export class Gripen {
     this.pod.visible = l.pod;
   }
   /** Seen from the seat, the glass around you is left out. */
-  set fromSeat(on: boolean) { this.glass.visible = !on; }
+  set fromSeat(on: boolean) { this.glass.visible = !on && !this.gone; }
   private glass = new THREE.Group();
   private pilot!: THREE.Mesh;
   private well!: THREE.Mesh;
@@ -297,25 +297,16 @@ export class Gripen {
    * The canopy for climbing in: the windscreen stays, and the rest swings over to the pilot's left on hinges along the sill. The panes are apart from
    * the frames, so that they can be drawn last. While `boarding` is on, seat and tub are left out: the 3D cockpit stands there.
    */
-  lid(): { frames: THREE.Group; panes: THREE.Group; swing(angle: number): void } {
-    const rows = (a: number, z: number) => { const at: Row[] = []; for (let k = 0; k <= 10; k++) { const q = a + (z - a) * k / 10, [w, t, b, e] = CANOPY(q); at.push([q, w, t, b, e]); } return at; };
-    const frames = new THREE.Group(), panes = new THREE.Group(), hinge = new THREE.Vector3(-0.5, 0.4, 0), split = -4.55;
-    const glazed = (g: Shape) => { const m = g.mesh(), k = m.material as THREE.MeshLambertMaterial; k.transparent = true; k.opacity = 0.42; k.depthWrite = false; return m; };
-    const f = new Shape(), p = new Shape(), front = p.skin(rows(-5.5, split), 0x5d7f8d, { sides: 28, steps: 2, back: false });
-    f.patch(front, split - 0.05, split - 0.001, -0.012, 0.512, PANEL, { nv: 28 }); for (const v of [-0.012, 0.488]) f.patch(front, -5.35, split, v, v + 0.024, PANEL, { nu: 12 });
-    const lf = new Shape(), lp = new Shape(), move = placed(-hinge.x, -hinge.y, 0), low = 0.5, turn = new THREE.Group(), clear = new THREE.Group();
-    lf.through(move, () => lp.through(move, () => {
-      // Only the upper half lifts off. A frame runs all round its edge, with a thickness you can see from below, and handles inside.
-      const over = new Shape().skin(rows(split, -2.55), 0, { sides: 28, steps: 2 });
-      lp.patch(over, split, -2.55, 0, low, 0x5d7f8d, { nu: 24, nv: 28, lift: 0 });
-      for (const [a, z] of [[split + 0.002, split + 0.065], [-2.64, -2.57]]) for (const lift of [0.012, -0.022]) lf.patch(over, a, z, 0, low, PANEL, { nv: 28, lift });
-      for (const z of [split + 0.002, split + 0.065, -2.64, -2.57]) lf.patch((k, v) => over(z, v, 0.012 - 0.034 * k), 0, 1, 0, low, 0x434b52, { nv: 28, lift: 0 });
-      for (const v of [0, low - 0.03]) { for (const lift of [0.012, -0.022]) lf.patch(over, split, -2.57, v, v + 0.03, PANEL, { nu: 24, lift }); for (const q of [v, v + 0.03]) lf.patch((z, k) => over(z, q, 0.012 - 0.034 * k), split, -2.57, 0, 1, 0x434b52, { nu: 24, lift: 0 }); }
-      for (const z of [-4.2, -3.6]) { const [x, y] = over(z, 0.03, -0.03); lf.rod([x, y, z - 0.05], [x, y, z + 0.05], 0.011, DARK, 10); }
-    }));
-    turn.position.copy(hinge); clear.position.copy(hinge); turn.add(lf.mesh()); clear.add(glazed(lp)); frames.add(solid(f.mesh()), solid(turn)); panes.add(glazed(p), clear);
-    return { frames, panes, swing: angle => { turn.rotation.z = clear.rotation.z = angle; } };
+  lid() { return lid(); }
+  /** Nobody is in it any more: canopy, seat and pilot are gone, and only the windscreen stays. */
+  set left(on: boolean) {
+    if (this.gone === on) return;
+    this.gone = on; this.glass.visible = !on;
+    if (on && !this.screen) { const { frames, panes } = lid(); this.screen = new THREE.Group().add(frames.children[0], panes.children[0]); this.group.add(this.screen); }
+    if (this.screen) this.screen.visible = on;
   }
+  private gone = false;
+  private screen: THREE.Group | null = null;
   set boarding(on: boolean) { this.well.visible = this.glass.visible = !on; }
 
   /** A piston from a fixed point on the jet to a point on a moving part. */
@@ -450,4 +441,25 @@ export function podMesh() {
   m.position.set(0.95, 0.35, -1);
   m.visible = false;
   return m;
+}
+
+/** The canopy in two parts, the windscreen first and then the piece that opens, each as frames and panes. */
+export function lid(): { frames: THREE.Group; panes: THREE.Group; swing(angle: number): void } {
+  const rows = (a: number, z: number) => { const at: Row[] = []; for (let k = 0; k <= 10; k++) { const q = a + (z - a) * k / 10, [w, t, b, e] = CANOPY(q); at.push([q, w, t, b, e]); } return at; };
+  const frames = new THREE.Group(), panes = new THREE.Group(), hinge = new THREE.Vector3(-0.5, 0.4, 0), split = -4.55;
+  const glazed = (g: Shape) => { const m = g.mesh(), k = m.material as THREE.MeshLambertMaterial; k.transparent = true; k.opacity = 0.42; k.depthWrite = false; return m; };
+  const f = new Shape(), p = new Shape(), front = p.skin(rows(-5.5, split), 0x5d7f8d, { sides: 28, steps: 2, back: false });
+  f.patch(front, split - 0.05, split - 0.001, -0.012, 0.512, PANEL, { nv: 28 }); for (const v of [-0.012, 0.488]) f.patch(front, -5.35, split, v, v + 0.024, PANEL, { nu: 12 });
+  const lf = new Shape(), lp = new Shape(), move = placed(-hinge.x, -hinge.y, 0), low = 0.5, turn = new THREE.Group(), clear = new THREE.Group();
+  lf.through(move, () => lp.through(move, () => {
+    // Only the upper half lifts off. A frame runs all round its edge, with a thickness you can see from below, and handles inside.
+    const over = new Shape().skin(rows(split, -2.55), 0, { sides: 28, steps: 2 });
+    lp.patch(over, split, -2.55, 0, low, 0x5d7f8d, { nu: 24, nv: 28, lift: 0 });
+    for (const [a, z] of [[split + 0.002, split + 0.065], [-2.64, -2.57]]) for (const lift of [0.012, -0.022]) lf.patch(over, a, z, 0, low, PANEL, { nv: 28, lift });
+    for (const z of [split + 0.002, split + 0.065, -2.64, -2.57]) lf.patch((k, v) => over(z, v, 0.012 - 0.034 * k), 0, 1, 0, low, 0x434b52, { nv: 28, lift: 0 });
+    for (const v of [0, low - 0.03]) { for (const lift of [0.012, -0.022]) lf.patch(over, split, -2.57, v, v + 0.03, PANEL, { nu: 24, lift }); for (const q of [v, v + 0.03]) lf.patch((z, k) => over(z, q, 0.012 - 0.034 * k), split, -2.57, 0, 1, 0x434b52, { nu: 24, lift: 0 }); }
+    for (const z of [-4.2, -3.6]) { const [x, y] = over(z, 0.03, -0.03); lf.rod([x, y, z - 0.05], [x, y, z + 0.05], 0.011, DARK, 10); }
+  }));
+  turn.position.copy(hinge); clear.position.copy(hinge); turn.add(lf.mesh()); clear.add(glazed(lp)); frames.add(solid(f.mesh()), solid(turn)); panes.add(glazed(p), clear);
+  return { frames, panes, swing: angle => { turn.rotation.z = clear.rotation.z = angle; } };
 }

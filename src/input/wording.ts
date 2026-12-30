@@ -13,6 +13,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   [/\bShift\+Q finds/g, 'A tap on the map finds'],
   // Defence
   [/\b(P|p)ress H\b/g, 'tap FLARES CHAFF'], [/\bPress O for the jammer/g, 'Tap JAM for the jammer'], [/press B for the afterburner/g, 'slide the throttle to BURN'],
+  [/\b(P|p)ress Shift\+E\b/g, (_, p) => `${p === 'P' ? 'T' : 't'}ap EJECT`], [/Press any key to go on/g, 'Tap to go on'],
   // Power and brakes
   [/press W to start it/g, 'slide the throttle up to start it'], [/Hold W to start the engine, until it runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL: the engine starts and runs up. It stays there when you let go'],
   [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],

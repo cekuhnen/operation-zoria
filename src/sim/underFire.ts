@@ -21,6 +21,8 @@ export const FLARES = { count: 20, gap: 0.35, life: 3.5 };
 export const ROUND = { reach: 5, power: 0.095, life: 1.2 };
 /** A missile with `hurt` 42 spreads this much over the parts nearest to it, and strains the fuselage by its share. */
 const WARHEAD = { spread: 1 / 25, shock: 1 / 110 };
+/** Seconds that a jet which was shot down still falls before it blows up: time to eject, if the ground does not come first. */
+export const FALL = 6;
 export interface Flare { pos: Vec3; vel: Vec3; age: number }
 /** Something that wants to hurt you, seen from the cockpit. */
 export interface Threat { /** Its distance is only a guess. */ rough?: boolean; clock: number; /** The same direction exactly: radians clockwise from the nose. */ around: number; /** Clearly above or below the wings. */ level: '' | 'high' | 'low'; range: number; pos: Vec3; /** A fighter's radar, not one on the ground. */ air?: boolean; /** A missile with its own way of finding you. */ heat?: boolean; /** Seconds until it arrives if nothing changes, or null while it is not getting closer. */ time?: number | null; /** It is so far away that you can turn round and outrun it. */ outrun?: boolean }
@@ -54,6 +56,8 @@ export abstract class UnderFire extends Armed {
   flaresLeft = FLARES.count;
   /** Your jet is lost, and you watch the other player from now on. Nothing can hurt you any more. */
   watching = false;
+  /** Your jet is beyond saving: what did it, and the seconds left to get out. */
+  doom: { why: string; left: number } | null = null;
   /** Rises by one with every hit you take, for sound and shaking. */
   struck = 0;
   private flareWait = 0;
@@ -77,6 +81,7 @@ export abstract class UnderFire extends Armed {
   }
 
   launch(s: Flight): string {
+    if (this.doom) return 'The jet is lost. Eject';
     return this.damage.lockDelay === Infinity && !this.weapons.away && !this.weapons.seeker.free ? 'The electrics are out, so nothing can lock on. Use the cannon' : super.launch(s);
   }
 
@@ -102,6 +107,7 @@ export abstract class UnderFire extends Armed {
 
   /** Drop a pair of flares, with chaff. Each missile gets one chance per pair to follow them instead. */
   drop(s: Flight): string {
+    if (this.doom) return 'The jet is lost. Eject';
     if (s.onGround) return 'Flares and chaff are locked on the ground';
     if (this.flaresLeft <= 0) return 'No flares or chaff left. Land to reload';
     if (this.flareWait > 0) return '';
@@ -121,6 +127,7 @@ export abstract class UnderFire extends Armed {
   protected upkeep(s: Flight, dt: number) {
     this.time += dt;
     this.flareWait -= dt;
+    if (this.doom) this.weapons.trigger = this.weapons.salvo = false;
     this.ageBlasts(dt);
     for (const f of this.flares) fall(f, dt);
     keep(this.flares, f => f.age < FLARES.life);
@@ -194,11 +201,27 @@ export abstract class UnderFire extends Armed {
       } else if (j.flying) this.stream(`${j.squad.key}${j.id}`, j.frame, j.pos, j.att, dt);
     }
   }
+  /** Your jet breaks: it falls for a few seconds, burning, and you can still eject. On the ground it is over at once. */
+  protected breaks(s: Flight, why: string, by: string) {
+    if (s.onGround) { this.blast(s.pos, 20); this.stop(s, why); return; }
+    this.doom = { why, left: FALL };
+    this.damage.fire ??= 0;
+    this.news = '';
+    this.log.push(`Your jet was broken by ${by}`);
+  }
+  private plunge(s: Flight, dt: number) {
+    const d = this.doom!;
+    // Whatever it hits on the way down, this is why it fell.
+    if (s.crashed) { s.crashed = d.why; return; }
+    if ((d.left -= dt) > 0 && !s.onGround) return;
+    this.blast(s.pos, 20); this.stop(s, d.why);
+  }
   /** Their rounds and missiles against your jet. */
   protected incoming(s: Flight, dt: number) {
     const you: Target = { pos: s.pos, vel: s.vel };
     // One that is already on the way home can still be hit. What is flown elsewhere is also hit elsewhere.
-    const flock = this.flock.filter(w => !w.remote), here = !s.onGround && !this.watching;
+    const flock = this.flock.filter(w => !w.remote), here = !s.onGround && !this.watching && !this.doom;
+    if (this.doom && !this.watching) this.plunge(s, dt);
     let by = '';
     const worse: Part[] = [], k = this.skill.hurt;
     fade(this.marks, dt);
@@ -239,12 +262,13 @@ export abstract class UnderFire extends Armed {
     if (!by) return;
     this.struck++;
     const news = this.damage.report(worse, this.roll());
-    if (this.damage.lost) { this.blast(s.pos, 20); this.stop(s, `You were shot down by ${by}`); return; }
+    if (this.damage.lost) { this.breaks(s, `You were shot down by ${by}`, by); return; }
     if (news) { this.news = news; this.log.push(news); }
     else if (by === 'a missile') { this.news = 'Missile hit'; this.log.push('Hit by a missile'); }
   }
   /** What the damage does as time goes on: leaks and fire. */
   protected suffer(s: Flight, dt: number) {
+    if (this.doom) return;
     const news = this.damage.step(s, dt);
     if (news) { this.news = news; this.log.push(news); }
     if (this.damage.burnt && !s.crashed) { this.blast(s.pos, 20); this.stop(s, 'The fire reached your fuel tanks'); }
@@ -253,6 +277,6 @@ export abstract class UnderFire extends Armed {
   protected get plight() {
     const d = this.damage;
     return d.fire !== null && d.smothered > 0 ? `The extinguisher holds the fire down. Throttle back (S): ${Math.ceil(d.smothered)} s left`
-      : d.fire !== null ? `Fire! Throttle back (S)${d.bottle ? ' and press Backspace for the extinguisher' : ' until it goes out'}: ${Math.max(0, Math.ceil(FIRE.limit - d.fire))} s left` : d.grave ? 'Heavy damage. Land at home for repairs' : '';
+      : d.fire !== null ? `Fire! Throttle back (S)${d.bottle ? ' and press Backspace for the extinguisher' : ' until it goes out'}: ${Math.max(0, Math.ceil(FIRE.limit - d.fire))} s left${FIRE.limit - d.fire < 10 ? ', or press Shift+E twice to eject' : ''}` : d.grave ? 'Heavy damage. Land at home for repairs' : '';
   }
 }

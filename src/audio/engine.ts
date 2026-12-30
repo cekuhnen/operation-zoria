@@ -196,6 +196,14 @@ export class Sound {
     this.pod = 1 - this.pod;
     this.play(this.another(kind), { wait, gain: { launch: 0.7, rocket: 0.42 }[kind], pan: kind === 'rocket' ? this.pod ? 0.45 : -0.45 : 0, dull: this.inside ? HEARD.wing : 0 });
   }
+  /** You pull the handle: the canopy bangs off, and the gun and rocket of the seat throw you out into the wind. */
+  eject() {
+    this.play(this.another('near'), { gain: 0.35, rate: 1.7 });
+    this.play(this.another('blast'), { gain: 0.8, rate: 1.25, wait: 0.35 });
+    this.play(this.another('rocket'), { gain: 0.8, wait: 0.38 });
+  }
+  /** The parachute fills with a dull flap. */
+  billow() { this.play('thump', { gain: 0.5, rate: 0.6, dull: 700 }); }
   /** Something explodes this many metres away. Far off it is late, dull and soft, and in the cockpit it is only a thud, or nothing at all. `size` as the simulation gives it, 9 for a missile. */
   explosion(metres: number, size = 9) {
     if (metres > 14000) return;

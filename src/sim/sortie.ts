@@ -1,3 +1,4 @@
+import { EJECTED, type Ejection } from './eject';
 import { SEEKERS } from './weapons';
 import { HARM_COST, HOME_COST, OVER_COST, OWN_COST } from './structures';
 import { LEAD, Partner } from './partner';
@@ -275,6 +276,7 @@ export class Sortie {
     this.cue -= dt;
     if (this.cue <= 0) { this.cue = 0.2; m.radar.cue = m.radar.mode === 'narrow' ? m.fix(s)?.pos ?? null : null; }
     m.step(s, dt);
+    if (this.out) { this.escort(s, dt); this.radio.step(dt); return; }
     this.link?.overhear();
     this.last = s;
     this.escort(s, dt);
@@ -306,6 +308,20 @@ export class Sortie {
     if (this.airborne && s.onGround && len(s.vel) === 0) { if (!this.landed) this.note(s, 'Landed'); this.landed = true; }
     else if (!s.onGround) this.landed = false;
     if (m.time >= this.next || s.crashed || m.phase === 'done' || m.phase === 'failed') { this.record(s); this.next = m.time + 2; }
+  }
+
+  /** You left the jet. Nobody speaks to it any more, and your wingmen stay near you. */
+  out: Ejection | null = null;
+  eject(s: Flight, out: Ejection) {
+    this.out = out;
+    this.note(s, EJECTED);
+    this.record(s);
+    const w = this.mission instanceof Intercept ? null : this.mission.weapons;
+    if (w) w.trigger = w.salvo = false;
+    // On the runway they simply stay beside the empty jet.
+    const up = s.onGround ? [] : this.wings.filter(q => !q.down), eyes = up[0];
+    for (const q of up) q.wait();
+    this.radio.say(eyes?.who.voice ?? 'GROUND', eyes ? 'I see you, you are out of the jet. I stay here until the helicopter comes' : s.onGround ? 'We see you. The crash crew is on its way' : 'You are off our screens. A rescue helicopter is on its way', true, 0);
   }
 
   /** Your own jet is lost, but the other player is still in the air: from now on you watch. False if there is nobody to watch. */
@@ -413,11 +429,11 @@ export class Sortie {
   }
 
   report(s: Flight): Report {
-    const m = this.mission, success = m.phase === 'done', lines: Report['lines'] = [], facts: Report['facts'] = [];
+    const m = this.mission, success = m.phase === 'done' && !this.out, lines: Report['lines'] = [], facts: Report['facts'] = [];
     const add = (text: string, points: number) => lines.push({ text, points: Math.round(points) });
     const events = [...this.events];
     // Whoever watched to the end has this in the log already.
-    if (s.crashed && !this.watching) events.push({ time: m.time, text: s.crashed, pos: { ...s.pos } });
+    if (s.crashed && !this.watching && !this.out) events.push({ time: m.time, text: s.crashed, pos: { ...s.pos } });
     else if (m.failure) events.push({ time: m.time, text: m.failure, pos: { ...s.pos } });
 
     if (m instanceof Raid) {
@@ -625,6 +641,7 @@ export class Sortie {
     const twist = this.twist;
     if (twist) facts.push(m instanceof Raid ? ['Your weapons store', twist === 'won' ? 'Saved' : 'Hit'] : m instanceof Strike ? ['Truck with a new launcher', twist === 'won' ? 'Stopped' : 'Got through'] : ['Extra transport', twist === 'won' ? 'Landed' : 'Turned back']);
     for (const w of this.wings) facts.push([this.wings.length > 1 ? w.who.name : 'Your wingman', w.down ? 'Shot down, but ejected safely' : w.hurt ? `Flew home safely with damage: ${w.damage.story}` : m instanceof SubHunt ? (n => `Suggested ${n} spot${n === 1 ? '' : 's'}`)(HUNT.two - m.tips) : m instanceof SilentShip && m.tips < SILENT.two ? `Looked at ${SILENT.two - m.tips} ship${SILENT.two - m.tips === 1 ? '' : 's'} for you` : isArmed(this.task.kind) ? `${w.kills} ${w.kills === 1 ? 'target' : 'targets'} with ${2 - w.missiles} ${m instanceof Beachhead || m instanceof Command ? 'bombs' : 'missiles'}` : 'Flew beside you']);
+    if (this.out) facts.push(['You ejected', this.out.story]);
     const { broken, granted } = this.tower;
     if (broken.length || granted) facts.push(['Control tower', broken.length ? [...new Set(broken)].join('. ') : 'You always asked first']);
     const rate = s.touchdown * 196.85;
@@ -654,7 +671,7 @@ export class Sortie {
     const m = this.mission;
     const { kind, seed, level, step, place } = this.task;
     return { kind, ...(place && place !== HOME[kind] ? { place } : {}), seed, level, ...(step ? { campaign: true } : {}), success: r.success, score: r.score, grade: r.grade, seconds: Math.round(r.duration), date: date.toISOString(),
-      note: r.success ? r.grade : r.events.at(-1)?.text ?? r.headline, drones: m instanceof Raid ? m.shot.gun + m.shot.missile : m instanceof LowRaid ? m.mine : 0, ...(m instanceof Strike ? m.sea ? { ships: m.destroyed } : { ground: m.destroyed } : {}), ...(m instanceof Beachhead ? { ground: m.targets.filter(t => t.gone && !t.theirs && t.what !== 'ship').length } : {}), ...(m instanceof BorderRaid ? { ground: m.shot.gun + m.shot.missile } : {}), ...(m instanceof Hornets ? { fighters: m.hunters.shot.gun + m.hunters.shot.missile } : {}), ...(m instanceof Column || m instanceof RadarHunt ? { ground: m.shot.gun + m.shot.missile } : {}), ...(m instanceof Boats ? { boats: m.shot.gun + m.shot.missile } : {}), ...(m instanceof SubHunt ? { subs: m.hits >= m.need ? 1 : 0 } : {}), ...(m instanceof Heavies ? { fighters: m.shot.gun + m.shot.missile + m.felled.gun + m.felled.missile, drones: m.stopped.gun + m.stopped.missile } : m instanceof GlideHunt ? { fighters: m.shot.gun + m.shot.missile + m.felled.gun + m.felled.missile } : m instanceof Rooks ? { fighters: m.shot.gun + m.shot.missile } : m instanceof Duel ? { fighters: m.shot.gun + m.shot.missile } : m instanceof Airfield ? { fighters: m.scramble.shot.gun + m.scramble.shot.missile } : m instanceof Advance || m instanceof Rescue ? { fighters: m.felled.gun + m.felled.missile } : {}) };
+      note: r.success ? r.grade : this.out ? EJECTED : r.events.at(-1)?.text ?? r.headline, drones: m instanceof Raid ? m.shot.gun + m.shot.missile : m instanceof LowRaid ? m.mine : 0, ...(m instanceof Strike ? m.sea ? { ships: m.destroyed } : { ground: m.destroyed } : {}), ...(m instanceof Beachhead ? { ground: m.targets.filter(t => t.gone && !t.theirs && t.what !== 'ship').length } : {}), ...(m instanceof BorderRaid ? { ground: m.shot.gun + m.shot.missile } : {}), ...(m instanceof Hornets ? { fighters: m.hunters.shot.gun + m.hunters.shot.missile } : {}), ...(m instanceof Column || m instanceof RadarHunt ? { ground: m.shot.gun + m.shot.missile } : {}), ...(m instanceof Boats ? { boats: m.shot.gun + m.shot.missile } : {}), ...(m instanceof SubHunt ? { subs: m.hits >= m.need ? 1 : 0 } : {}), ...(m instanceof Heavies ? { fighters: m.shot.gun + m.shot.missile + m.felled.gun + m.felled.missile, drones: m.stopped.gun + m.stopped.missile } : m instanceof GlideHunt ? { fighters: m.shot.gun + m.shot.missile + m.felled.gun + m.felled.missile } : m instanceof Rooks ? { fighters: m.shot.gun + m.shot.missile } : m instanceof Duel ? { fighters: m.shot.gun + m.shot.missile } : m instanceof Airfield ? { fighters: m.scramble.shot.gun + m.scramble.shot.missile } : m instanceof Advance || m instanceof Rescue ? { fighters: m.felled.gun + m.felled.missile } : {}) };
   }
 
   /** How the surprise ended, if there was one. What was still open when the flight ended was not stopped. */
