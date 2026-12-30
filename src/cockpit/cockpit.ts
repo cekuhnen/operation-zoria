@@ -19,7 +19,7 @@ import { Art } from './art';
 import { Room } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onSight, sightGlass, straight, toScreen } from './seat';
 import { type Head, turned } from './head';
-import { type Ally, type Contact, type Spot, allies, flies, gather, hueOf, marks, sourceWord, under } from './contacts';
+import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under } from './contacts';
 import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
 import { Sunbeam, sunInside } from './sunbeam';
 import { LAMPS, displayBox, displayPath, displayPoints, lampPositions, layout, onMirror } from './layout';
@@ -677,16 +677,16 @@ export class Cockpit {
       if (f.side === 'friend') { c.arc(m[0], m[1], 14, 0, 7); c.stroke(); continue; }
       c.moveTo(m[0], m[1] - 13); c.lineTo(m[0] + 13, m[1]); c.lineTo(m[0], m[1] + 13); c.lineTo(m[0] - 13, m[1]); c.closePath(); c.stroke();
     }
-    // The one of your own you want to find: a ring with its name and range, or an arrow at the edge.
+    // The one of your own you want to find: a ring with its name and range and above them its type and speed, or an arrow at the edge.
     const mine = this.found;
     if (mine) {
-      const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`;
+      const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine);
       c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textAlign = 'center';
-      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); }
+      if (m && Math.hypot(m[0] - cx, m[1] - cy) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); c.fillText(about, m[0], m[1] - 62); }
       else {
         const a = Math.atan2(-dot(d, up), dot(d, right)), [x, y] = pointer(a);
         c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(20, 0); c.lineTo(-8, 12); c.lineTo(-8, -12); c.closePath(); c.stroke(); c.restore();
-        c.font = mono(20); g.text(text, cx, cy + 165);
+        c.font = mono(20); g.text(text, cx, cy + 165); g.text(about, cx, cy + 139);
       }
     }
     if (framed) {
@@ -1062,7 +1062,7 @@ export class Cockpit {
     }
     mark(nose, MINT, 'NOSE', (x, y) => { c.beginPath(); c.arc(x, y, 13, 0, 7); c.moveTo(x - 30, y); c.lineTo(x - 13, y); c.moveTo(x + 13, y); c.lineTo(x + 30, y); c.stroke(); });
     const mine = this.found;
-    if (mine) { const d = to(mine.pos), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`; mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); }, -40); }
+    if (mine) { const d = to(mine.pos), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine); mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); c.fillText(about, x, y - 62); }, -40); }
     if (o.fix) {
       const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
       const old = o.fix.mark, words = old ? `${o.fix.name} ~${(len(d) / 1000).toFixed(0)} KM  ${ago(old)}` : '';

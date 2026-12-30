@@ -414,7 +414,7 @@ export abstract class Shershen extends BorderRaid {
     const n = this.targets.length, up = this.living.filter(h => !h.safe), far = up.length > 1 && len(sub(this.lead.pos, s.pos)) > 6000;
     return [...this.targets.filter(t => this.seen(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })),
       ...this.hunters.up.filter(b => n + b.id !== this.selected).map(b => ({ id: n + b.id, name: this.hunters.title(b.id), side: 'hostile' as const, pos: b.pos, vel: b.vel })),
-      ...(far ? [this.lead] : up).map((h, i) => ({ name: far ? `SHERSHEN ${up.length}x` : `SHERSHEN ${i + 1}`, side: 'friend' as const, pos: h.pos, vel: h.vel }))];
+      ...(far ? [this.lead] : up).map((h, i) => ({ name: far ? `SHERSHEN ${up.length}x` : `SHERSHEN ${i + 1}`, type: 'MI-24', side: 'friend' as const, pos: h.pos, vel: h.vel }))];
   }
   watched(s: Flight) { return super.watched(s) ?? this.hunters.watched(s); }
 

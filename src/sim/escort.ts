@@ -48,6 +48,8 @@ export interface Job extends Omit<typeof ESCORT, 'launch'> {
     /** For the objective. */ waiting(passes: string | null): string; leg(goal: string | null): string; Them: string; home: string; join: string;
   };
 }
+/** What the displays call the aircraft you protect. */
+const TYPES: Record<Job['kind'], string> = { su24: 'SU-24', tp84: 'TP 84', mig31: 'MIG-31' };
 export const BOMBERS: Job = {
   ...ESCORT, gap: 0, planes: 2, plan: SU24, kind: 'su24', reach: 7, near: 6, body: 13, boom: 26, stubborn: false, cargo: false, at: 2500, descent: Infinity,
   place(roll) {
@@ -346,7 +348,7 @@ export class Escort extends Duel {
     const f = this.phase === 'defend' ? super.fix(s) : null, b = this.lead1;
     return f ?? (this.out.length ? { source: 'FLY TO', name: this.job.label, pos: { ...b.pos }, vel: { ...b.vel } } : null);
   }
-  others(s: Flight): Other[] { return [...super.others(s), ...this.bombers.filter(b => b.state !== 'lost').map(b => ({ pos: b.pos, vel: b.vel, name: b.name, side: 'friend' as const }))]; }
+  others(s: Flight): Other[] { return [...super.others(s), ...this.bombers.filter(b => b.state !== 'lost').map(b => ({ pos: b.pos, vel: b.vel, name: b.name, type: TYPES[this.job.kind], side: 'friend' as const }))]; }
   alert(s: Flight): string {
     const own = super.alert(s);
     if (own) return own;

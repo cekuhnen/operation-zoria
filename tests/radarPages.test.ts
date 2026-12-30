@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { allies, flies, gather } from '../src/cockpit/contacts';
+import { aboutAlly, allies, flies, gather } from '../src/cockpit/contacts';
 import { type PageState, Pages } from '../src/cockpit/pages';
 import { Armed } from '../src/sim/armed';
 import { Column } from '../src/sim/column';
@@ -10,7 +10,7 @@ import { GroundFire } from '../src/sim/groundFire';
 import type { Other } from '../src/sim/intercept';
 import { Joint } from '../src/sim/joint';
 import { type Kind, PRESETS, loadout } from '../src/sim/loadout';
-import { fromHeadingPitch, v3 } from '../src/sim/math';
+import { fromHeadingPitch, len, v3 } from '../src/sim/math';
 import type { Pair } from '../src/sim/pair';
 import { planOf } from '../src/sim/plan';
 import { Radar } from '../src/sim/radar';
@@ -51,6 +51,14 @@ describe('which radar page shows what', () => {
     const found = page('air', { s, contacts: only, allies: ours, ally: 'FALK' });
     expect(found.words).toContain('FALK'); expect(found.words).toContain('9.0 KM');
   });
+  it('says what the friend you look for flies and how fast, as for a target', () => {
+    const typed = { ...jet, type: 'F-35' }, list = allies([{ who: { voice: 'TWO' }, pos: v3(300, 3000, -1400), vel: v3(0, 0, -140) }], [typed], [{ name: 'FALK', pos: jet.pos, side: 'friend' }, { name: 'TROOPS', pos: v3(5), side: 'friend' }]);
+    expect(list.map(aboutAlly)).toEqual(['GRIPEN 272 KT', 'F-35 447 KT', '']);
+    const ahead = page('air', { s, contacts: [], allies: list, ally: 'FALK' });
+    expect(ahead.words).toContain('F-35 447 KT'); expect(ahead.words).toContain('COLD');
+    const behind = allies([{ who: { voice: 'TWO' }, pos: v3(0, 3000, 1400), vel: v3(0, 0, -140) }], [], []), away = page('air', { s, contacts: [], allies: behind, ally: 'TWO' });
+    expect(away.words).toContain('GRIPEN 272 KT'); expect(away.words).toContain('OUTSIDE RADAR');
+  });
   it('takes a drone just above the ground for an aircraft, and a lorry or a boat not', () => {
     expect([flies({ pos: v3(0, 5, 0), vel: v3(50) }), flies({ pos: v3(0, 0, 0), vel: v3(22) })]).toEqual([true, false]);
   });
@@ -67,6 +75,8 @@ describe('in every mission', () => {
     for (const f of [...seen, ...run.wings]) {
       const mine = list.find(q => q.pos === f.pos) ?? list.find(q => 'name' in f && f.name!.startsWith(q.name))!;
       expect(mine, 'name' in f ? f.name : 'wingman').toBeDefined();
+      // Whoever flies in a group or beside you has a type. A helicopter or lorry may say it in its name.
+      if (len(f.vel) > 100) expect(mine.type, mine.name).toBeTruthy();
       // From 6 km south of it, looking at it.
       const near = createFlight('air'); near.pos = v3(mine.pos.x, mine.pos.y + 200, mine.pos.z + 6000); near.att = fromHeadingPitch(0, 0);
       const right = flies(mine) ? 'air' : 'ground', wrong = flies(mine) ? 'ground' : 'air';
