@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Gripen } from '../src/render/gripen';
 import { v3 } from '../src/sim/math';
 import { displayBox, layout } from '../src/cockpit/layout';
-import { ARC, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, SCREEN, SILL, TAIL, WALL, mirrorZ, wallAt, onPanel, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
+import { ARC, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, SCREEN, SILL, TAIL, WALL, mirrorZ, wallAt, onPanel, onLeaned, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
 
 const box = displayBox(layout.display.path);
 /** The head at rest, pressed down by the hardest turn, and lifted by negative G. */
@@ -125,4 +125,9 @@ describe('the 3D cockpit from the pilot\'s seat', () => {
       expect(p.y).toBeCloseTo(box.top + (j + 0.5) * (box.bottom - box.top), 6);
     }
   });
+});
+
+it('keeps the writing on the glass of the head-up display when the pilot leans', () => {
+  const rest = sightGlass();
+  for (const head of [v3(0, 0, 0), v3(0.18, 0, 0), v3(-0.1, 0.05, -0.12)]) sightGlass(head).forEach(([x, y], i) => { const at = onLeaned(...rest[i], head); expect(at[0]).toBeCloseTo(x, 6); expect(at[1]).toBeCloseTo(y, 6); });
 });

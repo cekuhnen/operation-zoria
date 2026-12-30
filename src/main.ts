@@ -7,6 +7,8 @@ import { paintedMemory } from './render/release';
 import { Cockpit, jamText, warnings, type Warnings } from './cockpit/cockpit';
 import { type Camera, readCamera } from './input/cameras';
 import { FaceTracker } from './input/face';
+import { type Reach, readReach } from './cockpit/away';
+import { CalibrationCard } from './screens/calibrate';
 import { Input } from './input/input';
 import { MouseStick } from './input/mouse';
 import { Touch } from './input/touch';
@@ -161,6 +163,10 @@ let pixels = kept('pixels', ['on', 'off'], 'off') === 'on';
 /** What the player has chosen on the notice board and what is not kept anywhere else. */
 const prefs = { detail: kept('detail', DETAILS, 'auto'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
 try { prefs.camera = readCamera(localStorage.getItem('camera')); } catch { /* storage is optional */ }
+/** How far this player turns the head, once calibrated. */
+let reach: Reach | null = null;
+try { face.reach = reach = readReach(localStorage.getItem('head-reach')); } catch { /* storage is optional */ }
+face.fine = kept('head-fine', ['on', 'off'], 'on') === 'on';
 world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
 input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
 sound.muted = kept('sound', ['on', 'off'], 'on') === 'off';
@@ -821,6 +827,8 @@ function setPixels(on: boolean) {
 function showTracking(note?: string) {
   $('head-tracking').textContent = `Head tracking: ${{ off: 'off', starting: 'starting...', on: 'on' }[face.state]}`;
   $('head-tracking').setAttribute('aria-pressed', String(face.state !== 'off'));
+  $('head-fine').hidden = $('head-calibrate').hidden = face.state !== 'on' || !cockpit.seated;
+  $('head-fine').textContent = `Fine tracking: ${face.fine ? 'on' : 'off'}`; $('head-fine').setAttribute('aria-pressed', String(face.fine));
   $('tracking-note').textContent = trackingNote = note ?? (face.state === 'off' ? ''
     : !cockpit.seated ? 'Head tracking works in the 3D cockpit only'
     : face.state === 'on' ? 'Look straight ahead when you go on flying: that becomes the middle. To set it again, pause and resume. The camera picture stays on this device'
@@ -841,6 +849,12 @@ async function trackHead(on: boolean) {
   if (no) { prefs.head = 'off'; keep('head', 'off'); if (mode === 'flying') say(no, 5); }
   showTracking(no || undefined);
 }
+/** Leaning and tilting, on top of turning the head. */
+function setFine(on: boolean) { face.fine = on; keep('head-fine', on ? 'on' : 'off'); showTracking(); }
+/** Take this reach of the player's head from now on, or null for the usual one. */
+function setReach(to: Reach | null) { face.reach = reach = to; keep('head-reach', JSON.stringify(to)); showTracking(); }
+const calibration = new CalibrationCard(face, setReach);
+function calibrate() { calibration.show(); if (face.state === 'off') void trackHead(true); }
 /** Take this camera from now on, or null for the browser's own choice. */
 function setCamera(to: Camera | null) {
   prefs.camera = to; keep('camera', JSON.stringify(to));
@@ -1146,6 +1160,8 @@ $('boarding').onclick = () => seated();
 $('fresh').onclick = () => { if (task) toBriefing({ ...task, seed: newSeed() }); };
 $('cockpit-style').onclick = () => setCockpit(!cockpit.deep);
 $('head-tracking').onclick = () => void trackHead(face.state === 'off');
+$('head-fine').onclick = () => setFine(!face.fine);
+$('head-calibrate').onclick = calibrate;
 const arrange = setUpArrange(cockpit.displays);
 /** Where you looked before arranging the display, which needs the view ahead. */
 let lookedAt: View = 'front';
@@ -1426,8 +1442,9 @@ function frame(now: number) {
   keepUp((now - last) / 1000);
   countPictures(now, now - last);
   // On the notice board the camera only shows whether it sees a face.
-  const away = face.update(now, mode === 'board' || mode === 'lookout' || mode === 'flying' && cockpit.seated && isCockpit(view));
+  const away = face.update(now, calibration.open || mode === 'board' || mode === 'lookout' || mode === 'flying' && cockpit.seated && isCockpit(view));
   world.head3d.guide(mode === 'flying' ? away : null);
+  calibration.update(dt);
   if (mode === 'board') cameraChoice.watch(); else cameraChoice.close();
   last = now;
   if (mode === 'flying') {
@@ -1733,6 +1750,8 @@ setUpPreferences([
   ] },
   { name: 'Looking and flying', choices: [
     { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight. Press On to see its picture now.' : 'A camera turns the pilot\'s head with yours. Switch it on to choose the camera.', more: cameraChoice },
+    { id: 'fine', name: 'Fine tracking', options: [['off', 'Off'], ['on', 'On']], now: () => face.fine ? 'on' : 'off', set: v => setFine(v === 'on'), under: () => prefs.head === 'on', note: () => face.fine ? 'You also lean to every side and tilt your head.' : 'Only turning your head counts. Leaning and tilting do nothing.' },
+    { id: 'reach', name: 'Calibration', options: [['usual', 'Standard'], ['own', 'Calibrate']], now: () => reach ? 'own' : 'usual', set: v => { if (v === 'own') calibrate(); else setReach(null); }, under: () => prefs.head === 'on', note: () => reach ? 'Fitted to how far you turn your head. Press Calibrate to measure again.' : 'Suits most people. Calibrate when the view turns too much or too little for you.' },
     { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
@@ -1760,5 +1779,5 @@ const asked = invited();
 void loadRegion('lofoten').then(ok => { if (ok && asked) { toEurope(); $('join-go').focus(); } else if (ok) void toIntro(); else toEurope('The terrain could not be loaded. Choose the flight again to retry.'); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { roll, get filmed() { return filmed; }, sound, world, input, cockpit, get flight() { return flight; }, get strain() { return strain; }, get mission() { return mission; }, get sortie() { return sortie; }, get mode() { return mode; }, get view() { return view; }, get pace() { return pace; }, get tower() { return talk().tower; } } });
+  Object.assign(window, { game: { roll, face, get filmed() { return filmed; }, sound, world, input, cockpit, get flight() { return flight; }, get strain() { return strain; }, get mission() { return mission; }, get sortie() { return sortie; }, get mode() { return mode; }, get view() { return view; }, get pace() { return pace; }, get tower() { return talk().tower; } } });
 }

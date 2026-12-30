@@ -28,6 +28,8 @@ Pilots, logs and campaigns are saved in your own browser only. On the notice boa
 In Chrome or Edge on a computer, the game can also save them after every flight to a folder you choose, for example one that Google Drive keeps in step.
 
 Head tracking is optional and off until you switch it on. After that it starts again with your first flight.
+The cockpit stays still while you move only a little. Turn your head to look around, lean forward, back or to the side, and tilt your head to tilt the view.
+**Fine tracking** switches leaning and tilting off, so that only turning your head counts. **Calibrate** measures how far you turn your head comfortably and fits the view to it. Both are on the notice board and on the pause card.
 With several cameras, choose one on the notice board, where a small picture shows what it sees. An iPhone used as the camera of a Mac films with its back. The camera picture never leaves your device.
 
 ### With a friend

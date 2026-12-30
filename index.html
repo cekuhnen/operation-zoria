@@ -220,6 +220,14 @@
       <p class="sub by-key">In flight, Z goes through the four layouts. Each keeps your changes.</p>
       <p class="sub by-touch">In flight, tap the camera picture for the large camera, and again to go back. Each layout keeps your changes.</p>
     </section>
+    <dialog id="calibration" aria-labelledby="calibration-title">
+      <h2 id="calibration-title">Calibrate head tracking</h2>
+      <p id="calibration-step" class="sub"></p>
+      <p id="calibration-text" role="status"></p>
+      <div id="calibration-field" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b id="calibration-dot" hidden></b></div>
+      <div id="calibration-hold" aria-hidden="true"><span id="calibration-bar"></span></div>
+      <div class="buttons"><button id="calibration-close">Cancel</button><button id="calibration-again" class="quiet" hidden>Measure again</button></div>
+    </dialog>
     <main id="menu" hidden>
       <h1>Operation Zoria</h1>
       <p id="reason"></p>
@@ -231,6 +239,8 @@
         <button id="to-arrange" class="quiet">Arrange the display</button>
         <button id="cockpit-style" class="quiet"></button>
         <button id="head-tracking" class="quiet"></button>
+        <button id="head-fine" class="quiet" hidden></button>
+        <button id="head-calibrate" class="quiet" hidden>Calibrate head tracking</button>
       </div>
       <p id="tracking-note" class="sub" role="status"></p>
       <section id="plan-card" aria-label="Mission plan" hidden></section>

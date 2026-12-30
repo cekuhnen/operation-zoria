@@ -1,10 +1,10 @@
-import { type Away, Centre } from '../cockpit/away';
+import { type Away, Centre, type Reach, USUAL, onlyTurned } from '../cockpit/away';
 import { type Camera, camerasIn, findCamera, pictureFrom } from './cameras';
 
 export type FaceNews = { kind: 'ready' } | { kind: 'failed'; why: string } | { kind: 'face'; matrix: number[] | null; time: number; took: number };
 
-/** Without a face for this long, in milliseconds, the head goes back to the middle. */
-const LOST = 400;
+/** Without a face for this long, in milliseconds, the head goes back to the middle. Turned far, a face is often lost for a moment: the view waits for it. */
+const LOST = 1200;
 const STUCK = 'Head tracking stopped working. Switch it on again to retry';
 
 /** Follows the player's head with a camera: the one they chose, or the one the browser offers. The pictures stay on the device. */
@@ -17,7 +17,13 @@ export class FaceTracker {
   cameras: Camera[] = [];
   camera: Camera | null = null;
   get stream() { return this.video?.srcObject as MediaStream | null ?? null; }
+  /** Leaning and tilting count as well, not only turning. */
+  fine = true;
   private centre = new Centre();
+  /** How far this player turns the head, once calibrated. Null for the usual reach. */
+  set reach(to: Reach | null) { this.centre.reach = to ?? USUAL; }
+  /** How far the player's own head is turned, in degrees, or null while that is not known. */
+  get turned() { return this.seen ? this.centre.turned : null; }
   private video: HTMLVideoElement | null = null;
   private worker: Worker | null = null;
   private busy = false;
@@ -143,6 +149,7 @@ export class FaceTracker {
       createImageBitmap(video).then(frame => { if (worker === this.worker) worker.postMessage({ frame, time }, [frame]); else frame.close(); }, () => { if (worker === this.worker) this.busy = false; });
     }
     this.seen = performance.now() - this.last < LOST;
-    return this.seen ? this.centre.away : null;
+    const { away } = this.centre;
+    return !this.seen || !away ? null : this.fine ? away : onlyTurned(away);
   }
 }

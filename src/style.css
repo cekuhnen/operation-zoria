@@ -290,6 +290,15 @@ body.touch summary { padding: 8px 0; }
 /* Head tracking: its speed, for the trial, and the camera's video, which only has to be on the page. */
 #check { white-space: pre-line; }
 #tracking { position: absolute; top: 1.5%; left: 50%; transform: translateX(-50%); white-space: pre; text-align: center; color: #8ff0c4; background: #10201ccc; padding: 4px 10px; font-size: clamp(11px, 1vw, 14px); font-variant-numeric: tabular-nums; pointer-events: none; }
+#calibration { width: min(460px, 92%); max-height: 96%; margin: auto; padding: 22px 26px; color: #e9e4d4; background: #10201c; border: 0; border-left: 6px solid #f0785a; } #calibration::backdrop { background: #0009; }
+#calibration h2 { margin: 0; font-size: 21px; } #calibration-text { min-height: 4.2em; margin: 6px 0 12px; }
+/* Five places to look at: the one for this step is lit, and the dot shows where the head points. */
+#calibration-field { position: relative; width: min(280px, 100%); aspect-ratio: 1; margin: 0 auto; background: #0b1a18; }
+#calibration-field i { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border: 2px solid #3f7f69; border-radius: 50%; }
+#calibration-field i:nth-of-type(2) { left: 12%; } #calibration-field i:nth-of-type(3) { left: 88%; } #calibration-field i:nth-of-type(4) { top: 12%; } #calibration-field i:nth-of-type(5) { top: 88%; }
+[data-step=ahead] i:nth-of-type(1), [data-step=left] i:nth-of-type(2), [data-step=right] i:nth-of-type(3), [data-step=up] i:nth-of-type(4), [data-step=down] i:nth-of-type(5) { border-color: #ffb84d !important; box-shadow: 0 0 0 4px #ffb84d44; }
+#calibration-dot { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #8ff0c4; }
+#calibration-hold { height: 8px; margin: 14px 0; background: #28483e; } #calibration-bar { display: block; width: 0; height: 100%; background: #ffb84d; }
 .eye { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 /* The mission plan on the pause screen. */
 #plan-card { margin: 14px 0 20px; padding: 14px 16px; background: #0b1a18; border-left: 4px solid #8ff0c4; font-size: 14px; }
@@ -305,6 +314,7 @@ body.touch summary { padding: 8px 0; }
 
 /* The preferences on the notice board */
 #board-paper { width: 52%; } #board-paper .buttons { gap: 8px; } #board-sheet .buttons { margin: 10px 0 0; } #board-sheet p { margin-top: 3px; } #backup-note:empty, #backup-status:empty { display: none; }
+.choice.under { margin-left: 14px; padding-left: 10px; border-left: 3px solid #a2926a; } .choice[hidden] { display: none; }
 .choice { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 2px 12px; align-items: center; margin: 9px 0; } .choice .sub { grid-column: 2; font-size: 12px; } .choice .options { display: flex; flex-wrap: wrap; gap: 5px; } .paper .choice button { padding: 6px 11px; }
 body.touch #board .choice button { min-height: 44px; }
 .camera { grid-column: 2; font-size: 13px; } .camera label { display: flex; gap: 8px; align-items: center; margin-top: 5px; color: #6b4a1c; } .camera select { flex: 1; min-width: 0; padding: 5px; color: #1d2a26; background: #f8f4e6; border-color: #a2926a; } .camera select:focus-visible { outline-color: #b3431f; }
