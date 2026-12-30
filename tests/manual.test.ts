@@ -7,7 +7,7 @@ import { INFRARED, RADAR } from '../src/sim/radar';
 import { TOSS } from '../src/sim/toss';
 import { APPROACH_RANGE } from '../src/sim/nav';
 import { DRILLS } from '../src/sim/range';
-import { GEAR_TIME } from '../src/sim/flight';
+import { GEAR_TIME, SPOOL } from '../src/sim/flight';
 
 const html = readFileSync('src/screens/manual.html', 'utf8'), text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -29,6 +29,7 @@ describe('the pilot manual', () => {
     expect(text).toContain(`uses 2 of your ${FLARES.count}`);
     expect(text).toContain(`up to ${km(RADAR.range)}`); expect(text).toContain(`${RADAR.sweep} seconds`); expect(text).toContain(`about ${km(INFRARED.range)} from the side`);
     expect(text).toContain(`within ${km(APPROACH_RANGE)}`); expect(text).toContain(`They take ${GEAR_TIME} seconds`);
+    expect(text).toContain(`it starts in ${SPOOL.start} seconds`); expect(text).toContain(`about half the ${SPOOL.start} seconds`);
     // "Less than 2,000 feet above the target": below this the bomb has to be thrown.
     expect(Math.abs(ft(TOSS.low) - 2000)).toBeLessThan(50);
   });
