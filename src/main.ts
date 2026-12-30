@@ -173,6 +173,8 @@ const talk = () => sortie ?? (mission instanceof Lesson ? mission : { radio: fre
 /** How many times faster than normal the game runs. */
 let pace: 1 | 2 | 4 = 1;
 let landedShown = false;
+/** The tower is leading you to the runway. */
+let leading = false;
 /** The launchers are gone but the second target still stands. */
 let secondUp = false;
 /** The map has zoomed in on the search area once. */
@@ -1559,7 +1561,9 @@ function frame(now: number) {
   followPlan(now);
   if (mode !== 'flying') orders.hide(); else if (orders.open) orders.update(sortie?.orders(flight) ?? null, now);
   input.menu = orders.open;
-  const hint = mode === 'flying' && !exit ? talk().tower.hint(flight) : '';
+  const led = mode === 'flying' && !exit && !watching() ? talk().tower.line(flight) : '', hint = led || (mode === 'flying' && !exit ? talk().tower.hint(flight) : '');
+  // The tower leads you in: the steering mark is for the way home now. E still changes it.
+  if (!!led !== leading) { leading = !!led; if (leading) { cockpit.follow = false; cockpit.waypoint = 0; } }
   const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press W to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or click POWER' : input.controls.lever ? ', or click START' : ', or move the ENGINE lever up' : ''}` : '';
   const roll = !mission && backHome(flight) ? wayIn(flight) : '';
   $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : sortie?.ending ? said(sortie.ending) : said([roll || engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson || roll ? '' : hint].filter(Boolean).join('\n')) : '';
@@ -1608,7 +1612,7 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight), throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });

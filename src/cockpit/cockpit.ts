@@ -112,7 +112,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The switches that start the jet. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The switches that start the jet. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -139,6 +139,8 @@ export class Cockpit {
   private art = new Art(() => { this.panelFor = null; });
   private map = drawMap(true);
   private pixelated = true;
+  /** The tower leads the way to the runway. */
+  private led = false;
   private panelFor: View | null = null;
   /** The 3D cockpit. */
   readonly room = new Room();
@@ -471,6 +473,9 @@ export class Cockpit {
     this.again = c => { const { panes, onMap } = this, { spots } = this.pages; this.screens(c, s, heading, nav, null, o, 0, true); this.panes = panes; this.onMap = onMap; this.pages.spots = spots; };
     const to = contact ? { name: contact.name, x: contact.pos.x, z: contact.pos.z } : this.rolling ?? waypoints()[land ? 0 : this.waypoint];
     const nav = steer(s.pos, heading, to);
+    // On the way home the steering mark shows what the tower says.
+    this.led = o.tower != null && !contact && !this.rolling && this.waypoint === 0;
+    if (this.led) { nav.bearing = o.tower!; nav.turn = wrap180(o.tower! - heading * DEG); }
     // In front of the posts of the glass, but behind the shield
     const view = room ? c : this.front;
     if (room) room.head = sway;
@@ -1219,7 +1224,7 @@ export class Cockpit {
         row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
     } else {
-    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
+    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', this.led ? 'TOWER' : (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
     row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
     row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
     row(3, 'HEIGHT', `${radar.toFixed(0)} FT`);

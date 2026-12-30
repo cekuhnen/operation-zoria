@@ -1062,6 +1062,12 @@ after a moment by radio. Nothing stops you from flying without asking, but the t
 flight log and debrief mention it; it costs no points. A reminder of the key appears when it is time to
 ask, and training teaches both calls. After every stop on the ground the next take-off needs a new permission.
 
+Once you are cleared to land, the tower leads you in (`src/sim/talkdown.ts`): heading, height, speed and wheels, one short
+call at a time. Too near, you first fly out beside the runway, clear of the hills, then turn in and join the line from below
+the 3 degree path. On the way down it calls what to correct, and sends you around if the wheels, line, height or speed are
+wrong 1.5 km before touchdown. The orders stay at the top left, and the steering mark follows them. L repeats them. An order you
+do not follow is repeated less and less often. In training the lesson leads instead. It also works for the road base.
+
 Tab switches the game between normal speed, x2 and x4. It returns to normal by itself when a missile
 comes, you are hit, stall or fly towards the ground, and when the mission changes.
 

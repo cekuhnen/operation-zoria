@@ -2,6 +2,7 @@ import { type Flight, axes, headingOf } from './flight';
 import { len } from './math';
 import { approach, signOf } from './nav';
 import type { Radio } from './radio';
+import { Talkdown } from './talkdown';
 import { base, groundHeight, onStrip } from './terrain';
 
 export const TOWER = {
@@ -27,7 +28,11 @@ export class Tower {
   /** Rolling out after a landing: lifting off again before slowing down is still the same landing. */
   private rolling = false;
 
-  constructor(private radio: Radio) {}
+  /** Leads you in once you are cleared to land. */
+  guide: Talkdown | null = null;
+
+  /** `leads`: it talks you down. In training the lesson does that itself. */
+  constructor(private radio: Radio, private readonly leads = true) {}
 
   /** Whether this is the place the tower looks after. Nobody asks permission on a road in the forest while the airfield is your base, or the other way round. */
   private here(s: Flight) { return Math.hypot(s.pos.x - base.x, s.pos.z - base.z) < 6000; }
@@ -35,7 +40,7 @@ export class Tower {
   ask(s: Flight) {
     if (this.asked || s.crashed) return;
     const what = s.onGround ? 'takeoff' : 'landing';
-    this.radio.say('YOU', what === 'takeoff' ? 'Ready for take-off' : 'Coming home, asking to land', false, 0);
+    this.radio.say('YOU', what === 'takeoff' ? 'Ready for take-off' : this.guide ? 'Say again, please' : 'Coming home, asking to land', false, 0);
     this.asked = { what, wait: TOWER.answer };
   }
 
@@ -54,7 +59,11 @@ export class Tower {
     }
     if (s.onGround && this.rolling && len(s.vel) < TOWER.slow) { this.rolling = false; if (this.cleared === 'landing') this.cleared = null; }
     this.wasDown = s.onGround;
+    this.guide?.step(s);
+    if (this.guide?.stage === 'over') { this.guide = null; if (!s.onGround) this.cleared = null; }
   }
+  /** What the tower wants from you now, for as long as it leads you. */
+  line(s: Flight) { return this.guide?.line(s) ?? ''; }
 
   private answer(s: Flight, what: 'takeoff' | 'landing') {
     const say = (t: string) => this.radio.say('TOWER', t, false, 0);
@@ -62,12 +71,17 @@ export class Tower {
     if (s.crashed || s.onGround !== (what === 'takeoff')) return;
     const far = Math.hypot(s.pos.x - base.x, s.pos.z - base.z), heading = headingOf(axes(s.att).fwd), lie = base.lie * 180 / Math.PI, sign = (forward: boolean) => `Runway ${signOf(lie + (forward ? 0 : 180))}`;
     if (what === 'takeoff' && !this.here(s)) { say('There is no tower where you are. Look around, and go'); return; }
-    if (what === 'landing' && far > TOWER.range) { say(`You are ${Math.round(far / 1000)} kilometres away. Ask again within ${TOWER.range / 1000}`); return; }
+    if (what === 'landing' && far > TOWER.range) { say(`You are ${Math.round(far / 1000)} kilometres away. Fly heading ${String(Math.round((Math.atan2(base.x - s.pos.x, s.pos.z - base.z) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}, and ask again within ${TOWER.range / 1000}`); return; }
+    if (what === 'landing' && this.guide) { this.guide.repeat(); return; }
     if (this.cleared !== what) this.granted++;
     this.cleared = what;
     // A take-off made from a landing roll is a new flight, with its own permission.
     if (what === 'takeoff') { this.rolling = false; say(`${sign(Math.cos(heading - base.lie) >= 0)}, cleared for take-off`); }
-    else say(`${sign(onStrip(base, s.pos.x, s.pos.z).along <= 0)}, cleared to land${s.gear ? '' : '. Check your wheels'}`);
+    else {
+      const guide = this.guide = this.leads ? new Talkdown(this.radio, s) : null;
+      // Far out the wheels stay up until it asks for them.
+      say(`${sign(onStrip(base, s.pos.x, s.pos.z).along <= 0)}, cleared to land${!guide || guide.stage === 'final' ? s.gear ? '' : '. Check your wheels' : '. I lead you in'}`);
+    }
   }
   private complain(did: 'landed' | 'took off') {
     this.broken.push(`${did === 'landed' ? 'Landed' : 'Took off'} without permission`);

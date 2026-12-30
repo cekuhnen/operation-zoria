@@ -65,7 +65,7 @@ export class Lesson extends GroundFire {
   pull = 'Down arrow'; push = 'Up arrow';
   drone: (Target & { bank: number; frame: Airframe }) | null = null;
   readonly radio = new Radio();
-  readonly tower = new Tower(this.radio);
+  readonly tower = new Tower(this.radio, false);
   /** What the displays show now, told by the cockpit. */
   screen = { page: '', map: 0, layout: 0 };
   /** The practice radar, on a vehicle or on a boat. */
