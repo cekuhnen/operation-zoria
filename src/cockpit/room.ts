@@ -8,6 +8,7 @@ import { MIRROR_GLASS } from '../render/mirrors';
 import { type Vec3, clamp, v3 } from '../sim/math';
 import { lampPositions, layout } from './layout';
 import type { Head } from './head';
+import { FLYING, type Switch, type Switches } from '../sim/startup';
 import { Body, handles, pedals } from './body';
 import PILOT from './pilot.json';
 import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, WALL, onBow, onPanel, toStage } from './seat';
@@ -19,6 +20,8 @@ const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
   olive: [0x5d6b4c, 0.95, 0], strap: [0x82745a, 0.9, 0], paper: [0xd9d2b8, 0.9, 0], yellow: [0xd9a02c, 0.6, 0], dot: [0x2f8f5c, 0.5, 0],
 };
 const SHARP = 1.5;
+/** The panel above the engine screen: where its two buttons and its lever are across, and how high. */
+const STARTER = { x: { power: -0.014, start: 0.0115, engine: 0.04 }, v: 0.0965 };
 /** A canvas that is drawn in the coordinates of the 1920x1080 stage, but only holds one part of it. */
 function sheet(x: number, y: number, w: number, h: number) {
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(w * SHARP), height: Math.round(h * SHARP) }), c = canvas.getContext('2d')!;
@@ -63,6 +66,8 @@ export class Room {
   private spill = new THREE.PointLight(0x8ff0c4, 0, 1.2);
   private flood = new THREE.PointLight(0xa8d8d0, 0, 2.4);
   private parts = new Map<Paint, THREE.BufferGeometry[]>();
+  /** The small green lights on keys and frames. They need power too. */
+  private keylights: THREE.MeshStandardMaterial[] = [];
   private glow: { value: number } = { value: 0 };
   private picture: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private glass: THREE.ShaderMaterial[] = [];
@@ -94,6 +99,7 @@ export class Room {
     this.seat();
     this.shell();
     this.build(this.scene);
+    this.working();
     this.frame(false); for (const side of [-1, 1] as const) { this.mirror(side); this.folds(side, true); } this.build(this.bow); this.scene.add(this.bow);
     this.grip(); this.build(this.throttle);
     this.handle(); this.build(this.stick);
@@ -114,7 +120,7 @@ export class Room {
   private build(into: THREE.Object3D) {
     for (const [name, list] of this.parts) {
       const [color, roughness, metalness] = PAINTS[name], m = new THREE.Mesh(mergeGeometries(list)!, this.finish(new THREE.MeshStandardMaterial({ color, roughness, metalness }), name === 'hood' ? 1.6 : 1));
-      if (name === 'dot') m.material.emissive.set(0x4dff9a);
+      if (name === 'dot') { m.material.emissive.set(0x4dff9a); this.keylights.push(m.material); }
       for (const g of list) g.dispose();
       m.castShadow = m.receiveShadow = true;
       into.add(m);
@@ -285,12 +291,18 @@ export class Room {
     this.box('black', at, 0, 0, 0.0003, w + 0.006, h + 0.006, 0.002, 0.001);
     this.bezel(at, 0, 0, 0, w, h, 0.0095, 0.007, 5, 6, true);
     this.lit(s, at, 0, 0, 0.0022, w, h);
-    this.words.put(side < 0 ? 'ENGINE' : 'STANDBY', at, side * -0.036, 0.0745, 0.0006, 0.0085);
-    // Above the screen, on the left: two covered starting switches and a lever. On the right: a covered handle and a square air grille.
+    if (side > 0) this.words.put('STANDBY', at, -0.036, 0.0745, 0.0006, 0.0085);
+    // Above the screen, on the left: two covered buttons and a lever, which all work. On the right: a covered handle and a square air grille.
     const v = 0.0965, covered = (x: number) => { this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001); this.box('yellow', at, x, v, 0.0055, 0.0185, 0.0245, 0.0075, 0.0025); this.words.put('stripes', at, x, v, 0.0095, 0.0062); };
     if (side < 0) {
-      covered(-0.014); covered(0.0115); this.words.put('START', at, -0.0015, 0.0745, 0.0006, 0.0085);
-      this.box('black', at, 0.04, v, 0.0012, 0.012, 0.0285, 0.003, 0.001); this.toggle(at, 0.04, v - 0.004, true);
+      this.starter = at;
+      for (const [k, x] of Object.entries(STARTER.x) as [Switch, number][]) {
+        this.words.put(k.toUpperCase(), at, x, 0.0745, 0.0006, 0.006);
+        const p = new THREE.Vector3(x, STARTER.v, 0.006).applyMatrix4(at); this.switches[k] = v3(p.x, p.y, p.z);
+        if (k !== 'engine') this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001);
+      }
+      this.box('black', at, STARTER.x.engine, v, 0.0012, 0.012, 0.0285, 0.003, 0.001);
+      this.add('metal', new THREE.CylinderGeometry(0.006, 0.0065, 0.004, 6).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(STARTER.x.engine, v - 0.004, 0.005)));
     } else {
       covered(-0.04);
       this.box('black', at, 0.0025, v, 0.0003, 0.045, 0.029, 0.002, 0.001);
@@ -502,6 +514,39 @@ export class Room {
   }
 
   /** Left, from the front: the throttle in its slot, a block of keys, and the lights. Forward is on the right-hand side here. */
+  /** Where the three working switches are, for a click on them. */
+  readonly switches = {} as Record<Switch, Vec3>;
+  private starter = new THREE.Matrix4();
+  private covers = { power: new THREE.Group(), start: new THREE.Group() };
+  private lever = new THREE.Group();
+  private bulbs = { power: new THREE.MeshStandardMaterial({ color: 0x24483a, emissive: 0x4dff9a, roughness: 0.4 }), start: new THREE.MeshStandardMaterial({ color: 0x4a3a1c, emissive: 0xffb84d, roughness: 0.4 }) };
+  /** The parts of the switches that move: two covers hinged at the top, a button under each, and the lever. */
+  private working() {
+    const panel = new THREE.Group(), flat = new THREE.Matrix4(), half = 0.01225; panel.applyMatrix4(this.starter);
+    for (const k of ['power', 'start'] as const) {
+      const g = this.covers[k];
+      g.position.set(STARTER.x[k], STARTER.v + half, 0.002);
+      this.box('yellow', flat, 0, -half, 0.0035, 0.0185, 0.0245, 0.0075, 0.0025);
+      for (let i = -1; i < 3; i++) { const x = -0.0085 + i * 0.0058, cut = (q: number) => clamp(q, -0.0085, 0.0085); this.slab('black', flat, [[cut(x), -half - 0.003], [cut(x + 0.003), -half - 0.003], [cut(x + 0.0088), -half + 0.003], [cut(x + 0.0058), -half + 0.003]], 0.0068, 0.0025); }
+      this.build(g);
+      const bulb = new THREE.Mesh(new RoundedBoxGeometry(0.0145, 0.0185, 0.004, 2, 0.001), this.finish(this.bulbs[k], 0.4));
+      bulb.position.set(STARTER.x[k], STARTER.v, 0.0035);
+      panel.add(g, bulb);
+    }
+    this.lever.position.set(STARTER.x.engine, STARTER.v - 0.004, 0.006);
+    this.add('metal', new THREE.CylinderGeometry(0.0026, 0.0016, 0.019, 10).translate(0, 0.0095, 0));
+    this.add('metal', new THREE.SphereGeometry(0.003, 10, 8).translate(0, 0.019, 0));
+    this.build(this.lever); panel.add(this.lever);
+    this.scene.add(panel);
+    this.flip(FLYING, 1);
+  }
+  /** Move them towards where they belong. */
+  private flip(w: Switches, dt: number) {
+    const near = 1 - Math.exp(-dt * 11);
+    for (const k of ['power', 'start'] as const) { const r = this.covers[k].rotation; r.x += (-w[k] * 1.95 - r.x) * near; this.bulbs[k].emissiveIntensity = k === 'power' ? w.powerLit * 0.9 : w.startLit; }
+    this.lever.rotation.x += ((w.lever ? 1.1 : 2.04) - this.lever.rotation.x) * near;
+  }
+
   private left() {
     const at = this.console(-1), { idle, full } = THROTTLE;
     this.cover(at, 0.464, 0.148);
@@ -695,7 +740,7 @@ export class Room {
   get rim() { return Math.min(toStage(v3(0, HOOD.top, HOOD.lip - 0.015), this.head)[1], toStage(v3(0, KEYS.y + KEYS.h / 2, KEYS.z), this.head)[1]); }
 
   /** Move the head and the light. The sun points out of the jet, in the jet's own axes. */
-  update(o: { sway: Vec3; sun: { dir: Vec3; power: number; color: [number, number, number] } | null; light: number; throttle: number; stick: { pitch: number; roll: number; yaw?: number }; firing?: boolean; fresh: boolean; picture: { x: number; y: number; w: number; h: number } | null }) {
+  update(o: { sway: Vec3; sun: { dir: Vec3; power: number; color: [number, number, number] } | null; light: number; throttle: number; stick: { pitch: number; roll: number; yaw?: number }; firing?: boolean; /** The switches that start the jet, and how much time has passed. */ switches?: Switches; dt?: number; /** The displays give light. */ awake?: number; fresh: boolean; picture: { x: number; y: number; w: number; h: number } | null }) {
     this.head = o.sway;
     this.camera.position.set(o.sway.x, o.sway.y, o.sway.z);
     const power = o.sun?.power ?? 0, night = clamp((0.75 - o.light) / 0.3, 0, 1);
@@ -706,7 +751,8 @@ export class Room {
       this.sun.target.position.set(0, -0.2, -0.1);
     }
     this.glow.value = night;
-    this.spill.intensity = 0.012 * night; this.flood.intensity = 0.09 * night;
+    this.spill.intensity = 0.012 * night * (o.awake ?? 1); this.flip(o.switches ?? FLYING, o.dt ?? 0);
+    for (const m of this.keylights) m.emissiveIntensity = o.awake ?? 1; this.flood.intensity = 0.09 * night;
     // Right rudder pushes the right pedal forward, and the left one comes back.
     const how = { pitch: o.stick.pitch, roll: o.stick.roll, yaw: o.stick.yaw ?? 0, throttle: o.throttle }, at = handles(how), push = pedals(how.yaw);
     for (const [g, m] of [[this.throttle, at.throttle], [this.stick, at.stick]] as const) m.decompose(g.position, g.quaternion, g.scale);

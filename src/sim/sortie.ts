@@ -46,6 +46,7 @@ import { Radio } from './radio';
 import type { Friend } from './pair';
 import { Tower } from './tower';
 import { UnderFire, said } from './underFire';
+import { inPlace, wayIn } from './parking';
 import { LANDING } from './landing';
 import { type Order, THREE, TWO, Wingman } from './wingman';
 import type { Outcome, Setup, Story } from './campaign';
@@ -83,7 +84,7 @@ export const GRADES: [number, string][] = [[90, 'Outstanding'], [75, 'Very good'
 export const crewTime = (task: Pick<Task, 'setup'> & { level?: Level }, load: Loadout) => Math.max(0, loadingTime(task.level === 'cadet' ? { ...load, full: false } : load) - (task.setup?.start ?? 0));
 
 /** How long the end waits for wingmen: seconds while you stand on the runway, at the end when all are down, and at most, and how near they must be in metres. */
-const LINGER = { runway: 15, after: 4, most: 420, near: 40000 };
+const LINGER = { runway: 15, /** With everything off. */ after: 4, /** Standing about somewhere, or in your own place with the engine running. */ still: 25, place: 90, most: 420, near: 40000 };
 
 /** Who flies with you. Against this many bombers Three comes too. */
 export const crews = (kind: Kind) => kind === 'geese' ? [TWO, THREE] : [TWO];
@@ -281,6 +282,7 @@ export class Sortie {
     if (this.cue <= 0) { this.cue = 0.2; m.radar.cue = m.radar.mode === 'narrow' ? m.fix(s)?.pos ?? null : null; }
     m.lingers = this.linger(s, dt);
     m.step(s, dt);
+    if (this.safe && s.crashed) { s.crashed = null; this.enough = true; }
     if (this.out) { this.escort(s, dt); this.radio.step(dt); return; }
     this.link?.overhear();
     this.last = s;
@@ -302,7 +304,10 @@ export class Sortie {
   waits = false;
   private enough = false;
   private idle = 0;
+  private dark = 0;
   private waited = 0;
+  /** You have stopped at home after the mission: whatever happens on the ground now, it counts as won. */
+  private safe = false;
   /** What to read while the end waits, or nothing. */
   ending = '';
   /** You have seen enough. */
@@ -311,15 +316,20 @@ export class Sortie {
   private linger(s: Flight, dt: number): boolean {
     const W = LINGER, late = this.wings.filter(w => !w.down && !w.remote && w.landing?.stage !== 'parked' && w.open && Math.hypot(w.pos.x, w.pos.z) < W.near);
     this.ending = '';
-    if (!this.waits || this.enough || this.out || s.crashed || this.mission.phase !== 'home' || base !== AIRFIELD || !s.onGround || !s.flown) { this.idle = this.waited = 0; return false; }
+    if (!this.waits || this.enough || this.out || s.crashed || this.mission.phase !== 'home' || base !== AIRFIELD || !s.onGround || !s.flown) { this.idle = this.waited = this.dark = 0; if (!s.onGround) this.safe = false; return false; }
     const blocks = Math.abs(s.pos.x) < LANDING.wide && Math.abs(s.pos.z) < LANDING.long;
+    const still = len(s.vel) < 1, off = s.awake <= 0, there = inPlace(s);
+    if (len(s.vel) === 0 && !this.safe) { this.safe = true; if (this.mission instanceof UnderFire) this.mission.damage.fire = null; }
+    if (off && there && !this.dark) this.note(s, 'Parked and switched off');
     this.waited += dt;
-    this.idle = !late.length ? this.idle + dt : blocks && len(s.vel) < 1 ? this.idle + dt : 0;
-    if (this.waited > W.most || this.idle > (late.length ? W.runway : W.after)) return false;
+    this.dark = off ? this.dark + dt : 0;
+    this.idle = still && (!late.length || blocks) ? this.idle + dt : 0;
+    if (this.waited > W.most || (late.length ? this.idle > W.runway : this.dark > W.after || this.idle > (there ? W.place : W.still))) return false;
     const names = late.map(w => w.who.name).join(' and ');
-    this.ending = !late.length ? 'Everybody is down. Well done'
-      : blocks ? `${names} ${late.length > 1 ? 'want' : 'wants'} to land too. Roll off the runway to let them in${len(s.vel) < 1 ? `: ${Math.ceil(W.runway - this.idle)} s` : ''}\nPress Enter for the debriefing`
-      : `${late.map(w => `${w.who.name}: ${w.doing.toLowerCase()}`).join('. ')}\nPress Enter for the debriefing`;
+    const way = off && !there ? 'Everything is off' : wayIn(s);
+    this.ending = !late.length ? `${way}\nPress Enter for the debriefing`
+      : blocks ? `${names} ${late.length > 1 ? 'want' : 'wants'} to land too. Roll off the runway to let them in${len(s.vel) < 1 ? `: ${Math.ceil(W.runway - this.idle)} s` : ''}\n${way}\nPress Enter for the debriefing`
+      : `${way}\n${late.map(w => `${w.who.name}: ${w.doing.toLowerCase()}`).join('. ')}\nPress Enter for the debriefing`;
     return true;
   }
   private log(s: Flight, dt: number, { was, twist, phase, left, hits }: { was: number; twist: Twist; phase: string; left: number; hits: number }) {

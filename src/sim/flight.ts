@@ -13,6 +13,8 @@ export const fuelFlow = (power: number, burning: boolean) => 0.15 + power * 0.75
  * up to `mill` at `fast` m/s, so it comes back sooner up there.
  */
 export const SPOOL = { start: 7, stop: 9, mill: 0.5, fast: 180 };
+/** Seconds until all displays are on, and until they are dark. */
+export const WAKE = { up: 2, down: 0.6 };
 /** The engine gives power. While it starts, or without fuel, it does not. */
 export const running = (s: Pick<Flight, 'fuel' | 'spin'>) => s.fuel > 0 && s.spin >= 1;
 /** How fast the spool turns a moment later, 0 standing still to 1 idle or more. `on` drives it. */
@@ -43,13 +45,15 @@ export type Tuning = typeof defaultTuning;
 export interface Controls {
   pitch: number; roll: number; yaw: number; throttle: number;
   burner: boolean; brake: boolean; gear: boolean;
-  /** The engine is switched off. */ off?: boolean;
+  /** The engine is switched off. */ off?: boolean; /** The ENGINE lever is up. */ lever?: boolean;
+  /** The jet's own power is off, so the displays are dark. Only on the ground. */ dead?: boolean; /** The power goes off by itself once the engine has run down. */ rest?: boolean;
 }
 /** Load and fuel: `mass` as a share of the jet without a load and with the usual fuel (that is 1, and less means lighter), `drag` as what the load adds to its drag (0 is none). */
 export interface Heft { mass: number; drag: number }
 export interface Flight {
   time: number; pos: Vec3; vel: Vec3; att: Quat; rates: Vec3;
   /** How fast the engine's spool turns: 0 stands still, 1 is idle or more. */ spin: number; /** It is on its way from off to idle. */ starting: boolean;
+  /** How far the jet's power has come up, 0 dark to 1 everything on. The engine starts only then. */ awake: number;
   power: number; burning: boolean; fuel: number; heat: number;
   alpha: number; g: number; stalled: boolean; onGround: boolean; flown: boolean;
   /** Where the gear handle stands: true is down. */ gear: boolean; /** Where the wheels are, 0 locked in to 1 locked out. */ wheels: number; /** Landing flaps, 0 in to 1 out. */ flaps: number; crashed: string | null; touchdown: number;
@@ -62,7 +66,7 @@ export function createFlight(start: 'runway' | 'air'): Flight {
     time: 0,
     pos: air ? v3(-4000, 1500, 14000) : v3(0, FIELD.elevation + GEAR_HEIGHT, FIELD.halfLength - 120),
     vel: air ? v3(0, 0, -210) : v3(), att: fromHeadingPitch(0, 0), rates: v3(),
-    spin: 1, starting: false, power: air ? 0.6 : 0, burning: false, fuel: FUEL_MAX, heat: 0.2,
+    spin: 1, starting: false, awake: 1, power: air ? 0.6 : 0, burning: false, fuel: FUEL_MAX, heat: 0.2,
     alpha: 0, g: 1, stalled: false, onGround: !air, flown: air,
     gear: !air, wheels: air ? 0 : 1, flaps: 0, crashed: null, touchdown: 0,
   };
@@ -98,7 +102,8 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
   s.wheels = s.onGround ? 1 : clamp(s.wheels + (s.gear ? dt : -dt) / GEAR_TIME, 0, 1);
 
   // Engines spool, burn fuel and heat up. Overheating or no fuel cuts the burner.
-  const on = s.fuel > 0 && !c.off;
+  s.awake = clamp(s.awake + (c.dead && s.onGround ? -dt / WAKE.down : dt / WAKE.up), 0, 1);
+  const on = s.fuel > 0 && !c.off && s.awake >= 1;
   s.spin = spool(s.spin, on, len(s.vel), s.onGround, dt);
   s.starting = on && s.spin < 1;
   const lit = on && s.spin >= 1;

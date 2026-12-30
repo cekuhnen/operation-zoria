@@ -57,7 +57,7 @@ import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
 import type { Shot } from '../sim/follow';
 import { TerrainMesh, airfieldLamps } from './terrainMesh';
-import { buildAirfield, burnJets, buildStation } from './base';
+import { buildAirfield, burnJets, buildStation, signal } from './base';
 
 export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby' | 'weapon';
 const NONE: readonly never[] = [];
@@ -103,6 +103,8 @@ export class World {
   private water = new Sea();
   private terrain = new TerrainMesh(this.water.inland);
   private airfield = buildAirfield();
+  /** Which lamp shines at the end of your parking place. */
+  parking(on: Parameters<typeof signal>[1]) { signal(this.airfield, on); }
   private jet = new Gripen();
   private models = Object.fromEntries(Object.keys(MODELS).map(k => [k, [] as Model[]])) as Record<Kind, Model[]>;
   private debris = new Debris((kind, far) => this.grown(kind, far), (x, z) => this.terrain.surface(x, z));
@@ -159,6 +161,7 @@ export class World {
     this.terrain.cover = cover && this.renderer.capabilities.maxTextureSize >= 8000 ? new Cover(cover, this.terrain.map) : null;
     this.scene.remove(this.airfield);
     for (const c of this.airfield.children) if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); }
+    this.airfield.getObjectByName('stop lamps')?.traverse(c => { if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); } });
     this.airfield = solid(buildAirfield());
     if (region.road) this.airfield.add(solid(buildRoadBase(region.road)));
     this.scene.add(this.airfield);

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { type Controls, SPOOL, WAKE, createFlight, running, step } from '../src/sim/flight';
+import { press, ready, settle, shown, shutDown, toggleEngine, waking } from '../src/sim/startup';
+
+const cold = () => {
+  const s = Object.assign(createFlight('runway'), { spin: 0, awake: 0 }), c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: true, gear: true, off: true, dead: true, lever: false, rest: false };
+  const run = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { settle(c, s); step(s, c); } };
+  return { s, c, run };
+};
+
+describe('starting the jet by hand', () => {
+  it('takes POWER, the lever and START, in that order', () => {
+    const { s, c, run } = cold();
+    expect(press('start', c, s)).toMatch(/POWER on/); run(10); expect([s.awake, s.spin]).toEqual([0, 0]);
+    expect(press('power', c, s)).toBe('Power on'); run(WAKE.up + 0.1); expect([s.awake, s.spin]).toEqual([1, 0]);
+    expect(press('start', c, s)).toMatch(/lever up/); run(1); expect(s.spin).toBe(0);
+    expect(press('engine', c, s)).toMatch(/press START/); run(1); expect(s.spin).toBe(0);
+    expect(press('start', c, s)).toBe('Starting the engine'); run(SPOOL.start + 0.1); expect(running(s)).toBe(true);
+  });
+  it('switches off with the lever and then POWER, never the other way round', () => {
+    const { s, c, run } = cold(); ready(c); run(10);
+    expect(press('power', c, s)).toMatch(/lever down/); expect(c.dead).toBe(false);
+    press('engine', c, s); run(1); expect(running(s)).toBe(false); expect(s.awake).toBe(1);
+    expect(press('power', c, s)).toBe('Power off'); run(1); expect(s.awake).toBe(0);
+  });
+  it('keeps the power on in the air', () => {
+    const { c } = cold(), s = createFlight('air'); ready(c); press('engine', c, s);
+    expect(press('power', c, s)).toMatch(/stays on/); expect(c.dead).toBe(false);
+    c.rest = true; for (let i = 0; i < 900; i++) { settle(c, s); step(s, c); } expect([c.dead, s.awake]).toEqual([false, 1]);
+  });
+});
+
+describe('one key for everything', () => {
+  it('starts the jet two seconds later than a warm one, with the switches moving one after another', () => {
+    const { s, c, run } = cold(); ready(c); const seen: string[] = [];
+    for (let i = 0; i < 700; i++) { run(1 / 60); const w = shown(c, s), now = [w.power && 'power', w.lever && 'lever', w.start && 'start', running(s) && 'runs'].filter(Boolean).join(' '); if (seen.at(-1) !== now) seen.push(now); if (running(s)) break; }
+    expect(seen).toEqual(['power', 'power lever', 'power lever start', 'lever runs']);
+    expect(s.time).toBeGreaterThan(SPOOL.start + WAKE.up - 0.1); expect(s.time).toBeLessThan(SPOOL.start + WAKE.up + 0.2);
+  });
+  it('switches the power off by itself after the engine at the end, but not otherwise', () => {
+    const a = cold(); ready(a.c); a.run(10); toggleEngine(a.c); a.run(15); expect([a.s.spin, a.s.awake]).toEqual([0, 1]);
+    const b = cold(); ready(b.c); b.run(10); shutDown(b.c); b.run(1); expect(b.s.awake).toBe(1); b.run(10); expect([b.s.spin, b.s.awake, b.c.dead]).toEqual([0, 0, true]);
+    ready(b.c); b.run(10); expect(running(b.s)).toBe(true);
+  });
+  it('wakes every display in the end and none without power', () => {
+    expect(waking(0)).toEqual({ lamps: 0, engine: 0, horizon: 0, main: 0, hud: false }); expect(waking(1)).toEqual({ lamps: 1, engine: 1, horizon: 1, main: 1, hud: true });
+  });
+});

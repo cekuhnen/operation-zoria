@@ -1,3 +1,4 @@
+import { PLACE } from '../sim/parking';
 import { CARS, CARS_Z, JETS, LORRIES, STATION_LORRIES } from '../sim/structures';
 import * as THREE from 'three';
 import { FIELD, hash2, region } from '../sim/terrain';
@@ -190,6 +191,21 @@ export function burnJets(burnt: boolean[]) {
     g.traverse(c => { if (!(c instanceof THREE.Mesh)) return; if (now) { c.userData.own = c.material; c.material = CHARRED; } else if (c.userData.own) { c.material = c.userData.own; c.userData.own = null; } });
   });
 }
+const LAMPS = { go: 0x59e08a, slow: 0xffb43c, stop: 0xff4a3a } as const;
+/** Three lamps on a post at the end of your place, one above the other as at a crossing, and high enough to stand clear of the marks on the head-up display. */
+function stopLamps(y: number) {
+  const group = new THREE.Group(), post = new Shape(), { lamps: x, z } = PLACE;
+  post.box(x, z, 0.6, y, y + 0.4, 0.6, CONCRETE); post.rod([x, y, z], [x, y + 4.9, z], 0.11, STEEL, 8); post.box(x, z, 0.16, y + 4.7, y + 9, 0.8, DARK);
+  group.add(post.mesh());
+  group.userData.bulbs = (['stop', 'slow', 'go'] as const).map((k, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.58, 20, 14).scale(0.25, 1, 1), new THREE.MeshBasicMaterial()); m.position.set(x - 0.17, y + 8.2 - i * 1.35, z); m.name = k; group.add(m); return m; });
+  group.name = 'stop lamps';
+  return group;
+}
+/** Light one of them, or none. */
+export function signal(field: THREE.Object3D, on: keyof typeof LAMPS | null) {
+  for (const m of (field.getObjectByName('stop lamps')?.userData.bulbs ?? []) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) m.material.color.setHex(m.name === on ? LAMPS[on] : 0x14181a);
+}
+
 /** Runway, markings, lights and the buildings of the base. The buildings are a child of their own, so they can be left out from far away. */
 export function buildAirfield() {
   const y = FIELD.elevation, ground = new Shape(), b = new Shape();
@@ -205,7 +221,7 @@ export function buildAirfield() {
   // Everyday things around the apron: lorries, trolleys, ladders, blast walls, light masts
   for (const [x, z] of [[308, 352], [308, 422], [330, 560], [334, 566]]) { b.box(x, z, 0.9, y + 0.7, y + 1.8, 1.4, YELLOW); for (const s of [-1, 1]) for (const q of [-0.9, 0.9]) b.drum('x', [x + s * 0.85, y + 0.62, z + q], -0.1, 0.1, 0.33, DARK, 12); b.rod([x, y + 0.7, z - 1.4], [x, y + 0.7, z - 2.6], 0.05, FRAME, 5); for (let k = 0; k < 4; k++) b.box(x + 0.91, z, 0.01, y + 0.95 + k * 0.18, y + 1.03 + k * 0.18, 0.9, DARK, undefined, 0); }
   for (const z of [395, 465, 535, 605, 675]) { b.through(placed(322, y, z), () => { for (let k = 0; k < 5; k++) { b.box(0, -7.2 + k * 3.6, 0.35, 0, 2.6, 1.75, k % 2 ? 0x8f8d86 : CONCRETE); b.box(0, -7.2 + k * 3.6, 0.9, 0, 0.5, 1.75, 0x85837c); } }); }
-  for (const z of [262, 500, 738]) { const x = 184; b.lathe('y', [x, y, z], [[0, 0.7, CONCRETE], [0.6, 0.7, STEEL], [0.6, 0.3], [19, 0.16]], STEEL, 12); b.box(x, z, 0.5, y + 19, y + 19.3, 2.2, FRAME); for (let k = 0; k < 4; k++) lamp(b, x + 0.4, y + 19.7, z - 1.6 + k * 1.05, 0.45); }
+  for (const z of [262, 535, 738]) { const x = 184; b.lathe('y', [x, y, z], [[0, 0.7, CONCRETE], [0.6, 0.7, STEEL], [0.6, 0.3], [19, 0.16]], STEEL, 12); b.box(x, z, 0.5, y + 19, y + 19.3, 2.2, FRAME); for (let k = 0; k < 4; k++) lamp(b, x + 0.4, y + 19.7, z - 1.6 + k * 1.05, 0.45); }
   for (const [x, z] of CARS.map(x => [x, CARS_Z])) { b.box(x, z, 0.95, y + 0.35, y + 0.95, 2.2, [0x7a2f2a, 0x2f5a7a, 0xb9c0c4][(x + z) % 3]); b.box(x, z + 0.2, 0.82, y + 0.95, y + 1.5, 1.2, GLASS, [0x7a2f2a, 0x2f5a7a, 0xb9c0c4][(x + z) % 3]); for (const s of [-1, 1]) for (const q of [-1.35, 1.35]) b.drum('x', [x + s * 0.85, y + 0.33, z + q], -0.1, 0.1, 0.33, DARK, 12); }
   b.quad([322, y + 0.24 * THIN, 52], [322, y + 0.24 * THIN, 72], [372, y + 0.24 * THIN, 72], [372, y + 0.24 * THIN, 52], 0x4d5057);
   // Fence along the landward side
@@ -213,6 +229,7 @@ export function buildAirfield() {
   const group = new THREE.Group(), buildings = b.mesh();
   group.add(ground.mesh(), buildings, squadron());
   group.userData.near = [buildings, group.children[2]];
+  group.add(stopLamps(y));
   return group;
 }
 
