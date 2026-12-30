@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CLOSE } from '../src/cockpit/pages';
 import { FLARES } from '../src/sim/underFire';
 import { DEFENCE, JAMMER } from '../src/sim/groundFire';
 import { LEVELS } from '../src/sim/levels';
@@ -7,7 +8,7 @@ import { INFRARED, RADAR } from '../src/sim/radar';
 import { TOSS } from '../src/sim/toss';
 import { APPROACH_RANGE } from '../src/sim/nav';
 import { DRILLS } from '../src/sim/range';
-import { GEAR_TIME } from '../src/sim/flight';
+import { GEAR_TIME, SPOOL } from '../src/sim/flight';
 
 const html = readFileSync('src/screens/manual.html', 'utf8'), text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -29,6 +30,8 @@ describe('the pilot manual', () => {
     expect(text).toContain(`uses 2 of your ${FLARES.count}`);
     expect(text).toContain(`up to ${km(RADAR.range)}`); expect(text).toContain(`${RADAR.sweep} seconds`); expect(text).toContain(`about ${km(INFRARED.range)} from the side`);
     expect(text).toContain(`within ${km(APPROACH_RANGE)}`); expect(text).toContain(`They take ${GEAR_TIME} seconds`);
+    expect(text).toContain(`it starts in ${SPOOL.start} seconds`); expect(text).toContain(`about half the ${SPOOL.start} seconds`);
+    expect(text).toContain(`on AIR the picture is ${km(CLOSE.air)} wide, with squares of ${km(CLOSE.air / 3)}. On GND it is ${km(CLOSE.ground)} wide, with squares of ${CLOSE.ground / 3} m`);
     // "Less than 2,000 feet above the target": below this the bomb has to be thrown.
     expect(Math.abs(ft(TOSS.low) - 2000)).toBeLessThan(50);
   });

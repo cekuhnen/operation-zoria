@@ -844,6 +844,7 @@ input.onKey = code => {
   const page = code.startsWith('Digit') ? PAGES['67890'.indexOf(code[5])] : undefined;
   if (page) { showPage(page.id); return; }
   if (code === 'Period') { search(); return; }
+  if (input.shift && RANGE_KEYS[code] === 1) { say(cockpit.autoRange(), 2); return; }
   if (code in RANGE_KEYS) { radarRange(RANGE_KEYS[code]); return; }
   if (code === 'KeyY') {
     const t = ahead(flight, cockpit.contacts);
@@ -1098,6 +1099,7 @@ function tapped(x: number, y: number) {
     else if ('ally' in tap) sayAlly(cockpit.findAlly(tap.ally));
     else if ('search' in tap) search();
     else if ('range' in tap) radarRange(tap.range);
+    else if ('auto' in tap) say(cockpit.autoRange(), 2);
     else if ('expand' in tap) cockpit.pages.expand = !cockpit.pages.expand;
     else if ('extinguish' in tap) extinguish();
     // The selected one again: put it away.
