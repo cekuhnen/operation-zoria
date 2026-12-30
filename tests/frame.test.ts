@@ -4,7 +4,7 @@ import { DRAMATIC, STEP_SECONDS } from '../src/audio/theme';
 import { dawnLook } from '../src/render/sky';
 import { ABOVE_FROM, BAR, INTRO_SECONDS, SUN_SIDE, TITLE_AT, introAt, musicAt } from '../src/sim/intro';
 import { contactAt, passes } from '../src/screens/scope';
-import type { Vec3 } from '../src/sim/math';
+import { type Quat, type Vec3, rotate, v3 } from '../src/sim/math';
 import { cloudBase, cloudTop } from '../src/sim/skies';
 import { LEVELS, type Level } from '../src/sim/levels';
 import { MAX_PILOTS, PilotLog, type Result, best, totals } from '../src/sim/pilots';
@@ -107,6 +107,19 @@ describe('opening film', () => {
   });
   it('moves the way it points', () => {
     for (const t of [17, 20.5, 23, 28, 32, 50]) { const a = introAt(t).own, b = introAt(t + 0.1).own; expect(Math.sin(a.heading - Math.atan2(b.pos.x - a.pos.x, -(b.pos.z - a.pos.z)))).toBeCloseTo(0, 1); }
+  });
+  it('flies without a jerk: no sudden roll, pitch, turn or pull, and it banks towards the bomber before it slides there', () => {
+    useRegion('lofoten');
+    const dt = 0.05, turnBetween = (a: Quat, b: Quat) => 2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)));
+    const speed = (t: number) => { const a = introAt(t).own.pos, b = introAt(t + dt).own.pos; return v3((b.x - a.x) / dt, (b.y - a.y) / dt, (b.z - a.z) / dt); };
+    each(ABOVE_FROM - 2 * BAR, INTRO_SECONDS - 0.2, t => {
+      if (introAt(t).scene !== introAt(t + 2 * dt).scene) return;
+      const [a, b, c] = [0, dt, 2 * dt].map(d => introAt(t + d).own.att);
+      expect(turnBetween(a, b) / dt, `turning at ${t}`).toBeLessThan(0.7);
+      expect(Math.abs(turnBetween(b, c) - turnBetween(a, b)) / dt / dt, `starting to turn at ${t}`).toBeLessThan(2.5);
+      expect(apart(speed(t), speed(t + dt)) / dt, `pull at ${t}`).toBeLessThan(25);
+    });
+    expect(rotate(introAt(26).own.att, v3(1, 0, 0)).y).toBeGreaterThan(0.15); expect(rotate(introAt(32).own.att, v3(1, 0, 0)).y).toBeLessThan(-0.15);
   });
   it('only ever gets lighter, and shows the title and the sun on the peak of the music', () => {
     each(0, INTRO_SECONDS - 0.1, t => expect(introAt(t + 0.05).dawn).toBeGreaterThanOrEqual(introAt(t).dawn));
