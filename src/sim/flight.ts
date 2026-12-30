@@ -45,7 +45,7 @@ export type Tuning = typeof defaultTuning;
 export interface Controls {
   pitch: number; roll: number; yaw: number; throttle: number;
   burner: boolean; brake: boolean; gear: boolean;
-  /** The engine is switched off. */ off?: boolean; /** The ENGINE lever is up. */ lever?: boolean;
+  /** The engine is switched off. */ off?: boolean; /** The weapons are switched off: nothing can be fired by accident. */ safe?: boolean;
   /** The jet's own power is off, so the displays are dark. Only on the ground. */ dead?: boolean; /** The power goes off by itself once the engine has run down. */ rest?: boolean;
 }
 /** Load and fuel: `mass` as a share of the jet without a load and with the usual fuel (that is 1, and less means lighter), `drag` as what the load adds to its drag (0 is none). */

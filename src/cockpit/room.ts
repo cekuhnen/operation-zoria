@@ -20,8 +20,9 @@ const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
   olive: [0x5d6b4c, 0.95, 0], strap: [0x82745a, 0.9, 0], paper: [0xd9d2b8, 0.9, 0], yellow: [0xd9a02c, 0.6, 0], dot: [0x2f8f5c, 0.5, 0],
 };
 const SHARP = 1.5;
-/** The panel above the engine screen: where its two buttons and its lever are across, and how high. */
-const STARTER = { x: { power: -0.014, start: 0.0115, engine: 0.04 }, v: 0.0965 };
+/** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
+const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
+const BUTTON = { v: 0.0965, keys: Object.keys(BUTTONS) as Switch[] };
 /** A canvas that is drawn in the coordinates of the 1920x1080 stage, but only holds one part of it. */
 function sheet(x: number, y: number, w: number, h: number) {
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(w * SHARP), height: Math.round(h * SHARP) }), c = canvas.getContext('2d')!;
@@ -291,23 +292,13 @@ export class Room {
     this.box('black', at, 0, 0, 0.0003, w + 0.006, h + 0.006, 0.002, 0.001);
     this.bezel(at, 0, 0, 0, w, h, 0.0095, 0.007, 5, 6, true);
     this.lit(s, at, 0, 0, 0.0022, w, h);
-    if (side > 0) this.words.put('STANDBY', at, -0.036, 0.0745, 0.0006, 0.0085);
-    // Above the screen, on the left: two covered buttons and a lever, which all work. On the right: a covered handle and a square air grille.
-    const v = 0.0965, covered = (x: number) => { this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001); this.box('yellow', at, x, v, 0.0055, 0.0185, 0.0245, 0.0075, 0.0025); this.words.put('stripes', at, x, v, 0.0095, 0.0062); };
-    if (side < 0) {
-      this.starter = at;
-      for (const [k, x] of Object.entries(STARTER.x) as [Switch, number][]) {
-        this.words.put(k.toUpperCase(), at, x, 0.0745, 0.0006, 0.006);
-        const p = new THREE.Vector3(x, STARTER.v, 0.006).applyMatrix4(at); this.switches[k] = v3(p.x, p.y, p.z);
-        if (k !== 'engine') this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001);
-      }
-      this.box('black', at, STARTER.x.engine, v, 0.0012, 0.012, 0.0285, 0.003, 0.001);
-      this.add('metal', new THREE.CylinderGeometry(0.006, 0.0065, 0.004, 6).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(STARTER.x.engine, v - 0.004, 0.005)));
-    } else {
-      covered(-0.04);
-      this.box('black', at, 0.0025, v, 0.0003, 0.045, 0.029, 0.002, 0.001);
-      for (let k = -2; k <= 2; k++) this.box('panel', at, 0.0025 + k * 0.009, v, 0.002, 0.002, 0.029, 0.004, 0.0006);
-      for (const k of [-1, 0, 1]) this.box('panel', at, 0.0025, v + k * 0.0085, 0.0022, 0.045, 0.002, 0.004, 0.0006);
+    // Above the screen, on the left: POWER and ENGINE. On the right: the fire extinguisher and the weapons. The buttons under the covers all work.
+    const v = BUTTON.v; this.plates[side] = at;
+    for (const k of BUTTON.keys) {
+      const { x, name, side: on } = BUTTONS[k]; if (on !== side) continue;
+      this.words.put(name, at, x, 0.0745, 0.0006, 0.0078);
+      const p = new THREE.Vector3(x, v, 0.006).applyMatrix4(at); this.switches[k] = v3(p.x, p.y, p.z);
+      this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001);
     }
     for (const i of [-1, 1]) this.screw(at, i * 0.0515, -0.095, 0.0008, i * 2, 0.0026);
   }
@@ -514,37 +505,35 @@ export class Room {
   }
 
   /** Left, from the front: the throttle in its slot, a block of keys, and the lights. Forward is on the right-hand side here. */
-  /** Where the three working switches are, for a click on them. */
+  /** Where the working buttons are, for a click on them. */
   readonly switches = {} as Record<Switch, Vec3>;
-  private starter = new THREE.Matrix4();
-  private covers = { power: new THREE.Group(), start: new THREE.Group() };
-  private lever = new THREE.Group();
-  private bulbs = { power: new THREE.MeshStandardMaterial({ color: 0x24483a, emissive: 0x4dff9a, roughness: 0.4 }), start: new THREE.MeshStandardMaterial({ color: 0x4a3a1c, emissive: 0xffb84d, roughness: 0.4 }) };
-  /** The parts of the switches that move: two covers hinged at the top, a button under each, and the lever. */
+  private plates = {} as Record<-1 | 1, THREE.Matrix4>;
+  private covers = { power: new THREE.Group(), engine: new THREE.Group(), fire: new THREE.Group(), weapons: new THREE.Group() };
+  private bulb(color: number, emissive: number) { return new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.4 }); }
+  private bulbs = { power: this.bulb(0x24483a, 0x4dff9a), engine: this.bulb(0x24483a, 0x4dff9a), fire: this.bulb(0x5a1f1a, 0xff3b2a), weapons: this.bulb(0x24483a, 0x4dff9a) };
+  /** The parts of the buttons that move: a cover hinged at the top, and a button under each. */
   private working() {
-    const panel = new THREE.Group(), flat = new THREE.Matrix4(), half = 0.01225; panel.applyMatrix4(this.starter);
-    for (const k of ['power', 'start'] as const) {
-      const g = this.covers[k];
-      g.position.set(STARTER.x[k], STARTER.v + half, 0.002);
+    const flat = new THREE.Matrix4(), half = 0.01225;
+    for (const k of BUTTON.keys) {
+      const panel = new THREE.Group(), g = this.covers[k], { x: across, side } = BUTTONS[k]; panel.applyMatrix4(this.plates[side]);
+      g.position.set(across, BUTTON.v + half, 0.002);
       this.box('yellow', flat, 0, -half, 0.0035, 0.0185, 0.0245, 0.0075, 0.0025);
       for (let i = -1; i < 3; i++) { const x = -0.0085 + i * 0.0058, cut = (q: number) => clamp(q, -0.0085, 0.0085); this.slab('black', flat, [[cut(x), -half - 0.003], [cut(x + 0.003), -half - 0.003], [cut(x + 0.0088), -half + 0.003], [cut(x + 0.0058), -half + 0.003]], 0.0068, 0.0025); }
       this.build(g);
       const bulb = new THREE.Mesh(new RoundedBoxGeometry(0.0145, 0.0185, 0.004, 2, 0.001), this.finish(this.bulbs[k], 0.4));
-      bulb.position.set(STARTER.x[k], STARTER.v, 0.0035);
+      bulb.position.set(across, BUTTON.v, 0.0035);
       panel.add(g, bulb);
+      this.scene.add(panel);
     }
-    this.lever.position.set(STARTER.x.engine, STARTER.v - 0.004, 0.006);
-    this.add('metal', new THREE.CylinderGeometry(0.0026, 0.0016, 0.019, 10).translate(0, 0.0095, 0));
-    this.add('metal', new THREE.SphereGeometry(0.003, 10, 8).translate(0, 0.019, 0));
-    this.build(this.lever); panel.add(this.lever);
-    this.scene.add(panel);
     this.flip(FLYING, 1);
   }
   /** Move them towards where they belong. */
   private flip(w: Switches, dt: number) {
     const near = 1 - Math.exp(-dt * 11);
-    for (const k of ['power', 'start'] as const) { const r = this.covers[k].rotation; r.x += (-w[k] * 1.95 - r.x) * near; this.bulbs[k].emissiveIntensity = k === 'power' ? w.powerLit * 0.9 : w.startLit; }
-    this.lever.rotation.x += ((w.lever ? 1.1 : 2.04) - this.lever.rotation.x) * near;
+    for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += (-w[k] * 1.95 - r.x) * near; }
+    this.bulbs.power.emissiveIntensity = w.powerLit ? 0.9 : 0; this.bulbs.weapons.emissiveIntensity = w.weapons * 0.9;
+    this.bulbs.engine.emissiveIntensity = w.engineLit === 'off' ? 0 : 0.9; this.bulbs.engine.emissive.setHex(w.engineLit === 'starting' ? 0xffb84d : 0x4dff9a);
+    this.bulbs.fire.emissiveIntensity = w.fireLit === 'off' ? 0 : 0.9; this.bulbs.fire.emissive.setHex(w.fireLit === 'working' ? 0xffb84d : 0xff3b2a);
   }
 
   private left() {

@@ -112,7 +112,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The switches that start the jet. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -297,7 +297,7 @@ export class Cockpit {
   /** The closest scale, for reading buoys. */
   zoomIn(scale = MAP_SCALES.length - 1) { this.mapScale = scale; }
 
-  /** The switch at this point of the stage: POWER, START or the ENGINE lever. Only the 3D cockpit has them. */
+  /** The switch at this point of the stage: POWER, ENGINE, FIRE EXT or WEAPONS. Only the 3D cockpit has them. */
   switchAt(x: number, y: number): Switch | null {
     const p = this.seated ? straight(x, y, this.seen) : null;
     if (!p) return null;
@@ -464,7 +464,7 @@ export class Cockpit {
     this.lane = o.lane ?? null;
     this.incoming = o.fight?.threats ?? [];
     this.lens = land ? null : o.lens ?? null;
-    this.lock = o.arms?.lock ?? 0;
+    this.lock = o.arms?.lock ?? 0; this.held = o.switches?.weapons === 0;
     const onFire = o.fight?.damage.fire != null;
     this.wings = (o.wings ?? []).filter(w => !w.down);
     this.convoy = o.convoy ?? null;
@@ -968,11 +968,13 @@ export class Cockpit {
     c.restore();
   }
 
+  /** The weapons are switched off. */
+  private held = false;
   /** Ammunition, the lead circle for the cannon, and the missile seeker's ring. */
   private aim(c: CanvasRenderingContext2D, s: Flight, arms: Weapons, target: Fix | null, bomb: Vec3 & { time?: number } | null) {
     const [cx, cy] = layout.hud.center, R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c);
     c.font = mono(20); c.fillStyle = MINT;
-    c.textAlign = 'left'; g.text(`GUN ${arms.rounds}`, cx - LINES, cy + 165);
+    c.textAlign = 'left'; if (this.held) c.fillStyle = AMBER; g.text(this.held ? 'WPN OFF' : `GUN ${arms.rounds}`, cx - LINES, cy + 165); c.fillStyle = MINT;
     c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
     if (arms.toss) this.toss(c, s, arms.toss);
     else if (bomb) {
@@ -1098,7 +1100,7 @@ export class Cockpit {
     c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
     c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
     c.font = mono(20);
-    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [`GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
     c.fillText(items.join('   '), cx, 166);
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);

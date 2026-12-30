@@ -11,7 +11,7 @@ import { FIELD } from '../src/sim/terrain';
 import { useRegion } from './heights';
 
 const down = (x: number, z: number, heading: number, speed = 0): Flight => Object.assign(createFlight('runway'), { pos: v3(x, FIELD.elevation + GEAR_HEIGHT, z), att: fromHeadingPitch(heading, 0), vel: v3(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed), flown: true });
-const hands = (): Controls => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true, lever: true });
+const hands = (): Controls => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: false, gear: true });
 /** Somebody with keys who does what the line says: full rudder or none, power or brakes. */
 function drive(s: Flight, c: Controls) {
   const { at, what } = next(s), { fwd } = axes(s.att), dx = at.x - s.pos.x, dz = at.z - s.pos.z, off = Math.atan2(dx, -dz) - Math.atan2(fwd.x, -fwd.z), a = Math.atan2(Math.sin(off), Math.cos(off)), v = len(s.vel), d = Math.hypot(dx, dz);

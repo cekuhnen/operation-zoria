@@ -30,7 +30,7 @@ function fly(part: Part, late: number) {
   const s = createFlight(part === 'takeoff' ? 'runway' : 'air'), l = new Lesson(part), input = make(), c = input.controls;
   l.place(s);
   input.flying = true;
-  input.reset(part !== 'takeoff');
+  input.reset(part !== 'takeoff', false);
   input.onKey = code => { if (code === 'KeyG' && !s.onGround) c.gear = !c.gear; if (code === 'KeyX') l.launch(s); if (code === 'KeyL') l.tower.ask(s); };
   const down = new Set<string>();
   const set = (code: string, on: boolean) => { if (on === down.has(code)) return; if (on) down.add(code); else down.delete(code); hear[on ? 'keydown' : 'keyup']({ code, preventDefault() {} }); };
