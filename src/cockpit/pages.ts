@@ -80,6 +80,8 @@ export const watchWord = (t: Threat, aimed: number, seen = 'RADAR') => t.air ? a
 /** The ranges of the radar pages, in kilometres, and the one each starts with. */
 export const RANGES = { air: [5, 10, 20, 40, 90], ground: [5, 10, 20, 40] };
 type Kind = keyof typeof RANGES;
+/** How wide the close look is, in metres. */
+export const CLOSE: Record<Kind, number> = { air: 6000, ground: 1500 };
 /** How far the radar pages look. The pilot sets it by hand. Only a target that the pilot has chosen, or has switched AUTO on for, sets it by itself, until the range is changed by hand, AUTO is switched off or the target is another one. */
 export class Reach {
   private own: Record<Kind, number> = { air: 90, ground: 40 };
@@ -302,7 +304,7 @@ export class Pages {
   }
   /** The close look, 1.5 km across on the ground and 6 km in the air, with the target in the middle, to tell apart what stands close together. */
   private close(c: CanvasRenderingContext2D, p: Box, o: PageState, t: Contact, list: Contact[], kind: 'air' | 'ground') {
-    const wide = kind === 'air' ? 6000 : 1500, line = wide / 3, top = p.y + 38, r = Math.min(p.w / 2 - 14, (p.h - TABS - 100) / 2), cx = p.x + p.w / 2, cy = top + r, k = r * 2 / wide, sin = Math.sin(o.heading), cos = Math.cos(o.heading);
+    const wide = CLOSE[kind], line = wide / 3, top = p.y + 38, r = Math.min(p.w / 2 - 14, (p.h - TABS - 100) / 2), cx = p.x + p.w / 2, cy = top + r, k = r * 2 / wide, sin = Math.sin(o.heading), cos = Math.cos(o.heading);
     c.save(); c.beginPath(); c.rect(cx - r, cy - r, r * 2, r * 2); c.clip();
     c.fillStyle = '#17392f'; c.fillRect(cx - r, cy - r, r * 2, r * 2);
     c.strokeStyle = '#2b5c4c'; c.lineWidth = 2; c.beginPath(); for (const i of [-1, 0, 1]) { c.moveTo(cx + i * line * k, cy - r); c.lineTo(cx + i * line * k, cy + r); c.moveTo(cx - r, cy + i * line * k); c.lineTo(cx + r, cy + i * line * k); } c.stroke();
