@@ -1511,7 +1511,8 @@ function frame(now: number) {
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
   if (handheld && mode === 'flying' && isCockpit(view)) { const f = cockpit.tend(world.renderer.domElement, dt); if (f) { keepCheck(f); say('A display was empty and has been drawn again', 4); } }
-  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
+  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake,
+    post: view === 'flyby' ? { time: flight.time - (1 - t) * STEP, jet: pos, vel: watching()?.vel ?? flight.vel, ear: world.place } : undefined });
   if (now > placeAt) {
     placeAt = now + 500;
     const low = flight.pos.y - groundHeight(flight.pos.x, flight.pos.z) < 2500;

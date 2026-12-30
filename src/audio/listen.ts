@@ -54,7 +54,8 @@ function frame(now: number) {
   flight.alpha = on.has('turn') ? 0.34 : 0.05;
   flight.wheels = landed ? 1 : Math.max(0, Math.min(1, flight.wheels + (flight.gear ? dt : -dt) / GEAR_TIME));
   if (passing !== null) { passing += Math.max(120, speed) * dt; if (passing > 1100) passing = null; }
-  sound.update(flight, false, false, { firing, lock: 0 }, false, null, { inside: passing === null && !on.has('outside'), metres: passing === null ? 30 : Math.hypot(passing, 35), brake: landed && down < 4 });
+  sound.update(flight, false, false, { firing, lock: 0 }, false, null, { inside: passing === null && !on.has('outside'), metres: passing === null ? 30 : Math.hypot(passing, 35), brake: landed && down < 4,
+    post: passing === null ? undefined : { time: flight.time, jet: v3(0, 1000, -passing), vel: v3(0, 0, -Math.max(120, speed)), ear: v3(28, 1008, 0) } });
 }
 requestAnimationFrame(frame);
 Object.assign(window, { sound });
