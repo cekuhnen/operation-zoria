@@ -1127,7 +1127,7 @@ export class Cockpit {
     if (this.contact) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
-      row(0, t.mark ? 'MEMORY' : sourceWord(t.source), t.name, AMBER);
+      row(0, t.mark ? 'MEMORY' : sourceWord(t, s), t.name, AMBER);
       row(1, 'DIST', `${t.source === 'IR' || t.mark ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
       row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
       if (len(t.vel) > 1) {

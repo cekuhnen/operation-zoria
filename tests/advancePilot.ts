@@ -8,6 +8,7 @@ import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Never minds the aircraft, or never the armour. */ ground?: boolean; air?: boolean; edge?: Edge; each?: (m: Advance, s: Flight, run: Sortie) => void }
@@ -42,13 +43,13 @@ export function cover(seed: number, level: Level, o: How = {}) {
         want = v3(to.x / l, 0, to.z / l);
         if (t === radar) {
           low = d(radar!.pos) < 15000 && m.aimed < 0.3 ? 450 : 120;
-          if (i % 30 === 0) for (let q = 0; q < 4 && w.kind !== 'arm'; q++) m.switch();
+          if (i % 30 === 0) for (let q = 0; q < 4 && w.kind !== 'arm'; q++) swap(m);
           if (w.kind === 'arm' && w.locked && m.selected === id && i - fired > 60 && !m.launch(s)) fired = i;
           if (d(radar!.pos) < 5000) away = 60 * 10;
         } else if (t === mark) {
           const bombs = !!w.seeker.glide, guns = w.empty;
           low = bombs ? 1300 : l < 7000 ? guns ? 350 : danger ? 190 : 330 : 130;
-          if (i % 30 === 0) for (let q = 0; q < 3 && (w.kind === 'arm' || w.kind === 'ffar'); q++) m.switch();
+          if (i % 30 === 0) for (let q = 0; q < 3 && (w.kind === 'arm' || w.kind === 'ffar'); q++) swap(m);
           if (w.locked && !w.seeker.free && w.missiles && m.selected === id && i - fired > 90 && !m.launch(s)) { fired = i; }
           if (l < (guns ? 500 : 1700)) away = 60 * 12;
           if (guns && l < 2500) want = norm(leadDirection(s, { pos: t.pos, vel: t.vel }));
@@ -78,7 +79,7 @@ export function cover(seed: number, level: Level, o: How = {}) {
     c.pitch = clamp((climb - now) * 4 + (1 / Math.max(up.y, 0.3) - 1) * 0.12 + Math.min(0.5, Math.abs(turn)) * (Math.abs(bank) > 0.8 ? 0.6 : 0), -0.4, short ? 1 : 0.85);
     c.throttle = clamp(0.8 + (230 - v) * 0.02, 0, 1); c.burner = c.throttle >= 1 && v < 175;
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60 };
 }

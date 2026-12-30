@@ -7,6 +7,7 @@ import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Never sends Two anywhere. */ idle?: boolean; /** Height above the ground while searching. */ high?: number; /** Fires at whatever it finds. */ rash?: boolean; each?: (m: Rooks, s: Flight, run: Sortie) => void }
@@ -42,7 +43,7 @@ export function chase(seed: number, level: Level, o: How = {}) {
         const over = d < 2500 ? len(f.vel) + clamp((d - 500) * 0.12, -10, 90) : 330;
         c.burner = len(s.vel) < over - 10; c.throttle = clamp(0.5 + (over - len(s.vel)) * 0.04, 0, 1); c.brake = len(s.vel) > over + 25;
         floor = d < 3000 ? 60 : 130;
-        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 3500 || !m.weapons.has('ir'))); q++) m.switch();
+        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 3500 || !m.weapons.has('ir'))); q++) swap(m);
         const flying = m.weapons.flying.filter(q => !q.spent && !q.wing && q.target === m.selected).length;
         if (armed && m.weapons.locked && !m.weapons.long && !flying && i - fired > 120 && (o.rash || f.side === 'hostile') && !m.launch(s)) fired = i;
         if (o.rash && f.side === 'unknown' && m.weapons.locked && i - fired > 60) { m.launch(s); }
@@ -61,7 +62,7 @@ export function chase(seed: number, level: Level, o: How = {}) {
     c.roll = clamp(bank * 1.6, -1, 1);
     c.pitch = clamp(off * (Math.abs(bank) < 0.9 ? 2.2 : 0.2) * (y < 0 && off < 0.3 ? -0.5 : 1), -0.4, 0.8);
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
     o.each?.(m, s, run);
   }
   return { s, m, run, time: i / 60, searched: searched / 60 };

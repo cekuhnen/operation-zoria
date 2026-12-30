@@ -182,6 +182,7 @@ export class OpenDoor extends withBunkers(Shershen) {
   protected seen(t: Mark) { return this.there(t) && (t.known || t.what === 'bunker'); }
   /** Bombs of yours are left. */
   get bombs() { return this.weapons.count('gbu') + this.weapons.count('mk'); }
+  /** The bunkers stand close together, so here simply the nearest: counting direction would only make the choice jump between neighbours as you pass. */
   protected best(s: Flight) {
     if (this.door !== 'shut' && this.bombs) {
       const cost = (t: Mark) => flat(t.pos, s.pos) * (t.known ? 1 : 3) * (this.enough(t) ? 100 : 1), t = this.targets.filter(t => this.there(t) && (this.maybe(t) || this.wanted(t))).sort((a, b) => cost(a) - cost(b))[0];

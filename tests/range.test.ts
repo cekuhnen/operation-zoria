@@ -39,7 +39,7 @@ describe('the practice range', () => {
   it('never runs out of weapons, flares or fuel, and keeps the weapon you chose', () => {
     const { s, m } = make('bombs');
     run(m, s, 0.1);
-    expect(m.weapons.choose('mk', m.aim)).toBe(true);
+    expect(m.weapons.choose('mk')).toBe(true);
     for (let i = 0; i < 30; i++) { m.weapons.launch(s, m.selected); s.fuel = 10; m.drop(s); run(m, s, 0.5); expect(m.weapons.kind).toBe('mk'); }
     expect(m.weapons.used.missiles).toBe(30);
     expect(m.weapons.missiles).toBe(4);

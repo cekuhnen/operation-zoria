@@ -185,7 +185,7 @@ export class Column extends GroundFire {
     const cost = (v: Vehicle) => v.id + (!armour(v.what) ? 200 : (v.what === 'tank') === this.bare ? 100 : 0) + (chased.has(v.id) ? 1000 : 0);
     return this.up.sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) { const said = super.launch(s); if (!said) this.picked = true; return said; }
   private inSight(s: Flight, v: Vehicle) { return len(sub(v.pos, s.pos)) < SIGHT && clearLine(s.pos, v.pos); }

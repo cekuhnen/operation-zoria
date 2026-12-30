@@ -7,6 +7,7 @@ import { GunAim } from '../src/sim/gunAim';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface Flown { s: Flight; m: Defection; run: Sortie; time: number; met: number; aimed: number }
@@ -41,7 +42,7 @@ export function defect(seed: number, level: Level, o: { how?: 'guard' | 'away' |
         if (!unknown || how === 'rash') {
           // With keys it holds the trigger as soon as the mark is near, and the flight computer does the rest, as in the game.
           m.weapons.trigger = o.keys ? d < 1500 && dot(leadDirection(s, f), fwd) > 0.97 : d < 1000 && m.weapons.onTarget(s, f);
-          if (!m.weapons.missiles && i % 60 === 0) m.switch();
+          if (!m.weapons.missiles && i % 60 === 0) swap(m);
           if (m.weapons.locked && !m.weapons.long && m.weapons.missiles && i % 60 === 0) m.launch(s);
         }
         if (run.wing && run.wing.order === 'join' && run.wing.missiles && m.coming.length && i % 300 === 0) run.order();
@@ -63,7 +64,7 @@ export function defect(seed: number, level: Level, o: { how?: 'guard' | 'away' |
     }
     const flown = o.keys ? aim.steer(s, c, m.weapons.trigger, m.weapons, m.aim, m.selected, STEP) : c;
     step(s, m.damage.limit(flown));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
     o.watch?.(m, s);
   }
   return { s, m, run, time: i / 60, met: m.metAt, aimed: m.aimed };

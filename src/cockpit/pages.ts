@@ -288,7 +288,7 @@ export class Pages {
       return;
     }
     const d = Math.hypot(t.pos.x - o.s.pos.x, t.pos.y - o.s.pos.y, t.pos.z - o.s.pos.z) / 1000, speed = Math.round(len(t.vel) * 1.944);
-    this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t.source)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
+    this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t, o.s)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
     const away = !o.s.onGround && outside(steer(o.s.pos, o.heading, { name: '', x: t.pos.x, z: t.pos.z }).turn);
     const what = away ? 'OUTSIDE RADAR' : t.source === 'IR' ? 'HEAT ONLY' : kind === 'air' ? `${aspect(o.s, t)} ${speed}` : speed > 2 ? `${speed} KT` : 'STILL';
     const word = o.arms?.status(o.s, o.aim, o.selected);

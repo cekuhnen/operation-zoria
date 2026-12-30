@@ -122,7 +122,7 @@ describe('rockets', () => {
     const m = new Strike(3, load('strike'), 'cadet'), t = m.sites.find(x => x.what === 'launcher')!;
     m.sites.forEach(x => { if (x !== t) x.gone = true; }); m.selected = t.id;
     const s = aimed(t.pos, 1500), w = m.weapons;
-    w.choose('ffar', m.aim); expect(m.launch(s)).toBe(''); w.salvo = true;
+    w.choose('ffar'); expect(m.launch(s)).toBe(''); w.salvo = true;
     for (let i = 0; i < 60 * 5; i++) { if (i > 90) w.salvo = false; if (i < 90) s.pos = v3(s.pos.x, s.pos.y + s.vel.y * STEP, s.pos.z + s.vel.z * STEP); m.step(s, STEP); }
     expect(len(v3(t.pos.x - s.pos.x, 0, t.pos.z - s.pos.z))).toBeGreaterThan(800);
     expect(t.gone).toBe(true);

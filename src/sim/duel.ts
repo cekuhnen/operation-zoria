@@ -267,6 +267,7 @@ export class Duel extends UnderFire {
 
   protected at: Flight | null = null;
   private nearest(fresh = false) { return this.at && fresh ? this.best(this.at) : this.selected; }
+  protected shown(i: number): Vec3 | null { return this.radar.tracks[i]?.pos ?? this.report[i]?.pos ?? super.shown(i); }
   protected best(s: Flight) {
     // A known enemy comes before a stranger, unless a missile is on its way to it and the stranger is close.
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), fwd = axes(s.att).fwd;

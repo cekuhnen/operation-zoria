@@ -60,11 +60,11 @@ export abstract class Beachhead extends Allied {
     return sent > 0 && sent + Math.max(0, ...t.frame.plan.map(p => t.frame.state(p.part) / 2)) >= (KINDS[t.what].hits ?? 1);
   }
   protected best(s: Flight) {
-    const cost = (t: Mark) => len(sub(t.pos, s.pos)) * { dump: 0.2, ship: 0.6, radar: 1, gun: 2 }[t.what] * (this.enough(t) ? 50 : 1);
+    const cost = (t: Mark) => this.effort(s, t.pos, t.id) * { dump: 0.2, ship: 0.6, radar: 1, gun: 2 }[t.what] * (this.enough(t) ? 50 : 1);
     return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   protected picked = false;
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) { const text = super.launch(s); if (!text) this.picked = true; return text; }
 

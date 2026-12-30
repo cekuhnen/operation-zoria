@@ -13,6 +13,7 @@ import { groundHeight } from '../src/sim/terrain';
 import { cue } from '../src/sim/toss';
 import { Train } from '../src/sim/train';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 export type RaidKind = 'depot' | 'train' | 'command' | 'airfield' | 'bridge';
 export interface How { load?: string; two?: boolean; minutes?: number; /** Does nothing for this many seconds first. */ late?: number; /** Never looks first: bombs whatever is nearest. */ blind?: boolean; /** Stays high all the way. */ high?: boolean; /** Leaves the others alone and goes straight in. */ alone?: boolean; edge?: Edge; each?: (m: BorderRaid, s: Flight, run: Sortie) => void }
@@ -58,7 +59,7 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     const { right, up, fwd } = axes(s.att), missile = m.threat(s), danger = m.up.length > 0 && !m.silent;
     o.each?.(m, s, run);
     if (m.sees) seen += STEP;
-    if (i % 20 === 0 && !w.toss) { job = plan(); if (job.t && m.selected !== job.t.id) m.pick(job.t.id); if (job.do !== 'wait' && job.do !== 'meet' && !w.empty) for (let q = 0; q < 3 && (job.do === 'hunt') !== (w.kind === 'arm'); q++) m.switch(); }
+    if (i % 20 === 0 && !w.toss) { job = plan(); if (job.t && m.selected !== job.t.id) m.pick(job.t.id); if (job.do !== 'wait' && job.do !== 'meet' && !w.empty) for (let q = 0; q < 3 && (job.do === 'hunt') !== (w.kind === 'arm'); q++) swap(m); }
     const t = job.t ?? main[0], goal = job.do === 'meet' ? (m as unknown as Airfield).pair.meet : t.pos, to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z), bombs = !!w.seeker.glide;
     const turn2 = (x: number, z: number) => Math.atan2((z * s.vel.x - x * s.vel.z) / l, (x * s.vel.x + z * s.vel.z) / l);
     if (run.wing && run.wing.order !== 'attack' && run.wing.missiles && !run.wing.hurt && flat < 14000 && m.hunt.targets.some(Boolean) && i % 120 === 0) run.order();
@@ -96,7 +97,7 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     if (job.do === 'hunt' || job.do === 'hit' && !w.seeker.free) if (w.locked && w.missiles && i - fired > 60 && m.selected === t.id && !m.enough(t) && (job.do === 'hit') === (w.kind !== 'arm')) { fired = i; m.launch(s); }
     w.trigger = guns && !away && flat < 1150 && w.onTarget(s, { pos: t.pos, vel: t.vel, reach: 7 });
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60, seen };
 }

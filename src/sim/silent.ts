@@ -120,11 +120,12 @@ export class SilentShip extends Armed {
   protected get ready() { return true; }
   /** Q goes through the ships without a signal that are found and not yet checked. */
   protected flying() { return this.ships.map(v => this.phase === 'search' ? this.open(v) : v.guilty); }
-  protected best(s: Flight) { return this.ships.filter(v => this.open(v)).sort((a, b) => flat(a.pos, s.pos) - flat(b.pos, s.pos))[0]?.id ?? -1; }
+  protected best(s: Flight) { return this.ships.filter(v => this.open(v)).sort((a, b) => this.effort(s, a.pos, a.id) - this.effort(s, b.pos, b.id))[0]?.id ?? -1; }
   private open(v: Vessel) { return !v.signal && v.known && !v.cleared; }
-  next() {
+  protected shown(i: number) { return this.ships[i]?.pos ?? null; }
+  next(s?: Flight) {
     if (!this.flying().some(Boolean)) this.news = 'No ship without a signal found yet. Search the circle';
-    else super.next();
+    else super.next(s);
   }
 
   /** What a picture of this ship would show from here, or why there would be none. */

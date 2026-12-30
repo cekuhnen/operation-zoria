@@ -154,14 +154,15 @@ export class Strike extends GroundFire {
   protected worth(i: number) { return this.sites[i].adrift ? 3 : { launcher: 0.2, landing: 0.2, truck: 0.1, depot: 0.6, radar: 1, warship: 1, gun: 2 }[this.sites[i].what]; }
   protected flying() { return this.sites.map(there); }
   /** Main targets first, then whatever is nearest. */
+  /** The launchers come first, even behind you, as long as nothing else is much closer. */
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target));
-    const cost = (t: Site) => len(sub(t.pos, s.pos)) * (this.main(t) ? 0.2 : t.adrift ? 2 : t.what === 'depot' ? 0.3 : t.what === 'truck' ? 0.25 : 1) * (chased.has(t.id) ? 50 : 1);
+    const cost = (t: Site) => this.effort(s, t.pos, t.id) * (this.main(t) ? 0.2 : t.adrift ? 2 : this.launchers && (t.what === 'depot' || t.what === 'truck') ? 0.6 : t.what === 'depot' ? 0.3 : t.what === 'truck' ? 0.25 : 1) * (chased.has(t.id) ? 50 : 1);
     return this.sites.filter(there).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   /** The pilot chose this target by hand. */
   private picked = false;
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) { const said = super.launch(s); if (!said) this.picked = true; return said; }
   private inSight(s: Flight, t: Site) { return len(sub(t.pos, s.pos)) < (this.sea ? 11000 : 7000) && clearLine(s.pos, t.pos); }

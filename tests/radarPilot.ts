@@ -7,6 +7,7 @@ import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 export interface How { load?: string; two?: boolean; /** Fire a radar hunter only from closer than this. */ close?: number; /** Metres above the ground on the way. */ height?: number; minutes?: number }
 /**
@@ -32,8 +33,8 @@ export function fly(seed: number, level: Level, o: How = {}) {
       const u = m.units[m.selected];
       if (!u || !m.found(u.id)) hidden += 20;
       // A hunter is useless against a silent radar.
-      if (u && w.kind === 'arm' && !m.hears(u) && rest) m.switch();
-      if (u && w.kind !== 'arm' && m.hears(u) && !m.found(u.id) && arms) for (let k = 0; k < 6 && w.kind as string !== 'arm'; k++) m.switch();
+      if (u && w.kind === 'arm' && !m.hears(u) && rest) swap(m);
+      if (u && w.kind !== 'arm' && m.hears(u) && !m.found(u.id) && arms) for (let k = 0; k < 6 && w.kind as string !== 'arm'; k++) swap(m);
       silent = m.bearings.length ? 0 : silent + 1 / 3;
     }
     const u = m.units[m.selected], f = m.fix(s)!, seen = !!u && m.found(u.id), { right, up, fwd } = axes(s.att), missile = m.threat(s);
@@ -69,7 +70,7 @@ export function fly(seed: number, level: Level, o: How = {}) {
     if (w.locked && w.missiles && i - fired > 90 && (w.kind !== 'arm' || d < (o.close ?? 9000)) && !w.flying.some(q => !q.spent && q.target === m.selected)) { fired = i; m.launch(s); if (d < 4000) away = 60 * 5; }
     w.trigger = attack && d < 1150 && w.onTarget(s, { ...f, reach: 6 });
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60, passes, hidden: hidden / 60 };
 }

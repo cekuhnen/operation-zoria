@@ -80,7 +80,7 @@ export class Command extends BorderRaid {
   /** Camps that are outside the circle cannot be the post. */
   protected inside(t: Mark) { const c = this.circle; return Math.hypot(t.pos.x - c.pos.x, t.pos.z - c.pos.z) < c.reach; }
   protected best(s: Flight) {
-    const cost = (t: Mark) => (len(sub(t.pos, s.pos)) + 500) * (t === this.post && t.known ? 0.01 : this.maybe(t) ? this.inside(t) ? 0.1 : 0.6 : t.radar ? 1.5 : t.what === 'camp' ? 9 : 3);
+    const cost = (t: Mark) => (this.effort(s, t.pos, t.id) + 500) * (t === this.post && t.known ? 0.01 : this.maybe(t) ? this.inside(t) ? 0.1 : 0.6 : t.radar ? 1.5 : t.what === 'camp' ? 9 : 3);
     return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
 

@@ -801,7 +801,7 @@ input.onKey = code => {
     if (!(mission instanceof Armed)) say('This flight carries no weapons', 2);
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
-    else if (code === 'KeyQ') { mission.next(); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
+    else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
   }
@@ -1079,7 +1079,7 @@ function tapped(x: number, y: number) {
     else if ('extinguish' in tap) extinguish();
     // The selected one again: put it away.
     else if (mission instanceof Armed && !mission.weapons.away && mission.weapons.kind === tap.weapon && mission.weapons.has(tap.weapon)) say(mission.toggleWeapon(), 2);
-    else if (mission instanceof Armed) say(mission.weapons.choose(tap.weapon, mission.aim) ? `${STORES[tap.weapon].name.replace(/,.*/, '')} selected` : `${STORES[tap.weapon].name.replace(/,.*/, '')}: ${mission.weapons.has(tap.weapon) ? 'not for this target' : 'none left'}`, 2);
+    else if (mission instanceof Armed) say(mission.weapons.choose(tap.weapon) ? `${STORES[tap.weapon].name.replace(/,.*/, '')} selected` : `${STORES[tap.weapon].name.replace(/,.*/, '')}: none left`, 2);
     return;
   }
   const part = cockpit.partAt(x, y);
@@ -1460,7 +1460,7 @@ function frame(now: number) {
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
   if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars && { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) }, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
-    bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
+    bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
   if (mode === 'arrange') cockpit.preview(arrange.picture);
   // The 3D cockpit has these pictures already; in the painted one they lie on top.

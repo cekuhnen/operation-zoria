@@ -12,6 +12,7 @@ import { Sortie } from '../src/sim/sortie';
 import { base, groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How { load?: string; two?: boolean; /** Only Two comes along, not Three. */ pair?: boolean; /** Seconds spent on the ground beyond the usual. */ late?: number; /** Stays over the airfield. */ home?: boolean; /** Never meets the F-35s. */ alone?: boolean; /** Never lands to rearm. */ stay?: boolean; edge?: Edge; /** Which pairs come, in Northwester only. */ strength?: Strength; /** Never flies to a pair that asks for help. */ deaf?: boolean; /** Calls Korp forward at the first of these seconds, and back at the second. */ forward?: [number, number]; /** Steers with keys, all or nothing and a quarter of a second late. */ keys?: boolean; each?: (m: Heavies, s: Flight) => void }
@@ -36,7 +37,7 @@ export function hold(fight: Fight, seed: number, level: Level, o: How = {}) {
   for (; i < 3600 * 25 && !s.crashed && m.phase === 'defend'; i++) {
     if (wait >= 0) {
       s.pos = v3(base.x, base.elevation + 2, base.z); s.vel = v3(); s.onGround = true;
-      run.step(s, STEP);
+      refit(m); run.step(s, STEP);
       if ((wait += STEP) > TURN && m.weapons.full) { wait = -1; off(); }
       continue;
     }
@@ -81,7 +82,7 @@ export function hold(fight: Fight, seed: number, level: Level, o: How = {}) {
           if (inward && (d < 220 || a < 0.72)) inward = false; else if (!inward && r.ahead > 5500) inward = true;
           if (inward) { c.burner = false; if (d < 2600) want = leadDirection(s, f); } else { const w = v3(-v.z * side, 0, v.x * side); want = norm(sub(v3(f.pos.x + w.x * 2400 + v.x * 7500, f.pos.y - 200, f.pos.z + w.z * 2400 + v.z * 7500), s.pos)); c.burner = true; }
         }
-        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 4500 || !m.weapons.has('ir'))); q++) m.switch();
+        if (i % 30 === 0) for (let q = 0; q < 2 && (m.weapons.kind === 'rdr') !== (m.weapons.has('rdr') && (d > 4500 || !m.weapons.has('ir'))); q++) swap(m);
         const flying = m.weapons.flying.filter(q => !q.spent && !q.wing && q.target === m.selected).length;
         // Drones are for the cannon.
         if (!slow && m.weapons.locked && !m.weapons.long && m.weapons.missiles && flying < 1 && i - fired > 90 && !m.launch(s)) fired = i;
@@ -105,7 +106,7 @@ export function hold(fight: Fight, seed: number, level: Level, o: How = {}) {
       Object.assign(c, stick);
     }
     step(s, m.damage.limit(o.keys ? aim.steer(s, c, m.weapons.trigger, m.weapons, m.aim, m.selected, STEP) : c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
     o.each?.(m, s);
   }
   return { s, m, run, time: i / 60, landings };

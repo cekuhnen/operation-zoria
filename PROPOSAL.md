@@ -263,7 +263,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
   the drag figures our own estimates. Fuel weighs too: full tanks make the jet 14% heavier, and it gets lighter as it burns, but never pulls more than 9 G.
   Two starts with as much fuel as you. The Su-35s start with about half of what fits in, which is what their approved handling stands for, and
   burn it on the way; how much they burn is our own estimate. Training and free flight are flown without any of this.
-- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q still goes through them in order.
+- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q goes through them all: first what lies ahead (60 degrees to each side), then to the side, then behind. When the game chooses, a target behind you counts as up to 2.2 times as far away, but the goal of the mission still comes first. Your own choice stays when you fly past it. A target on the ground behind you reads KNOWN instead of VISUAL, and TURN BACK instead of TOO FAR.
 - **Radar range.** The pilot sets it: + and -, the wheel, or - KM and + KM on the page (AIR starts at 90 km, GND at 40). Only a target the pilot has chosen (Q, Y, a tap) fits the range to itself, marked AUTO, until the range is changed by hand or the target is another one. A target the game chose never changes it.
 - **After a launch** the weapons stay on the same target. The next one comes with Q, or by itself when the target is gone.
   EXP (or the same key again) looks closely at the area round the target, to tell apart vehicles that stand together. Tapping a crowd again takes the next one.
@@ -444,7 +444,7 @@ Built. The game uses generic names; the third column is the kind of real weapon 
 | Anti-ship missile (ASM) | Ships, 3 to 25 km | RBS 15 |
 
 - Ranges, damage and numbers are simplified for play and are not the real figures.
-- The jet picks a fitting weapon for each target. One key (U) changes it. Loads cost ground
+- The jet offers a fitting weapon for each target. One key (U) goes through everything on board, and that choice stays; a weapon that does not fit the target says so at launch. Loads cost ground
   crew time only, so the handling stays as approved.
 - A radar hunter makes the radar switch off while it flies, so bombs can be dropped from height.
   It may still miss a silent radar. A warship or air defence can shoot down slow weapons.

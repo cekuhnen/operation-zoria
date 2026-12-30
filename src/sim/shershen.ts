@@ -398,7 +398,7 @@ export abstract class Shershen extends BorderRaid {
   /** The fighter to take next. */
   private foe(s: Flight): Fighter | undefined {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), n = this.targets.length;
-    const cost = (b: Fighter) => len(sub(b.pos, s.pos)) * (chased.has(n + b.id) ? 5 : 1) * (b.plan === 'leave' ? 4 : 1) * (this.inside(b.pos) ? 1.5 : 1);
+    const cost = (b: Fighter) => this.effort(s, b.pos, n + b.id) * (chased.has(n + b.id) ? 5 : 1) * (b.plan === 'leave' ? 4 : 1) * (this.inside(b.pos) ? 1.5 : 1);
     return this.hunters.up.sort((a, b) => cost(a) - cost(b))[0];
   }
   protected wound(h: Hit) { if (h.target >= this.targets.length) this.hunters.take(h); else super.wound(h); }

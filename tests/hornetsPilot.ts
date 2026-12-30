@@ -9,6 +9,7 @@ import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { leadDirection } from '../src/sim/weapons';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Flies with the helicopters but never shoots. */ watch?: boolean; /** Tells them to land while fighters are near. */ land?: boolean; /** Tells them to land at once and never lets them go on. */ stay?: boolean; /** Steers as with keys, a quarter of a second late and all or nothing. */ keys?: boolean; edge?: Edge; each?: (m: Hornets, s: Flight, run: Sortie) => void }
@@ -42,7 +43,7 @@ export function guard(seed: number, level: Level, o: How = {}) {
         const to = sub(foe.pos, s.pos), dist = len(to), lag = Math.min(dist / 700, 12);
         want = dist < 1500 ? leadDirection(s, foe) : norm(v3(to.x + foe.vel.x * lag, dist > 9000 ? (high + here - s.pos.y) * 3 : to.y, to.z + foe.vel.z * lag));
         c.burner = dist > 2500 || v < 200;
-        if (i % 30 === 0) for (let q = 0; q < 2 && (w.kind === 'rdr') !== (w.has('rdr') && (dist > 4500 || !w.has('ir'))); q++) m.switch();
+        if (i % 30 === 0) for (let q = 0; q < 2 && (w.kind === 'rdr') !== (w.has('rdr') && (dist > 4500 || !w.has('ir'))); q++) swap(m);
         if (w.locked && !w.long && w.missiles && !w.flying.some(q => !q.spent && !q.wing && q.target === n + foe.id) && i - fired > 90 && m.selected === n + foe.id && !m.launch(s)) fired = i;
         w.trigger = dist < 1100 && dot(leadDirection(s, foe), fwd) > 0.97;
         floor = 120;
@@ -83,7 +84,7 @@ export function guard(seed: number, level: Level, o: How = {}) {
     c.roll = roll; c.pitch = pitch;
     const f = m.fix(s), hand = aim.steer(s, c, w.trigger, w, f && f.source !== 'GROUND' ? m.aim : null, m.selected, STEP);
     step(s, m.damage.limit(hand));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60 };
 }

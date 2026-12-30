@@ -6,6 +6,7 @@ import { clamp, len, norm, v3 } from '../src/sim/math';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { useRegion } from './heights';
+import { refit, swap } from './fitting';
 
 export interface How { load?: string; two?: boolean; /** Goes straight in without waiting for the corridor. */ rush?: boolean; /** The F-35s never come. */ alone?: boolean; /** Seconds spent somewhere else first. */ late?: number; edge?: { jets?: number }; minutes?: number; each?: (m: Corridor, s: Flight, run: Sortie) => void }
 /** A fair pilot with the real stick, throttle, launch, chaff, jammer and wingman keys. Holds back until the corridor is open, then bombs from high up, and gets low when a radar comes on. */
@@ -34,7 +35,7 @@ export function fly(seed: number, level: Level, o: How = {}) {
       const r = m.up.sort((a, b) => len(v3(a.pos.x - s.pos.x, 0, a.pos.z - s.pos.z)) - len(v3(b.pos.x - s.pos.x, 0, b.pos.z - s.pos.z)))[0], arm = w.count('arm') > 0 && r && !w.flying.some(q => !q.spent && q.kind === 'arm');
       if (arm && m.selected !== r.id) m.pick(r.id);
       else if (!arm && (m.targets[m.selected].what !== 'dump' || m.enough(m.targets[m.selected]))) { const d = m.targets.find(t => t.what === 'dump' && !t.gone && !m.enough(t)); if (d) m.pick(d.id); }
-      if (w.kind === 'arm' && !arm) m.switch();
+      if (w.kind === 'arm' && !arm) swap(m);
     }
     if (f) goal = f.pos;
     const to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z);
@@ -64,7 +65,7 @@ export function fly(seed: number, level: Level, o: How = {}) {
     c.burner = c.throttle >= 1 && len(s.vel) < 170;
     if (go && w.locked && w.missiles && i - fired > 90 && (m.targets[m.selected].what === 'dump' || w.kind === 'arm') && !m.enough(m.targets[m.selected])) { fired = i; m.launch(s); }
     step(s, m.damage.limit(c));
-    run.step(s, STEP);
+    refit(m); run.step(s, STEP);
   }
   return { s, m, run, time: i / 60, seen };
 }

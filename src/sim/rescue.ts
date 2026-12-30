@@ -259,9 +259,9 @@ export class Rescue extends Flown {
   protected worth(i: number) { const t = this.targets[i]; return !t ? 9 : t.what === 'gun' ? 0.15 : this.party.has(t.id) ? 0.3 : 1; }
   protected best(s: Flight) {
     const n = this.targets.length, busy = (i: number) => this.weapons.flying.some(m => !m.spent && m.target === i);
-    const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => len(sub(a.pos, s.pos)) - len(sub(b.pos, s.pos)))[0];
+    const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => this.effort(s, a.pos, n + a.id) - this.effort(s, b.pos, n + b.id))[0];
     if (foe && this.airArms) return n + foe.id;
-    const cost = (t: Mark) => (this.wanted(t) ? t.what === 'gun' ? 0 : 100 + this.targets.indexOf(t) : t.radar ? 1000 : 2000) + (this.enough(t) ? 5000 : 0) + flat(t.pos, s.pos) / 1e3;
+    const cost = (t: Mark) => (this.wanted(t) ? t.what === 'gun' ? 0 : 100 + this.targets.indexOf(t) : t.radar ? 1000 : 2000) + (this.enough(t) ? 5000 : 0) + this.effort(s, t.pos, t.id) / 1e3;
     return this.targets.filter(t => this.there(t) && !this.maybe(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   fix(s: Flight): Fix | null {

@@ -153,7 +153,7 @@ export class Lesson extends GroundFire {
     this.arrange();
   }
   /** Select the weapon of this step. */
-  private arrange() { const k = WITH[this.task]; if (k) this.weapons.choose(k, this.alive()[0]); }
+  private arrange() { const k = WITH[this.task]; if (k) this.weapons.choose(k); }
   /** Has the ship been missed or passed? Then there is another. */
   private attack(s: Flight, dt: number) {
     const h = this.ship, w = this.weapons, r = this.raid;

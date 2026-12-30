@@ -1,8 +1,8 @@
 import type { Flight } from './flight';
-import { BorderRaid, type Edge, type Mark, PARTS, type Spot, type What, big, clock, count, radarsLeft, sub } from './border';
+import { BorderRaid, type Edge, type Mark, PARTS, type Spot, type What, big, clock, count, radarsLeft } from './border';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
-import { len, v3 } from './math';
+import { v3 } from './math';
 import { groundHeight } from './terrain';
 
 /**
@@ -150,7 +150,7 @@ export class Bridge extends BorderRaid {
   protected get centre() { return this.bridge.pos; }
   protected best(s: Flight) {
     // With the bridge down, STEER still finds something: the lorries that stand in front of it.
-    const cost = (t: Mark) => (t === this.bridge ? 0 : t.what === 'lorry' ? 10 : t.radar ? 20 : 30) + len(sub(t.pos, s.pos)) / 1e5;
+    const cost = (t: Mark) => (t === this.bridge ? 0 : t.what === 'lorry' ? 10 : t.radar ? 20 : 30) + this.effort(s, t.pos, t.id) / 1e5;
     return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
 

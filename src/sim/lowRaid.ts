@@ -204,6 +204,7 @@ export class LowRaid extends Armed {
     } };
   }
   /** What is easiest to reach: something you have found first, otherwise the group to search for next. */
+  protected shown(i: number) { const f = this.flyers[i]; return !f || f.gone ? null : this.found(i) ? f.pos : this.circle(f.group)?.pos ?? null; }
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), fwd = axes(s.att).fwd, open = this.flying();
     let top = -1, score = Infinity;

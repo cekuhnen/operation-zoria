@@ -46,7 +46,7 @@ export abstract class Joint extends Duel {
   }
   /** Once the chosen target is gone, the meeting point counts again. */
   protected select(i: number) { if (this.picked && !this.flying()[this.selected]) this.picked = false; super.select(i); }
-  next() { super.next(); this.picked = true; }
+  next(s?: Flight) { super.next(s); this.picked = true; }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   /** Whoever fires at a target has chosen it. */
   launch(s: Flight) { const no = super.launch(s); if (!no) this.picked = true; return no; }

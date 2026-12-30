@@ -208,6 +208,7 @@ export class Boats extends UnderFire {
     const hidden = new Set<number>(), seen = new Set(this.up.filter(b => this.found(b.id)).map(b => b.group));
     return this.boats.map(b => { if (b.gone) return false; if (this.found(b.id)) return true; if (seen.has(b.group) || hidden.has(b.group)) return false; hidden.add(b.group); return true; });
   }
+  protected shown(i: number) { const b = this.boats[i]; return !b || b.gone ? null : this.found(i) ? b.pos : this.circle(b.group)?.pos ?? null; }
   protected best(s: Flight) {
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target)), fwd = axes(s.att).fwd, open = this.flying();
     const cost = (b: Boat) => {

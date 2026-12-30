@@ -3,6 +3,7 @@ import { Duel } from '../src/sim/duel';
 import { STEP, createFlight } from '../src/sim/flight';
 import { KINDS, PRESETS, RAILS, STORES, type Store, allowed, choices, loadingTime, loadout } from '../src/sim/loadout';
 import { len, v3 } from '../src/sim/math';
+import { Raid } from '../src/sim/raid';
 import { Strike } from '../src/sim/strike';
 import { groundHeight } from '../src/sim/terrain';
 import { Weapons, bombMark } from '../src/sim/weapons';
@@ -42,13 +43,33 @@ describe('choosing a weapon', () => {
     m.step(s, STEP); expect(m.weapons.kind).toBe('gbu');
     m.switch(); m.step(s, STEP); expect(m.weapons.kind).toBe('sdb');
     while (!m.sites[m.selected].radar) m.next();
-    m.weapons.cycle(null);
+    m.weapons.cycle();
     const seen = new Set<Store>(); for (let i = 0; i < 4; i++) { m.switch(); m.step(s, STEP); seen.add(m.weapons.kind); }
     expect([...seen].sort()).toEqual(['arm', 'gbu', 'sdb']);
-    // A radar hunter is no use against a launcher.
+    // The choice stays with the next target too, even if it makes no sense there.
     while (m.weapons.kind !== 'arm') m.switch();
     while (m.sites[m.selected].what !== 'launcher') m.next();
-    m.step(s, STEP); expect(m.weapons.kind).toBe('gbu');
+    m.step(s, STEP); expect(m.weapons.kind).toBe('arm');
+  });
+  it('allows everything on board for any target, and says at launch that it makes no sense', () => {
+    useRegion('carpathians');
+    const m = new Strike(1, { rails: ['mk', 'gbu', 'arm', 'asm', 'ffar', null, 'ir', 'rdr'], pod: false }), w = m.weapons, s = createFlight('air');
+    s.pos = v3(0, 6000, 0); m.step(s, STEP);
+    while (m.sites[m.selected].what !== 'launcher') m.next();
+    const seen = new Set<Store>(); for (let i = 0; i < 7; i++) { m.switch(); m.step(s, STEP); seen.add(w.kind); }
+    expect([...seen].sort()).toEqual(['arm', 'asm', 'ffar', 'gbu', 'ir', 'mk', 'rdr']);
+    for (const [kind, why] of [['arm', /only for radars, not for this/], ['asm', /only for ships/], ['ir', /only for targets in the air/]] as const) {
+      expect(w.choose(kind)).toBe(true); for (let i = 0; i < 300; i++) w.step(s, [m.aim], 0, STEP);
+      expect([w.kind, w.locked, w.status(s, m.aim, 0)]).toEqual([kind, false, 'WRONG TARGET']);
+      expect(m.launch(s)).toMatch(why); expect([w.count(kind), w.flying.length]).toEqual([1, 0]);
+    }
+    expect(w.choose('sdb')).toBe(false);
+  });
+  it('does not drop a plain bomb on an aircraft, nor throw one at it', () => {
+    const m = new Raid(1, { rails: ['mk', null, null, null, null, null, 'ir', null], pod: false }, 'pilot'), w = m.weapons, s = createFlight('air');
+    expect(w.choose('mk')).toBe(true); m.step(s, STEP);
+    expect(m.aim).not.toBeNull(); expect(m.launch(s)).toMatch(/only for targets on the ground or at sea, not for this drone/);
+    expect([w.kind, w.count('mk'), w.toss]).toEqual(['mk', 2, null]);
   });
 });
 
