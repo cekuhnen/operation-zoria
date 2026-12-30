@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { forget, own } from './release';
+import { SHELTER } from '../sim/shelter';
 import type { Sky } from '../sim/skies';
 import { type Region, hash2, region } from '../sim/terrain';
-import type { P } from './shape';
+import { type P, Shape } from './shape';
+import { BACK, FRONT, Hangar, mound } from './shelter';
 import { lookAt } from './sky';
 import { type Tree, atlas, dice, painted, tree } from './woods';
 
@@ -159,22 +161,59 @@ const plain = (u: Light) => paint(u, /* glsl */`attribute vec3 hue; varying vec3
     #include <logdepthbuf_fragment>
     vec3 n = normalize(vN); gl_FragColor = vec4(vHue.r > 1.5 ? vHue * 0.12 * vec3(0.35, 0.8, 5.0) : sent(vHue * (0.8 + 0.3 * n2(vAt.xy * 40.0)) * (sunLight * max(0.0, dot(n, sunWay)) + mix(landLight, skyLight, n.y * 0.5 + 0.5))), 1.0); }`);
 
-export interface Outside { /** Metres from the middle to the edge of the pavement. */ pave?: number; /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
+/** Your shelter: its concrete and steel, or the earth over it, with grass or snow. It stands in the same light and mist. */
+const built = (u: Light, land: Land, earth: boolean) => paint({ ...u, earth: { value: +earth }, grass: { value: new THREE.Color(land.grass[0]) }, straw: { value: new THREE.Color(land.grass[1]) } }, /* glsl */`
+  attribute vec3 color; varying vec3 vHue; void main() { vec3 p = position; vN = normal; vHue = color; ${PLACE} }`, /* glsl */`
+  uniform vec3 grass, straw; uniform float earth; varying vec3 vHue;
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0), pure = vec3(0.79, 0.82, 0.87), c; vec2 p = vec2(vAt.x + vAt.z * 0.6, vAt.y + vAt.z * 0.8); float px = max(length(dFdx(p)), length(dFdy(p))), broad = f2(p * 0.22), mid = f2(p * 1.4), fine = mix(0.5, f2(p * 7.0), seen(0.15, px));
+    if (earth > 0.5) {
+      vec2 g = vec2(f2(p * 0.9 + vec2(0.3, 0.0)) - f2(p * 0.9), f2(p * 0.9 + vec2(0.0, 0.3)) - f2(p * 0.9)) * 1.6; n = normalize(n + vec3(g.x, 0.0, g.y));
+      c = mix(grass, straw, smoothstep(0.35, 0.7, broad + 0.3 * (mid - 0.5)) * 0.75) * (0.55 + 0.5 * mid + 0.6 * (fine - 0.5)); c = mix(c, vec3(0.16, 0.125, 0.085), 0.5 * smoothstep(0.66, 0.78, n2(p * 0.7 + 2.0)));
+      // Snow slides off where the sides are steep, and stalks look out of it
+      c = mix(c, pure * (0.9 + 0.12 * mid), snow * smoothstep(0.12, 0.34, n.y + 0.35 * (mid - 0.5)));
+    } else {
+      // Rain has run down the concrete, and the boards it was cast in have left their joints
+      float run = n2(vec2(p.x * 2.3, p.y * 0.18)), joint = (1.0 - smoothstep(0.02, 0.02 + px, abs(fract(vAt.y / 1.25) - 0.5) * 1.25)) * seen(0.25, px);
+      c = vHue * (0.72 + 0.3 * broad + 0.22 * mid + 0.2 * (fine - 0.5)) * (1.0 - 0.3 * smoothstep(0.5, 0.85, run)) * (1.0 - 0.2 * joint); c = mix(c, pure, snow * smoothstep(0.35, 0.6, n.y));
+    }
+    float open = mix(0.6, 1.0, smoothstep(0.0, 2.5, vAt.y));
+    gl_FragColor = vec4(sent(c * (sunLight * max(0.0, dot(n, sunWay)) + mix(landLight, skyLight, n.y * 0.5 + 0.5) * open)), 1.0);
+  }`);
+
+/** From this far away, in the light outside, the room behind the doors has to be a little brighter to look lit. */
+const GLOW = new THREE.Color(2.1, 1.85, 1.5);
+/** Where a shelter stands with its doors open: the middle of its doorway, and how far it is turned from looking straight at you. */
+export interface Home { x: number; z: number; turn: number }
+/** A place on the ground as the jet in that shelter sees it: to the side, and behind it. */
+const within = (h: Home, x: number, z: number): [number, number] => { const c = Math.cos(h.turn), s = Math.sin(h.turn), dx = x - h.x, dz = z - h.z; return [dx * c - dz * s, dx * s + dz * c + FRONT - SHELTER.thick]; };
+/** The other way round. */
+const from = (h: Home, x: number, z: number): [number, number] => { const c = Math.cos(h.turn), s = Math.sin(h.turn), q = z - FRONT + SHELTER.thick; return [h.x + x * c + q * s, h.z - x * s + q * c]; };
+
+export interface Outside { /** Your shelter, number three, with light inside. The pavement leads up to its doors. */ home?: Home; /** Metres from the middle to the edge of the pavement. */ pave?: number; /** Snow lies here, whatever the season of the region is. */ fresh?: boolean; /** Your jet, standing on the pavement: it throws a shadow. */ jet?: { x: number; z: number; yaw: number }; /** How the net hangs, where a country at war needs one. */ net?: Net; /** Where the sun stands from here, to the side and ahead. */ sun?: [side: number, ahead: number] }
 
 /** The view through a window or an open door. It has its own light, so that no lamp of the room falls on it. */
 export class Outdoors extends THREE.Group {
   private light: Light; private own: { dispose(): void }[] = []; private net: Net;
-  constructor(sky: Sky, { fresh = false, pave = 6, jet, net = NET, sun = [0.8, -0.25] }: Outside = {}) {
+  constructor(sky: Sky, { fresh = false, pave = 6, jet, net = NET, sun = [0.8, -0.25], home }: Outside = {}) {
     super(); this.net = net;
     const look = lookAt(sky, 0), white = fresh || !!region.winter, land = fresh ? SNOWED : LANDS[region.id], high = sky === 'evening' ? 0.3 : sky === 'night' ? 0.55 : sky === 'cloud' ? 1.4 : 0.75, way = new THREE.Vector3(sun[0], high, sun[1]).normalize(), of = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
     this.light = {
       sunWay: { value: way }, sunLight: { value: of(sky === 'night' ? 0xa9b8d8 : look.sun[0], look.sun[1] * 0.42) }, skyLight: { value: of(sky === 'night' ? 0x7c86a0 : look.ambient[0], look.ambient[2] * (sky === 'night' ? 0.34 : 0.4)).lerp(new THREE.Color(0.5, 0.5, 0.5), sky === 'night' ? 0 : 0.6) }, landLight: { value: of(white ? look.ambient[0] : look.ambient[1], look.ambient[2] * (white ? 0.24 : 0.26)) },
       haze: { value: new THREE.Color(look.fog) }, tint: { value: new THREE.Color(1, 1, 1) }, far_: { value: sky === 'cloud' ? 300 : 900 }, snow: { value: +white },
     };
-    const wide = (z: number) => pave + (jet ? 7 * (1 - smooth(9, 21, Math.abs(z - jet.z))) : 0);
+    const wide = (z: number) => Math.max(pave + (jet ? 7 * (1 - smooth(9, 21, Math.abs(z - jet.z))) : 0), home ? 13 * smooth(home.z - 18, home.z - 3, z) : 0);
+    /** From 0, where a shelter stands, to 1. */
+    const clear = (x: number, z: number) => { if (!home) return 1; const [a, b] = within(home, x, z), out = Math.max(Math.abs(a) - 11, FRONT - 2 - b, b - BACK); return smooth(0, 4, out); };
+    /** No tree grows on it, or stands in front of it. */
+    const bare = (x: number, z: number) => { if (!home) return true; const [a, b] = within(home, x, z); return Math.abs(a) > 18 || b > BACK + 12 || b < FRONT - 30; };
     /** Height of the ground beside the pavement. */
     const lift = (e: number, x: number, z: number) => {
       if (e <= 0 || z > END) return 0;
+      return swell(e, x, z) * clear(x, z);
+    };
+    const swell = (e: number, x: number, z: number) => {
       const far = smooth(18, 70, e) * (0.4 + 1.6 * rough(x * 0.03, z * 0.03));
       if (!white) return -0.05 - 0.3 * smooth(0.3, 3, e) * (1 - smooth(3.5, 9, e)) + 0.22 * (rough(x * 0.22, z * 0.22) - 0.4) * smooth(0.6, 5, e) + far;
       const crest = fresh ? 0.62 : 0.4, lump = rough(x * 0.9 + 3, z * 0.9), bank = smooth(0, 1.05, e) * (1 - 0.72 * smooth(1.2, 3.2, e)); return bank * crest * (0.5 + 0.85 * lump) + 0.16 * smooth(1, 5, e) * rough(x * 0.16, z * 0.16) + far;
@@ -184,10 +223,10 @@ export class Outdoors extends THREE.Group {
     const pick = () => { let n = r(); for (const [k, s] of land.trees) { if ((n -= s) <= 0) return k; } return land.trees[0][0]; };
     // The edge of the wood swings in and out. Three or four rows stand in front; behind them it is dark.
     for (const [z0, step, reach] of [[36, 4, 46], [48, 3.8, 58], [55, 3.6, 66], [62, 3.6, 74], [70, 3.8, 82], [79, 4.2, 92], [90, 4.8, 104], [104, 5.6, 112], [119, 4, 124], [126, 4.4, 130], [134, 5, 136]]) for (let x = -reach; x <= reach; x += step) {
-      const px = x + (r() - 0.5) * step, pz = z0 + (r() - 0.5) * 7 + 9 * (noise(px * 0.05 + 2, z0 * 0.1) - 0.5), free = pz > END + 1 ? -1 : wide(pz) + (z0 < 40 ? 13 : z0 < 50 ? 8 : 5.5) + 4 * noise(pz * 0.09, 3); if (Math.abs(px) < free || r() < (land.open ?? 0.06)) continue;
+      const px = x + (r() - 0.5) * step, pz = z0 + (r() - 0.5) * 7 + 9 * (noise(px * 0.05 + 2, z0 * 0.1) - 0.5), free = pz > END + 1 ? -1 : wide(pz) + (z0 < 40 ? 13 : z0 < 50 ? 8 : 5.5) + 4 * noise(pz * 0.09, 3); if (Math.abs(px) < free || r() < (land.open ?? 0.06) || !bare(px, pz)) continue;
       plant(pick(), px, pz, land.high * (0.62 + r() * 0.55) / 10); if (r() < 0.55 && z0 < 100) plant(white ? 'twigs' : 'shrub', px + (r() - 0.5) * 4, pz - 1.8 - r() * 2, 0.5 + r() * 0.55); if (r() < 0.2 && land.trees[0][0] === 'spruce') plant('spruce', px + (r() - 0.5) * 5, pz - 2.5, 0.2 + r() * 0.24);
     }
-    const shade = own(this.shadows(spots, way, sky, jet)), m = wood(this.light); this.own.push(m, { dispose: () => forget(shade) });
+    const shade = own(this.shadows(spots, way, sky, jet, home)), m = wood(this.light); this.own.push(m, { dispose: () => forget(shade) });
     const sets = new Map<string, typeof spots>(); spots.forEach((s, i) => { const key = `${s.kind} ${i % (s.kind === 'spruce' ? 3 : 2)} ${s.near}`; const l = sets.get(key); if (l) l.push(s); else sets.set(key, [s]); });
     const o = new THREE.Object3D(), hue = new THREE.Color();
     for (const [key, list] of sets) {
@@ -195,7 +234,8 @@ export class Outdoors extends THREE.Group {
       list.forEach((s, k) => { o.position.set(s.x, s.y, s.z); o.rotation.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05); const w = s.size * (0.88 + r() * 0.24); o.scale.set(w, s.size, w); o.updateMatrix(); i.setMatrixAt(k, o.matrix); i.setColorAt(k, hue.setHex(GREEN[s.kind][k % 3]).multiplyScalar(0.85 + r() * 0.35)); });
       this.own.push(i); this.add(i);
     }
-    this.lay(wide, lift, shade, land, white); this.sow(wide, lift, shade, land, white); this.vault(look, sky, land, white); this.fittings(wide, lift, !!region.war && !fresh, sky);
+    this.lay(wide, lift, shade, land, white); this.sow(wide, lift, shade, land, white); this.vault(look, sky, land, white); this.fittings(wide, lift, !!region.war && !fresh, sky, home ? home.z - 6 : END);
+    if (home) this.shelter(home, land);
     if (region.war && !fresh) this.hang();
   }
   /**
@@ -218,7 +258,7 @@ export class Outdoors extends THREE.Group {
   private put(g: THREE.BufferGeometry, m: THREE.Material) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.own.push(g, m); this.add(o); return o; }
 
   /** Shadows on the ground from above: red for the sun, green for the light of the sky. */
-  private shadows(trees: { kind: Tree; x: number; z: number; size: number }[], way: THREE.Vector3, sky: Sky, jet: Outside['jet']) {
+  private shadows(trees: { kind: Tree; x: number; z: number; size: number }[], way: THREE.Vector3, sky: Sky, jet: Outside['jet'], home?: Home) {
     const W = 2048, t = painted(W, g => {
     const k = W / (SHADE.x * 2), far = [-way.x / way.y, -way.z / way.y], X = (x: number) => (x + SHADE.x) * k, Y = (z: number) => (z - SHADE.from) * k; g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, W); g.globalCompositeOperation = 'multiply';
     const soft = sky === 'cloud' ? 200 : 0, sunny = (a: number) => `rgba(${soft},255,255,${a})`, r = dice(21);
@@ -228,6 +268,12 @@ export class Outdoors extends THREE.Group {
     }
     if (region.war) for (let i = 0; i < 900; i++) { const x = (r() - 0.5) * this.net.wide * 2, z = FROM + r() * this.net.deep; g.fillStyle = sunny(0.5); g.beginPath(); g.ellipse(X(x + far[0] * 5), Y(z + far[1] * 5), k * (0.1 + r() * 0.28), k * (0.08 + r() * 0.2), r() * 3, 0, 7); g.fill(); }
     if (region.war) { g.fillStyle = 'rgba(255,170,255,1)'; g.fillRect(X(-this.net.wide), Y(FROM), this.net.wide * 2 * k, this.net.deep * k); }
+    if (home) {
+      // The shelter as many upright arches, one behind the other, each with its shadow. All in one path, so that nothing is counted twice.
+      const across = (cast: number) => { g.beginPath(); for (let z = FRONT; z < BACK + 2; z += 0.4) for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI, h = Math.sin(a) ** 0.8 * 9.9 * cast, [x, q] = from(home, -Math.cos(a) * 15.3, z); g[i ? 'lineTo' : 'moveTo'](X(x + far[0] * h), Y(q + far[1] * h)); } g.fill(); };
+      const foot = () => { g.beginPath(); for (const [x, z] of [[-15.3, FRONT - 1], [15.3, FRONT - 1], [15.3, BACK + 6], [-15.3, BACK + 6]]) { const [u, v] = from(home, x, z); g.lineTo(X(u), Y(v)); } g.fill(); };
+      g.filter = 'blur(3px)'; g.fillStyle = `rgb(${soft},255,255)`; across(1); g.filter = 'blur(16px)'; g.fillStyle = 'rgb(255,140,255)'; foot(); g.filter = 'none';
+    }
     if (jet) {
       const a = Math.cos(jet.yaw), b = Math.sin(jet.yaw), at = (x: number, z: number, h: number): [number, number] => [X(jet.x + x * a + z * b + far[0] * h), Y(jet.z - x * b + z * a + far[1] * h)];
       const half: [number, number][] = [[0, -7.4], [0.45, -5.6], [0.75, -4], [1.1, -3.2], [2.3, -1.9], [2.35, -1.5], [1.15, -1.2], [4.2, 3.1], [4.2, 4.2], [1.2, 4.5], [0.75, 6.3], [0, 6.5]], body = (h: number) => { g.beginPath(); for (const [x, z] of [...half, ...half.slice().reverse().map(([x, z]) => [-x, z])]) g.lineTo(...at(x, z, h)); g.fill(); };
@@ -259,15 +305,25 @@ export class Outdoors extends THREE.Group {
     const g = new THREE.CylinderGeometry(SHORE, SHORE, 330, 72, 1, true, -1.35, 2.7); g.translate(0, 135, 0); const o = this.put(g, heaven(this.light, look, sky, land, white)); o.renderOrder = -1;
   }
   /** Blue lamps along the taxiway; and the poles, pegs and ropes of the net. */
-  private fittings(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, net: boolean, sky: Sky) {
+  private fittings(wide: (z: number) => number, lift: (e: number, x: number, z: number) => number, net: boolean, sky: Sky, end: number) {
     const p: number[] = [], n: number[] = [], c: number[] = [];
     const rod = (a: P, b: P, r0: number, r1: number, hue: P, sides = 10) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), t = d.clone().cross(s); for (let k = 0; k < sides; k++) { const q = [k, k + 1].map(i => { const w = i / sides * 6.2832; return s.clone().multiplyScalar(Math.cos(w)).addScaledVector(t, Math.sin(w)); }); for (const [i, end] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const o = end ? b : a, w = end ? r1 : r0, v = q[i]; p.push(o[0] + v.x * w, o[1] + v.y * w, o[2] + v.z * w); n.push(v.x, v.y, v.z); c.push(...hue); } } };
-    const lit = sky === 'day' ? 0 : 1; for (let z = 16; z < END; z += 15) for (const s of [-1, 1]) { const e = 0.75, x = s * (wide(z) + e), y = lift(e, x, z); rod([x, y - 0.05, z], [x, y + 0.3, z], 0.022, 0.022, [0.45, 0.3, 0.05]); rod([x, y + 0.3, z], [x, y + 0.34, z], 0.06, 0.06, [0.05, 0.05, 0.05]); rod([x, y + 0.34, z], [x, y + 0.45, z], 0.05, 0.028, lit ? [2, 2, 2] : [0.03, 0.08, 0.3]); }
+    const lit = sky === 'day' ? 0 : 1; for (let z = 16; z < end; z += 15) for (const s of [-1, 1]) { const e = 0.75, x = s * (wide(z) + e), y = lift(e, x, z); rod([x, y - 0.05, z], [x, y + 0.3, z], 0.022, 0.022, [0.45, 0.3, 0.05]); rod([x, y + 0.3, z], [x, y + 0.34, z], 0.06, 0.06, [0.05, 0.05, 0.05]); rod([x, y + 0.34, z], [x, y + 0.45, z], 0.05, 0.028, lit ? [2, 2, 2] : [0.03, 0.08, 0.3]); }
     if (net) for (const [u, v] of [[-0.93, 0.97], [-0.31, 0.98], [0.31, 0.98], [0.93, 0.97]] as const) {
       const [x, y, z] = this.sag(u, v); if (Math.abs(u) > 0.5) { rod([x, -0.1, z], [x, y - 0.02, z], 0.035, 0.03, [0.1, 0.12, 0.07]); rod([x, y - 0.06, z], [x, y, z], 0.17, 0.2, [0.07, 0.08, 0.05], 14); rod([x, y, z], [x + Math.sign(u) * 2.1, -0.1, z + 1.6], 0.008, 0.008, [0.2, 0.18, 0.12], 5); }
     }
     if (net) for (const v of [0, 0.985]) for (let k = 0; k < 40; k++) rod(this.sag(k / 20 - 1, v), this.sag((k + 1) / 20 - 1, v), 0.011, 0.011, [0.13, 0.12, 0.08], 5);
     const g = new THREE.BufferGeometry(); for (const [k, v] of [['position', p], ['normal', n], ['hue', c]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); this.put(g, plain(this.light));
+  }
+  /** The shelter you start from and come home to, as it is on the airfield. Its lamps light the room behind the doors. */
+  private shelter(home: Home, land: Land) {
+    const [x, z] = from(home, 0, 0), b = new Shape(), soil = new Shape(), hangar = new Hangar(), hard = built(this.light, land, false), at = hangar.group;
+    mound(b, x, 0, z, 3, home.turn, soil); this.put(b.geometry(), hard); this.put(soil.geometry(), built(this.light, land, true));
+    // The floor lies just above the pavement, which goes on under it.
+    at.position.set(x, 0.05, z); at.rotation.y = home.turn; hangar.update(1, true); this.add(at); at.updateMatrixWorld(true);
+    const leaves: THREE.Mesh[] = []; at.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = false; this.own.push(m.geometry); if (m.material instanceof THREE.MeshLambertMaterial) leaves.push(m); else { const lit = (m.material as THREE.MeshBasicMaterial).clone(); lit.color.multiply(GLOW); m.material = lit; this.own.push(lit); } });
+    // The outsides of the doors stand in the light of the sky, like the concrete.
+    for (const m of leaves) { this.put(m.geometry.clone().applyMatrix4(m.matrixWorld), hard); m.removeFromParent(); }
   }
   /** Where the net hangs: `u` across from -1 to 1, `v` outwards from 0 to 1. It is held at the building, and by poles at its outer edge. */
   private sag(u: number, v: number): P {

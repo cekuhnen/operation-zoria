@@ -13,7 +13,7 @@ import { NEUTRAL } from './surfaces';
 import { type Framing, type Free, TerrainTable, frame, look } from './table';
 
 const WALL = -5.2, LEFT = -7, RIGHT = 20, ROOF = 6.6, MAP = 3.3, TABLE = 13;
-const DARK = 0x24292d, STEEL = 0x7c8791, FRAME = 0x59636a, OLIVE = 0x55603f, RED = 0xa63c2e, WHITE = 0xe4e1d6, YELLOW = 0xd8b34a, PALE = 0x7f8b88, CASE = 0x4c5a58;
+const DARK = 0x24292d, STEEL = 0x7c8791, FRAME = 0x59636a, RED = 0xa63c2e, WHITE = 0xe4e1d6, YELLOW = 0xd8b34a, PALE = 0x7f8b88, CASE = 0x4c5a58;
 /** One day or mission on the board behind the table. */
 export type Sheet = 'done' | 'lost' | 'now' | 'later';
 /** What the wall behind the table shows of a campaign. */
@@ -45,21 +45,6 @@ function room() {
   }
   b.box(6.75, WALL + 0.22, 0.42, 0.5, 2.05, 0.2, 0x5f6a66); b.box(6.75, WALL + 0.43, 0.38, 0.56, 1.99, 0.012, 0x6a7571, undefined, 0.008); b.rod([7.05, 1.2, WALL + 0.47], [7.05, 1.38, WALL + 0.47], 0.016, DARK, 8);
   for (let k = 0; k < 5; k++) b.box(6.75, WALL + 0.447, 0.2, 1.62 + k * 0.05, 1.64 + k * 0.05, 0.004, DARK, undefined, 0);
-  // The long desk under the map
-  b.box(0, WALL + 0.62, 3.3, 0.72, 0.77, 0.46, 0x9ba19a); b.box(0, WALL + 0.24, 3.2, 0.1, 0.72, 0.03, CASE, undefined, 0); for (const x of [-3.2, -1.1, 1.1, 3.2]) b.box(x, WALL + 0.62, 0.035, 0, 0.72, 0.42, CASE);
-  // Telephones, each with its handset on the rest and a coiled cord
-  for (const [x, hue] of [[-1.55, 0x2b2f31], [-1.05, RED], [1.75, 0x2b2f31]] as const) b.through(placed(x, 0.77, WALL + 0.62, 0, 0.12, 0), () => {
-    b.loft([[-0.13, 0.115, 0.085, 0], [-0.05, 0.115, 0.09, 0], [0.12, 0.12, 0.035, 0]], hue, hue);
-    for (let k = 0; k < 12; k++) b.box(-0.045 + (k % 3) * 0.045, 0.0 + Math.floor(k / 3) * 0.03, 0.014, 0.05 - Math.floor(k / 3) * 0.009, 0.082 - Math.floor(k / 3) * 0.0098, 0.009, WHITE, undefined, 0.003);
-    for (const s of [-1, 1]) b.lathe('y', [s * 0.105, 0, -0.085], [[0.085, 0], [0.085, 0.036], [0.115, 0.034], [0.135, 0.02], [0.14, 0]], hue, 18);
-    b.rod([-0.1, 0.13, -0.085], [0.1, 0.13, -0.085], 0.0165, hue, 12);
-    let from: [number, number, number] = [-0.12, 0.1, -0.08]; for (let k = 1; k < 46; k++) { const a = k * 1.3, t = k / 46, to: [number, number, number] = [-0.14 - 0.1 * Math.sin(t * Math.PI) + 0.011 * Math.cos(a), 0.1 - 0.092 * Math.min(1, t * 2.4) + 0.011 * Math.sin(a), -0.08 + t * 0.16]; b.rod(from, to, 0.0035, hue, 4); from = to; }
-  });
-  // Papers, folders, a mug, pencils in a tin, and two desk lamps
-  for (const [x, z, a, hue] of [[-0.45, 0.62, 0.1, WHITE], [-0.38, 0.66, -0.12, 0xf1eee2], [0.15, 0.58, 0.05, 0xb9a26a], [0.72, 0.64, -0.2, WHITE], [2.45, 0.62, 0.15, 0x6d7f8c]] as const) b.through(placed(x, 0.772 + (hue === 0xf1eee2 ? 0.003 : 0), WALL + z, 0, a, 0), () => { b.box(0, 0, 0.105, 0, hue === WHITE || hue === 0xf1eee2 ? 0.003 : 0.018, 0.148, hue, undefined, 0); if (hue === WHITE) for (let k = 0; k < 9; k++) b.box(-0.01, -0.1 + k * 0.023, 0.075 - (k % 3) * 0.008, 0.003, 0.0036, 0.0025, 0x6b7075, undefined, 0); });
-  b.lathe('y', [1.2, 0.77, WALL + 0.6], [[0, 0], [0, 0.042], [0.095, 0.042], [0.095, 0.036, 0x3a2a1c], [0.08, 0]], 0x3d6a86, 24); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI; b.rod([1.24 + Math.sin(a) * 0.03, 0.8 + k * 0.01, WALL + 0.6], [1.24 + Math.sin(a + 0.52) * 0.03, 0.81 + k * 0.01, WALL + 0.6], 0.006, 0x3d6a86, 6); }
-  b.lathe('y', [-0.8, 0.77, WALL + 0.42], [[0, 0], [0, 0.04], [0.1, 0.04], [0.1, 0.036, DARK], [0.02, 0]], OLIVE, 20); for (let k = 0; k < 5; k++) b.rod([-0.8 + Math.sin(k * 2) * 0.012, 0.79, WALL + 0.42 + Math.cos(k * 2) * 0.012], [-0.8 + Math.sin(k * 2) * 0.034, 0.94, WALL + 0.42 + Math.cos(k * 2) * 0.034], 0.004, [RED, YELLOW, 0x3d5a73, WHITE, DARK][k], 6);
-  for (const x of [-2.6, 2.95]) { b.lathe('y', [x, 0.77, WALL + 0.45], [[0, 0], [0, 0.09], [0.02, 0.085], [0.03, 0]], DARK, 24); b.rod([x, 0.79, WALL + 0.45], [x, 1.16, WALL + 0.42], 0.01, STEEL, 8); b.lathe('y', [x, 1.14, WALL + 0.5], [[0, 0.13], [0.02, 0.128], [0.075, 0.06], [0.09, 0.02], [0.09, 0]], 0x2f5a4a, 28); glow.lathe('y', [x, 1.142, WALL + 0.5], [[0, 0], [0, 0.118]], 0xffe2a8, 24); }
   // Long lamps over the map and over the table
   for (const [x, w] of [[0, 1.9], [TABLE, 1.9]]) { b.box(x, WALL + 1.05, w, 6.06, 6.16, 0.12, DARK); glow.box(x, WALL + 1.05, w - 0.05, 6.045, 6.06, 0.09, 0xfff1cf, undefined, 0); for (const s of [-0.8, 0.8]) b.rod([x + w * s, 6.16, WALL + 1.05], [x + w * s, ROOF, WALL + 1.05], 0.012, DARK, 6); }
   // Consoles with round scopes: beside the map and beside the table
@@ -79,7 +64,7 @@ function room() {
 const painted = (w: number, h: number) => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { c: canvas.getContext('2d')!, map }; };
 const picture = (map: THREE.Texture, w: number, h: number) => solid(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.9, map })), false);
 
-const EYE: [number, number, number] = [6.5, 2.4, 0.6], KINDS = { concrete: [0x7d837d, 0x838983, 0x787e78, 0x808680, 0x5a605b, 0x737973, 0x858b85], lino: [0x4b5250, 0x505755, 0x474e4c], metal: [STEEL], paper: [WHITE, 0xf1eee2, 0xb9a26a, 0x6d7f8c], plastic: [DARK, 0x2b2f31, 0x9ba19a, 0xbfc5bd, 0x9aa39c], paint: [YELLOW] };
+const EYE: [number, number, number] = [6.5, 2.4, 0.6], KINDS = { concrete: [0x7d837d, 0x838983, 0x787e78, 0x808680, 0x5a605b, 0x737973, 0x858b85], lino: [0x4b5250, 0x505755, 0x474e4c], metal: [STEEL], paper: [WHITE], plastic: [DARK, 0xbfc5bd, 0x9aa39c], paint: [YELLOW] };
 /** The operations room, deep in the rock: Europe on the wall to choose a region, and a few steps to the right the terrain table of a campaign. Nobody is there. */
 export class OperationsRoom {
   readonly scene = new THREE.Scene();
@@ -91,7 +76,7 @@ export class OperationsRoom {
   private hands: { hand: THREE.Mesh; zone: string; turn: number }[] = [];
   private days = painted(1400, 260); private dial = painted(512, 512);
   private jets: { model: Gripen; stand: THREE.Mesh }[] = [];
-  private stays: THREE.Vector3[]; private shown = ''; private minute = -1;
+  private stays: THREE.Vector3[]; private clocks: THREE.Vector3[]; private shown = ''; private minute = -1;
   /** How far the camera has gone from the map, at 0, to the table, at 1. */
   private all = new THREE.HemisphereLight(0xe9eeec, 0x7a7f7a, 1.9); private lit = false; private stuff = matter({ low: [LEFT, 0, WALL], high: [RIGHT, ROOF, 8], eye: EYE });
   private walk = 0; private time = 0; private fresh = true; private chosen: Place['id'] | null = null;
@@ -115,7 +100,7 @@ export class OperationsRoom {
     // Clocks to the left of the map: the time in Oslo, in Kyiv, and Greenwich time
     const names = painted(256, 768), face = new Shape(); names.c.fillStyle = '#d9d6ca'; names.c.fillRect(0, 0, 256, 768); names.c.fillStyle = '#24292d'; names.c.font = 'bold 74px Menlo, Consolas, monospace'; names.c.textAlign = 'center'; names.c.textBaseline = 'middle';
     [['OSLO', 'Europe/Oslo'], ['KYIV', 'Europe/Kyiv'], ['GMT', 'UTC']].forEach(([name, zone], i) => {
-      const x = -2.95, y = 4.75 - i * 1.0; names.c.fillText(name, 128, 128 + i * 256);
+      const x = -2.8, y = 4.75 - i * 1.0; names.c.fillText(name, 128, 128 + i * 256);
       face.lathe('z', [x, y, WALL], [[0, 0.29], [0.07, 0.29], [0.085, 0.265, WHITE], [0.07, 0]], DARK, 40); for (let k = 0; k < 12; k++) face.through(placed(x, y, WALL + 0.088, 0, 0, k * Math.PI / 6), () => face.box(0, 0, k % 3 ? 0.006 : 0.012, 0.195, 0.235, 0.002, DARK, undefined, 0));
       const card = names.map.clone(); card.repeat.set(1, 0.18); card.offset.set(0, (2 - i) / 3 + 0.077); card.needsUpdate = true; const m = picture(card, 0.42, 0.227 * 1); m.position.set(x, y - 0.44, WALL + 0.012); this.scene.add(m);
       for (const [long, wide, turn] of [[0.13, 0.012, 720], [0.2, 0.008, 60]]) { const s = new Shape(); s.box(0, 0, wide, -0.03, long, 0.002, DARK, undefined, 0); const hand = s.mesh(); hand.position.set(x, y, WALL + (turn === 60 ? 0.1 : 0.095)); this.scene.add(hand); this.hands.push({ hand, zone, turn }); }
@@ -133,7 +118,7 @@ export class OperationsRoom {
     this.lights = [lamp(-3.6, 6.3, -0.9, 0, 2.9, WALL, 3.9, 0.72), lamp(TABLE - 4.6, 5.4, -2.6, TABLE, 1.2, 0, 3.9, 0.66)];
     const wash = new THREE.SpotLight(0xfff5e6, 2.8, 0, 0.8, 0.9, 0); wash.position.set(TABLE + 0.5, 6, 1); wash.target.position.set(TABLE, 3, WALL);
     this.scene.add(this.all, wash, wash.target, this.glint);
-    const h = RELIEF.size / 2 + 0.18; this.stays = [-1, 1].flatMap(x => [-1, 1].map(y => new THREE.Vector3(x * h, MAP + y * h, WALL + 0.1)));
+    const h = RELIEF.size / 2 + RELIEF.rim; this.stays = [-1, 1].flatMap(x => [-1, 1].map(y => new THREE.Vector3(x * h, MAP + y * h, WALL + 0.1))); this.clocks = [new THREE.Vector3(-3.1, 4.75, WALL + 0.08)];
     this.choose(PLACES[0].id);
     dress(this.scene, this.stuff, KINDS, 'enamel');
   }
@@ -178,11 +163,16 @@ export class OperationsRoom {
       hand.rotation.z = -m / turn * Math.PI * 2;
     }
   }
+  /** The map as large as it fits, with the clocks beside it unless they would make it much smaller. */
+  private wall(free: Free) {
+    const fit = (points: THREE.Vector3[]) => frame(new THREE.Vector3(0.9, MAP - 0.1, 5.6), new THREE.Vector3(0.12, MAP - 0.08, WALL), points, free, 0.95, 0.9), alone = fit(this.stays), both = fit([...this.stays, ...this.clocks]);
+    return both.k > alone.k * 0.85 ? both : alone;
+  }
   /** Draw the map or the table. `free` is what the paper beside it leaves uncovered. */
   draw(r: THREE.WebGLRenderer, dt: number, at: 'map' | 'table', free: Free, sizes: { w: number; h: number }[]) {
     this.time += dt; this.tick(); for (const j of this.jets) j.model.wear(home());
     const goal = +(at === 'table'); this.walk = this.still ? goal : this.walk + Math.sign(goal - this.walk) * Math.min(Math.abs(goal - this.walk), dt / 0.7);
-    const t = this.walk * this.walk * (3 - 2 * this.walk), a = frame(new THREE.Vector3(0.9, MAP - 0.1, 5.6), new THREE.Vector3(0.12, MAP - 0.08, WALL), this.stays, free, 0.9, 0.84), b = this.table.view({ ...free, top: 0.17, bottom: 1 }), mix = (p: number, q: number) => p + (q - p) * t;
+    const t = this.walk * this.walk * (3 - 2 * this.walk), a = this.wall(free), b = this.table.view({ ...free, top: 0.17, bottom: 1 }), mix = (p: number, q: number) => p + (q - p) * t;
     // Fit the signs as they will be when the camera has arrived.
     if (goal) { look(this.camera, b); this.table.fit(sizes, this.camera, JSON.stringify(free)); }
     const f: Framing = { at: a.at.lerp(b.at, t), to: a.to.lerp(b.to, t), k: mix(a.k, b.k), x: mix(a.x, b.x), y: mix(a.y, b.y) };
