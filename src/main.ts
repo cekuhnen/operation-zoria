@@ -635,7 +635,7 @@ function shoot(f: Frame, time: number, dt: number) {
   }
   world.dawn = { k: f.dawn, side: SUN_SIDE };
   const { yaw, pitch } = f.head ?? { yaw: 0, pitch: 0 }, head = f.head ? qmul({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, { x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) }) : undefined;
-  world.render(f.own.pos, f.own.att, 'chase', time, dt, { wheels: f.own.wheels, burning: f.own.burning, power: f.throttle, heading: f.own.heading, surfaces: introSurfaces(time) },
+  world.render(f.own.pos, f.own.att, 'chase', time, dt, { wheels: f.own.wheels, burning: f.own.burning, power: f.throttle, heading: f.own.heading, surfaces: introSurfaces(f) },
     { planes: f.bear ? [{ key: 'bear', kind: 'tu95', ...f.bear, unlit: true }] : [], effects: null, stores: loadout(0), vel: v3(0, 0, 200), glass: () => world.mirrors(cockpit.room.spots),
       film: { eye: f.eye, look: f.look, fov: head ? fovAt(BACK.zoom) : f.fov, head, flare: f.own.burning ? 1 : 0, snow: f.scene === 'runway' || f.scene === 'cockpit' } });
   if (head) {
@@ -1302,7 +1302,7 @@ function struck(by: 'round' | 'missile') {
 }
 
 /** Small, unhurried corrections, as a pilot makes in level flight. */
-const introSurfaces = (t: number) => surfacesFor({ pitch: 0.18 * Math.sin(t * 1.3), roll: 0.22 * Math.sin(t * 0.9 + 1), yaw: 0.12 * Math.sin(t * 0.7), brake: false }, { vel: v3(0, 0, -200), alpha: 0.05, flaps: 0, onGround: false });
+const introSurfaces = ({ own }: Frame) => surfacesFor({ ...own.stick, yaw: 0, brake: false }, { vel: v3(0, 0, -200), alpha: own.alpha, flaps: own.wheels, onGround: false });
 
 /** On a tablet: draw fewer lines when the picture has been slow for a while. */
 let slow = 0;
