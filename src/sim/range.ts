@@ -14,6 +14,7 @@ import type { Fix, Other } from './intercept';
 import type { Level } from './levels';
 import { type Store, loadout } from './loadout';
 import { type Quat, type Vec3, clamp, dot, fromHeadingPitch, len, norm, scale, v3 } from './math';
+import { Memory, eyesOn } from './memory';
 import { safeHeight } from './nav';
 import { clearLine, sourceOf } from './radar';
 import { Scramble } from './scramble';
@@ -48,7 +49,7 @@ export const DRILL_IDS = Object.keys(DRILLS) as DrillId[];
 
 export const RANGE = {
   /** Metres ahead at which aircraft appear, how high at least, and from how far they are replaced by new ones ahead of you. */
-  far: { fighters: 14000, drones: 7000, bombers: 13000 } as Partial<Record<DrillId, number>>, height: { fighters: 3000, drones: 700, bombers: 4000 } as Partial<Record<DrillId, number>>, lost: 45000,
+  far: { fighters: 14000, drones: 7000, bombers: 13000 } as Partial<Record<DrillId, number>>, height: { fighters: 3000, drones: 700, bombers: 4000 } as Partial<Record<DrillId, number>>, lost: 45000, /** Seconds between two looks from the tower. */ report: 10,
   /** Where you begin over the open sea, and how far from targets on the ground and at sea. */
   start: [30000, -12000] as [number, number], reach: 11000, keep: 20000, over: 1500,
   /** Seconds until new targets come once all are gone. */ again: 6,
@@ -126,6 +127,10 @@ export class Range extends GroundFire {
   /** The column goes up and down the road. */
   private back = false;
   private readonly along: number[] = [0];
+  private readonly memory = new Memory();
+  /** Where the tower of the range last saw each drone. It calls one out when you no longer know where to look. */
+  private report: { pos: Vec3; vel: Vec3 }[] = [];
+  private reportAge = 0;
 
   constructor(public drill: DrillId = 'fighters', readonly level: Level = 'pilot', seed = 1) {
     super(seed, { rails: [...DRILLS[drill].load], pod: false }, level, DRILLS[drill].one, { turn: 260, hurt: 0, gun: 'anti-aircraft fire' });
@@ -152,15 +157,29 @@ export class Range extends GroundFire {
     return this.flying().flatMap((up, i) => up ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
   }
   private name(t: Fighter | Mark) { return 'plan' in t ? SIDES.foe : t.what === 'drone' ? 'DRONE' : t.what === 'bomber' ? 'TU-95' : BUILT[t.what].name; }
-  private inSight(s: Flight, t: { pos: Vec3 }) { return len(sub(t.pos, s.pos)) < (this.plan.sea ? 11000 : this.surface ? 8000 : 5000) && clearLine(s.pos, t.pos); }
+  private inSight(s: Flight, t: { pos: Vec3 }) { return this.drill === 'drones' ? eyesOn(s, t.pos) : len(sub(t.pos, s.pos)) < (this.plan.sea ? 11000 : this.surface ? 8000 : 5000) && clearLine(s.pos, t.pos); }
   fix(s: Flight): Fix | null {
     const t = this.all[this.selected];
     if (!t || t.gone) return null;
     const who = { name: this.name(t), ...(this.surface ? {} : { side: 'hostile' as const }), ...('body' in t && t.body ? { reach: t.reach } : {}) }, held = this.radar.tracks[this.selected];
     if (!this.surface && held && !this.inSight(s, t)) return { source: sourceOf(held), ...who, pos: held.pos, vel: held.vel };
+    if (this.drill === 'drones' && !this.inSight(s, t)) { const old = this.memory.fix(this.selected, who.name, this.time); return old ? { ...old, side: 'hostile' } : { source: 'GROUND', ...who, ...this.report[this.selected] }; }
     return { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', ...who, pos: { ...t.pos }, vel: { ...t.vel } };
   }
-  others(_s: Flight): Other[] { return this.all.flatMap((t, id) => t.gone || id === this.selected ? [] : [{ id, name: this.name(t), ...(this.surface ? {} : { side: 'hostile' as const }), pos: t.pos, vel: t.vel }]); }
+  others(s: Flight): Other[] {
+    return this.all.flatMap((t, id) => {
+      const at = this.drill !== 'drones' || this.inSight(s, t) ? t : this.radar.tracks[id];
+      return t.gone || id === this.selected || !at ? [] : [{ id, name: this.name(t), ...(this.surface ? {} : { side: 'hostile' as const }), pos: at.pos, vel: at.vel }];
+    });
+  }
+  /** Drones that you have lost from sight, for the map. */
+  get traces() { return this.drill !== 'drones' ? [] : this.things.flatMap(t => t.gone || this.memory.age(t.id, this.time) === 0 ? [] : this.memory.trace(t.id, this.name(t), this.time, t.id === this.selected) ?? []); }
+  private remember(s: Flight, dt: number) {
+    if (this.drill !== 'drones') return;
+    for (const t of this.things) this.memory.note(t.id, t.gone ? 'gone' : this.inSight(s, t) ? t.pos : this.radar.tracks[t.id]?.pos ?? null, this.time);
+    if ((this.reportAge += dt) >= RANGE.report) this.survey();
+  }
+  private survey() { this.reportAge = 0; this.report = this.things.map(t => ({ pos: { ...t.pos }, vel: { ...t.vel } })); }
   watched(s: Flight) { return super.watched(s) ?? (this.drill === 'fighters' ? this.migs.watched(s) : null); }
   /** How a target lies in the air or on the ground. */
   attitude(t: Mark): Quat { return t.body ? bomberAttitude(t.body) : t.unit ? fighterAttitude(t) : fromHeadingPitch(t.heading, t.what === 'boat' ? 0.02 + len(t.vel) * 0.003 + Math.sin(this.time * 2.3 + t.id) * 0.03 : 0); }
@@ -230,6 +249,7 @@ export class Range extends GroundFire {
         this.put(what, pos, heading, { reach: bear ? 13 : 3.5, frame: unit ?? airframe(), unit, body, ...(body ? { outline: outlineOf(body), tail: new TailGun() } : {}), vel: body ? bomberVelocity(body) : scale(out, RANGE.speed.drone!) });
       });
     }
+    this.memory.clear(); this.survey();
     this.known = this.left;
     this.selected = Math.max(0, this.best(s));
   }
@@ -321,6 +341,7 @@ export class Range extends GroundFire {
     this.gunners(s, dt);
     this.radar.primary = this.selected;
     this.radar.step(s, this.all.map(t => t.gone ? null : { pos: t.pos, vel: t.vel, ...('plan' in t ? { heat: t.throttle > 0.95 ? 1.3 : 1 } : this.surface ? { range: 20000, heat: 0.35 } : t.unit ? { range: 40000, heat: 0.3 } : { heat: 1.6 }) }), dt);
+    this.remember(s, dt);
     for (const h of this.weapons.step(s, this.alive(), this.selected, dt)) this.wound(h);
     this.intercept();
     this.incoming(s, dt);

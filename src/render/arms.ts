@@ -144,17 +144,58 @@ export function missileMesh() {
 
 /** A round parachute, 9 m across, with a pilot 8 m below it. */
 export function chuteMesh() {
-  const b = new Shape(), rows: [number, number][] = [[2.6, 0.25], [2.52, 0.9], [2.2, 2], [1.75, 2.9], [1.2, 3.6], [0.6, 4.15], [0, 4.5], [-0.35, 4.42]], n = 24;
+  let b = new Shape(); const rows: [number, number][] = [[2.6, 0.25], [2.52, 0.9], [2.2, 2], [1.75, 2.9], [1.2, 3.6], [0.6, 4.15], [0, 4.5], [-0.35, 4.42]], n = 24;
   const at = (k: number, [y, r]: [number, number]): P => [Math.cos(k * 2 * Math.PI / n) * r, y, Math.sin(k * 2 * Math.PI / n) * r];
   for (let i = 1; i < rows.length; i++) for (let k = 0; k < n; k++) b.quad(at(k, rows[i - 1]), at(k + 1, rows[i - 1]), at(k + 1, rows[i]), at(k, rows[i]), (k >> 1) % 2 ? 0xe8763a : 0xf1efe6);
   for (let k = 0; k < n; k += 2) { const [x, y, z] = at(k, rows[7]); b.quad([x, y, z], [x * 0.99, y, z * 0.99 + 0.06], [0.05, -7.6, 0.05], [0, -7.6, 0], 0xd5d8d6); }
+  const sail = b.mesh(), g = new THREE.Group(); b = new Shape();
   // The pilot: helmet, harness, arms up on the lines, legs hanging, a dinghy pack below the seat
   const suit = 0x4c5a3c, boot = 0x25282a;
   b.lathe('y', [0, -7.42, 0], [[-0.17, 0.08], [-0.08, 0.14], [0.02, 0.15], [0.11, 0.1], [0.15, 0]], 0xe4e6e2, 14); b.box(0, -0.12, 0.09, -7.5, -7.4, 0.03, boot);
   b.through(placed(0, -8, 0), () => { b.box(0, 0, 0.21, -0.12, 0.42, 0.13, suit); b.box(0, 0.16, 0.17, -0.1, 0.36, 0.06, 0x7a6a48); for (const s of [-1, 1]) { b.rod([s * 0.2, 0.36, 0], [s * 0.34, 0.6, -0.05], 0.06, suit, 8); b.rod([s * 0.34, 0.6, -0.05], [s * 0.16, 0.9, 0], 0.05, suit, 8); b.rod([s * 0.1, -0.1, 0], [s * 0.13, -0.5, -0.12], 0.085, suit, 8); b.rod([s * 0.13, -0.5, -0.12], [s * 0.13, -0.92, 0.02], 0.065, suit, 8); b.box(s * 0.13, -0.03, 0.06, -1.02, -0.9, 0.13, boot); b.rod([s * 0.09, 0.42, 0], [s * 0.05, 0.95, 0], 0.012, 0xd5d8d6, 4); } });
-  const g = new THREE.Group();
-  g.add(b.mesh());
+  g.add(sail, b.mesh());
   return g;
+}
+
+/** You, after pulling the handle: strapped into the seat at first, then below a parachute that fills. The origin is the seat, or the boots once you hang. */
+export class EjectedModel {
+  readonly group = new THREE.Group();
+  private readonly seat = seatMesh();
+  private readonly hang = chuteMesh();
+  private down: number | null = null;
+  constructor() { this.hang.position.y = 9.02; this.group.add(this.seat, this.hang); }
+  /** `open`: how far the parachute is open, 0 to 1. Once you are on the ground (`still`) it sinks beside you. */
+  update(time: number, _dead?: boolean, still = false, _empty?: boolean, _wheels?: boolean, open = 0) {
+    this.seat.visible = open <= 0; this.hang.visible = open > 0;
+    this.down = still ? this.down ?? time : null;
+    const sail = this.hang.children[0], sunk = this.down === null ? 0 : Math.min(1, (time - this.down) / 2.6), wide = (0.12 + 0.88 * open) * (1 + sunk * 0.15);
+    sail.scale.set(wide, 1 - sunk * 0.93, wide); sail.position.set(0, -8.9 * sunk * 0.93, 6 * sunk);
+  }
+}
+/** The ejection seat with the pilot in it. Knees up, arms pulled in, chin down, as the straps hold a body that is thrown out into the wind. */
+function seatMesh() {
+  const b = new Shape(), dark = 0x33393a, steel = 0x7b858a, suit = 0x4c5a3c, strap = 0xa89663, boot = 0x25282a;
+  // Pan, back, two beams, the box with the parachute behind the head, and the rocket under the seat
+  b.box(0, 0.02, 0.44, -0.2, -0.02, 0.44, dark); b.box(0, 0.27, 0.42, -0.1, 0.68, 0.07, dark);
+  for (const s of [-1, 1]) { b.box(s * 0.13, 0.34, 0.05, -0.2, 0.98, 0.07, steel); b.box(s * 0.235, 0.06, 0.025, -0.14, 0.12, 0.36, dark); b.drum('z', [s * 0.12, -0.24, 0.02], -0.18, 0.2, 0.045, steel, 12); }
+  b.box(0, 0.27, 0.36, 0.7, 0.98, 0.16, 0x465041);
+  // Body: hips, chest and shoulders in one skin, laid along the back of the seat
+  b.through(([x, y, z]) => [x, -z, y + 0.06], () => b.skin([[-0.72, 0.07, 0.06, -0.07], [-0.64, 0.17, 0.1, -0.1], [-0.52, 0.225, 0.13, -0.13], [-0.36, 0.205, 0.12, -0.16], [-0.18, 0.17, 0.12, -0.14], [-0.04, 0.185, 0.13, -0.15], [0.02, 0.12, 0.1, -0.1]], suit, { sides: 18, steps: 4 }));
+  for (const s of [-1, 1]) {
+    // Thigh, shin and boot; then upper arm, forearm and glove on the handle between the legs
+    b.rod([s * 0.1, 0.05, 0.02], [s * 0.13, 0.14, -0.42], 0.088, suit, 14, 0.066); b.lathe('y', [s * 0.13, 0.14, -0.42], [[-0.065, 0], [-0.045, 0.048], [0, 0.066], [0.045, 0.048], [0.065, 0]], suit, 14);
+    b.rod([s * 0.13, 0.14, -0.42], [s * 0.12, -0.28, -0.36], 0.064, suit, 14, 0.046); b.rod([s * 0.12, -0.26, -0.36], [s * 0.12, -0.38, -0.36], 0.052, boot, 12); b.box(s * 0.12, -0.42, 0.095, -0.42, -0.35, 0.27, boot);
+    b.lathe('y', [s * 0.225, 0.55, 0.07], [[-0.07, 0], [-0.05, 0.055], [0, 0.075], [0.05, 0.055], [0.07, 0]], suit, 14);
+    b.rod([s * 0.225, 0.55, 0.07], [s * 0.25, 0.28, -0.04], 0.062, suit, 12, 0.05); b.rod([s * 0.25, 0.28, -0.04], [s * 0.05, 0.17, -0.24], 0.05, suit, 12, 0.036); b.rod([s * 0.06, 0.175, -0.23], [s * 0.02, 0.14, -0.29], 0.042, boot, 10, 0.034);
+    // Harness over the shoulders
+    b.rod([s * 0.1, 0.64, 0.12], [s * 0.085, 0.42, -0.115], 0.022, strap, 6); b.rod([s * 0.085, 0.42, -0.115], [s * 0.03, 0.14, -0.1], 0.022, strap, 6);
+  }
+  b.rod([-0.04, 0.1, -0.29], [0.04, 0.1, -0.29], 0.013, 0xe2b71f, 8);
+  // Neck, helmet with its dark visor, mask and hose
+  b.rod([0, 0.62, 0.07], [0, 0.72, 0.05], 0.058, suit, 12);
+  b.skin([[-0.14, 0.03, 0.86, 0.78], [-0.115, 0.085, 0.92, 0.72], [-0.03, 0.128, 0.97, 0.69], [0.07, 0.122, 0.95, 0.7], [0.13, 0.03, 0.86, 0.78]], p => p[2] < -0.06 ? p[1] > 0.8 ? 0x181c22 : 0x34393c : 0xe4e6e2, { sides: 20, steps: 4 });
+  b.rod([0, 0.76, -0.13], [0.05, 0.5, -0.12], 0.019, boot, 8);
+  return b.mesh();
 }
 
 export interface Effects {

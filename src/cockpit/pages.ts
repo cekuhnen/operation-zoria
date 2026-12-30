@@ -12,7 +12,7 @@ import { groundHeight } from '../sim/terrain';
 import { type Threat, said } from '../sim/underFire';
 import { SEEKERS, type Target, type Weapons } from '../sim/weapons';
 import { OUTLINES } from '../render/forms';
-import { type Ally, type Contact, type Spot, aspect, flies, hueOf, outside, sourceWord } from './contacts';
+import { type Ally, type Contact, type Spot, aboutAlly, aspect, flies, hueOf, outside, sourceWord } from './contacts';
 import { OUTLINE, drawSystems } from './systems';
 
 const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', FINE = '#1d4338', GLASS = '#0b1a18';
@@ -289,7 +289,8 @@ export class Pages {
       if (mate) {
         const at = steer(o.s.pos, o.heading, { name: '', x: mate.pos.x, z: mate.pos.z });
         this.row(c, p, y, mate.name, `${(at.distance / 1000).toFixed(1)} KM`);
-        if (outside(at.turn)) this.row(c, p, y + 23, 'OUTSIDE RADAR');
+        const away = !o.s.onGround && outside(at.turn);
+        this.row(c, p, y + 23, aboutAlly(mate), away ? 'OUTSIDE RADAR' : mate.live && kind === 'air' ? aspect(o.s, mate) : '', MINT, away ? AMBER : MINT);
         return;
       }
       this.row(c, p, y + 10, n ? `${n} CONTACT${n > 1 ? 'S' : ''}, NONE CHOSEN` : 'NO CONTACT', '', DIM);

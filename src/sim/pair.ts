@@ -38,6 +38,8 @@ export interface Squad {
   /** How far away a radar sees one, and how far just after a launch. */ hidden: number; open: number;
   /** When they go in, with you and without you. */ together: string; alone: string;
 }
+/** What the displays call the aircraft of each group. */
+export const TYPES: Record<Squad['kind'], string> = { f35: 'F-35', mig29: 'MIG-29', f16: 'F-16', gripen: 'GRIPEN' };
 /** Two Norwegian F-35s. They carry their radar hunters inside, and a radar sees one from far only while its doors are open. */
 export const FALK: Squad = { key: 'falk', nation: 'norway', voice: 'FALK', name: 'Falk', kind: 'f35', plan: F35, load: 2, fuel: 6000, weigh: lightning, height: 5200, hidden: 7500, open: 12000, together: 'We see you. Going in. Stay behind us until we call the corridor open', alone: 'We cannot wait any longer. Going in now' };
 /** Two Ukrainian MiG-29s from a field further south. Every radar sees them from far away. */

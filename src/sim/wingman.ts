@@ -223,6 +223,8 @@ export class Wingman implements Fighter {
     return { attack: 'Attacking', target: this.look ? 'Looking at your target' : 'Attacking your target', look: 'Looking at your target', cover: this.target >= 0 ? 'Fighting off your attacker' : 'Protecting you', hold: 'Waiting', join: 'On your wing', home: 'Going home' }[this.order];
   }
 
+  /** Lead has left the jet: circle here, without a word. */
+  wait() { if (this.hurt) return; this.join(); this.order = 'hold'; this.anchor = { ...this.pos }; }
   /** One order from the menu. */
   tell(order: Order, { hunt, mark, look }: Brief, /** Somebody else has just answered: do not talk over that. */ after = false) {
     const say = (t: string) => this.radio.say(this.who.voice, t, !after, 1), armed = order === 'attack' || order === 'target' || order === 'cover';

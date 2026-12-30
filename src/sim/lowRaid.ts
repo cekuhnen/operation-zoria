@@ -1,3 +1,4 @@
+import { EYES, Memory, eyesOn } from './memory';
 import { fall } from './flareSmoke';
 import type { Look } from './wingman';
 import { Armed } from './armed';
@@ -30,7 +31,7 @@ export const LOW = {
   tell: { range: 2500, pod: 4500 },
   /** Radar range against the sky. In front of the ground it depends on the level. */
   sky: 25000, behind: 6000,
-  eyes: 1500, camera: { range: 4000, pod: 6500, cone: 25 / DEG },
+  eyes: EYES.drone, camera: { range: 4000, pod: 6500, cone: 25 / DEG },
   /** Invented listening posts, one on average in each square of this size; at sea there are only half as many, on boats. */
   posts: { every: 6000, hears: 3200, again: 20 },
   /** The gun team beside the power station. */
@@ -110,6 +111,7 @@ export class LowRaid extends Armed {
   private heard: Heard[] = [];
   private ranges: number[] = [];
   private look = 0;
+  private readonly memory = new Memory();
   private rolls = 0;
   private nextRound = 0;
 
@@ -259,7 +261,7 @@ export class LowRaid extends Armed {
       const ground = !clearLine(f.pos, v3(f.pos.x + dir.x * LOW.behind, f.pos.y + dir.y * LOW.behind, f.pos.z + dir.z * LOW.behind)), [lo, hi] = this.skill.clutter;
       this.ranges[f.id] = (ground ? lo + (hi - lo) * hash2(this.seed * 17 + f.id, Math.floor(this.time / 2.5)) : LOW.sky) * (f.what === 'cruise' ? 1.25 : f.what === 'jet' ? 1.1 : 1);
       f.by = '';
-      if (!s.onGround && d < LOW.eyes && clearLine(s.pos, f.pos)) f.by = 'VISUAL';
+      if (!s.onGround && eyesOn(s, f.pos)) f.by = 'VISUAL';
       else if (!s.onGround && d < cam && dot(dir, fwd) > Math.cos(LOW.camera.cone) && !lookThrough(s, f.pos, LOW[f.what].size, this.overcast).blind) f.by = 'CAMERA';
       const held = this.radar.tracks[f.id];
       if (held) f.by ||= sourceOf(held);
@@ -278,14 +280,19 @@ export class LowRaid extends Armed {
     const f = this.flyers[this.selected];
     if (!f || f.gone) return null;
     const name = SHORT[this.as(f)];
-    if (!s.onGround && away(f.pos, s.pos) < LOW.eyes && f.by === 'VISUAL') return { source: 'VISUAL', name, pos: { ...f.pos }, vel: { ...f.vel } };
+    if (!s.onGround && f.by === 'VISUAL' && eyesOn(s, f.pos)) return { source: 'VISUAL', name, pos: { ...f.pos }, vel: { ...f.vel } };
     const t = this.radar.tracks[f.id];
     if (t) return { source: sourceOf(t), name, pos: t.pos, vel: t.vel };
     if (this.found(f.id)) return { source: 'CAMERA', name, pos: { ...f.pos }, vel: { ...f.vel } };
+    const old = f.known ? null : this.memory.fix(f.id, name, this.time);
+    if (old) return old;
     const c = this.circle(f.group);
     return c && { source: 'SEARCH', name: c.what === 'jet' || c.what === 'cruise' ? SHORT[c.what] : 'DRONES', pos: c.pos, vel: v3() };
   }
   others(_s: Flight) { return this.flyers.flatMap(f => f.id !== this.selected && !f.known && this.found(f.id) ? [{ ...(this.radar.tracks[f.id] ?? { pos: f.pos, vel: f.vel }), id: f.id, name: SHORT[this.as(f)] }] : []); }
+
+  /** What you have lost from sight, for the map. */
+  get traces() { return this.up.flatMap(f => this.found(f.id) ? [] : this.memory.trace(f.id, SHORT[this.as(f)], this.time, f.id === this.selected) ?? []); }
 
   // ---- What happens ----
   step(s: Flight, dt: number) {
@@ -310,6 +317,7 @@ export class LowRaid extends Armed {
     const alive = this.alive();
     this.radar.primary = this.selected;
     this.radar.step(s, alive.map((f, i) => f && { pos: f.pos, vel: f.vel, range: this.ranges[i], heat: f.what === 'jet' ? 0.5 : f.what === 'cruise' ? 0.45 : 0.3 }), dt);
+    for (const f of this.flyers) this.memory.note(f.id, f.gone || f.known ? 'gone' : !this.found(f.id) ? null : f.by === 'VISUAL' || f.by === 'CAMERA' ? f.pos : this.radar.tracks[f.id]?.pos ?? null, this.time);
     this.decoy(dt);
     // The seekers can only be pointed at something you have found.
     for (const h of this.weapons.step(s, alive, this.found(this.selected) ? this.selected : -1, dt)) this.damage(h);

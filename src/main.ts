@@ -15,7 +15,7 @@ import { Vapour } from './sim/vapour';
 import { Contrails } from './sim/contrails';
 import { GunSmoke, drawn } from './sim/gunSmoke';
 import { FlareSmoke } from './sim/flareSmoke';
-import { World, isCockpit, type Plane, type View } from './render/world';
+import { World, isCockpit, type Plane, type Scene, type View } from './render/world';
 import { stickFrom, surfacesFor } from './render/surfaces';
 import { nationOf } from './sim/pair';
 import { REGIONS, STATION, type Region, groundHeight, FIELD, region, setRegion, useLakes } from './sim/terrain';
@@ -25,6 +25,7 @@ import { SubHunt } from './sim/hunt';
 import { CABLE, SilentShip } from './sim/silent';
 import { type Fix, Intercept } from './sim/intercept';
 import { Aftermath } from './sim/aftermath';
+import { EJECTED, Ejection, SURE } from './sim/eject';
 import { Follow, callIt } from './sim/follow';
 import { LENS, lookThrough } from './sim/lens';
 import { Radar } from './sim/radar';
@@ -133,6 +134,10 @@ let sortie: Sortie | null = null;
 /** No room is needed between the trees. */
 const SHUT: Bridge['open'] = [];
 let mission: Intercept | Raid | LowRaid | Duel | Strike | SubHunt | Boats | Column | SilentShip | RadarHunt | Corridor | Four | Depot | Train | Command | Airfield | Advance | Bridge | Rescue | Hornets | Rooks | Lesson | Range | null = null;
+/** You have left the jet: the canopy, you in the seat or below the parachute, and what the jet sounds like without you. */
+let exit: { out: Ejection; heard: Flight; turn: Vec3 | null } | null = null;
+/** When the handle was pulled for the first time. The second pull fires the seat. */
+let sure = -Infinity;
 let before = snapshot();
 /** Vapour behind everyone who turns hard, in every kind of flight. */
 const vapour = new Vapour(), contrails = new Contrails(), gunSmoke = new GunSmoke(), flareSmoke = new FlareSmoke(), self = (p: { pos: Vec3; att: typeof flight.att }) => ({ key: 'you', kind: 'gripen', pos: p.pos, att: p.att });
@@ -238,8 +243,59 @@ const CRUISE = 0.7;
 function watching() { return sortie?.watching ? sortie.link?.partner ?? null : null; }
 /** The jet that you sit in or look at. */
 function seat(): Pick<Flight, 'pos' | 'att'> { return watching() ?? flight; }
+/** Your jet was shot down and is still falling. */
+const falling = () => !exit && !flight.crashed && mission instanceof UnderFire && !mission.watching ? mission.doom : null;
+function leaving(): Seen[] {
+  if (!exit) return [];
+  const { out } = exit;
+  return [{ key: 'lid', kind: 'lid', pos: { ...out.lid.pos }, att: { ...out.lid.att }, dead: true }, ...(out.stage === 'canopy' ? [] : [{ key: 'ejected', kind: 'ejected' as const, pos: { ...out.pos }, att: { ...out.att }, dead: true, still: !!out.fate, left: out.open }])];
+}
+function handle() {
+  const now = performance.now() / 1000;
+  // In a falling jet there is no time to ask.
+  if (!falling() && now - sure > SURE) { sure = now; say('Press Shift+E again to eject', SURE); return; }
+  sure = -Infinity;
+  sound.eject();
+  // Two players: you see your friend's jet at once, as after every other loss.
+  if (sortie?.link) { flight.crashed = EJECTED; return; }
+  exit = { out: new Ejection(flight, input.controls), heard: { ...flight }, turn: null };
+  sortie?.eject(flight, exit.out);
+  view = 'chase'; world.orbit = { yaw: 0, pitch: 0 }; pace = 1; strain = fresh(); guided = null;
+  eyes.stop(); impact.clear(); rider.stop(); orders.hide(); input.trigger = input.launching = false;
+  before = snapshot(); say('');
+}
+/** One step after you have left: the jet flies on by itself, and everybody else goes on as before. */
+function alone() {
+  const { out } = exit!, open = out.stage, blasts = mission instanceof Armed ? mission.blasts.at(-1)?.id ?? -1 : -1, down = flight.crashed;
+  vapour.step([self(before), ...before.planes], STEP, p => world.damp(p));
+  contrails.step([self(before), ...before.planes], STEP);
+  step(flight, controls(), tuning);
+  if (sortie) sortie.step(flight, STEP); else if (mission instanceof Range && !flight.crashed) mission.step(flight, STEP);
+  if (mission instanceof Armed) {
+    gunSmoke.step(ourRounds(mission), STEP, theirRounds(mission));
+    flareSmoke.step(mission instanceof UnderFire || mission instanceof LowRaid ? mission.flares : [], STEP);
+    mission.news = '';
+  }
+  const off = (p: Vec3) => len(v3(p.x - out.pos.x, p.y - out.pos.y, p.z - out.pos.z));
+  if (flight.crashed && !down) {
+    // Without weapons on board nobody else draws or sounds the crash.
+    // A jet that was shot down has already blown up by itself.
+    if (mission instanceof Armed) { if (!mission.blasts.some(b => b.id > blasts && Math.hypot(b.pos.x - flight.pos.x, b.pos.y - flight.pos.y, b.pos.z - flight.pos.z) < 30)) mission.goOff(flight.pos, 24); } else sound.explosion(off(flight.pos), 24);
+    exit!.heard = { ...flight, crashed: null, vel: v3(), power: 0, burning: false, spin: 0, starting: false };
+  } else if (!flight.crashed) Object.assign(exit!.heard, flight);
+  if (mission instanceof Armed) for (const b of mission.blasts.filter(b => b.id > blasts).slice(-3)) sound.explosion(off(b.pos), b.size);
+  out.step(flight, STEP);
+  if (open !== 'chute' && out.stage === 'chute') sound.billow();
+  if (out.over) landedAlone();
+}
+/** What there was to see is over, or you do not want to see it. */
+function landedAlone() {
+  if (!exit) return;
+  flight.crashed = EJECTED;
+  if (sortie) { exit.out.finish(flight); toDebrief(); } else setMode('over', `${EJECTED}. Try again?`);
+}
 function traffic(): Seen[] {
-  return [...enemies(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.grounded && len(w.vel) > 5, power: w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
+  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.grounded && len(w.vel) > 5, power: w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
 }
 const near = (p: Vec3) => Math.hypot(p.x - flight.pos.x, p.z - flight.pos.z) < 30000;
 /** Two's missiles hang on the wingtips, or under the wings when they are ground missiles. */
@@ -393,7 +449,7 @@ function begin(from: 'runway' | 'air', fog = false, next: Task | null = null, sc
   practice = fog;
   watched = null; impact.clear();
   flight = createFlight(from);
-  drops.length = 0; legs.reset();
+  drops.length = 0; legs.reset(); exit = null; sure = -Infinity;
   vapour.clear(); contrails.clear(); gunSmoke.clear(); flareSmoke.clear();
   strain = fresh();
   toldStrain = false;
@@ -628,7 +684,7 @@ function toPilots() { leaveRoom(); showPilots(); lockerRoom().arrive(); setMode(
 
 /** Put the jet back on its runway behind the planning screens. */
 function park() {
-  mission = sortie = null;
+  mission = sortie = null; exit = null;
   practice = false;
   useBase(AIRFIELD);
   flight = createFlight('runway');
@@ -803,8 +859,12 @@ input.onKey = code => {
   if (mode !== 'flying') return;
   const c = input.controls;
   if (watching() && code !== 'KeyV') return;
+  // Once the parachute is open, any key goes on to the debriefing.
+  if (exit) { if (exit.out.open >= 1 || exit.out.fate) landedAlone(); return; }
   // Unconscious, you can touch nothing in the cockpit.
   if (strain.out > 0 && !['KeyV', 'KeyM', 'KeyZ'].includes(code)) return;
+  // In a falling jet only the handle still does something. Shift may be forgotten.
+  if (falling() && !['KeyV', 'KeyM'].includes(code)) { if (code === 'KeyE' || code === 'Eject') handle(); return; }
   if (code === 'KeyS' && input.shift) { input.engine(); say(c.off ? 'Engine off' : 'Starting the engine', 2); return; }
   if (code === 'KeyW' && input.shift) { input.full(); return; }
   if (code === 'KeyB') { if (c.throttle >= 0.95) c.burner = !c.burner; else say('Afterburner needs full throttle', 2); }
@@ -812,6 +872,7 @@ input.onKey = code => {
   if (code === 'Tab' && sortie?.link) { say('Two players fly at normal speed', 2); return; }
   if (code === 'Tab') { if (pace === 1 && danger()) say('Not now: danger', 2); else pace = pace === 1 ? 2 : pace === 2 ? 4 : 1; }
   if (code === 'KeyL') talk().tower.ask(flight);
+  if (code === 'Eject' || code === 'KeyE' && input.shift) { handle(); return; }
   if (code === 'KeyE') say(`Steering to ${cockpit.nextWaypoint(!!mission)}`, 2);
   if (code === 'KeyQ' && input.shift) { sayAlly(cockpit.allies.length ? cockpit.nextAlly() : null); return; }
   if (code === 'KeyC' || code === 'KeyX' || code === 'KeyQ') {
@@ -1090,6 +1151,7 @@ function choose(id: number) {
   if (name) say(`Target: ${name.toLowerCase().replace(/^su-/, 'Su-')}`, 2);
 }
 function tapped(x: number, y: number) {
+  if (mode === 'flying' && exit) { input.onKey('Tap'); return; }
   if (mode !== 'flying' || !isCockpit(view)) return;
   // Looking elsewhere, any tap looks ahead again.
   if (view !== 'front') { input.onKey('Digit1'); return; }
@@ -1209,15 +1271,16 @@ const gunAim = new GunAim();
 let guided: Controls | null = null;
 function guide() {
   guided = null;
+  if (falling()) return;
   if (!(mission instanceof Armed) || mission instanceof SubHunt || mission instanceof SilentShip) return;
   // Only towards what the head-up display shows a lead mark for.
   const fix = mission.fix(flight), good = fix && fix.side !== 'friend' && fix.source !== 'GROUND' && fix.source !== 'SEARCH';
   guided = gunAim.steer(flight, input.controls, input.trigger, mission.weapons, good ? mission.aim : null, mission.selected, STEP, tuning);
 }
 /** What the jet does with your controls: a damaged engine gives less. */
-const controls = () => { const c = held(strain, guided ?? input.controls); return mission instanceof UnderFire ? mission.damage.limit(c) : c; };
+const controls = () => { const c = exit ? exit.out.controls : held(strain, guided ?? input.controls); return mission instanceof UnderFire ? mission.damage.limit(c) : c; };
 /** Moments that need normal speed. */
-const danger = () => strain.out > 0 || !flight.onGround && (warn.stall || warn.terrain) || mission instanceof UnderFire && (!!mission.threat(flight) || mission.damage.fire !== null);
+const danger = () => strain.out > 0 || !!falling() || !flight.onGround && (warn.stall || warn.terrain) || mission instanceof UnderFire && (!!mission.threat(flight) || mission.damage.fire !== null);
 /** What has been dropped on this flight, for the jump that the jet makes each time. */
 const drops: Drop[] = [];
 /** The jet nods on its wheels when it brakes. */
@@ -1300,6 +1363,7 @@ function frame(now: number) {
       // Nobody flies ahead while the other one is still climbing in.
       if (sortie?.link && pair?.flying && !sortie.link.open) { sortie.link.knock(STEP); pending -= STEP; if ($('message').textContent !== WAITING) say(WAITING, 1); continue; }
       if (watching()) { sortie!.watch(flight, STEP); if (mission instanceof UnderFire) { gunSmoke.step(ourRounds(mission), STEP, theirRounds(mission)); flareSmoke.step(mission.flares, STEP); if (mission.news) mission.news = ''; } afterStep(); pending -= STEP; continue; }
+      if (exit) { alone(); pending -= STEP; continue; }
       vapour.step([self(before), ...before.planes], STEP, p => world.damp(p));
       contrails.step([self(before), ...before.planes], STEP);
       const { throttle: hand, off } = input.controls, awake = !strain.out;
@@ -1463,15 +1527,15 @@ function frame(now: number) {
   followPlan(now);
   if (mode !== 'flying') orders.hide(); else if (orders.open) orders.update(sortie?.orders(flight) ?? null, now);
   input.menu = orders.open;
-  const hint = mode === 'flying' ? talk().tower.hint(flight) : '';
-  const engine = flight.crashed || watching() ? '' : flight.starting ? 'The engine is starting' : input.controls.off ? 'The engine is off: press W to start it' : '';
-  $('objective').textContent = mode === 'flying' ? said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
+  const hint = mode === 'flying' && !exit ? talk().tower.hint(flight) : '';
+  const engine = exit || flight.crashed || watching() ? '' : flight.starting ? 'The engine is starting' : input.controls.off ? 'The engine is off: press W to start it' : '';
+  $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : said([engine, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
   if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
   const faster = mode === 'flying' && pace > 1 ? `x${pace}` : '';
   if ($('pace').textContent !== faster) $('pace').textContent = faster;
-  const wheels = mode === 'flying' && !isCockpit(view) ? `GEAR ${gearState(flight)}` : '';
+  const wheels = mode === 'flying' && !exit && !isCockpit(view) ? `GEAR ${gearState(flight)}` : '';
   if ($('wheels').textContent !== wheels) { $('wheels').textContent = wheels; $('wheels').classList.toggle('moving', wheels === 'GEAR MOVING'); }
   // The painted cockpit has no picture for looking down.
   if (view === 'down' && !cockpit.seated) view = 'front';
@@ -1485,15 +1549,21 @@ function frame(now: number) {
   if (view !== 'weapon') rider.stop();
   const shot = rider.weapon && rider.update(planes.find(p => p.key === `missile${rider.weapon!.id}`)?.pos ?? rider.weapon.pos, mode === 'flying' ? dt : 0, armed?.blasts);
   if (view === 'weapon' && !shot) view = 'front';
+  let outside: Scene['film'];
+  if (exit) {
+    const at = planes.find(p => p.key === 'ejected')?.pos ?? (() => { const f = axes(att).fwd; return v3(pos.x + f.x * 3.6, pos.y + f.y * 3.6 + 0.3, pos.z + f.z * 3.6); })(), shot = exit.out.camera(at, pos, exit.turn, mode === 'flying' ? dt : 0, world.orbit.yaw);
+    exit.turn = shot.turn; outside = shot; view = 'chase';
+  }
   const glass = () => {
     world.mirrors(cockpit.mirrors);
     if (cockpit.picture && lens?.at) world.closeUp({ ...cockpit.picture, at: lens.at, wide: lens.wide });
   };
   world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : SHUT);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
-  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (engineRuns(flight) ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' || view === 'weapon' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: impact.at ?? fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, shot, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass });
+  world.render(pos, att, view, flight.time, dt, { wheels: watching()?.gear ?? flight.wheels, burning: watching()?.burning ?? flight.burning, power: watching()?.power ?? (engineRuns(flight) ? flight.power : null), heading: headingOf(axes(att).fwd), surfaces: surfacesFor(controls(), flight) }, { planes, effects, vapour: { ...vapour.show([self({ pos, att }), ...planes], t, view === 'flyby' || view === 'weapon' ? null : pos), high: contrails.show([self({ pos, att }), ...planes], t), gun: armed ? gunSmoke.show((1 - t) * STEP) : [] }, stores: armed?.weapons.stores ?? (task ? chosenLoad(task) : loadout(0)), vel: flight.vel, look: impact.at ?? fix?.pos ?? null, duel: view === 'tactical' ? opponent() : null, shot, spot: lens?.at && !lens.blind && defended ? lens.at : null, seat: cockpit.seated ? still.matches ? 'still' : 'smooth' : null, glass, film: outside, left: exit ? exit.out.wrecked === null ? 'empty' : 'gone' : null });
 
-  if (ways.touch && mode === 'flying') touch.update({
+  if (exit) touch.update(null); else if (ways.touch && mode === 'flying') touch.update({
+    eject: !!falling() || !flight.onGround && (engineRuns(flight) ? !!fight && fight.damage.grave : true), sure: !!falling() || now / 1000 - sure < SURE,
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
     wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
   });
@@ -1504,7 +1574,7 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars && { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) }, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, throttle: c.throttle, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: world.sunlight(pos.y), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : mission instanceof Raid || mission instanceof LowRaid || mission instanceof Range ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
@@ -1512,7 +1582,7 @@ function frame(now: number) {
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
   if (handheld && mode === 'flying' && isCockpit(view)) { const f = cockpit.tend(world.renderer.domElement, dt); if (f) { keepCheck(f); say('A display was empty and has been drawn again', 4); } }
-  sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake,
+  sound.update(exit?.heard ?? flight, exit ? false : fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent || exit ? null : armed?.weapons ?? null, !exit && !!fight?.threat(flight), exit ? null : defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake,
     post: view === 'flyby' ? { time: flight.time - (1 - t) * STEP, jet: pos, vel: watching()?.vel ?? flight.vel, ear: world.place } : undefined });
   if (now > placeAt) {
     placeAt = now + 500;

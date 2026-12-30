@@ -2,7 +2,7 @@ import type { Flight } from './flight';
 import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix, Other } from './intercept';
 import { type Vec3, clamp, len, norm, scale, v3 } from './math';
-import { type Friend, type Group, type Orders, PAIR } from './pair';
+import { type Friend, type Group, type Orders, PAIR, TYPES } from './pair';
 
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -76,5 +76,5 @@ export abstract class Allied extends GroundFire {
 /** The jets of a group on the displays: from further than `apart` metres, as one symbol. */
 export function shown(jets: Friend[], s: Flight, apart = 6000, trouble = false): Other[] {
   const up = jets.filter(j => j.flying), lead = up[0], far = up.length > 1 && len(sub(lead.pos, s.pos)) > apart && len(sub(lead.pos, up[1].pos)) < 4000;
-  return (far ? [lead] : up).map(j => ({ pos: j.pos, vel: j.vel, name: far ? `${j.squad.name.toUpperCase()} 2x` : j.name.toUpperCase(), side: 'friend' as const, ...(trouble ? { trouble } : {}) }));
+  return (far ? [lead] : up).map(j => ({ pos: j.pos, vel: j.vel, name: far ? `${j.squad.name.toUpperCase()} 2x` : j.name.toUpperCase(), type: TYPES[j.squad.kind], side: 'friend' as const, ...(trouble ? { trouble } : {}) }));
 }

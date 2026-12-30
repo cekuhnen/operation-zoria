@@ -67,6 +67,8 @@ export class Damage extends Airframe {
 
   /** The controls as the damaged jet can follow them. */
   limit(c: Controls): Controls {
+    // Broken in the air: it rolls over the wing that is worse off and drops its nose, whatever the stick says.
+    if (this.lost) return { ...c, pitch: -0.2, roll: this.state('right') > this.state('left') ? 0.3 : -0.3, yaw: 0, throttle: 0, burner: false, brake: false };
     if (!this.faults.length) return c;
     let pitch = 1, roll = 1;
     for (const p of this.faults) { const k = STICK[p]?.[this.state(p) - 1]; if (k) { pitch = Math.min(pitch, k[0]); roll = Math.min(roll, k[1]); } }
