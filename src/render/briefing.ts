@@ -103,6 +103,8 @@ function misty(u: Record<'mistHue' | 'mistFar', THREE.IUniform>) {
 }
 /** Where the jet stands, as the view outside counts it. */
 const PARKED = { x: 2.6, z: 27, yaw: 2.2 - Math.PI };
+/** Your shelter behind it, with its doors open. */
+const SHELTERED = { x: 0, z: 72, turn: 0.35 };
 const EYE: P = [0, 2, 0.6], KINDS = { metal: [STEEL], cloth: [OLIVE], paper: [WHITE], rubber: [DARK] };
 /** The briefing: a leaning table with the real ground on it, in the alert building beside the runway. Nobody else is there yet. Your orders are on paper beside it. */
 export class BriefingRoom {
@@ -137,10 +139,10 @@ export class BriefingRoom {
   }
 
   /** Light and the view from the window for this sky and place. */
-  dress(sky: Sky) {
-    const key = `${sky} ${region.id}`; if (key === this.seen) return;
+  dress(sky: Sky, lost = false) {
+    const key = `${sky} ${region.id} ${lost}`; if (key === this.seen) return;
     this.seen = key;
-    this.view?.dispose(); this.view = new Outdoors(sky, { jet: PARKED, net: { wide: 6.4, deep: 2.6, high: 5.7, low: 5.2, hem: 0.42 } }); this.view.rotation.y = Math.PI; this.view.position.set(1, -0.4, 4); this.yard.add(this.view);
+    this.view?.dispose(); this.view = new Outdoors(sky, { jet: lost ? undefined : PARKED, home: SHELTERED, net: { wide: 6.4, deep: 2.6, high: 5.7, low: 5.2, hem: 0.42 } }); this.view.rotation.y = Math.PI; this.view.position.set(1, -0.4, 4); this.yard.add(this.view);
     this.sun = this.view.lamps(new THREE.Vector3(PARKED.x, 2.2, PARKED.z), 9.5); this.mist.mistHue.value.copy(this.view.mist.haze); this.mist.mistFar.value = this.view.mist.far;
     this.jet.wear(home());
     const day = lookAt(sky, 0);
@@ -150,7 +152,7 @@ export class BriefingRoom {
 
   /** Lay out a mission. `paint` is the picture for the ground. After the flight, `back` tells how your jet came home. */
   open(t: Table, paint: HTMLCanvasElement, sky: Sky, back?: Homecoming) {
-    this.dress(sky); this.table.open(t, paint, back);
+    this.dress(sky, back?.lost); this.table.open(t, paint, back);
     this.jet.group.visible = !back?.lost; this.jet.setStores(back?.stores ?? loadout(0));
     for (const m of this.holes) { m.removeFromParent(); m.geometry.dispose(); } this.holes = [];
     dress(this.scene, this.stuff, KINDS, 'enamel'); solid(dress(this.jet.group, this.skin, KINDS, 'enamel')); if (this.sun) this.sun.shadow.needsUpdate = true;

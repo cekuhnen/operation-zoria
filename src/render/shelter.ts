@@ -112,16 +112,20 @@ function leaf(b: Shape, half: number, high: number, k: number, side: number) {
   return b;
 }
 
-/** A shelter from outside: concrete front, earth and grass over the arch, and a slope behind. Turned west like the jet in it. */
-export function mound(b: Shape, x: number, y: number, z: number, number: number) {
+/** A shelter from outside: concrete front, earth and grass over the arch, and a slope behind. Turned west like the jet in it. The earth can go into a shape of its own. */
+export function mound(b: Shape, x: number, y: number, z: number, number: number, turn = Math.PI / 2, soil = b) {
   const green = region.winter ? [0xdfe4ec, 0xd3daea] : [0x5d7440, 0x546b3f, 0x66753f], n = 18, f = FRONT - SHELTER.thick, back = BACK + 1.4, { wide, high } = SHELTER.door;
-  const arc = (r: number, h: number): Arc => t => { const a = Math.PI * t; return [-Math.cos(a) * r, Math.sin(a) ** 0.8 * h]; }, face = arc(15, 9.8);
-  b.through(placed(x, y, z, 0, Math.PI / 2), () => {
+  const arc = (r: number, h: number): Arc => t => { const a = Math.PI * t; return [-Math.cos(a) * r, Math.sin(a) ** 0.8 * h]; }, face = arc(15, 9.8), at = placed(x, y, z, 0, turn);
+  soil.through(at, () => {
     for (let k = 0; k < n; k++) {
       const p = (i: number, z: number, r: number, h: number): P => { const [q, up] = arc(r, h)(i / n); return [q, up - 0.2, z]; }, L = (back - f) / 8;
-      for (let i = 0; i < 8; i++) { const r = (j: number) => 15.4 - j * 0.1, h = (j: number) => 10.1 - j * 0.1; b.quad(p(k, f + 0.5 + i * L, r(i), h(i)), p(k, f + 0.5 + (i + 1) * L, r(i + 1), h(i + 1)), p(k + 1, f + 0.5 + (i + 1) * L, r(i + 1), h(i + 1)), p(k + 1, f + 0.5 + i * L, r(i), h(i)), green[(k * 3 + i * 5) % green.length]); }
-      b.quad(p(k, back + 0.5, 14.6, 9.3), p(k, back + 8, 9, 0.2), p(k + 1, back + 8, 9, 0.2), p(k + 1, back + 0.5, 14.6, 9.3), green[k % green.length]);
-      // The thick edge of the concrete stands out of the earth
+      for (let i = 0; i < 8; i++) { const r = (j: number) => 15.4 - j * 0.1, h = (j: number) => 10.1 - j * 0.1; soil.quad(p(k, f + 0.5 + i * L, r(i), h(i)), p(k, f + 0.5 + (i + 1) * L, r(i + 1), h(i + 1)), p(k + 1, f + 0.5 + (i + 1) * L, r(i + 1), h(i + 1)), p(k + 1, f + 0.5 + i * L, r(i), h(i)), green[(k * 3 + i * 5) % green.length]); }
+      soil.quad(p(k, back + 0.5, 14.6, 9.3), p(k, back + 8, 9, 0.2), p(k + 1, back + 8, 9, 0.2), p(k + 1, back + 0.5, 14.6, 9.3), green[k % green.length]);
+    }
+  });
+  b.through(at, () => {
+    // The thick edge of the concrete stands out of the earth
+    for (let k = 0; k < n; k++) {
       const [x0, y0] = face(k / n), [x1, y1] = face((k + 1) / n), g = 1.045; b.quad([x0 * g, y0 * g, f], [x1 * g, y1 * g, f], [x1 * g, y1 * g, f + 0.9], [x0 * g, y0 * g, f + 0.9], 0x7f7d76); b.quad([x0, y0, f], [x1, y1, f], [x1 * g, y1 * g, f], [x0 * g, y0 * g, f], 0x9a978e);
     }
     gable(b, face, n, f, SHELTER.door, () => CONCRETE);
