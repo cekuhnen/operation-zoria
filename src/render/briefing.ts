@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { release } from './release';
 import type { Sky } from '../sim/skies';
 import { GRIPEN, type Part, type State } from '../sim/airframe';
 import { type Kind as Mission, type Loadout, loadout } from '../sim/loadout';
@@ -122,6 +123,8 @@ export class BriefingRoom {
   /** Motion off. */
   still = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene, this.yard); }
   constructor() {
     this.yard.background = this.dark; this.yard.add(this.jet.group);
     // Low light from the upper left, as on every map: hills then look like hills.

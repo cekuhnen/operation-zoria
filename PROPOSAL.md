@@ -1109,6 +1109,10 @@ clearer mirror. Lagoons level with the sea belong to the sheet, which turns calm
 finds a mapped lake of at least 4 km² nearby and land on most sides. In winter lakes and rivers are ice, drawn as ground.
 Speed on an iPad has not been measured.
 
+**Little memory on a tablet.** Safari allows only so much memory for painted pictures, and may leave one empty beyond that. So on a tablet the rooms of the menus are
+given up when a flight starts and built again afterwards (81 MB in flight instead of 200, `src/render/release.ts`). Every two seconds the game looks whether the map, the
+main display or its picture on the screen is empty, and renews it (`src/cockpit/watch.ts`). The pause card shows the version, the memory and what was found.
+
 **Large distances.** Maps are about 200 km across. Two measures prevent jitter and
 flicker: keep the camera near the origin and move the world around it, and use
 three.js's reversed depth buffer. That needs the `EXT_clip_control` extension;

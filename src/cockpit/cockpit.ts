@@ -1,4 +1,5 @@
 import { COVER, type Cover, ago } from '../sim/listening';
+import { type Fault, Watch, blank } from './watch';
 import type { Trace } from '../sim/radarHunt';
 import { FOV, type View } from '../render/world';
 import { TANK, lowFuel } from '../sim/fuel';
@@ -235,6 +236,21 @@ export class Cockpit {
     size(this.behind, on ? 960 : 1920, 1080);
     size(this.front, on ? 960 : 1920, 1080);
     size(this.panelCtx, on ? 480 : 1920, 1080 + MARGIN * 2);
+  }
+
+  /** Finds a display that has gone empty, as Safari may leave it when the memory for pictures runs out. */
+  readonly watch = new Watch();
+  private small: CanvasRenderingContext2D | null = null;
+  /** Look at the displays now and then, right after the picture on `screen` was drawn, and renew what is empty. Says what was found. */
+  tend(screen: HTMLCanvasElement, dt: number): Fault | null {
+    if (!this.seated || !this.watch.due(dt)) return null;
+    const c = this.small ??= Object.assign(document.createElement('canvas'), { width: 24, height: 12 }).getContext('2d', { willReadFrequently: true })!;
+    const empty = (from: HTMLCanvasElement, x = 0, y = 0, w = from.width, h = from.height) => { if (!w || !h) return true; c.clearRect(0, 0, 24, 12); c.drawImage(from, x, y, w, h, 0, 0, 24, 12); return blank(c.getImageData(0, 0, 24, 12).data); };
+    const at = this.room.onScreen(), { width: W, height: H } = screen;
+    const f = empty(this.map) ? 'map' : empty(this.room.main.c.canvas) ? 'display' : at && empty(screen, at.x * W, at.y * H, at.w * W, at.h * H) ? 'screen' : null;
+    if (f === 'map') { this.map.width = this.map.height = 0; this.map = drawMap(true); }
+    if (f) this.room.renew();
+    this.watch.saw(f); return f;
   }
 
   /** Call after the region changes. */

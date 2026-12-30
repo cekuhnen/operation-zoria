@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { release } from './release';
 import { Outdoors } from './outdoors';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
@@ -260,6 +261,8 @@ export class ReadyRoom {
   /** The simulator calls for new players. */
   calling = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene, this.yard); }
   constructor() {
     this.sim.position.set(SIM.x, 0, SIM.z); this.sim.rotation.y = SIM.turn; this.tube.m.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.012);
     const sign = sheet(0.98, 0.13, 1024, true, (c, w, h) => { c.fillStyle = '#5a2c12'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffb84d'; c.fillRect(8, 8, w - 16, h - 16); c.fillStyle = '#3a1c0c'; c.font = `bold ${h * 0.66}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FLIGHT SIMULATOR', w / 2, h * 0.54); }); sign.m.position.set(0, TUBE.high + 0.145, TUBE.z - 0.045);

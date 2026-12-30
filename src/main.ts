@@ -1,4 +1,6 @@
 import { Sound } from './audio/engine';
+import { strikeFilm } from './render/film';
+import { paintedMemory } from './render/release';
 import { Cockpit, jamText, warnings, type Warnings } from './cockpit/cockpit';
 import { FaceTracker } from './input/face';
 import { Input } from './input/input';
@@ -473,6 +475,7 @@ function setMode(next: typeof mode, reason = '') {
   // You look at the screen when you go on flying, so that is a good moment to find the middle.
   if (next === 'flying' && face.state === 'on') { face.recentre(); if (cockpit.seated) say('Head tracking: look straight ahead', 2); }
   if (next !== 'flying') touch.update(null);
+  if (next === 'flying') clearRooms(); else if (next === 'paused') showCheck();
   mouse.modeChanged();
   $('menu').hidden = !['help', 'paused', 'over'].includes(next);
   for (const id of ['intro', 'lobby', 'school', 'europe', 'campaign', 'pilots', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
@@ -672,6 +675,12 @@ function seated() {
   // The runway comes out of the dark in which the shelter went.
   const f = $('fade'), from = f.style.opacity; f.hidden = false; f.style.opacity = '0';
   f.animate([{ opacity: from }, { opacity: 0 }], 350).onfinish = () => { if (mode !== 'intro' && mode !== 'boarding') f.hidden = true; };
+}
+/** A tablet has little memory for pictures, so the rooms go when a flight starts. Each is built again when you come back to it. */
+function clearRooms() {
+  if (!handheld) return;
+  for (const r of [lounge, changing, room, hut, bay]) r?.dispose();
+  lounge = changing = room = hut = bay = null; strikeFilm();
 }
 /** Back in the hut: the table shows the flight, and your jet stands outside as it came home. */
 function layFlight(t: Table) {
@@ -1248,6 +1257,20 @@ function countPictures(now: number, took: number) {
     !cockpit.seated || !isCockpit(view) ? 'Head tracking waits for the 3D cockpit' : face.seen ? `Face ${faces.toFixed(0)}/s, ${each.toFixed(0)} ms each, ${delay.toFixed(0)} ms behind` : 'No face in the camera'].join('\n');
 }
 
+/** For a tablet, on the pause card: what to pass on when something looked wrong. The last fault is kept until the next one. */
+const losses = { n: 0 };
+declare const __MADE__: string;
+function checkText() {
+  const { map, display, screen: glass } = cockpit.watch.found, c = world.renderer.domElement;
+  return `Version ${__MADE__}. Screen ${innerWidth} x ${innerHeight} x ${devicePixelRatio}, ${c.height} lines, ${pictures.rate.toFixed(0)} pictures/s. Painted pictures ${paintedMemory()} MB, on the graphics chip ${world.renderer.info.memory.textures}. Empty displays: map ${map}, display ${display}, screen ${glass}. Graphics lost ${losses.n} times.`;
+}
+function keepCheck(what: string) { try { localStorage.setItem('last-fault', `${new Date().toLocaleString('en-GB')}, ${what}. ${checkText()}`); } catch { /* storage is optional */ } }
+function showCheck() {
+  let old = ''; try { old = localStorage.getItem('last-fault') ?? ''; } catch { /* storage is optional */ }
+  $('check').textContent = `Display check: ${checkText()}${old ? `\nLast fault: ${old}` : ''}`;
+}
+world.renderer.domElement.addEventListener('webglcontextlost', () => { losses.n++; keepCheck('graphics lost'); });
+
 let last = performance.now(), pending = 0, warnAt = 0, placeAt = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -1475,6 +1498,7 @@ function frame(now: number) {
   if (mode === 'arrange') cockpit.preview(arrange.picture);
   // The 3D cockpit has these pictures already; in the painted one they lie on top.
   if (inside) { if (cockpit.seated) world.sit(); else glass(); }
+  if (handheld && mode === 'flying' && isCockpit(view)) { const f = cockpit.tend(world.renderer.domElement, dt); if (f) { keepCheck(f); say('A display was empty and has been drawn again', 4); } }
   sound.update(flight, fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent ? null : armed?.weapons ?? null, !!fight?.threat(flight), defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake });
   if (now > placeAt) {
     placeAt = now + 500;

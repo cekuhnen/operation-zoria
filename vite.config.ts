@@ -57,4 +57,7 @@ function cockpitSaver(): Plugin {
 /** Two players need the same version of the game. */
 const build = (process.env.GITHUB_SHA ?? 'dev').slice(0, 10);
 
-export default defineConfig({ define: { __BUILD__: JSON.stringify(build) }, plugins: [cockpitSaver()], worker: { format: 'es' }, build: { chunkSizeWarningLimit: 800 } });
+/** When this version was made, to tell an old one on a tablet from a new one. */
+const made = new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
+export default defineConfig({ define: { __BUILD__: JSON.stringify(build), __MADE__: JSON.stringify(made) }, plugins: [cockpitSaver()], worker: { format: 'es' }, build: { chunkSizeWarningLimit: 800 } });

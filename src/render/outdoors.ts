@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { forget, own } from './release';
 import type { Sky } from '../sim/skies';
 import { type Region, hash2, region } from '../sim/terrain';
 import type { P } from './shape';
@@ -186,7 +187,7 @@ export class Outdoors extends THREE.Group {
       const px = x + (r() - 0.5) * step, pz = z0 + (r() - 0.5) * 7 + 9 * (noise(px * 0.05 + 2, z0 * 0.1) - 0.5), free = pz > END + 1 ? -1 : wide(pz) + (z0 < 40 ? 13 : z0 < 50 ? 8 : 5.5) + 4 * noise(pz * 0.09, 3); if (Math.abs(px) < free || r() < (land.open ?? 0.06)) continue;
       plant(pick(), px, pz, land.high * (0.62 + r() * 0.55) / 10); if (r() < 0.55 && z0 < 100) plant(white ? 'twigs' : 'shrub', px + (r() - 0.5) * 4, pz - 1.8 - r() * 2, 0.5 + r() * 0.55); if (r() < 0.2 && land.trees[0][0] === 'spruce') plant('spruce', px + (r() - 0.5) * 5, pz - 2.5, 0.2 + r() * 0.24);
     }
-    const shade = this.shadows(spots, way, sky, jet), m = wood(this.light); this.own.push(m, shade);
+    const shade = own(this.shadows(spots, way, sky, jet)), m = wood(this.light); this.own.push(m, { dispose: () => forget(shade) });
     const sets = new Map<string, typeof spots>(); spots.forEach((s, i) => { const key = `${s.kind} ${i % (s.kind === 'spruce' ? 3 : 2)} ${s.near}`; const l = sets.get(key); if (l) l.push(s); else sets.set(key, [s]); });
     const o = new THREE.Object3D(), hue = new THREE.Color();
     for (const [key, list] of sets) {

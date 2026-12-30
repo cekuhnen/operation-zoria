@@ -44,6 +44,7 @@ class Film {
     this.raw = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }); this.raw.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
     this.quad.frustumCulled = false; this.stage.add(this.quad);
   }
+  dispose() { for (const t of [this.raw, ...this.soft, ...this.shine]) t.dispose(); for (const m of [this.corners, this.smooth, this.glow, this.print]) m.dispose(); this.quad.geometry.dispose(); }
   private run(r: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; r.setRenderTarget(to); r.render(this.stage, this.flat); }
   /** Draw a room. `corner` is how dark the places get where things meet. */
   draw(r: THREE.WebGLRenderer, paint: THREE.Scene[] | (() => void), camera: THREE.PerspectiveCamera, corner = 0.8) {
@@ -60,6 +61,8 @@ class Film {
   }
 }
 let film: Film | null = null;
+/** Give back the memory for finishing pictures of rooms. It comes back with the next room. */
+export function strikeFilm() { film?.dispose(); film = null; }
 /** Draw a room, several scenes over each other, or whatever `scene` paints, and finish the picture. */
 export function develop(r: THREE.WebGLRenderer, scene: THREE.Scene | THREE.Scene[] | (() => void), camera: THREE.PerspectiveCamera, corner?: number) { (film ??= new Film()).draw(r, Array.isArray(scene) || typeof scene === 'function' ? scene : [scene], camera, corner); }
 /** Let a room light itself: its own picture, seen from the middle, becomes the soft light and the reflections. */

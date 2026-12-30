@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { release } from './release';
 import { BACK as BACK_SEAT, EYE } from '../cockpit/seat';
 import type { Room } from '../cockpit/room';
 import { type Loadout, RAILS, type Store, seat } from '../sim/loadout';
@@ -200,6 +201,8 @@ export class ArmingBay {
   /** Motion off: everything is in its place at once. */
   still = false;
 
+  /** Give back all memory. The room is built anew for the next visit. */
+  dispose() { release(this.scene, this.panes, this.set?.group, this.ahead); }
   constructor() {
     this.scene.background = new THREE.Color(0x14181a);
     this.jet.group.position.y = UP; this.jet.update(1, false, 0); this.jet.steer(NEUTRAL, 10); this.jet.manned = false; solid(this.jet.group, true, false);

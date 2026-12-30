@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { own } from './release';
 import { hash2 } from '../sim/terrain';
 import { CHAINS, LAKES, LAND, project, unproject } from '../screens/europe';
 import { solid } from './light';
@@ -103,7 +104,7 @@ export function europe() {
   const height = (i: number, j: number) => { const k = j * N + i; return soft(edge[k]) * (RELIEF.coast + high[k] * RELIEF.high * soft(Math.min(i, j, N - 1 - i, N - 1 - j) / 34)); };
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) p.setZ(j * M + i, height(Math.round(i * (N - 1) / (M - 1)), Math.round(j * (N - 1) / (M - 1))));
   g.computeVertexNormals();
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const mesh = solid(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: 0.85 })));
   /** Where a place lies on the model. */
   const spot = (at: [number, number]) => { const [u, v] = project(at); return new THREE.Vector3((u - 0.5) * RELIEF.size, (0.5 - v) * RELIEF.size, height(Math.round(u * (N - 1)), Math.round(v * (N - 1)))); };
