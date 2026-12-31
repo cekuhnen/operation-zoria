@@ -183,6 +183,7 @@ const written = (() => { const all: [Node, string][] = [], walk = document.creat
 withUnits(() => { for (const [node, text] of written) node.textContent = inUnits(text); rewriteManual(); });
 /** The 3D cockpit is standard; the painted one is a choice. */
 try { cockpit.deep = localStorage.getItem('cockpit') !== 'painted'; } catch { /* storage is optional */ }
+cockpit.likeHud = kept('helmet', ['own', 'hud'], 'own') === 'hud';
 /** Sitting back is standard; leaning forward to the head-up display is a choice. */
 world.head3d.back = true;
 try { world.head3d.back = localStorage.getItem('seat') !== 'forward'; } catch { /* storage is optional */ }
@@ -1496,6 +1497,8 @@ function showCheck() {
   $('check').textContent = `Display check: ${checkText()}${old ? `\nLast fault: ${old}` : ''}`;
 }
 world.renderer.domElement.addEventListener('webglcontextlost', () => { losses.n++; keepCheck('graphics lost'); });
+// Pictures and models go to the chip again by themselves, but what a room drew only once is gone. Without this it stays dark.
+world.renderer.domElement.addEventListener('webglcontextrestored', () => { for (const r of [lounge, changing, room, hut, bay]) r?.relight(); });
 
 let last = performance.now(), pending = 0, warnAt = 0, placeAt = 0;
 function frame(now: number) {
@@ -1764,6 +1767,7 @@ function frame(now: number) {
   if (now > messageUntil) $('message').textContent = '';
   // Sitting back, the head-up display is where messages usually are, so they move to the free strip below the main display.
   $('frame').classList.toggle('back', cockpit.seated && world.head3d.back && view === 'front');
+  $('frame').classList.toggle('aside', cockpit.likeHud && !!cockpit.sight);
 }
 
 let ready = false, running = false, loads = 0;
@@ -1801,7 +1805,7 @@ async function loadRegion(id: Region['id'], wanted = () => true) {
   } finally { if (turn === loads) $('europe').inert = false; }
 }
 
-if (handheld) setTouch(true);
+if (handheld) { setTouch(true); cockpit.spare(); }
 world.finest = linesOf(prefs.detail, handheld);
 /** Keeps a copy of the pilots in a folder, if the player has chosen one. */
 const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });
@@ -1821,6 +1825,7 @@ setUpPreferences([
     { id: 'fine', name: 'Fine tracking', options: [['off', 'Off'], ['on', 'On']], now: () => face.fine ? 'on' : 'off', set: v => setFine(v === 'on'), under: () => prefs.head === 'on', note: () => face.fine ? 'You also lean to every side and tilt your head.' : 'Only turning your head counts. Leaning and tilting do nothing.' },
     { id: 'reach', name: 'Calibration', options: [['usual', 'Standard'], ['own', 'Calibrate']], now: () => reach ? 'own' : 'usual', set: v => { if (v === 'own') calibrate(); else setReach(null); }, under: () => prefs.head === 'on', note: () => reach ? 'Fitted to how far you turn your head. Press Calibrate to measure again.' : 'Suits most people. Calibrate when the view turns too much or too little for you.' },
     { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); if (mode === 'paused') lookSoon(); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
+    { id: 'helmet', name: 'Helmet sight', options: [['own', 'Own symbols'], ['hud', 'Head-up display']], now: () => cockpit.likeHud ? 'hud' : 'own', set: v => { cockpit.likeHud = v === 'hud'; keep('helmet', v); }, note: () => cockpit.likeHud ? 'Looking to the side, you see the same numbers and the same red ring as ahead.' : 'Looking to the side, you see the symbols of the helmet, with a yellow diamond for the lock.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
   ] },

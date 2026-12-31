@@ -329,6 +329,8 @@ const BOXES: Record<Exclude<Spot, 'school' | 'manual'>, [P, P]> = {
   window: [[0.5, 0.83, WALL + 0.2], [0.74, 1.24, WALL + 0.5]],
 };
 const EYE: P = [-0.3, 1.5, 0.6];
+/** Plain light that starts the room's own light off, and then goes. */
+const SEED = 1.1;
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 
 /** The squadron's ready room, from which every other place is reached. Whoever sat here has just gone: the mug still steams. */
@@ -340,7 +342,7 @@ export class ReadyRoom {
   private tube = sheet(TUBE.wide, TUBE.high - TUBE.low, 768, true, (c, w, h) => demo(c, w, h, 0.6)); private set = sheet(SET.wide, SET.high, 1024, true, dawn);
   private halo = new THREE.PointLight(0x9affd0, 0, 2.2, 1.8); private steam: THREE.Sprite[] = [];
   private walls: THREE.Vector3[]; private corners: Record<Spot, THREE.Vector3[]>;
-  private yard = new THREE.Scene(); private seed = new THREE.HemisphereLight(0xf3efe4, 0x8c8a80, 1.1); private sky = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshBasicMaterial({ color: 0xd9b4b0 })); private lit = false; private was = -1; private stir = 0;
+  private yard = new THREE.Scene(); private seed = new THREE.HemisphereLight(0xf3efe4, 0x8c8a80, SEED); private sky = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshBasicMaterial({ color: 0xd9b4b0 })); private lit = false; private was = -1; private stir = 0;
   private glazing = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshStandardMaterial({ color: 0x8fa3a0, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false })); private halls: THREE.Object3D | undefined;
   private time = 0; private drawn = 0; private seen: Framing | null = null; private from: Framing | null = null; private walk = 1; private at: Spot | null = null;
   /** Motion off. */
@@ -354,6 +356,8 @@ export class ReadyRoom {
 
   /** Give back all memory. The room is built anew for the next visit. */
   dispose() { release(this.scene, this.yard); }
+  /** The graphics chip has lost its memory, as an iPad's does at times: the light and the shadows drawn once are gone, so draw them again. */
+  relight() { this.lit = false; }
   /** `light`: for phones and tablets. The shadows of the four lamps then take 32 MB instead of 128. */
   constructor(light = false) {
     this.sim.position.set(SIM.x, 0, SIM.z); this.sim.rotation.y = SIM.turn; this.tube.m.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.012);
@@ -437,10 +441,10 @@ export class ReadyRoom {
     const clock = this.still ? 0.6 : this.time; if (!this.still && this.time - this.drawn > 0.066) { this.drawn = this.time; demo(this.tube.c, this.tube.w, this.tube.h, clock); this.tube.map.needsUpdate = true; }
     this.halo.intensity = (this.over === 'school' ? 0.9 : 0.4) + (this.calling && !this.still ? 0.3 * Math.sin(this.time * 3) : 0);
     this.steam.forEach((s, k) => { const q = (clock * 0.22 + k / 5) % 1; s.position.set(MUG.x + 0.02 * Math.sin(q * 6 + k), 0.84 + q * 0.26, MUG.z); s.scale.setScalar(0.04 + q * 0.1); s.material.opacity = 0.35 * Math.sin(q * Math.PI); });
+    // The room lights itself once: twice over, so that the light has gone from wall to wall.
+    if (!this.lit) { this.lit = true; this.sky.visible = this.glazing.visible = true; if (this.halls) this.halls.visible = true; const eye = V(...EYE); this.seed.intensity = SEED; echo(r, this.scene, eye, 1); this.seed.intensity = 0; echo(r, this.scene, eye, 1.45); this.sky.visible = false; this.stir = 2; }
     // From the window you would see the passages from behind, and the lamps of the room shining in the glass.
     const out = this.at === 'window' && this.walk > 0.6; if (this.halls) this.halls.visible = !out; this.glazing.visible = !out;
-    // The room lights itself once: twice over, so that the light has gone from wall to wall.
-    if (!this.lit) { this.lit = true; this.sky.visible = true; const eye = V(...EYE); echo(r, this.scene, eye, 1); this.seed.intensity = 0; echo(r, this.scene, eye, 1.45); this.sky.visible = false; this.stir = 2; }
     // Shadows are drawn again only while a door moves.
     const moving = this.swing.pilots + this.swing.europe * 3; if (Math.abs(moving - this.was) > 1e-4) { this.was = moving; this.stir = 2; }
     const auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = this.stir-- > 0; develop(r, [this.yard, this.scene], this.camera); r.shadowMap.autoUpdate = auto;

@@ -5,12 +5,15 @@ import type { Vec3 } from '../sim/math';
 import { CELL, FIELD, STATION, beside, groundHeight, hash2, heightSample, noise, onRunway, region } from '../sim/terrain';
 import { type Cover, REST, ROCK } from './cover';
 import type { Surface } from './fire';
+import { layGround } from './ground';
 import type { RealMap } from './realMap';
 import { PALETTE } from './style';
 
 const TILE = 10000, RANGE = 6;
 const LODS = [{ until: 13000, cells: 64 }, { until: 32000, cells: 32 }, { until: Infinity, cells: 16 }];
-interface Tile { mesh: THREE.Mesh | null; lod: number }
+/** With soft light the full shape stays up to 32 km. Roads and rivers still get simpler where they did. */
+const WIDE = [64, 64, 32];
+interface Tile { mesh: THREE.Mesh | null; lod: number; wide: boolean }
 
 /** Terrain tiles around the camera, rebuilt a few per frame as detail changes. */
 export class TerrainMesh {
@@ -24,6 +27,10 @@ export class TerrainMesh {
   map: RealMap | null = null;
   /** What really grows there, where this region has it. Without it, woods and fields are placed by rule. */
   cover: Cover | null = null;
+  /** Soft light, a finer surface and the full shape further out. Off in the retro picture. */
+  wide = false;
+  /** Make the maps that the soft light needs. */
+  lay() { layGround(estimate, (x, z) => (noise(x / 640, z / 640) + noise(x / 210 + 50, z / 210)) / 2); }
 
   /** `spot` is a place seen through the target camera: its ground is always shown in full detail. */
   update(cam: Vec3, budget = 2, spot: Vec3 | null = null) {
@@ -39,16 +46,16 @@ export class TerrainMesh {
       // Hysteresis: keep the finer mesh a little longer to avoid flip-flopping.
       if (tile && tile.lod < lod && d < LODS[tile.lod].until + 1500) lod = tile.lod;
       if (this.map?.fine(tx, tz, cam) || (tx === sx && tz === sz)) lod = 0;
-      if (!tile || tile.lod !== lod) jobs.push({ key, tx, tz, lod, d });
+      if (!tile || tile.lod !== lod || tile.wide !== this.wide) jobs.push({ key, tx, tz, lod, d });
     }
     jobs.sort((a, b) => a.d - b.d);
     for (const j of jobs.slice(0, budget)) {
       this.drop(j.key);
-      const geometry = build(j.tx, j.tz, j.lod, this.map, this.cover);
+      const geometry = build(j.tx, j.tz, j.lod, this.map, this.cover, this.wide);
       const mesh = geometry ? new THREE.Mesh(geometry, [this.cover?.material ?? this.material, this.water]) : null;
       // The ground catches shadows; its own come from the map of the mountains.
       if (mesh) { mesh.receiveShadow = true; this.group.add(mesh); }
-      this.tiles.set(j.key, { mesh, lod: j.lod });
+      this.tiles.set(j.key, { mesh, lod: j.lod, wide: this.wide });
     }
     for (const [key, tile] of this.tiles) {
       const [tx, tz] = key.split(',').map(Number);
@@ -107,8 +114,8 @@ function estimate(x: number, z: number, y: number, slope: number, r: number) {
   return pick(PALETTE.fields, hash2(Math.floor((x + 310) / 620), Math.floor((z + 205) / 410)));
 }
 
-function build(tx: number, tz: number, lod: number, map: RealMap | null, cover: Cover | null) {
-  const cells = LODS[lod].cells;
+function build(tx: number, tz: number, lod: number, map: RealMap | null, cover: Cover | null, wide: boolean) {
+  const cells = wide ? WIDE[lod] : LODS[lod].cells;
   const size = TILE / cells, ox = tx * TILE, oz = tz * TILE, n = cells + 1;
   const h = new Float32Array(n * n);
   let top = -1;

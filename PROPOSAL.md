@@ -315,6 +315,7 @@ and gloves (`src/cockpit/body.ts`). The hands hold the stick and the throttle an
 pulls the trigger when the cannon fires. Nothing of it shows in the forward view. The helmet marks switch off while you look down into the cockpit.
 
 **The helmet sight.** After the Targo helmet of the Gripen E, as Elbit's Targo-II brochure draws it: a cross, the heading along the top, speed and height in boxes.
+A preference on the notice board, *Helmet sight*, shows the look of the head-up display instead, with its dials, its places for weapons and flares, and its ring for the lock (`likeHud` in `src/cockpit/cockpit.ts`).
 Q or Y chooses the target nearest to the cross (within 35 degrees). A heat seeker locks up to 60 degrees from the nose while you look within 12 degrees of the target, and then
 holds it alone (`HELMET` in `src/sim/weapons.ts`). The shot is flown ahead of time, and TOO TIGHT says that the missile would not come round. Enemy fighters fire up to 25 degrees (Pilot)
 or 32 degrees (Veteran) from the nose within 4 km, on Cadet 18 as before, and in the big battles with bombers (*Wild geese*, *Northwester*, *The long night*, *Road base*) always 18:
@@ -1152,6 +1153,12 @@ smooth by default: 1080 to 1440 lines depending on the screen, with softened edg
 sky and haze. The K key switches to the original retro picture (480x270 pixels, dithered sky,
 stepped haze), and the game remembers the choice.
 
+**Ground.** Light and colour of the land come from maps of the whole region (`src/render/ground.ts`), not from its triangles, so mountains have no facets and nothing
+changes where the triangles get larger. A repeating pattern adds gullies, cracks, stones and grass, rows on the fields and a clear edge to the snow, and fades out with
+distance. The land keeps every measured height up to 32 km away, before that only up to 13 km. It is paint: heights, and with them crashes, hits and radar, are as
+before. In flight the picture jumps less where detail changes. The retro picture keeps its plain triangles. Making the maps takes about 0.1 s when a region loads. On an M4 Max
+the ground costs 0.3 to 0.8 ms more for each picture, on an iPad Pro M2 nothing that could be measured.
+
 **Sea.** One flat sheet: the waves are painted by a shader (`src/render/sea.ts`), not built from geometry. Each pixel works
 out which triangle of a low-poly swell it lies on and how that triangle leans, then mirrors the sky and the sun or moon.
 Triangles grow with distance and fade into plain colour, so the far sea does not shimmer. Swell, gusts and white caps
@@ -1163,6 +1170,12 @@ Lakes and rivers lie on the land, but use the same shader in a calm form: ripple
 clearer mirror. Lagoons level with the sea belong to the sheet, which turns calm where `calmMap` in `src/render/shore.ts`
 finds a mapped lake of at least 4 km² nearby and land on most sides. In winter lakes and rivers are ice, drawn as ground.
 Speed on an iPad has not been measured.
+
+**Speed on a tablet.** On an iPad Pro M2 the game ran at 20 pictures a second. The cause was the painted displays, not the scenery: without them it reached 80. The main display
+now draws heights, waters, roads and railways once on a sheet a little larger than the glass and then only moves it; the sheet for the helmet's marks is left alone while it is
+empty; and on a tablet the displays are kept in ordinary memory, from where they are sent faster, and take turns, so that each is painted in every second picture. The view
+outside and the head-up display still move in every picture. The owner measured 56 pictures a second with it. Each full sheet that is touched costs time whatever its size, so
+moving the head-up display into the 3D picture would be the next step.
 
 **Little memory on a tablet.** Safari allows only so much memory for painted pictures, and may leave one empty beyond that. So on a tablet the rooms of the menus are
 given up when a flight starts and built again afterwards (81 MB in flight instead of 200, `src/render/release.ts`). Every two seconds the game looks whether the map, the

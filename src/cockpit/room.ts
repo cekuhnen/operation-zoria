@@ -37,13 +37,13 @@ function sheet(x: number, y: number, w: number, h: number) {
   c.setTransform(SHARP, 0, 0, SHARP, -x * SHARP, -y * SHARP);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; count(canvas);
-  return { c, map, x, y, w, h };
+  return { c, map, x, y, w, h, soft: false };
 }
 export type Sheet = ReturnType<typeof sheet>;
 /** Paint a sheet on a new canvas from now on, and send it to the graphics chip as a new picture. */
 function renew(s: Sheet) {
   // Its proper size, because the old canvas may have lost even that.
-  const old = s.c.canvas, c = Object.assign(document.createElement('canvas'), { width: Math.round(s.w * SHARP), height: Math.round(s.h * SHARP) }).getContext('2d')!;
+  const old = s.c.canvas, c = Object.assign(document.createElement('canvas'), { width: Math.round(s.w * SHARP), height: Math.round(s.h * SHARP) }).getContext('2d', { willReadFrequently: s.soft })!;
   c.setTransform(SHARP, 0, 0, SHARP, -s.x * SHARP, -s.y * SHARP); old.width = old.height = 0;
   s.c = c; count(c.canvas); s.map.dispose(); s.map.image = c.canvas; s.map.needsUpdate = true;
 }
@@ -785,6 +785,8 @@ export class Room {
     }
   }
 
+  /** Keep the three displays in ordinary memory: a tablet sends them to the graphics chip much faster from there. */
+  soften() { for (const s of [this.main, this.engine, this.horizon]) s.soft = true; this.renew(); }
   /** New canvases for the three displays, after one was found empty. They are painted with the next picture. */
   renew() { for (const s of [this.main, this.engine, this.horizon]) renew(s); }
   /** The main display on the finished picture, each side from 0 to 1. Null unless all of it can be seen. */

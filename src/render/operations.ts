@@ -64,6 +64,8 @@ function room() {
 const painted = (w: number, h: number) => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const map = own(new THREE.CanvasTexture(canvas)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { c: canvas.getContext('2d')!, map }; };
 const picture = (map: THREE.Texture, w: number, h: number) => solid(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.9, map })), false);
 
+/** Plain light from all sides, before the room lights itself and most of it goes. */
+const ALL = 1.9;
 const EYE: [number, number, number] = [6.5, 2.4, 0.6], KINDS = { concrete: [0x7d837d, 0x838983, 0x787e78, 0x808680, 0x5a605b, 0x737973, 0x858b85], lino: [0x4b5250, 0x505755, 0x474e4c], metal: [STEEL], paper: [WHITE], plastic: [DARK, 0xbfc5bd, 0x9aa39c], paint: [YELLOW] };
 /** The operations room, deep in the rock: Europe on the wall to choose a region, and a few steps to the right the terrain table of a campaign. Nobody is there. */
 export class OperationsRoom {
@@ -78,7 +80,7 @@ export class OperationsRoom {
   private jets: { model: Gripen; stand: THREE.Mesh }[] = [];
   private stays: THREE.Vector3[]; private clocks: THREE.Vector3[]; private shown = ''; private minute = -1;
   /** How far the camera has gone from the map, at 0, to the table, at 1. */
-  private all = new THREE.HemisphereLight(0xe9eeec, 0x7a7f7a, 1.9); private lit = false; private stuff = matter({ low: [LEFT, 0, WALL], high: [RIGHT, ROOF, 8], eye: EYE });
+  private all = new THREE.HemisphereLight(0xe9eeec, 0x7a7f7a, ALL); private lit = false; private stuff = matter({ low: [LEFT, 0, WALL], high: [RIGHT, ROOF, 8], eye: EYE });
   private walk = 0; private time = 0; private fresh = true; private chosen: Place['id'] | null = null;
   /** Motion off. */
   still = false;
@@ -170,6 +172,8 @@ export class OperationsRoom {
   }
   /** Come in from outside, straight to the map or the table. */
   enter(at: 'map' | 'table') { this.walk = +(at === 'table'); }
+  /** The graphics chip has lost its memory: draw the light and the shadows of the room again. */
+  relight() { this.lit = false; this.fresh = true; }
   /** Draw the map or the table. `free` is what the paper beside it leaves uncovered. */
   draw(r: THREE.WebGLRenderer, dt: number, at: 'map' | 'table', free: Free, sizes: { w: number; h: number }[]) {
     this.time += dt; this.tick(); for (const j of this.jets) j.model.wear(home());
@@ -181,7 +185,7 @@ export class OperationsRoom {
     look(this.camera, f, this.still ? 0 : this.time);
     if (this.fresh || this.table.fresh) { for (const l of this.lights) l.shadow.needsUpdate = true; this.fresh = this.table.fresh = false; }
     const auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = true;
-    if (!this.lit) { this.lit = true; settle(r, this.scene, new THREE.Vector3(...EYE), this.all, 0.5, 1.1); }
+    if (!this.lit) { this.lit = true; this.all.intensity = ALL; settle(r, this.scene, new THREE.Vector3(...EYE), this.all, 0.5, 1.1); }
     develop(r, this.scene, this.camera);
     r.shadowMap.autoUpdate = auto;
   }

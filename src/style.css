@@ -6,6 +6,8 @@ body { display: grid; place-items: center; color: #e9e4d4; font: 16px/1.45 Menlo
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* A thin dark edge keeps the green marks readable in front of white clouds. */
 #frame.back #message { top: 91.5%; }
+/* Below the numbers, when the helmet shows them like the head-up display. */
+#frame.aside #message { top: 74%; }
 /* The head-up display is moved by a matrix that counts from the corner of the stage. */
 #behind { transform-origin: 0 0; }
 #behind, #front { filter: drop-shadow(0 0 2px #06140fe0) drop-shadow(0 0 3px #06140f90); }

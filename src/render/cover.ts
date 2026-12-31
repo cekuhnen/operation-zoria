@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NIGHT } from '../sim/longNight';
 import { SITES } from '../sim/strike';
 import { STATION, type Region, beside, groundHeight, hash2, region } from '../sim/terrain';
+import { GROUND, GROUND_HEAD } from './ground';
 import { sunlit } from './light';
 import type { RealMap } from './realMap';
 import { PALETTE } from './style';
@@ -48,6 +49,7 @@ const HEAD = /* glsl */`
     vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
     return mix(mix(coverHash(i), coverHash(i + vec2(1, 0)), f.x), mix(coverHash(i + vec2(0, 1)), coverHash(i + 1.0), f.x), f.y);
   }
+${GROUND_HEAD}
   vec3 landCover(vec3 base) {
     vec2 g = (vPlace + ${HALF}.0) / ${CELL}.0, a = dFdx(vPlace), b = dFdy(vPlace);
     // How many metres one pixel covers
@@ -77,7 +79,8 @@ const HEAD = /* glsl */`
     }
     vec4 p = texelFetch(coverColours, ivec2(first, 0), 0), q = texelFetch(coverColours, ivec2(second, 0), 0);
     vec3 c = mix(base, p.rgb, p.a);
-    float kind = floor(float(first) / 32.0), other = floor(float(second) / 32.0), fine = 1.0 - smoothstep(4.0, 14.0, foot);
+    landKind = floor(float(first) / 32.0); landShade = float(first) - landKind * 32.0; landNear = 1.0 - smoothstep(35.0, 80.0, foot);
+    float kind = landKind, other = floor(float(second) / 32.0), fine = 1.0 - smoothstep(4.0, 14.0, foot);
     // Tree crowns, and a little unevenness everywhere else
     c *= 1.0 + fine * (kind == 1.0 ? 0.34 : 0.1) * (coverNoise(vPlace / (kind == 1.0 ? 9.0 : 31.0)) - 0.5);
     if (kind == 1.0) c *= 1.0 + 0.3 * (coverNoise(vPlace / 70.0) - 0.5);
@@ -119,10 +122,11 @@ export class Cover {
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     this.material.onBeforeCompile = s => {
       sunlit(s);
-      Object.assign(s.uniforms, { coverNear: { value: this.near }, coverEdge: { value: this.edge }, coverFar: { value: this.far }, coverColours: { value: this.colours }, coverEye: this.place });
+      Object.assign(s.uniforms, { coverNear: { value: this.near }, coverEdge: { value: this.edge }, coverFar: { value: this.far }, coverColours: { value: this.colours }, coverEye: this.place }, GROUND);
       s.vertexShader = `attribute float ground; varying vec2 vPlace; varying float vGround; uniform vec2 coverEye;\n${s.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGround = ground; vPlace = (modelMatrix * vec4(position, 1.0)).xz + coverEye;');
-      s.fragmentShader = `${HEAD}\n${s.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n vec3 land = landCover(diffuseColor.rgb); if (vGround > 0.5) diffuseColor.rgb = land;');
+      s.fragmentShader = `${HEAD}\n${s.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n vec3 land = landCover(groundOn > 0.5 ? groundTint() : diffuseColor.rgb); if (groundOn > 0.5) land = groundWork(land); if (vGround > 0.5) diffuseColor.rgb = land;')
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (groundOn > 0.5 && vGround > 0.5) normal = normalize((viewMatrix * vec4(groundUp, 0.0)).xyz);');
     };
     // No trees on roads and railways
     for (const [, ...r] of map ? [...map.data.roads, ...map.data.bridges] : []) for (let i = 2; i < r.length; i += 2) {

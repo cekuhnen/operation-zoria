@@ -180,6 +180,8 @@ export class BriefingRoom {
   places() { return this.table.places(this.camera); }
   get names() { return this.table.names; }
 
+  /** The graphics chip has lost its memory: draw the light and the shadows of the room again. */
+  relight() { this.relit = true; }
   draw(r: THREE.WebGLRenderer, dt: number, free: Free, sizes: { w: number; h: number }[]) {
     this.time += dt; look(this.camera, this.table.view(free), this.still ? 0 : this.time);
     this.table.fit(sizes, this.camera, JSON.stringify(free));

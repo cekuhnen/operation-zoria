@@ -344,6 +344,8 @@ export class ArmingBay {
 
   /** Light the shelter by its own walls and lamps, whenever the sky has changed. */
   private glow(r: THREE.WebGLRenderer) { if (!this.relit) return; this.relit = false; this.ambient.intensity = this.bright; settle(r, this.scene, V(...MID), this.ambient, 0.55, 1); }
+  /** The graphics chip has lost its memory: draw the light and the shadows of the room again. */
+  relight() { this.relit = true; this.dusk = false; }
   /** Aim the camera. The picture is moved up to leave room for the board below. */
   private aim() {
     const t = this.still ? 0 : this.time, c = this.camera;
