@@ -184,13 +184,15 @@ body.touch #manual-chapters button { min-height: 44px; }
 #school-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-bottom: 10px; } #school #school-topics, #school #range-drills { margin: 6px 0 0; gap: 2px; }
 #school button { width: 100%; padding: 3px 6px 3px 24px; position: relative; text-align: left; font-size: 16px; color: #8ff0c4; background: none; } #school li span { padding-left: 24px; color: #7fb39c; }
 #school button:hover, #school button:focus-visible { background: #8ff0c4; color: #04120d; outline: none; } #school button:hover::before, #school button:focus-visible::before { content: '>'; position: absolute; left: 8px; }
-#school > button { width: auto; align-self: flex-start; } #school-status:empty { display: none; }
+#school-free { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; } #school #school-free button { width: auto; } #school > button { width: auto; align-self: flex-start; } #school-status:empty { display: none; }
 @media (max-width: 820px), (max-height: 600px) { .spot b { font-size: 12px; } .spot small { font-size: 11px; } .spot:not(.call) small { display: none; } #school-menu > div { display: flex; flex-direction: column; } #school-menu p { order: 3; margin-top: 8px; } .spot span { padding: 2px 5px; } #school { font-size: 12px; gap: 4px; } #school h2 { font-size: 16px; } #school button { font-size: 13px; } #school li span { font-size: 11px; } #school-menu { gap: 0 14px; } }
+/* On a phone the lessons would have no room above free flight, so everything scrolls together. */
+@media (max-height: 600px) { #school { overflow: auto; } #school > * { flex: none; } #school .sheet { overflow: visible; } }
 #range-drills { grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); align-items: start; }
 #join input, #pair-code { font: bold 17px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; } #join input { width: 7.5em; padding: 5px 8px; text-transform: uppercase; } #join label { color: #6b4a1c; } #join-text { margin: 6px 0 0; } #join-text:empty, #arm-friend:empty, #debrief-friend:empty { display: none; }
 #pair-room { display: flex; align-items: center; gap: 14px; margin: 8px 0; } #pair-room[hidden] { display: none; } #pair-code { font-size: 26px; color: #9a3412; user-select: all; } #brief-pair .buttons { margin: 8px 0; } #pair-code:empty + button { display: none; } #arm-friend { font-size: 13px; }
 #europe-status, #campaign-status { margin: 6px 14px 0 0; } #europe-status:empty, #campaign-status:empty { display: none; }
-#europe #place-missions { gap: 6px; margin: 9px 0; } #europe #place-missions li { grid-template-columns: 1fr 38%; align-items: center; gap: 10px; } #europe #place-missions button { text-align: left; } #europe #place-missions span { color: #5c5a4c; } #place-free { margin: 6px 0; gap: 7px; }
+#europe #place-missions { gap: 6px; margin: 9px 0; } #europe #place-missions li { grid-template-columns: 1fr 38%; align-items: center; gap: 10px; } #europe #place-missions button { text-align: left; } #europe #place-missions span { color: #5c5a4c; }
 /* The two stations of the operations room */
 .tabs { display: flex; margin: 0 14px 10px 0; border-bottom: 3px solid #ffb84d; } .tabs > * { flex: 1; border: 0; padding: 7px 12px; font-size: 14px; font-weight: bold; line-height: 1.4; text-align: center; } .tabs [aria-current] { background: #ffb84d; color: #10201c; } .tabs button { background: #d9cfae; color: #4b3a1c; } .tabs button:hover { background: #c9bd96; }
 body.touch .tabs > * { padding-top: 12px; padding-bottom: 12px; }
@@ -290,7 +292,7 @@ body.touch #frame { -webkit-user-select: none; user-select: none; -webkit-touch-
 #sideways { display: none; position: fixed; left: 0; right: 0; bottom: 8%; text-align: center; color: #ffb84d; }
 @media (orientation: portrait) { body.touch #sideways { display: block; } }
 /* Larger things to tap in the menus. Safari zooms into fields with small letters. */
-body.touch .buttons button, body.touch #place-missions button, body.touch #school-topics button, body.touch #range-drills button, body.touch #pilot-list button { min-height: 44px; }
+body.touch .buttons button, body.touch #place-missions button, body.touch #school-topics button, body.touch #range-drills button, body.touch #school-free button, body.touch #pilot-list button { min-height: 44px; }
 body.touch .pin { padding-top: 8px; padding-bottom: 8px; }
 body.touch input, body.touch select { font-size: 16px; min-height: 40px; }
 body.touch summary { padding: 8px 0; }

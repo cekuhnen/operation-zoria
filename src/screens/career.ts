@@ -21,9 +21,12 @@ const title = (kind: Kind, place?: Region) => briefing({ kind, place, level: 'pi
 
 const MISSIONS: Partial<Record<Place['id'], Kind[]>> = { lofoten: ['intercept', 'escorts', 'bear', 'geese', 'northwester', 'corridor', 'four'], carpathians: ['raid', 'low', 'duel', 'strike', 'radars'], gotland: ['ships', 'boats', 'column', 'sub', 'transport'], baltic: ['intercept', 'escorts', 'silent'], lapland: ['intercept', 'duel', 'defector', 'road', 'night'], odesa: ['raid', 'low', 'boats', 'duel', 'bombers'], border: ['depot', 'train', 'command', 'airfield', 'glide', 'advance', 'bridge', 'rescue', 'hornets', 'rooks'] };
 type Region = Area['id'];
-interface Actions { mission(kind: Kind, where: Region): void; free(region: Region, how: 'runway' | 'air' | 'fog'): void }
-/** The sky for free flights, remembered until the page is closed. */
+interface Actions { mission(kind: Kind, where: Region): void }
+/** Where and under which sky free flights go, remembered until the page is closed. They start over Gotland, like the lessons. */
 export let freeSky: Sky = 'evening';
+let freePlace: Region = 'gotland';
+const FREE = [['runway', 'From the runway'], ['air', 'In the air'], ['fog', 'Landing in fog']] as const;
+export type FreeStart = typeof FREE[number][0];
 let act: Actions;
 let place: Place = PLACES[0];
 export const chosenPlace = () => place.id;
@@ -61,7 +64,7 @@ export function untrained() {
   try { before = localStorage.getItem('trained') === 'yes'; } catch { /* storage is optional */ }
   return !before && !learnt().length && !log.current?.results.some(r => r.success);
 }
-export function setUpSchool(start: (course: CourseId) => void, practise: (drill: DrillId) => void) {
+export function setUpSchool(start: (course: CourseId) => void, practise: (drill: DrillId) => void, free: (where: Region, how: FreeStart) => void) {
   $('range-drills').replaceChildren(...DRILL_IDS.map(id => {
     const li = el('li'), b = button(DRILLS[id].name, () => practise(id));
     b.id = `range-${id}`;
@@ -74,8 +77,14 @@ export function setUpSchool(start: (course: CourseId) => void, practise: (drill:
     li.append(b, el('span', COURSES[id].text));
     return li;
   }));
+  const choice = (id: string, text: () => string, next: () => void) => { const b = button(text(), () => { next(); b.textContent = text(); }); b.id = id; return b; };
+  const lands = PLACES.filter(p => p.built);
+  $('school-free').replaceChildren(
+    ...FREE.map(([how, text]) => { const b = button(text, () => free(freePlace, how)); b.id = how; return b; }),
+    choice('free-place', () => `Over: ${PLACES.find(p => p.id === freePlace)!.name}`, () => { freePlace = lands[(lands.findIndex(p => p.id === freePlace) + 1) % lands.length].id; }),
+    choice('free-sky', () => `Sky: ${SKY_NAMES[freeSky]}`, () => { freeSky = nextSky(freeSky); }));
 }
-/** The menu on the screen of the simulator: four topics in any order, or all of them in one flight. */
+/** The menu on the screen of the simulator: four topics in any order or all of them in one flight, the practice range, and free flight. */
 export function showSchool(status = '') {
   const done = learnt();
   for (const id of TOPICS) $(`school-${id}`).textContent = COURSES[id].name + (done.includes(id) ? ' (done)' : '');
@@ -93,17 +102,7 @@ function paintPlace() {
     li.append(b, el('span', top ? `Best: ${top.score}, ${top.grade}` : 'Not completed yet'));
     return li;
   }));
-  $('place-free').replaceChildren(...(place.built ? ([['runway', 'From the runway'], ['air', 'In the air'], ['fog', 'Landing in fog']] as const).map(([how, text]) => {
-    const b = button(text, () => act.free(id as Region, how), 'quiet');
-    b.id = how;
-    return b as HTMLElement;
-  }) : []));
-  if (place.built) {
-    const b = button(`Sky: ${SKY_NAMES[freeSky]}`, () => { freeSky = nextSky(freeSky); b.textContent = `Sky: ${SKY_NAMES[freeSky]}`; }, 'quiet');
-    b.id = 'free-sky';
-    $('place-free').append(b);
-  }
-  $('place-missions-title').hidden = $('place-free-title').hidden = !place.built;
+  $('place-missions-title').hidden = !place.built;
   $('place-later').hidden = place.built;
 }
 

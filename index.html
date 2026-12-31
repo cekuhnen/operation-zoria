@@ -81,9 +81,10 @@
         <p>Each topic is a short flight over Gotland. You get one instruction at a time, and the next one comes when you have done it. Nothing can hurt you except the ground.</p>
         <div id="school-menu">
           <div><h3 id="topics-title">Lessons</h3><ul id="school-topics" aria-labelledby="topics-title"></ul></div>
-          <div><h3 id="range-title">Practice range</h3><p>Hunt whatever you like for as long as you like. Weapons, fuel and flares never run out, and hits break nothing. If you crash, you are put back in the air. New targets come when the old ones are gone, and <span class="by-key">J</span><span class="by-touch">NEXT DRILL</span> brings other targets in flight. Nothing goes into the pilot log.</p><ul id="range-drills" aria-labelledby="range-title"></ul></div>
+          <div><h3 id="range-title">Practice range</h3><p>Hunt whatever you like for as long as you like. Weapons, fuel and flares never run out, hits break nothing, and after a crash you are back in the air. <span class="by-key">J</span><span class="by-touch">NEXT DRILL</span> brings other targets. Nothing goes into the pilot log.</p><ul id="range-drills" aria-labelledby="range-title"></ul></div>
         </div>
       </div>
+      <div><h3 id="free-title">Free flight</h3><div id="school-free" role="group" aria-labelledby="free-title"></div></div>
       <p id="school-status" class="key" role="status"></p>
       <button id="school-back">Back to the ready room</button>
     </section>
@@ -95,7 +96,6 @@
           <h2 id="place-name"></h2><p id="place-text"></p>
           <p id="place-later" class="sub" hidden>This region is planned but not built yet.</p>
           <h3 id="place-missions-title">Single missions</h3><ul id="place-missions" aria-labelledby="place-missions-title"></ul>
-          <h3 id="place-free-title">Free flight</h3><div id="place-free" class="buttons"></div>
           <form id="join"><h3>Join a friend</h3><label for="join-code">Room code</label> <input id="join-code" maxlength="9" size="8" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="join-go" class="quiet">Join</button><p id="join-text" class="key" role="status"></p></form>
         </div>
         <p id="europe-status" class="key" role="status"></p>

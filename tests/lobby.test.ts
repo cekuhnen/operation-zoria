@@ -16,6 +16,11 @@ describe('the ready room', () => {
     expect(part('europe')).toContain('id="to-campaign"');
     expect(part('campaign')).toContain('id="campaign-back"');
   });
+  it('has free flight in the simulator, beside the training, and not among the missions', () => {
+    const part = (id: string) => page.slice(page.indexOf(`<section id="${id}"`)).split('</section>')[0];
+    expect(part('school')).toContain('id="school-free"');
+    expect(part('europe')).not.toMatch(/free flight/i);
+  });
   it('is reached from the lockers, the map and the simulator, and nothing on the page exists twice', () => {
     for (const id of ['to-lobby', 'pilots-back', 'school-back', 'manual-back', 'lookout-back']) expect(page).toContain(`id="${id}"`);
     const all = [...page.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
