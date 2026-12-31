@@ -200,6 +200,8 @@ function leaf() {
   return b.mesh();
 }
 
+/** Plain light from all sides, before the room lights itself and most of it goes. */
+const ALL = 1.35;
 const EYE: P = [0, 1.5, 1.4];
 export interface Owner { name: string; done: number }
 /** The changing room with a locker for every pilot. Yours stands open; the log lies beside it on paper. */
@@ -207,7 +209,7 @@ export class LockerRoom {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(33, 16 / 9, 0.1, 30);
   private doors: Door[] = []; private gear: THREE.Object3D[] = [];
-  private mine = -1; private x = 0; private back = 0; private time = 0; private all = new THREE.HemisphereLight(0xf6f4ee, 0x85857f, 1.35); private lit = false;
+  private mine = -1; private x = 0; private back = 0; private time = 0; private all = new THREE.HemisphereLight(0xf6f4ee, 0x85857f, ALL); private lit = false;
   /** Motion off. */
   still = false;
   /** Give back all memory. The room is built anew for the next visit. */
@@ -234,6 +236,8 @@ export class LockerRoom {
   /** Start with every door shut, so that yours opens as you arrive. */
   arrive() { for (const d of this.doors) d.turn(this.still && d === this.doors[this.mine] ? 1 : 0); this.x = this.goal; this.back = +(this.mine < 0); }
   private get goal() { return this.mine < 0 ? 0 : standsAt(this.mine); }
+  /** The graphics chip has lost its memory: draw the light and the shadows of the room again. */
+  relight() { this.lit = false; }
   draw(r: THREE.WebGLRenderer, dt: number, free: Free) {
     this.time += dt;
     const ease = this.still ? 1 : 1 - Math.exp(-dt * 5), t = this.still ? 0 : this.time;
@@ -244,7 +248,7 @@ export class LockerRoom {
     c.position.set(this.x + 0.14 + 0.03 * Math.sin(t * 0.23), 1.5 + 0.012 * Math.sin(t * 0.37), far); c.lookAt(this.x - 0.13 * (1 - this.back), 1.17, -0.1);
     c.setViewOffset(1920, 1080, (0.5 - (free.left + free.right) / 2) * 1920, 0, 1920, 1080); c.updateMatrixWorld();
     const auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = true;
-    if (!this.lit) { this.lit = true; settle(r, this.scene, new THREE.Vector3(...EYE), this.all, 0.3, 1); }
+    if (!this.lit) { this.lit = true; this.all.intensity = ALL; settle(r, this.scene, new THREE.Vector3(...EYE), this.all, 0.3, 1); }
     develop(r, this.scene, c); r.shadowMap.autoUpdate = auto;
   }
 }

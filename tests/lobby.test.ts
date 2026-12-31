@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SPOTS } from '../src/render/lobby';
+import { ArmingBay } from '../src/render/bay';
+import { BriefingRoom } from '../src/render/briefing';
+import { ReadyRoom, SPOTS } from '../src/render/lobby';
+import { LockerRoom } from '../src/render/locker';
+import { OperationsRoom } from '../src/render/operations';
 
 const page = readFileSync('index.html', 'utf8');
 
@@ -25,5 +29,14 @@ describe('the ready room', () => {
     for (const id of ['to-lobby', 'pilots-back', 'school-back', 'manual-back', 'lookout-back']) expect(page).toContain(`id="${id}"`);
     const all = [...page.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
     expect(all.filter((id, i) => all.indexOf(id) !== i)).toEqual([]);
+  });
+});
+
+describe('when the graphics chip has lost its memory, as on an iPad', () => {
+  it('every room draws its own light again, or it would stay dark', () => {
+    for (const room of [ReadyRoom, LockerRoom, OperationsRoom, BriefingRoom, ArmingBay]) expect(room.prototype.relight, room.name).toBeTypeOf('function');
+    const main = readFileSync('src/main.ts', 'utf8'), again = main.split('\n').find(l => l.includes("'webglcontextrestored'")) ?? '';
+    for (const room of ['lounge', 'changing', 'room', 'hut', 'bay']) expect(again).toMatch(new RegExp(`\\b${room}\\b`));
+    expect(again).toContain('relight()');
   });
 });

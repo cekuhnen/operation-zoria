@@ -1497,6 +1497,8 @@ function showCheck() {
   $('check').textContent = `Display check: ${checkText()}${old ? `\nLast fault: ${old}` : ''}`;
 }
 world.renderer.domElement.addEventListener('webglcontextlost', () => { losses.n++; keepCheck('graphics lost'); });
+// Pictures and models go to the chip again by themselves, but what a room drew only once is gone. Without this it stays dark.
+world.renderer.domElement.addEventListener('webglcontextrestored', () => { for (const r of [lounge, changing, room, hut, bay]) r?.relight(); });
 
 let last = performance.now(), pending = 0, warnAt = 0, placeAt = 0;
 function frame(now: number) {
