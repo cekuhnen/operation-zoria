@@ -17,6 +17,9 @@ export type Blind = 'NO CONTACT' | 'TOO FAR' | 'BEHIND YOU' | 'HIDDEN' | 'CLOUD'
 /** Width of the picture as an angle, or why there is none. */
 export type Look = { wide: number; blind: null } | { wide: 0; blind: Blind };
 
+/** Steering to the target, the window also says why it has no picture. Steering elsewhere, such as home after the job is done, it is only there while the target can be seen. */
+export const worthShowing = (look: Look, steering: boolean) => steering || look.blind === null;
+
 /** It sees no more than you could: not through hills or a closed layer of cloud, not behind you, and nothing that is only a report by radio. */
 export function lookThrough(s: Flight, at: Vec3 | null, size: number, /** A closed layer of cloud hangs over the land. */ overcast = false): Look {
   if (!at) return { wide: 0, blind: 'NO CONTACT' };

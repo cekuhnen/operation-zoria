@@ -35,7 +35,7 @@ import { type Fix, Intercept } from './sim/intercept';
 import { Aftermath } from './sim/aftermath';
 import { EJECTED, Ejection, SURE } from './sim/eject';
 import { Follow, callIt } from './sim/follow';
-import { LENS, lookThrough } from './sim/lens';
+import { LENS, lookThrough, worthShowing } from './sim/lens';
 import { Radar } from './sim/radar';
 import { type Ally, ahead } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
@@ -236,10 +236,10 @@ function inEyes(fix: Fix | null): Sight | null {
   if (impact.at) return { key: chosen, place: false, at: impact.at };
   return fix && { key: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix.source : chosen, place: ['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source), at: fix.pos };
 }
-/** The picture for the chosen target, if the pilot is steering to one. */
+/** The picture for the chosen target, wherever the pilot is steering: after the last hit STEER goes to HOME, but there may be more to attack. */
 function aimCamera(fix: Fix | null, planes: Plane[]) {
   if (!mission || flight.onGround || flight.crashed) return watched = null;
-  const wanted = fix && cockpit.follow && !['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix : null;
+  const wanted = fix && !['SEARCH', 'SONAR', 'FLY TO'].includes(fix.source) ? fix : null;
   if (watched) {
     const still = watched.key === 'runway' ? wanted?.name === 'RUNWAY' : planes.find(p => p.key === watched!.key && !p.dead);
     if (still) { if (!wanted) watched = null; else watched.until = flight.time + LENS.hold; }
@@ -257,7 +257,7 @@ function aimCamera(fix: Fix | null, planes: Plane[]) {
   const size = part?.size ?? (found ? SIZES[found.kind]! : 1), spot = part?.pos ?? found?.pos ?? null, look = lookThrough(flight, spot, size, world.overcast);
   if (found && !look.blind) watched = { key: found.key, pos: spot!, size, until: flight.time + LENS.hold };
   else watched = null;
-  return { ...look, at: spot, late: false };
+  return worthShowing(look, cockpit.follow) ? { ...look, at: spot, late: false } : null;
 }
 
 /** Everything else in the air. Keys stay the same from step to step, so motion can be smoothed. */
