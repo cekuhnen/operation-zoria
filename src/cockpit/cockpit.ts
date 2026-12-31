@@ -306,6 +306,8 @@ export class Cockpit {
   /** What the main display shows, for the training. */
   get screen() { return { page: this.shown as string, map: this.mapScale, layout: this.displays.at }; }
   nextMapScale() { if (this.field === 'on') { this.field = 'away'; return; } this.mapScale = (this.mapScale + 1) % MAP_SCALES.length; }
+  /** One step wider. The widest scale is the end: unlike the next scale, it does not start again. */
+  widerMap() { if (this.field === 'on') this.field = 'away'; else this.mapScale = Math.max(0, this.mapScale - 1); }
   /** The closest scale, for reading buoys. */
   zoomIn(scale = MAP_SCALES.length - 1) { this.mapScale = scale; }
 

@@ -1022,7 +1022,7 @@ input.onKey = code => {
     const seen = underCross(), t = seen === null ? ahead(flight, cockpit.contacts) : null;
     if (seen !== null) choose(seen); else if (!t) say(mission instanceof Armed ? 'Nothing to choose ahead of the nose' : 'There is no target to choose', 2); else choose(t.id!);
   }
-  if (code === 'KeyM') cockpit.nextMapScale();
+  if (code === 'KeyM') { if (input.shift) cockpit.widerMap(); else cockpit.nextMapScale(); }
   if (code === 'KeyZ') say(`Display: ${cockpit.displays.next().toLowerCase()}`, 2);
   if (code === 'KeyV' || code.startsWith('Digit')) world.orbit = { yaw: 0, pitch: 0 };
   // The tactical view needs something to show beside your jet.
