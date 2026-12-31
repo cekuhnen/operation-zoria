@@ -53,6 +53,9 @@ const pointer = (a: number): [number, number] => glued(layout.hud.center[0] + Ma
 /** Where the pilot's head is while the head-up display is drawn. Scales and text stay on the glass when it moves; marks on the world stay on the world. */
 let leaned: Vec3 | null = null;
 const glued = (x: number, y: number): [number, number] => leaned ? onLeaned(x, y, leaned) : [x, y];
+/** The word at the target, with the name of the missile or bomb where it is about that: another one reaches further or less far. */
+export const shotWord = (label: string, word: string) => SHOT_WORDS.has(word) ? `${label} ${word}` : word;
+const SHOT_WORDS = new Set(['LOCK', 'LOCKING', 'LONG SHOT', 'TOO TIGHT', 'TOO CLOSE', 'TOO FAR', 'DROP']);
 /** The middle of the glass. */
 const middleOfGlass = () => glued(...layout.hud.center);
 /** Sitting back makes everything smaller, so text grows a little where there is room for it. */
@@ -1013,7 +1016,7 @@ export class Cockpit {
     }
     if (!target || s.onGround) return;
     // Missiles lock; bombs are simply close enough to drop.
-    const word = arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.tight ? 'TOO TIGHT' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.tight && !arms.long && !arms.doubt;
+    const word = shotWord(arms.seeker.label, arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.tight ? 'TOO TIGHT' : arms.long ? 'LONG SHOT' : 'LOCK'), good = arms.locked && !arms.tight && !arms.long && !arms.doubt;
     const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
     const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
     const [x, y] = view(d), ahead = dot(d, fwd) > 0;
@@ -1184,7 +1187,7 @@ export class Cockpit {
     if (!p.ahead || Math.hypot(p.x - cx, p.y - cy) > 330) return;
     const word = arms.status(s, aim, o.selected ?? -1), k = arms.lock, x = cx + (p.x - cx) * k, y = cy + (p.y - cy) * k, z = 42;
     if (k > 0) { c.strokeStyle = YELLOW; c.lineWidth = 4; c.setLineDash(arms.locked ? [] : [9, 7]); c.beginPath(); c.moveTo(x, y - z); c.lineTo(x + z, y); c.lineTo(x, y + z); c.lineTo(x - z, y); c.closePath(); c.stroke(); c.setLineDash([]); }
-    c.textAlign = 'center'; c.fillStyle = word === 'LOCK' || word === 'DROP' ? RED : AMBER; c.fillText(word, p.x, p.y < 340 ? p.y + 86 : p.y - 62); // Near the top the readings are in the way.
+    c.textAlign = 'center'; c.fillStyle = word === 'LOCK' || word === 'DROP' ? RED : AMBER; c.fillText(shotWord(arms.seeker.label, word), p.x, p.y < 340 ? p.y + 86 : p.y - 62); // Near the top the readings are in the way.
   }
 
   /** Flares and chaff left, the jammer, damage once there is some, an amber arrowhead towards a radar that fills until it fires, and red ones towards missiles. */

@@ -36,10 +36,16 @@ describe('sounds of the jet', () => {
     }
   });
   it('leave something for small loudspeakers in every bang', () => {
-    for (const name of ['gun', 'hit0', 'hit1', 'hit2', 'hit3', 'launch0', 'rocket0', 'blast0', 'near0', 'crash'] as const) expect(above(made.get(name)![0], 200), name).toBeGreaterThan(0.35);
+    for (const name of ['gun', 'hit0', 'hit1', 'hit2', 'hit3', 'launch0', 'rocket0', 'blast0', 'near0', 'crash', 'sonic0', 'sonic1'] as const) expect(above(made.get(name)![0], 200), name).toBeGreaterThan(0.35);
   });
   it('are duller far away: an explosion in the distance has lost its crack', () => {
     expect(above(made.get('boom0')![0], 1000)).toBeLessThan(above(made.get('near0')![0], 1000) * 0.7);
+  });
+  it('let a sonic boom strike twice, a tenth of a second apart', () => {
+    for (const name of ['sonic0', 'sonic1'] as const) {
+      const [b] = made.get(name)!, at = (t: number) => loud(b, Math.round(t * RATE), Math.round((t + 0.02) * RATE)), gap = name === 'sonic0' ? 0.105 : 0.127;
+      expect(at(0), name).toBeGreaterThan(1.5 * at(gap - 0.03)); expect(at(gap), name).toBeGreaterThan(1.5 * at(gap - 0.03));
+    }
   });
   it('let a missile and a rocket swell up instead of starting with a bang', () => {
     for (const name of ['launch0', 'launch1', 'rocket0', 'rocket1', 'rocket2', 'rocket3'] as const) {
@@ -76,7 +82,7 @@ describe('sounds of the jet', () => {
   it('come in several versions that really differ, so that nothing repeats like a machine', () => {
     const kinds = new Map<string, Float32Array[]>();
     for (const [name, [b]] of once) if (/\d$/.test(name)) kinds.set(name.slice(0, -1), [...kinds.get(name.slice(0, -1)) ?? [], b]);
-    expect([...kinds.keys()].sort()).toEqual(['baseClose', 'baseOpen', 'blast', 'boom', 'fieldClose', 'fieldOpen', 'hit', 'jetClose', 'jetOpen', 'launch', 'near', 'own', 'rocket', 'rotorClose', 'rotorOpen', 'squeak']);
+    expect([...kinds.keys()].sort()).toEqual(['baseClose', 'baseOpen', 'blast', 'boom', 'fieldClose', 'fieldOpen', 'hit', 'jetClose', 'jetOpen', 'launch', 'near', 'own', 'rocket', 'rotorClose', 'rotorOpen', 'sonic', 'squeak']);
     for (const [kind, all] of kinds) for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) expect(loud(all[i].map((v, k) => v - all[j][k])), kind).toBeGreaterThan(0.5 * loud(all[i]));
   });
   it('keep the deep part of every bang in the middle, and give the high part some width', () => {

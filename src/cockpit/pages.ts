@@ -1,4 +1,5 @@
 import { aboveText, speedOf, speedText } from '../input/units';
+import { soundSpeed } from '../sim/barrier';
 import type { Damage } from '../sim/damage';
 import { type Flight, fuelFlow, running } from '../sim/flight';
 import { hardest, heft } from '../sim/burden';
@@ -472,5 +473,3 @@ export class Pages {
     this.row(c, p, y + 44, low ? 'GO HOME: FUEL' : `NEED ${Math.ceil(home.need / 50) * 50} KG`, `M ${(speed / soundSpeed(s.pos.y)).toFixed(2)}  ${s.g.toFixed(1)} G`, low ? RED : MINT, MINT);
   }
 }
-/** Metres per second at this height, in a standard atmosphere. */
-const soundSpeed = (height: number) => Math.sqrt(1.4 * 287 * (288 - 0.0065 * clamp(height, 0, 11000)));

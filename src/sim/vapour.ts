@@ -1,5 +1,6 @@
 import { type Quat, type Vec3, clamp, dot, len, lerp, norm, rotate, scale, v3 } from './math';
 import { bent, closeness } from './trail';
+import { BARRIER, Barrier, SHOCK, type Shock, soundSpeed } from './barrier';
 
 /** What the air shows of a hard turn: lines from the wing tips, and mist over the wings. G at which each begins and is at its fullest. */
 export const VAPOUR = { tips: [5, 9], wings: [7, 8.6], life: 1.2,
@@ -13,6 +14,7 @@ export const WINGS: Record<string, Wing | undefined> = {
   f35: { root: [1.9, -2.05, 3.75, 0.15], end: [5.35, 0.78, 2.3, 0.02], tip: [5.35, 0, 2.3] },
   f16: { root: [1.1, -1.7, 2.5, 0.05], end: [4.72, 1.35, 2.5, 0.02], tip: [4.85, 0, 2.9] },
   mig29: { root: [1.75, -0.7, 3.4, 0.15], end: [5.68, 2.55, 3.72, -0.08], tip: [5.68, -0.1, 3.72] },
+  mig31: { root: [1.7, -1.75, 4.7, 0.52], end: [6.7, 2.75, 5.05, 0.17], tip: [6.73, 0.17, 5.05] },
   su34: { root: [2.3, -1.4, 4.9, 0.1], end: [7.2, 3.2, 4.9, 0], tip: [7.3, -0.05, 5] },
 };
 WINGS.redmig29 = WINGS.mig29;
@@ -23,7 +25,9 @@ export interface Flyer { key: string; kind: string; pos: Vec3; att: Quat; dead?:
 export interface Wisp extends Vec3 { age: number; much: number; /** Metres along, where the line's own length changes. */ along?: number }
 /** Mist over the wings of one aircraft. */
 export interface Veil { pos: Vec3; att: Quat; wing: Wing; much: number }
-export interface Shown { lines: Wisp[][]; veils: Veil[]; /** Condensation trails high up. */ high?: Wisp[][]; /** Smoke behind cannon rounds. */ gun?: Wisp[][] }
+/** The cloud around one aircraft that goes through the speed of sound. */
+export interface Cone extends Veil { kind: string }
+export interface Shown { lines: Wisp[][]; veils: Veil[]; /** Clouds at the speed of sound, if there are any. */ cones?: Cone[]; /** Condensation trails high up. */ high?: Wisp[][]; /** Smoke behind cannon rounds. */ gun?: Wisp[][] }
 
 /** How readily the air shows it, from 0 to 1: well low down, most of all over the sea, hardly in the dry air high up, and again beside clouds. */
 export function dampness(y: number, sea: boolean, [low, high]: readonly [number, number]) {
@@ -31,7 +35,7 @@ export function dampness(y: number, sea: boolean, [low, high]: readonly [number,
   return Math.max(air, 0.95 * clamp(1 - off / 500, 0, 1));
 }
 
-interface Track { pos: Vec3; att: Quat; vel: Vec3 | null; load: number; damp: number; tips: number; veil: number; left: Wisp[]; right: Wisp[]; seen: number }
+interface Track { pos: Vec3; att: Quat; vel: Vec3 | null; load: number; damp: number; tips: number; veil: number; barrier: Barrier; cone: number; /** It got faster than sound in this very step. */ passed: boolean; /** Its shock front has gone over the listener, or null while it has none. */ over: boolean | null; boomed: number; left: Wisp[]; right: Wisp[]; seen: number }
 const minus = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 const place = (f: Flyer, [x, y, z]: readonly [number, number, number], side: number) => { const p = rotate(f.att, v3(x * side, y, z)); return v3(f.pos.x + p.x, f.pos.y + p.y, f.pos.z + p.z); };
 const share = (v: number, [from, to]: readonly [number, number]) => clamp((v - from) / (to - from), 0, 1);
@@ -51,7 +55,7 @@ export class Vapour {
       if (!wing || f.dead) continue;
       let t = this.tracks.get(f.key);
       // A jump is not a turn: it begins anew.
-      if (!t || t.seen !== this.now - 1 || len(minus(f.pos, t.pos)) > 1500 * dt) this.tracks.set(f.key, t = { pos: { ...f.pos }, att: f.att, vel: null, load: 1, damp: 0, tips: 0, veil: 0, left: [], right: [], seen: this.now });
+      if (!t || t.seen !== this.now - 1 || len(minus(f.pos, t.pos)) > 1500 * dt) this.tracks.set(f.key, t = { pos: { ...f.pos }, att: f.att, vel: null, load: 1, damp: 0, tips: 0, veil: 0, barrier: new Barrier(), cone: 0, passed: false, over: null, boomed: -Infinity, left: [], right: [], seen: this.now });
       else {
         const vel = scale(minus(f.pos, t.pos), 1 / dt);
         if (t.vel) {
@@ -63,6 +67,8 @@ export class Vapour {
           t.tips = share(Math.abs(t.load), VAPOUR.tips) * t.damp;
           t.veil = share(t.load, VAPOUR.wings) * t.damp;
         }
+        t.passed = t.barrier.step(len(vel) / soundSpeed(f.pos.y), dt);
+        t.cone = t.barrier.much && t.barrier.much * lerp(BARRIER.dry, 1, damp(f.pos));
         t.vel = vel; t.pos = { ...f.pos }; t.att = f.att; t.seen = this.now;
       }
       for (const [line, side] of [[t.left, -1], [t.right, 1]] as const) line.push({ ...place(f, wing.tip, side), age: 0, much: t.tips });
@@ -73,12 +79,33 @@ export class Vapour {
     }
   }
 
+  /**
+   * The booms of other jets that reach this place, once after every step. A jet faster than sound drags a cone of pressure behind it. Whoever it sweeps over hears it then.
+   * Someone already behind a jet that only now gets so fast hears it later, when the sound has come all the way.
+   */
+  shocks(ear: Vec3, own = 'you'): Shock[] {
+    const out: Shock[] = [], time = this.now * this.dt;
+    for (const [key, t] of this.tracks) {
+      if (key === own || t.seen !== this.now || !t.vel) continue;
+      const speed = len(t.vel), sound = soundSpeed(t.pos.y), mach = speed / sound;
+      if (mach < 1) { t.over = null; continue; }
+      const to = minus(ear, t.pos), metres = len(to), behind = -dot(to, t.vel) / speed, aside = Math.sqrt(Math.max(0, metres * metres - behind * behind)), over = behind > aside * Math.sqrt(mach * mach - 1);
+      const reaches = over && (t.over === false || t.over === null && t.passed);
+      t.over = over;
+      if (!reaches || metres > SHOCK.far || time - t.boomed < SHOCK.again) continue;
+      t.boomed = time;
+      out.push({ metres, wait: t.passed ? metres / sound : 0 });
+    }
+    return out;
+  }
+
   /** What to draw with everyone where the picture has them, `part` of a step (0 to 1) after the last one remembered. `eye`: about where you look from, null for far away. */
   show(all: readonly Flyer[], part: number, eye?: Vec3 | null): Shown {
     const out: Shown = { lines: [], veils: [] };
     for (const [key, t] of this.tracks) {
       const f = t.seen === this.now ? all.find(f => f.key === key && !f.dead) : undefined, wing = f && WINGS[f.kind];
       if (f && wing && t.veil > 0.02) out.veils.push({ pos: f.pos, att: f.att, wing, much: t.veil });
+      if (f && wing && t.cone > 0.02) (out.cones ??= []).push({ pos: f.pos, att: f.att, wing, much: t.cone, kind: f.kind });
       for (const [line, side] of [[t.left, -1], [t.right, 1]] as const) {
         if (line.length < 3 || !line.some(p => p.much > 0.02)) continue;
         const last = line.at(-1)!, root = f && wing ? place(f, wing.tip, side) : last, was = minus(last, line.at(-2)!), on = minus(root, last);

@@ -1,4 +1,5 @@
 import { type Flight, SPOOL, axes, running } from '../sim/flight';
+import { Barrier, soundSpeed } from '../sim/barrier';
 import { type Vec3, clamp, len, smooth } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
@@ -13,7 +14,7 @@ type Loop = typeof LOOPS[number];
 /** Where the ear is: in the cockpit, or outside this many metres from the jet. */
 export interface Ear { inside: boolean; metres: number; /** The brakes are on. */ brake?: boolean; /** The listener stands still while the jet flies past: both places, and the time in seconds. */ post?: { time: number; jet: Vec3; vel: Vec3; ear: Vec3 } }
 /** Heavy enough to push everything else aside for a moment: how much of it is left, and for how long. */
-const PUSHED: Partial<Record<Name, [left: number, seconds: number]>> = { blast0: [0.2, 0.9], blast1: [0.2, 0.9], crash: [0.1, 1.6], hit0: [0.6, 0.12], hit1: [0.6, 0.12], hit2: [0.6, 0.12], hit3: [0.6, 0.12] };
+const PUSHED: Partial<Record<Name, [left: number, seconds: number]>> = { blast0: [0.2, 0.9], blast1: [0.2, 0.9], crash: [0.1, 1.6], sonic0: [0.35, 0.7], sonic1: [0.35, 0.7], hit0: [0.6, 0.12], hit1: [0.6, 0.12], hit2: [0.6, 0.12], hit3: [0.6, 0.12] };
 /** Engine and wind stay this far down, to leave room for guns, hits and warnings. */
 const BED = 0.6;
 /**
@@ -31,6 +32,7 @@ const HIT_GAP = 0.045;
 const SEVERAL = {
   launch: ['launch0', 'launch1'], rocket: ['rocket0', 'rocket1', 'rocket2', 'rocket3'], hit: ['hit0', 'hit1', 'hit2', 'hit3'], blast: ['blast0', 'blast1'],
   near: ['near0', 'near1', 'near2'], boom: ['boom0', 'boom1', 'boom2'], squeak: ['squeak0', 'squeak1', 'squeak2', 'squeak3'],
+  sonic: ['sonic0', 'sonic1'],
 } as const satisfies Record<string, readonly Name[]>;
 interface Play { gain?: number; rate?: number; pan?: number; /** Seconds from now. */ wait?: number; /** Nothing above this frequency gets through. */ dull?: number; /** It happens outside, so the canopy muffles it. */ outside?: boolean; /** The way it takes to the pilot: from the world outside, or through the airframe. */ via?: 'world' | 'frame'; /** Somewhere of its own instead. */ into?: AudioNode }
 
@@ -211,6 +213,26 @@ export class Sound {
     if (close > 0.08) this.play(this.another('near'), { gain: 0.9 * big * close * left, rate, wait, via: 'world' });
     this.play(this.another('boom'), { gain: 0.75 * big * (1 - close * 0.6) / (1 + metres / 1400) * left, rate, wait, via: 'world', dull: Math.max(220, 2600 / (1 + metres / 900)) });
   }
+  private boomedAt = -Infinity;
+  /**
+   * The jet gets faster than sound. A real pilot hears nothing of it, for the boom stays behind; here it is a deep thud in the cockpit, so that the moment is not lost.
+   * From outside it is the full double bang. In the fly-by view every new place hears its own, so those that follow soon are softer.
+   */
+  sonic(weight = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, again = t - this.boomedAt < 8;
+    this.boomedAt = t;
+    this.play(this.another('sonic'), { gain: (this.inside ? 1.1 : 0.95) * weight * (again ? 0.45 : 1), via: 'world' });
+  }
+  private shockAt = -Infinity;
+  /** Another jet's boom gets here, `wait` seconds from now. From further off it is softer and duller. Several at once would only be noise. */
+  shock(metres: number, wait = 0) {
+    if (!this.ctx) return;
+    const at = this.ctx.currentTime + wait, gain = 0.9 * (this.inside ? 0.8 : 1) / (1 + metres / 1100);
+    if (gain < 0.05 || Math.abs(at - this.shockAt) < 1.2) return;
+    this.shockAt = at;
+    this.play(this.another('sonic'), { gain, wait, via: 'world', dull: Math.max(260, 3400 / (1 + metres / 900)) });
+  }
   private hitAt = -1;
   /** You are hit: by a cannon round, or by a missile's warhead. */
   hit(by: 'round' | 'missile') {
@@ -310,13 +332,15 @@ export class Sound {
   /** The main wheels are down after a flight, and the nose wheel is not yet. */
   private settling = false;
   private squeakAt = 0;
-  /** What happens once: wheels touch, the engine goes out, the jet breaks. */
-  private moments(s: Flight, speed: number) {
+  private barrier = new Barrier();
+  /** What happens once: wheels touch, the engine goes out, the jet breaks, or it gets faster than sound. */
+  private moments(s: Flight, speed: number, /** Someone on the way hears it when it gets there. */ post: boolean) {
     const now = { flight: s, ground: s.onGround, crashed: !!s.crashed, speed, nose: s.onGround && axes(s.att).fwd.y < 0.012, running: running(s) }, was = this.was, t = this.ctx!.currentTime;
     this.was = now;
     // Another flight has begun: nothing has happened in it yet.
-    if (!was || was.flight !== s) { this.landedAt = -Infinity; this.settling = false; return; }
+    if (!was || was.flight !== s) { this.landedAt = -Infinity; this.settling = false; this.barrier = new Barrier(); this.barrier.step(speed / soundSpeed(s.pos.y), 0); return; }
     if (now.crashed) { if (!was.crashed) this.play('crash', { via: 'frame', gain: 0.55 + 0.7 * smooth(20, 120, was.speed) }); return; }
+    if (this.barrier.step(speed / soundSpeed(s.pos.y), 0) && !post) this.sonic();
     if (now.ground && !was.ground && t - this.landedAt > 0.5) {
       this.landedAt = t; this.settling = true;
       const hard = clamp(s.touchdown / 4, 0, 1);
@@ -332,7 +356,7 @@ export class Sound {
     this.tick(s, paused || missile ? null : radar);
     const t = this.ctx.currentTime, n = this.nodes, set = (p: AudioParam, v: number, settle = 0.06) => p.setTargetAtTime(v, t, settle), speed = len(s.vel), { inside } = ear;
     this.inside = inside; this.sit(inside);
-    if (!paused || s.crashed) this.moments(s, speed);
+    if (!paused || s.crashed) this.moments(s, speed, !!ear.post);
     // The noise of a crash rings out while the game already asks what to do next.
     set(n.master.gain, this.muted || paused && !s.crashed ? 0 : 0.5 * this.hearing);
     set(n.bed.gain, s.crashed ? 0 : BED);
@@ -341,7 +365,8 @@ export class Sound {
     // Something that comes towards you sounds higher, and lower once it has passed. A camera that jumps says nothing about speed.
     const gone = clamp(t - this.heardFrom, 0.001, 0.2), going = (ear.metres - this.far) / gone;
     this.far = ear.metres; this.heardFrom = t;
-    const by = ear.post ? this.passing.hear(ear.post.time, ear.post.jet, ear.post.vel, ear.post.ear) : null;
+    const by = ear.post ? this.passing.hear(ear.post.time, ear.post.jet, ear.post.vel, ear.post.ear, soundSpeed(ear.post.jet.y)) : null;
+    if (by?.boom && !paused) this.sonic(by.boom);
     if (by) ear = { ...ear, metres: by.metres }; else this.passing.clear();
     if (inside) this.shift = 1; else if (by) this.shift = by.pitch; else if (Math.abs(going) < 900) this.shift += (clamp(340 / (340 + Math.max(-200, going)), 0.6, 1.8) - this.shift) * Math.min(1, gone * 9);
     this.follow(s, paused ? 0 : gone);
