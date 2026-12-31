@@ -1521,6 +1521,7 @@ function frame(now: number) {
       if (watching()) { sortie!.watch(flight, STEP); if (mission instanceof UnderFire) { gunSmoke.step(ourRounds(mission), STEP, theirRounds(mission)); flareSmoke.step(mission.flares, STEP); if (mission.news) mission.news = ''; } afterStep(); pending -= STEP; continue; }
       if (exit) { alone(); pending -= STEP; continue; }
       vapour.step([self(before), ...before.planes], STEP, p => world.damp(p));
+      for (const b of vapour.shocks(view === 'flyby' ? world.place : before.pos)) sound.shock(b.metres, b.wait);
       contrails.step([self(before), ...before.planes], STEP);
       const { throttle: hand, off } = input.controls, awake = !strain.out;
       input.update(STEP);

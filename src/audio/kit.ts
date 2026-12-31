@@ -390,6 +390,22 @@ const boom = (n: number) => {
   for (let k = 0, when = 0; k < 9; k++) { mix(b, filter(one.slice(), 'low', 620 / (1 + k * 0.32), 0.6), 0.74 ** k * (0.8 + roll() * 0.25), when); when += 0.03 + (roll() + 1) * 0.085 + k * 0.012; }
   return finish(country(grip(b, 0.5, 0.5), seed + 80, 0.95, 8).map(x => x.slice(0, samples(s))), 0.96, 1.6);
 };
+/**
+ * A sonic boom. Pressure leaps up at the nose, sinks steadily below normal and leaps back at the tail, so there are two bangs a tenth of a second apart.
+ * That slow wave is too deep to be heard; what is heard are its two sharp edges, and then the sky and the land that throw them back.
+ */
+const sonic = (n: number) => {
+  const s = 4.2, seed = 3500 + n * 100, gap = 0.105 + n * 0.022, b = silence(1.5);
+  for (const [when, hard] of [[0, 1], [gap, 0.88]]) {
+    mix(b, push(0.6, 0.0085 + n * 0.001), 1.5 * hard, when);
+    mix(b, push(0.8, 0.022), 0.75 * hard, when + 0.002);
+    mix(b, even(shape(roaring(0.6, seed + when * 1000, t => 130 + 1900 * Math.exp(-t / 0.02)), strike(0.0012, 0.045))), 1.5 * hard, when);
+  }
+  // Behind it the air rolls on for a moment, deep and uneven.
+  const breath = gusts(1.5, 9, 0.5, seed + 7);
+  mix(b, even(shape(roaring(1.5, seed + 8, t => 80 + 240 * Math.exp(-t / 0.25)), t => breath(t) * Math.min(1, t / 0.05) * Math.exp(-t / 0.3))), 0.8, 0.03);
+  return finish(country(grip(b, 0.5, 0.15), seed + 20, 0.55, 5).map(x => x.slice(0, samples(s))), 0.97, 1.4);
+};
 /** The jet is finished: one huge blow, fire that bursts out behind it, and the heavy parts that go on ploughing through the ground until they lie still. No ringing metal and no flutter: many small notes that come and go sound like a badly squeezed recording. */
 const crash = () => {
   const s = 6, b = eruption(s, 3100, { size: 1.5, bright: 2600, rough: 0.7 }), roll = dice(3161);
@@ -523,6 +539,7 @@ export const KIT = {
   hit0: { make: () => hit(0), loop: false }, hit1: { make: () => hit(1), loop: false }, hit2: { make: () => hit(2), loop: false }, hit3: { make: () => hit(3), loop: false },
   blast0: { make: () => blast(0), loop: false }, blast1: { make: () => blast(1), loop: false }, near0: { make: () => near(0), loop: false }, near1: { make: () => near(1), loop: false }, near2: { make: () => near(2), loop: false },
   boom0: { make: () => boom(0), loop: false }, boom1: { make: () => boom(1), loop: false }, boom2: { make: () => boom(2), loop: false }, crash: { make: crash, loop: false },
+  sonic0: { make: () => sonic(0), loop: false }, sonic1: { make: () => sonic(1), loop: false },
   flameout: { make: flameout, loop: false }, screech: { make: screech, loop: false }, thump: { make: thump, loop: false },
   squeak0: { make: () => squeak(0), loop: false }, squeak1: { make: () => squeak(1), loop: false }, squeak2: { make: () => squeak(2), loop: false }, squeak3: { make: () => squeak(3), loop: false },
   own0: { make: () => own(0), loop: false }, own1: { make: () => own(1), loop: false }, ...radios,

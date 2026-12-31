@@ -6,6 +6,7 @@ import { Flares } from './flares';
 import { type Smoke, Streaks } from './streaks';
 import type { Shown, Wisp } from '../sim/vapour';
 import { BANDS, Wisps, veil } from './wisps';
+import { Cones } from './cone';
 import { PLUME } from '../sim/armed';
 import { hash2 } from '../sim/terrain';
 import type { Scar } from '../sim/scars';
@@ -238,6 +239,7 @@ export class EffectsMesh {
   private streaks = new Streaks(this.fire.uniforms);
   private wisps = new Wisps(this.fire.uniforms);
   private flares = new Flares(this.fire.uniforms);
+  private cones = new Cones(this.fire.uniforms);
   /** Trails high up have their own store, so they never crowd out the others. */
   private high = new Wisps(this.fire.uniforms);
   /** So does the smoke of the cannon: a long burst draws many lines. */
@@ -247,7 +249,7 @@ export class EffectsMesh {
   /** What each round struck, looked up once. */
   private struck = new WeakMap<object, Surface>();
   constructor(private surface: (x: number, z: number) => Surface = () => 'earth') {
-    this.group.add(this.tracers, this.incoming, this.sparks, this.streaks.mesh, this.high.mesh, this.gun.mesh, this.wisps.mesh, this.fire.mesh, this.flares.group);
+    this.group.add(this.tracers, this.incoming, this.sparks, this.streaks.mesh, this.high.mesh, this.gun.mesh, this.wisps.mesh, this.cones.mesh, this.fire.mesh, this.flares.group);
   }
 
   update(fx: Effects | null, eye: THREE.Vector3, shipVel: { x: number; y: number; z: number }, time: number, vapour?: Shown, /** Smoke of what is drawn elsewhere. */ more?: (put: Put) => void) {
@@ -262,6 +264,7 @@ export class EffectsMesh {
     for (const l of vapour?.high ?? []) this.high.line(l, BANDS.high, eye, least);
     for (const l of vapour?.gun ?? []) this.gun.line(l, BANDS.gun, eye, least);
     for (const v of vapour?.veils ?? []) if (Math.hypot(v.pos.x - eye.x, v.pos.y - eye.y, v.pos.z - eye.z) < 3000) veil(v, eye, time, put);
+    this.cones.update(vapour?.cones ?? [], eye, time);
     if (fx) {
       for (const [list, out] of [[fx.tracers, seg], [fx.incoming, enemy]] as const) for (const t of list) {
         const x = t.pos.x - eye.x, y = t.pos.y - eye.y, z = t.pos.z - eye.z, k = Math.min(0.022, t.age);

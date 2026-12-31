@@ -19,6 +19,7 @@ press('rockets', () => { for (let i = 0; i < 8; i++) sound.away('rocket', i / 11
 press('round', () => sound.hit('round')); press('missile', () => sound.hit('missile'));
 press('rounds', () => { for (let i = 0; i < 7; i++) setTimeout(() => sound.hit('round'), i * 75); });
 for (const m of [200, 1500, 5000]) press(`b${m}`, () => sound.explosion(m));
+press('sonic', () => sound.sonic());
 press('pass', () => { passing = -900; });
 press('crash', () => { flight.crashed = 'You flew into terrain'; setTimeout(() => { flight = createFlight('air'); }, 5500); });
 /** Lift off first, if the wheels still roll from the last time. */
