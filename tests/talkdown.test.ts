@@ -62,6 +62,19 @@ describe('the tower leads you in', () => {
     const p = put(0, 25000, 2000, 180, 200); p.s.pos.z = TALK.leave + 100; p.fly(1);
     expect(p.tower.guide).toBeNull(); expect(p.tower.cleared).toBeNull(); expect(p.tower.line(p.s)).toBe(''); expect(p.said().at(-1)).toMatch(/Call again/);
   });
+  it('stops when you ask it to, and starts again when you call', () => {
+    const p = put(-9000, 20000, 3000, 0, 200); p.fly(8);
+    expect(p.tower.stop(p.s)).toBe(true);
+    expect(p.tower.guide).toBeNull(); expect(p.tower.line(p.s)).toBe(''); expect(p.tower.hint(p.s)).toBe(''); expect(p.tower.cleared).toBe('landing');
+    p.fly(40, false); expect(p.said().at(-1)).toBe('Understood. You are still cleared to land');
+    expect(p.tower.stop(p.s)).toBe(false);
+    p.tower.ask(p.s); p.fly(3, false); expect(p.tower.guide).not.toBeNull();
+  });
+  it('takes back a question that has no answer yet', () => {
+    const s = createFlight('air'), t = new Tower(new Radio()); s.pos = v3(0, 700, 12000); t.ask(s);
+    expect(t.stop(s)).toBe(true); for (let i = 0; i < 300; i++) t.step(s, STEP);
+    expect(t.cleared).toBeNull(); expect(t.guide).toBeNull();
+  });
   it('stays quiet in training, where the lesson leads', () => {
     const s = createFlight('air'), t = new Tower(new Radio(), false); s.pos = v3(0, 700, 12000); t.ask(s); for (let i = 0; i < 200; i++) t.step(s, STEP);
     expect(t.cleared).toBe('landing'); expect(t.guide).toBeNull();
