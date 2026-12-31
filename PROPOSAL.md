@@ -1153,6 +1153,12 @@ smooth by default: 1080 to 1440 lines depending on the screen, with softened edg
 sky and haze. The K key switches to the original retro picture (480x270 pixels, dithered sky,
 stepped haze), and the game remembers the choice.
 
+**Ground.** Light and colour of the land come from maps of the whole region (`src/render/ground.ts`), not from its triangles, so mountains have no facets and nothing
+changes where the triangles get larger. A repeating pattern adds gullies, cracks, stones and grass, rows on the fields and a clear edge to the snow, and fades out with
+distance. The land keeps every measured height up to 32 km away, before that only up to 13 km. It is paint: heights, and with them crashes, hits and radar, are as
+before. In flight the picture jumps less where detail changes. The retro picture keeps its plain triangles. Making the maps takes about 0.1 s when a region loads. On an M4 Max
+the ground costs 0.3 to 0.8 ms more for each picture, on an iPad Pro M2 nothing that could be measured.
+
 **Sea.** One flat sheet: the waves are painted by a shader (`src/render/sea.ts`), not built from geometry. Each pixel works
 out which triangle of a low-poly swell it lies on and how that triangle leans, then mirrors the sky and the sun or moon.
 Triangles grow with distance and fade into plain colour, so the far sea does not shimmer. Swell, gusts and white caps

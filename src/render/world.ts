@@ -51,6 +51,7 @@ import { type MapData, ROAD_LIFT, RealMap } from './realMap';
 import { Sea } from './sea';
 import { type WaterData, Waters } from './waters';
 import { Cover } from './cover';
+import { GROUND } from './ground';
 import { Mirrors } from './mirrors';
 import { CloseUp, HEAT } from './closeUp';
 import type { Room } from '../cockpit/room';
@@ -178,6 +179,7 @@ export class World {
     useTown(this.terrain.map);
     // Very old graphics hardware cannot hold the land cover map; the ground is then coloured by rule, as before.
     this.terrain.cover = cover && this.renderer.capabilities.maxTextureSize >= 8000 ? new Cover(cover, this.terrain.map) : null;
+    if (this.terrain.cover) this.terrain.lay();
     this.scene.remove(this.airfield);
     for (const c of this.airfield.children) if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); }
     this.airfield = solid(buildAirfield());
@@ -405,7 +407,9 @@ export class World {
     this.room?.draw(this.renderer, this.hemisphere, new THREE.Vector3(0, 1, 0).applyQuaternion(this.jet.group.quaternion.clone().invert()), { q: head, zoom, middle: () => 540 }, this.glass.textures, this.zoom.texture);
     this.hemisphere.intensity = was;
   }
-  preload(at: Vec3) { this.terrain.update(at, Infinity); }
+  /** Soft light, a finer surface and the full shape of the land up to 32 km. Not in the retro picture, and not where the land cover is missing. */
+  private soften() { const on = !!this.terrain.cover && !this.pixelated; this.terrain.wide = on; GROUND.groundOn.value = on ? 1 : 0; }
+  preload(at: Vec3) { this.soften(); this.terrain.update(at, Infinity); }
 
   render(pos: Vec3, att: Quat, view: View, time: number, dt: number, state: { /** 0 in to 1 out */ wheels: number; burning: boolean; /** 0 idle to 1, or null when the engine is off. */ power: number | null; heading: number; surfaces: Surfaces }, scene: Scene) {
     const q = new THREE.Quaternion(att.x, att.y, att.z, att.w);
@@ -492,6 +496,7 @@ export class World {
     else this.camera.clearViewOffset();
 
     this.eye.copy(eye);
+    this.soften();
     this.terrain.update(eye, 2, scene.spot);
     const look = this.paint(eye.y), lines = Number(this.size), far = this.foggy ? THICK.far : look.far;
     LIGHT.sunEye.value.copy(eye);
