@@ -19,7 +19,8 @@ body { display: grid; place-items: center; color: #e9e4d4; font: 16px/1.45 Menlo
 #menu-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 3px solid #28483e; } #menu-tabs button { padding: 9px 20px; } #menu-tabs button[aria-pressed=true] { outline: 0; background: #28483e; color: #ffb84d; } #menu-tabs button[aria-pressed=false] { background: none; color: #a9b8ae; } #menu-tabs button:hover { color: #e9e4d4; } #menu-tabs button:focus-visible { outline: 3px solid #ffb84d; }
 #menu #menu-page { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px 20px; background: #0b1a18; } #menu-page:focus-visible { outline: 2px solid #3f7f69; }
 #controls h4 { margin: 18px 0 6px; font-size: 15px; color: #ffb84d; } #controls h4:first-child { margin-top: 0; } #controls dl { grid-template-columns: 9.5em minmax(0, 1fr); gap: 7px 18px; } #controls p { margin-bottom: 8px; font-size: 14px; }
-#menu-settings .buttons { margin: 0 0 6px; } #menu-settings h4 { margin: 18px 0 8px; font-size: 15px; color: #ffb84d; } #menu-settings h4:first-child { margin-top: 0; }
+#menu-settings .buttons { margin: 0 0 6px; } #menu-settings h3 { margin: 20px 0 8px; font-size: 15px; color: #ffb84d; } #menu-settings div:first-child > h3:first-child { margin-top: 0; } #menu-windows + #menu-choices h3:first-child { margin-top: 20px; } #menu-windows[hidden] + #menu-choices h3:first-child { margin-top: 0; }
+#menu-settings .choice { margin: 12px 0; } #menu-settings .choice.under { border-color: #28483e; } #menu-settings .choice button { padding: 7px 12px; font-size: 14px; } #menu-settings .choice button[aria-pressed=true] { background: #ffb84d; color: #10201c; } #menu-settings .choice button[aria-pressed=true]:not(:focus-visible) { outline: 0; } #menu-settings .choice button:focus-visible { outline: 3px solid #e9e4d4; } #menu-settings .camera label { color: #a9b8ae; } #menu-settings .camera select { color: #e9e4d4; background: #0b1614; border-color: #3f7f69; }
 [hidden] { display: none !important; }
 h1 { font-size: 30px; line-height: 1.1; color: #ffb84d; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
@@ -337,7 +338,7 @@ body.touch summary { padding: 8px 0; }
 #board-paper { width: 52%; } #board-paper .buttons { gap: 8px; } #board-sheet .buttons { margin: 10px 0 0; } #board-sheet p { margin-top: 3px; } #backup-note:empty, #backup-status:empty { display: none; }
 .choice.under { margin-left: 14px; padding-left: 10px; border-left: 3px solid #a2926a; } .choice[hidden] { display: none; }
 .choice { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 2px 12px; align-items: center; margin: 9px 0; } .choice .sub { grid-column: 2; font-size: 12px; } .choice .options { display: flex; flex-wrap: wrap; gap: 5px; } .paper .choice button { padding: 6px 11px; }
-body.touch #board .choice button { min-height: 44px; }
+body.touch .choice button { min-height: 44px; }
 .camera { grid-column: 2; font-size: 13px; } .camera label { display: flex; gap: 8px; align-items: center; margin-top: 5px; color: #6b4a1c; } .camera select { flex: 1; min-width: 0; padding: 5px; color: #1d2a26; background: #f8f4e6; border-color: #a2926a; } .camera select:focus-visible { outline-color: #b3431f; }
 /* Mirrored, as people know themselves. */
 .camera video { display: block; width: 160px; aspect-ratio: 4 / 3; margin-top: 7px; object-fit: cover; background: #1d2a26; transform: scaleX(-1); }

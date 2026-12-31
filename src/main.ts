@@ -46,7 +46,7 @@ import { planCard } from './screens/planCard';
 import { rewriteManual, setUpManual, showManual } from './screens/manual';
 import { Keeper, handOver } from './screens/backup';
 import { CameraChoice } from './screens/camera';
-import { DETAILS, keep, kept, linesOf, openPreferences, setUpPreferences, showPreferences } from './screens/preferences';
+import { DETAILS, keep, kept, linesOf, openPreferences, placePreferences, setUpPreferences, showPreferences } from './screens/preferences';
 import { best, readBackup } from './sim/pilots';
 import { OrderMenu } from './screens/orderMenu';
 import type { Win } from './cockpit/windows';
@@ -528,7 +528,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   landedShown = secondUp = closeMap = false;
   view = 'front'; eyes.stop();
   if (fog) say('ILS: fly the small diamond to where the two bars cross. Gear and flaps down (G) by 8 km, land at 130 to 170 knots', 12); else say(sortie ? 'Press Enter for the plan' : '', 7);
-  eyesDue = prefs.eyes === 'start' && !!mission && !(mission instanceof Lesson);
+  lookSoon();
   sound.start(); speaker.wake();
   setMode('flying');
   if (prefs.head === 'on' && face.state === 'off' && cockpit.seated) void trackHead(true);
@@ -537,6 +537,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
 const underSky = (sun: ReturnType<World['sunlight']>, at: Vec3) => flight.door === undefined ? sun : { ...sun, power: sun.power * (Math.abs(inShelter(at, berthOf(flight)).right) < SHELTER.wide ? clamp((inShelter(at).ahead - SHELTER.front + 8) / 6, 0, 1) : 1) };
 /** The eyes go to the target by themselves as soon as the wheels are in, because the player wants it so. */
 let eyesDue = false;
+function lookSoon() { eyesDue = prefs.eyes === 'start' && !!mission && !(mission instanceof Lesson); }
 
 /** Seconds until both jets are loaded, when two fly. */
 let crewsReady = 0;
@@ -569,6 +570,12 @@ function restart() {
 const train = (course: CourseId, part: Part = COURSES[course].parts[0]) => begin(part === 'takeoff' ? 'runway' : 'air', false, null, { course, part });
 const practise = (drill: DrillId) => begin('air', false, null, null, drill);
 
+/** Write the mission report for the pause screen, if this flight has a mission. */
+function writeReport() {
+  const plan = sortie ? planOf(sortie, flight) : null;
+  if (plan) planCard($('plan-card'), plan, sortie!.radio.log, sortie!.radio.time);
+  return plan;
+}
 function setMode(next: typeof mode, reason = '') {
   // Two players: a pause holds both flights, and going on needs both of you.
   if (pair?.flying && !fromFriend && sortie?.link && (next === 'flying' ? mode === 'paused' : next === 'paused' && mode === 'flying') && !pair.pause(next === 'paused')) { $('reason').textContent = pair.friendAway ? 'Your friend is not looking at the game just now' : 'Going on as soon as your friend is there'; return; }
@@ -585,16 +592,16 @@ function setMode(next: typeof mode, reason = '') {
   for (const id of ['intro', 'lobby', 'manual', 'lookout', 'school', 'europe', 'campaign', 'pilots', 'board', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
   $('abandon').textContent = task?.step ? 'Back to the campaign' : 'Back to the map';
-  $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
+  $('resume').hidden = $('menu-windows').hidden = next !== 'paused';
   // One button stands out: what you most likely want now.
   $('restart').classList.toggle('quiet', next === 'paused');
   $('restart').hidden = pair?.leads === false;
   $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range);
   if (reason) $('reason').textContent = reason;
   if (next === 'paused' || next === 'over') {
-    const plan = next === 'paused' && sortie ? planOf(sortie, flight) : null;
-    if (plan) planCard($('plan-card'), plan, sortie!.radio.log, sortie!.radio.time);
+    const plan = next === 'paused' ? writeReport() : null;
     showPause(plan?.title ?? (mission instanceof Lesson ? COURSES[mission.course].name : mission instanceof Range ? DRILLS[mission.drill].name : 'Operation Zoria'), !!plan, next === 'over');
+    placePreferences('menu-choices');
   }
   leavePilots();
   leaveCampaign();
@@ -848,13 +855,9 @@ function setPixels(on: boolean) {
   $('stage').classList.toggle('pixels', on);
 }
 
-/** The switch for head tracking, and what to know about it. */
+/** What to know about head tracking now. */
 function showTracking(note?: string) {
-  $('head-tracking').textContent = `Head tracking: ${{ off: 'off', starting: 'starting...', on: 'on' }[face.state]}`;
-  $('head-tracking').setAttribute('aria-pressed', String(face.state !== 'off'));
-  $('head-fine').hidden = $('head-calibrate').hidden = face.state !== 'on' || !cockpit.seated;
-  $('head-fine').textContent = `Fine tracking: ${face.fine ? 'on' : 'off'}`; $('head-fine').setAttribute('aria-pressed', String(face.fine));
-  $('tracking-note').textContent = trackingNote = note ?? (face.state === 'off' ? ''
+  trackingNote = note ?? (face.state === 'off' ? ''
     : !cockpit.seated ? 'Head tracking works in the 3D cockpit only'
     : face.state === 'on' ? 'Look straight ahead when you go on flying: that becomes the middle. To set it again, pause and resume. The camera picture stays on this device'
     : 'Allow the camera when the browser asks. The camera picture stays on this device');
@@ -885,6 +888,8 @@ function setCamera(to: Camera | null) {
   prefs.camera = to; keep('camera', JSON.stringify(to));
   if (face.state !== 'off') { face.stop(); void trackHead(true); } else showPreferences();
 }
+/** Whether the preferences are on the screen. */
+const choosing = () => mode === 'board' || (mode === 'paused' || mode === 'over') && !$('menu-settings').hidden;
 const cameraChoice = new CameraChoice(face, () => prefs.camera, setCamera);
 function setVoice(on: boolean) { speaker.on = on; keep('voice', on ? 'on' : 'off'); speaker.stop(); if (on) hear('TWO', 'On your left wing'); showPreferences(); }
 function setSound(on: boolean) { sound.muted = speaker.muted = !on; if (!on) speaker.stop(); keep('sound', on ? 'on' : 'off'); playMusic(); showPreferences(); }
@@ -895,7 +900,6 @@ function setDetail(to: typeof prefs.detail) { prefs.detail = to; keep('detail', 
 /** Choose between the 3D cockpit and the painted one. */
 function setCockpit(deep: boolean) {
   cockpit.deep = deep;
-  $('cockpit-style').textContent = `Cockpit: ${deep ? '3D' : 'painted'}`;
   showTracking();
   keep('cockpit', deep ? '3d' : 'painted');
   showPreferences();
@@ -1195,10 +1199,6 @@ $('again').onclick = () => { if (paired()) toggleReady(); else begin('runway', f
 $('arm-go').onclick = board;
 $('boarding').onclick = () => seated();
 $('fresh').onclick = () => { if (task) toBriefing({ ...task, seed: newSeed() }); };
-$('cockpit-style').onclick = () => setCockpit(!cockpit.deep);
-$('head-tracking').onclick = () => void trackHead(face.state === 'off');
-$('head-fine').onclick = () => setFine(!face.fine);
-$('head-calibrate').onclick = calibrate;
 const arrange = setUpArrange(cockpit.displays);
 /** Where you looked before arranging the display, which needs the view ahead. */
 let lookedAt: View = 'front';
@@ -1488,11 +1488,11 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   keepUp((now - last) / 1000);
   countPictures(now, now - last);
-  // On the notice board the camera only shows whether it sees a face.
-  const away = face.update(now, calibration.open || mode === 'board' || mode === 'lookout' || mode === 'flying' && cockpit.seated && isCockpit(view));
+  // Among the preferences the camera only shows whether it sees a face.
+  const away = face.update(now, calibration.open || choosing() || mode === 'lookout' || mode === 'flying' && cockpit.seated && isCockpit(view));
   world.head3d.guide(mode === 'flying' ? away : null);
   calibration.update(dt);
-  if (mode === 'board') cameraChoice.watch(); else cameraChoice.close();
+  if (choosing()) cameraChoice.watch(); else cameraChoice.close();
   last = now;
   if (mode === 'flying') {
     if (pace > 1 && danger()) { pace = 1; if (!$('message').textContent) say('Back to normal speed', 2); }
@@ -1790,13 +1790,13 @@ world.finest = linesOf(prefs.detail, handheld);
 /** Keeps a copy of the pilots in a folder, if the player has chosen one. */
 const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });
 log.changed = () => { void keeper.save(); };
-speaker.changed = () => { if (mode === 'board') showPreferences(); };
+speaker.changed = () => { if (choosing()) showPreferences(); };
 setUpPreferences([
   { name: 'Picture', choices: [
     { id: 'cockpit', name: 'Cockpit', options: [['3d', '3D'], ['painted', '2D, painted']], now: () => cockpit.deep ? '3d' : 'painted', set: v => setCockpit(v === '3d'),
       note: () => cockpit.deep && pixels ? 'The retro picture always shows the painted cockpit.' : cockpit.deep ? 'You can look around, look down and lean forward.' : 'Less work for the device. Looking down and head tracking need the 3D cockpit.' },
     { id: 'detail', name: 'Sharpness', options: [['auto', 'Automatic'], ['sharp', 'Sharp'], ['medium', 'Medium'], ['light', 'Light']], now: () => prefs.detail, set: v => setDetail(v as typeof prefs.detail),
-      note: () => `${{ auto: handheld ? 'Comes down by itself when the picture is slow.' : 'As fine as your screen, up to 1440 lines.', sharp: 'Up to 1440 lines. For fast devices.', medium: 'At most 1080 lines.', light: '720 lines. Try this first when a tablet is slow or gets hot.' }[prefs.detail]}${pictures.rate ? ` Your last flight ran at ${pictures.rate.toFixed(0)} pictures a second.` : ''}` },
+      note: () => `${{ auto: handheld ? 'Comes down by itself when the picture is slow.' : 'As fine as your screen, up to 1440 lines.', sharp: 'Up to 1440 lines. For fast devices.', medium: 'At most 1080 lines.', light: '720 lines. Try this first when a tablet is slow or gets hot.' }[prefs.detail]}${pictures.rate ? ` ${mode === 'paused' ? 'This flight runs' : 'Your last flight ran'} at ${pictures.rate.toFixed(0)} pictures a second.` : ''}` },
     { id: 'shadows', name: 'Shadows', options: [['on', 'On'], ['off', 'Off']], now: () => world.shadowed ? 'on' : 'off', set: v => { world.shadowed = v === 'on'; keep('shadows', v); }, note: () => 'Shadows of trees, houses and aircraft on the ground. Off makes the picture faster.' },
     { id: 'pixels', name: 'Style', options: [['off', 'Smooth'], ['on', 'Retro']], now: () => pixels ? 'on' : 'off', set: v => setPixels(v === 'on'), note: () => pixels ? 'Large pixels and the painted cockpit, as around 1990. The fastest picture of all.' : 'The full picture.' },
   ] },
@@ -1804,12 +1804,12 @@ setUpPreferences([
     { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight. Press On to see its picture now.' : 'A camera turns the pilot\'s head with yours. Switch it on to choose the camera.', more: cameraChoice },
     { id: 'fine', name: 'Fine tracking', options: [['off', 'Off'], ['on', 'On']], now: () => face.fine ? 'on' : 'off', set: v => setFine(v === 'on'), under: () => prefs.head === 'on', note: () => face.fine ? 'You also lean to every side and tilt your head.' : 'Only turning your head counts. Leaning and tilting do nothing.' },
     { id: 'reach', name: 'Calibration', options: [['usual', 'Standard'], ['own', 'Calibrate']], now: () => reach ? 'own' : 'usual', set: v => { if (v === 'own') calibrate(); else setReach(null); }, under: () => prefs.head === 'on', note: () => reach ? 'Fitted to how far you turn your head. Press Calibrate to measure again.' : 'Suits most people. Calibrate when the view turns too much or too little for you.' },
-    { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
+    { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); if (mode === 'paused') lookSoon(); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
   ] },
   { name: 'Speed and height', choices: [
-    { id: 'units', name: 'Units', options: [['metric', 'Metric'], ['air', 'Knots and feet']], now: units, set: v => { setUnits(v as Units); keep('units', v); }, note: () => units() === 'metric' ? 'Speed in km/h, height in metres, climb rate in metres a second, on the displays and on the radio.' : 'Speed in knots, height in feet, climb rate in feet a minute, as most pilots fly today. Distances stay in kilometres.' },
+    { id: 'units', name: 'Units', options: [['metric', 'Metric'], ['air', 'Knots and feet']], now: units, set: v => { setUnits(v as Units); keep('units', v); if (mode === 'paused') writeReport(); }, note: () => units() === 'metric' ? 'Speed in km/h, height in metres, climb rate in metres a second, on the displays and on the radio.' : 'Speed in knots, height in feet, climb rate in feet a minute, as most pilots fly today. Distances stay in kilometres.' },
   ] },
   { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' },
     { id: 'voice', name: 'Radio voice', options: [['on', 'On'], ['off', 'Off']], now: () => speaker.on ? 'on' : 'off', set: v => setVoice(v === 'on'), under: () => !sound.muted, note: () => !speaker.here ? 'This device does not have the voice Daniel, so the calls stay text only.' : speaker.on ? 'Daniel, a voice of your device, reads every call aloud. The text stays on the screen.' : 'The calls are text only, with the click and hiss of the radio.' }] },

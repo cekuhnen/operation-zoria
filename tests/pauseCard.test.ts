@@ -20,4 +20,10 @@ describe('the pause screen', () => {
     expect(groups('by-key')).toEqual(['Flying', 'Weapons and defence', 'Targets and radar', 'Looking around', 'Displays', 'The game']);
     expect(groups('by-touch')).toEqual(groups('by-key'));
   });
+  it('shows the preferences of the notice board, from one list, so that both always agree', () => {
+    const settings = menu.slice(menu.indexOf('id="menu-settings"')).split('</section>')[0];
+    expect(settings).toContain('id="menu-choices"'); expect(settings).toContain('id="to-arrange"');
+    expect(page.match(/id="board-choices"/g)).toHaveLength(1);
+    expect(settings.match(/<button/g)).toHaveLength(1);
+  });
 });
