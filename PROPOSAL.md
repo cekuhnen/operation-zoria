@@ -74,8 +74,8 @@ proportions in our low-poly style; sensors and weapons are simplified.
    the lockers (pilot log), a door to operations (missions and campaigns), a television (the intro), a notice board (the
    controls) and the squadron's own simulator, built from the nose of a retired jet. It is an open
    cockpit section (`src/render/trainer.ts`): ejection seat, a refitted panel like the one you fly with, a head-up display, and the wiring in
-   the open where the jet was cut. Its screen holds the menu for the lessons and the
-   practice range, in the style of an old arcade machine; new players are called to it. Nobody is in the room. After a
+   the open where the jet was cut. Its screen holds the menu for the lessons, the
+   practice range and free flight, in the style of an old arcade machine; new players are called to it. Nobody is in the room. After a
    flight you still return to the map or the debrief, not to this room.
    The ready room, the lockers and the briefing room belong to one **alert building**: painted blockwork in two colours, washable floor, concrete
    ceiling with its pipes and cables, steel doors and windows. Every object has a job there: scramble phone, alert lamps, clocks in local and Zulu
@@ -933,7 +933,7 @@ weather has loose clouds above all peaks and thin ice clouds high up; low cloud 
 with soft bulges. If a computer cannot keep up, the game drops only the fine shadows close by, and
 brings them back once it can.
 
-Evening, clear day, night and low cloud, chosen in the briefing or for free flights. Each mission
+Evening, clear day, night and low cloud, chosen in the briefing, or for free flights in the simulator. Each mission
 has a usual one, and a campaign goes through all four. At night windows and street lamps light up
 on the real buildings; in Ukraine most stay dark, as in wartime. Under low cloud you break out
 about 420 m above the airfield, so the ILS matters. Skies change only what you see: radars,

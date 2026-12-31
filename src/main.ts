@@ -598,7 +598,7 @@ function setMode(next: typeof mode, reason = '') {
   // One button stands out: what you most likely want now.
   $('restart').classList.toggle('quiet', next === 'paused');
   $('restart').hidden = pair?.leads === false;
-  $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range);
+  $('more-training').hidden = !!task;
   if (reason) $('reason').textContent = reason;
   if (next === 'paused' || next === 'over') {
     const plan = next === 'paused' ? writeReport() : null;
@@ -1111,10 +1111,6 @@ setUpCareer({
     if (region.id !== where || !ready) { if (!await loadRegion(where)) return; }
     toBriefing({ kind, place: where, seed: newSeed(), level: currentLevel() });
   },
-  free: async (where, how) => {
-    if (region.id !== where || !ready) { if (!await loadRegion(where)) return; }
-    begin(how === 'runway' ? 'runway' : 'air', how === 'fog');
-  },
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
 $('school-back').onclick = $('board-back').onclick = $('manual-back').onclick = $('lookout-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
@@ -1138,18 +1134,18 @@ $('lobby').addEventListener('pointermove', e => { if (e.movementX || e.movementY
 for (const id of ['lobby', 'school']) $(id).addEventListener('keydown', e => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return;
   const all = [...$(id).querySelectorAll('button')], order = id === 'lobby' ? all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left) : all, at = order.indexOf(document.activeElement as HTMLButtonElement), side = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-  const other = id === 'school' && side ? $(step > 0 ? 'range-drills' : 'school-topics').querySelector('button') : order[(at + step + order.length) % order.length];
+  const other = id === 'school' && side && !document.activeElement?.closest('#school-free') ? $(step > 0 ? 'range-drills' : 'school-topics').querySelector('button') : order[(at + step + order.length) % order.length];
   e.preventDefault(); other?.focus();
 });
-/** Lessons and the practice range are flown over Gotland. */
-async function overGotland(go: () => void) {
+/** Lessons and the practice range are flown over Gotland, free flights wherever you like. */
+async function flyOver(where: typeof region.id, go: () => void) {
   $('school-status').textContent = 'Loading terrain...';
   $('school').inert = true;
-  const ok = (region.id === 'gotland' && ready) || await loadRegion('gotland');
+  const ok = (region.id === where && ready) || await loadRegion(where);
   $('school').inert = false;
   if (ok) go(); else $('school-status').textContent = 'The terrain could not be loaded. Try again.';
 }
-setUpSchool(course => void overGotland(() => train(course)), drill => void overGotland(() => practise(drill)));
+setUpSchool(course => void flyOver('gotland', () => train(course)), drill => void flyOver('gotland', () => practise(drill)), (where, how) => void flyOver(where, () => begin(how === 'runway' ? 'runway' : 'air', how === 'fog')));
 setUpCampaign({
   pilots: pick => toPilots(() => { pick(); toCampaign(); }),
   // The paper stays usable meanwhile. If you have moved on, the terrain is no longer wanted.
