@@ -1250,6 +1250,9 @@ still have to get behind the target and near the mark. It lets go when you relea
 
 Vehicles, ships and friends get no steering.
 
+*Aim assist* on the notice board and the pause card switches all of this off, also in the middle of a flight (`unaided` in `src/sim/weapons.ts`):
+no steering, no waiting cannon, and rounds and thrown bombs do not bend. The ring and FIRE then show only what hits without help.
+
 **Models.** Built in code at a few thousand to about 25,000 triangles each, and checked against published
 dimensions by a test.
 

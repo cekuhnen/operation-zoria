@@ -22,7 +22,7 @@ An independent game, not made or endorsed by Saab, Anthropic or any armed force.
 Use a current desktop browser with a keyboard, a gamepad or a tablet. Each region loads its map the first
 time you fly there, between about 5 and 30 MB. The tablet in the ready room holds the pilot manual. It explains take-off, displays, radar, bombs, missiles and landing with pictures, and lists all controls.
 Somebody has just made coffee.
-The notice board there holds the preferences: 3D or painted cockpit, sharpness and shadows for slower devices, head tracking, eyes on the target, the stick, the sound and the radio voice.
+The notice board there holds the preferences: 3D or painted cockpit, sharpness and shadows for slower devices, head tracking, eyes on the target, the stick, aim assist, the sound and the radio voice.
 
 On devices that have the voice Daniel (Macs and iPads), he reads the radio calls aloud, each with the name of the speaker first. If you hear another voice, quit the browser completely and open it again. The text always stays on the screen, and elsewhere the calls are text only.
 

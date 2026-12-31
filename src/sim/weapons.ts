@@ -22,6 +22,8 @@ export const SPOT = { near: 9, middle: 5, far: 15, swap: 0.35, reach: 6 };
 /** Gun aiming help: rounds within `assist` radians of the lead mark lose the part `bend` of their error. */
 export interface Help { assist: number; bend: number;
   /** Holding the trigger brings the nose onto an aircraft: how far off the mark that begins, in radians, and how much of the stick it takes. */ steer?: { reach: number; hand: number } }
+/** The player has switched aim assist off: nothing steers, and rounds and thrown bombs go where they are pointed. */
+const NO_HELP: Help = { assist: 0, bend: 0 };
 /** What a round leaves where it strikes can be seen for `life` seconds. Rounds that found nothing fly on until they are `fall` seconds old, slowed down by the air: they hurt nobody any more, but they do come down. */
 export const IMPACT = { life: 4, fall: 4.5, slow: 0.35 };
 export const MISSILE = { min: 400, max: 8000, cone: 25 / DEG, lockTime: 1.2, burn: 2.6, push: 270, drag: 45, top: 900, turn: 340, life: 16, fuse: 9 };
@@ -402,7 +404,12 @@ export class Weapons {
   /** The pilot has put the missiles and bombs away: nothing locks and nothing can be launched. The cannon has a trigger of its own. */
   away = false;
 
-  constructor(public load: Loadout = loadout(4), readonly help: Help = GUN, usual: Store = 'ir') {
+  /** Aim assist is switched off. It can change in the middle of a flight. */
+  unaided = false;
+  /** The help in aiming that you get now: what the level gives, or none. */
+  get help(): Help { return this.unaided ? NO_HELP : this.given; }
+
+  constructor(public load: Loadout = loadout(4), private readonly given: Help = GUN, usual: Store = 'ir') {
     this.rails = copyLoad(load).rails;
     this.left = this.rails.map(w => w ? STORES[w].each : 0);
     this.kind = this.has(usual) ? usual : this.rails.find(Boolean) ?? usual;

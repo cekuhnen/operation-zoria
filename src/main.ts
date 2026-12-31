@@ -167,7 +167,7 @@ let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pi
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = kept('pixels', ['on', 'off'], 'off') === 'on';
 /** What the player has chosen on the notice board and what is not kept anywhere else. */
-const prefs = { detail: kept('detail', DETAILS, 'auto'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
+const prefs = { detail: kept('detail', DETAILS, 'auto'), aim: kept('aim', ['on', 'off'], 'on'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
 try { prefs.camera = readCamera(localStorage.getItem('camera')); } catch { /* storage is optional */ }
 /** How far this player turns the head, once calibrated. */
 let reach: Reach | null = null;
@@ -1425,6 +1425,7 @@ const gunAim = new GunAim();
 let guided: Controls | null = null;
 function guide() {
   guided = null;
+  if (mission instanceof Armed) mission.weapons.unaided = prefs.aim === 'off';
   if (falling()) return;
   if (!(mission instanceof Armed) || mission instanceof SubHunt || mission instanceof SilentShip) return;
   // Only towards what the head-up display shows a lead mark for.
@@ -1829,6 +1830,7 @@ setUpPreferences([
     { id: 'helmet', name: 'Helmet sight', options: [['own', 'Own symbols'], ['hud', 'Head-up display']], now: () => cockpit.likeHud ? 'hud' : 'own', set: v => { cockpit.likeHud = v === 'hud'; keep('helmet', v); }, note: () => cockpit.likeHud ? 'Looking to the side, you see the same numbers and the same red ring as ahead.' : 'Looking to the side, you see the symbols of the helmet, with a yellow diamond for the lock.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
+    { id: 'aim', name: 'Aim assist', options: [['on', 'On'], ['off', 'Off']], now: () => prefs.aim, set: v => { prefs.aim = v as typeof prefs.aim; keep('aim', v); }, note: () => prefs.aim === 'on' ? 'Hold the cannon near an aircraft, and the jet brings the nose onto the mark. Rounds and thrown bombs bend a little towards the target. How much depends on the level of your pilot.' : 'You aim alone: the jet does not steer for you, and rounds and thrown bombs go where you point them.' },
   ] },
   { name: 'Speed and height', choices: [
     { id: 'units', name: 'Units', options: [['metric', 'Metric'], ['air', 'Knots and feet']], now: units, set: v => { setUnits(v as Units); keep('units', v); if (mode === 'paused') writeReport(); }, note: () => units() === 'metric' ? 'Speed in km/h, height in metres, climb rate in metres a second, on the displays and on the radio.' : 'Speed in knots, height in feet, climb rate in feet a minute, as most pilots fly today. Distances stay in kilometres.' },
