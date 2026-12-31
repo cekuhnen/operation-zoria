@@ -86,6 +86,14 @@ class Etched {
     c.restore();
   }
 }
+/** The same strokes where there is no glass to lean with: on the visor of the helmet. */
+class Upright implements Pick<Etched, 'move' | 'line' | 'arc' | 'text'> {
+  constructor(private c: CanvasRenderingContext2D) {}
+  move(x: number, y: number) { this.c.moveTo(x, y); }
+  line(x: number, y: number) { this.c.lineTo(x, y); }
+  arc(x: number, y: number, r: number, from: number, to: number) { this.c.moveTo(x + Math.cos(from) * r, y + Math.sin(from) * r); this.c.arc(x, y, r, from, to, to < from); }
+  text(text: string, x: number, y: number) { this.c.fillText(text, x, y); }
+}
 
 export interface Warnings { stall: boolean; terrain: boolean; gear: boolean }
 
@@ -121,6 +129,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
+const jamHue = (j: Jam) => j.state === 'out' ? RED : j.state === 'rest' || j.state === 'weak' ? AMBER : MINT;
 
 export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
@@ -159,6 +168,8 @@ export class Cockpit {
   readonly room = new Room();
   /** Use the 3D cockpit instead of the painting. The retro picture is too coarse for it and keeps the painting. */
   deep = true;
+  /** The helmet shows what it has to say the way the head-up display does, and not with its own symbols. */
+  likeHud = false;
   /** True while the 3D cockpit is what you see from the seat. */
   get seated() { return this.deep && !this.pixelated; }
   /** How the pilot sees the stage: the scale, the height of the horizon, and how the head is turned. */
@@ -652,13 +663,8 @@ export class Cockpit {
     c.save(); c.beginPath(); c.rect(p.x, p.y, p.w, p.h); c.clip(); body(); c.restore();
   }
 
-  private hud(c: CanvasRenderingContext2D, s: Flight, steerTo: number, land: Approach | null) {
-    const [cx, cy] = layout.hud.center, R = layout.hud.radius, [mx, my] = middleOfGlass();
-    const { right, up, fwd } = axes(s.att), g = new Etched(c);
-    const project = (d: Vec3): [number, number] | null => {
-      const depth = dot(d, fwd);
-      return depth < 0.2 ? null : [cx + FOCAL * dot(d, right) / depth, cy - FOCAL * dot(d, up) / depth];
-    };
+  /** Speed, height, G, climb and heading around a middle. The head-up display and, if the player wants, the helmet show them alike. Straight up or down there is no `heading`. */
+  private dials(c: CanvasRenderingContext2D, g: Pick<Etched, 'move' | 'line' | 'arc' | 'text'>, s: Flight, cx: number, cy: number, heading: number | null, steerTo: number | null) {
     const speed = len(s.vel) * 1.944, alt = s.pos.y * 3.281;
     c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textBaseline = 'middle';
 
@@ -678,7 +684,8 @@ export class Cockpit {
     c.textAlign = 'right'; g.text(climbText(s.vel.y), cx + LINES, cy + 104);
 
     // Heading arc along the top.
-    const heading = headingOf(fwd) * DEG, hy = cy + DIAL.down, r = DIAL.r;
+    if (heading === null) return;
+    const hy = cy + DIAL.down, r = DIAL.r;
     c.textAlign = 'center'; c.lineWidth = 3;
     for (let h = Math.ceil((heading - 40) / 10) * 10; h <= heading + 40; h += 10) {
       const a = (h - heading - 90) / DEG, x = Math.cos(a), y = Math.sin(a), major = h % 30 === 0;
@@ -686,13 +693,25 @@ export class Cockpit {
       if (major) g.text(String((h + 360) % 360).padStart(3, '0'), cx + x * (r + DIAL.label), hy + y * (r + DIAL.label));
     }
     // Amber bug: where to turn for the chosen waypoint. It rests at the arc's end when far off.
-    const bug = (clamp(wrap180(steerTo - heading), -42, 42) - 90) / DEG;
-    c.fillStyle = AMBER; c.beginPath(); g.arc(cx + Math.cos(bug) * (r + 4), hy + Math.sin(bug) * (r + 4), 9, 0, 7); c.fill();
+    if (steerTo !== null) {
+      const bug = (clamp(wrap180(steerTo - heading), -42, 42) - 90) / DEG;
+      c.fillStyle = AMBER; c.beginPath(); g.arc(cx + Math.cos(bug) * (r + 4), hy + Math.sin(bug) * (r + 4), 9, 0, 7); c.fill();
+    }
     c.fillStyle = MINT;
     c.beginPath(); g.move(cx, hy - r + 4); g.line(cx - 9, hy - r + 18); g.line(cx + 9, hy - r + 18); c.fill();
+  }
+
+  private hud(c: CanvasRenderingContext2D, s: Flight, steerTo: number, land: Approach | null) {
+    const [cx, cy] = layout.hud.center, R = layout.hud.radius, [mx, my] = middleOfGlass();
+    const { right, up, fwd } = axes(s.att), g = new Etched(c);
+    const project = (d: Vec3): [number, number] | null => {
+      const depth = dot(d, fwd);
+      return depth < 0.2 ? null : [cx + FOCAL * dot(d, right) / depth, cy - FOCAL * dot(d, up) / depth];
+    };
+    this.dials(c, g, s, cx, cy, headingOf(fwd) * DEG, steerTo);
 
     // Horizon and pitch marks, conformal with the world, below the heading scale. Between the rows of numbers there is room for a long horizon.
-    c.save(); c.beginPath(); c.arc(mx, my + DIAL.down, r - 18, 0, Math.PI * 2); c.clip();
+    c.save(); c.beginPath(); c.arc(mx, my + DIAL.down, DIAL.r - 18, 0, Math.PI * 2); c.clip();
     c.beginPath(); c.rect(mx - PITCH, my - R, PITCH * 2, R * 2 - 50); c.rect(mx - 190, my - 16, 380, 104); c.clip();
     const flat = Math.hypot(fwd.x, fwd.z);
     if (flat > 0.05) for (let p = -85; p <= 85; p += 5) {
@@ -1127,25 +1146,30 @@ export class Cockpit {
       if (p.ahead && Math.hypot(p.x - cx, p.y - cy) < R) { draw(p.x, p.y); return; }
       const x = cx + Math.cos(p.angle) * R, y = cy + Math.sin(p.angle) * R;
       c.save(); c.translate(x, y); c.rotate(p.angle); c.beginPath(); c.moveTo(22, 0); c.lineTo(-10, 14); c.lineTo(-10, -14); c.fill(); c.restore();
-      if (name) c.fillText(name, x - Math.cos(p.angle) * 62, y - Math.sin(p.angle) * 32 + drop * Math.abs(Math.cos(p.angle)));
+      // Between the numbers of the head-up display and the rim there is no room for a name, so it goes outside.
+      const side = this.likeHud ? 1 : -1;
+      if (name) c.fillText(name, x + side * Math.cos(p.angle) * 62, y + side * Math.sin(p.angle) * 32 + drop * Math.abs(Math.cos(p.angle)));
     };
     const to = (p: Vec3) => v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z);
-    c.font = mono(24); c.textBaseline = 'middle'; c.fillStyle = MINT;
     this.sight = fwd;
-    c.strokeStyle = MINT; c.lineWidth = 3; c.textAlign = 'center';
-    const boxed = (text: string, x: number) => { c.strokeRect(x - 78, 192, 156, 38); c.fillText(text, x, 212); };
-    boxed(speedText(len(s.vel)), cx - 290);
-    boxed(heightText(s.pos.y), cx + 290);
-    c.font = mono(20);
-    c.fillText(`${s.g.toFixed(1)} G`, cx - 290, 252); c.fillText(`HGT ${this.height(s)}`, cx + 290, 252);
-    // The compass heading of where the pilot looks. Straight up or down there is none.
-    if (Math.hypot(fwd.x, fwd.z) > 0.2) {
-      const h = headingOf(fwd) * DEG;
-      for (let n = Math.ceil((h - 24) / 5) * 5; n <= h + 24; n += 5) {
-        const x = cx + (n - h) * 9;
-        if (n % 10) { c.beginPath(); c.moveTo(x, 90); c.lineTo(x, 100); c.stroke(); } else c.fillText(String((n % 360 + 360) % 360).padStart(3, '0'), x, 96);
+    if (this.likeHud) this.dials(c, new Upright(c), s, cx, cy, Math.hypot(fwd.x, fwd.z) > 0.2 ? headingOf(fwd) * DEG : null, null);
+    else {
+      c.font = mono(24); c.textBaseline = 'middle'; c.fillStyle = MINT;
+      c.strokeStyle = MINT; c.lineWidth = 3; c.textAlign = 'center';
+      const boxed = (text: string, x: number) => { c.strokeRect(x - 78, 192, 156, 38); c.fillText(text, x, 212); };
+      boxed(speedText(len(s.vel)), cx - 290);
+      boxed(heightText(s.pos.y), cx + 290);
+      c.font = mono(20);
+      c.fillText(`${s.g.toFixed(1)} G`, cx - 290, 252); c.fillText(`HGT ${this.height(s)}`, cx + 290, 252);
+      // The compass heading of where the pilot looks. Straight up or down there is none.
+      if (Math.hypot(fwd.x, fwd.z) > 0.2) {
+        const h = headingOf(fwd) * DEG;
+        for (let n = Math.ceil((h - 24) / 5) * 5; n <= h + 24; n += 5) {
+          const x = cx + (n - h) * 9;
+          if (n % 10) { c.beginPath(); c.moveTo(x, 90); c.lineTo(x, 100); c.stroke(); } else c.fillText(String((n % 360 + 360) % 360).padStart(3, '0'), x, 96);
+        }
+        c.beginPath(); c.moveTo(cx - 11, 128); c.lineTo(cx, 114); c.lineTo(cx + 11, 128); c.stroke();
       }
-      c.beginPath(); c.moveTo(cx - 11, 128); c.lineTo(cx, 114); c.lineTo(cx + 11, 128); c.stroke();
     }
     // The cross. With the target on it, the marks of the target take its place, or nobody could see the aircraft.
     const on = o.fix && see(to(o.fix.pos));
@@ -1154,14 +1178,21 @@ export class Cockpit {
       for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + x * 7, cy + y * 7); c.lineTo(cx + x * 22, cy + y * 22); }
       c.stroke();
     }
-    const items = [...(o.eyes ? ['EYES'] : []), ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
-    c.fillText(items.join('   '), cx, 160);
+    if (this.likeHud) this.stock(c, s, o, cx, cy);
+    else {
+      const items = [...(o.eyes ? ['EYES'] : []), ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+      c.fillText(items.join('   '), cx, 160);
+    }
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);
     if (flat > 0.15) {
       const e = (a: number) => see(v3((fwd.x * Math.cos(a) - fwd.z * Math.sin(a)) / flat, 0, (fwd.z * Math.cos(a) + fwd.x * Math.sin(a)) / flat));
-      const [a, b, d, g] = [-0.32, -0.12, 0.12, 0.32].map(e);
+      // Between the numbers of the head-up display only a short one fits, and not across the heading.
+      const [out, gap] = this.likeHud ? [Math.atan(180 / focal), Math.atan(34 / focal)] : [0.32, 0.12], [a, b, d, g] = [-out, -gap, gap, out].map(e);
+      c.save();
+      if (this.likeHud) { c.beginPath(); c.arc(cx, cy + DIAL.down, DIAL.r - 18, 0, 7); c.clip(); c.beginPath(); c.rect(cx - PITCH, cy - R, PITCH * 2, R * 2); c.rect(cx - 190, cy - 16, 380, 104); c.clip(); }
       c.strokeStyle = MINT; c.lineWidth = 3; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.moveTo(d.x, d.y); c.lineTo(g.x, g.y); c.stroke();
+      c.restore();
     }
     mark(nose, MINT, 'NOSE', (x, y) => { c.beginPath(); c.arc(x, y, 13, 0, 7); c.moveTo(x - 30, y); c.lineTo(x - 13, y); c.moveTo(x + 13, y); c.lineTo(x + 30, y); c.stroke(); });
     const mine = this.found;
@@ -1170,7 +1201,7 @@ export class Cockpit {
       const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
       const old = o.fix.mark, words = old ? `${o.fix.name} ~${(len(d) / 1000).toFixed(0)} KM  ${ago(old)}` : '';
       if (old) mark(d, AMBER, words, (x, y) => { c.setLineDash([8, 7]); c.beginPath(); c.arc(x, y, 30, 0, 7); c.stroke(); c.setLineDash([]); c.fillText(words, x, y + 50); });
-      else mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 44); });
+      else mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + (this.likeHud ? 52 : 44)); });
     }
     if (o.under) { const p = see(to(o.under)); if (p.ahead) { c.strokeStyle = YELLOW; c.lineWidth = 3; c.setLineDash([5, 7]); c.beginPath(); c.arc(p.x, p.y, 34, 0, 7); c.stroke(); c.setLineDash([]); } }
     this.seeker(c, s, o, see, cx, cy);
@@ -1179,22 +1210,43 @@ export class Cockpit {
     else if (f?.watched) { const word = watchWord(f.watched, f.aimed); mark(to(f.watched.pos), AMBER, word, (x, y) => { c.strokeRect(x - 14, y - 14, 28, 28); c.fillRect(x - 14, y + 14 - 28 * f.aimed, 28, 28 * f.aimed); c.fillText(word, x, y - 28); }, 26); }
   }
 
-  /** A yellow diamond that goes from the cross to the target while the seeker settles, and under the target in a word whether it is ready. */
+  /** Weapons, flares and damage in the places where the head-up display has them. */
+  private stock(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, cx: number, cy: number) {
+    const put = (left: boolean, row: number, text: string, hue = MINT) => { c.textAlign = left ? 'left' : 'right'; c.fillStyle = hue; c.fillText(text, left ? cx - LINES : cx + LINES, cy + 165 + row * 35); };
+    const { arms, sea, fight } = o, hurt = fight?.damage.headline;
+    c.font = mono(20);
+    if (arms) { put(true, 0, this.held ? 'WPN OFF' : `GUN ${arms.rounds}`, this.held ? AMBER : MINT); put(false, 0, arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`); }
+    if (sea) { put(false, 0, `BUOY ${sea.left.buoy}`); put(false, 1, `CHG ${sea.left.charge}`); put(true, 0, `HGT ${this.height(s)}`); }
+    if (fight) {
+      put(false, 1, `FLR+CHF ${fight.flares}`, fight.flares ? MINT : AMBER);
+      if (fight.jam) put(false, 2, jamText(fight.jam), jamHue(fight.jam));
+      if (hurt) put(true, 1, hurt.text, hurt.bad ? RED : AMBER);
+      if (fight.low) put(true, 2, `HGT ${this.height(s)}`);
+    }
+    if (o.eyes) { c.textAlign = 'center'; c.fillStyle = MINT; c.fillText('EYES', cx, cy + 165); }
+  }
+
+  /**
+   * How far the seeker has got, and in a word whether it is ready. The helmet's own mark is a yellow diamond that goes from the cross to the target;
+   * like the head-up display it is a ring that closes around the target and turns red.
+   */
   private seeker(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, see: (d: Vec3) => { ahead: boolean; x: number; y: number }, cx: number, cy: number) {
     const { arms, aim } = o;
     if (!arms || !aim || arms.away || s.onGround || o.fix?.mark || !o.fix) return;
     const p = see(v3(aim.pos.x - s.pos.x, aim.pos.y - s.pos.y, aim.pos.z - s.pos.z));
     if (!p.ahead || Math.hypot(p.x - cx, p.y - cy) > 330) return;
     const word = arms.status(s, aim, o.selected ?? -1), k = arms.lock, x = cx + (p.x - cx) * k, y = cy + (p.y - cy) * k, z = 42;
-    if (k > 0) { c.strokeStyle = YELLOW; c.lineWidth = 4; c.setLineDash(arms.locked ? [] : [9, 7]); c.beginPath(); c.moveTo(x, y - z); c.lineTo(x + z, y); c.lineTo(x, y + z); c.lineTo(x - z, y); c.closePath(); c.stroke(); c.setLineDash([]); }
-    c.textAlign = 'center'; c.fillStyle = word === 'LOCK' || word === 'DROP' ? RED : AMBER; c.fillText(shotWord(arms.seeker.label, word), p.x, p.y < 340 ? p.y + 86 : p.y - 62); // Near the top the readings are in the way.
+    const hue = word === 'LOCK' || word === 'DROP' ? RED : AMBER;
+    if (k > 0 && this.likeHud) { c.strokeStyle = hue; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, 46, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); c.stroke(); }
+    else if (k > 0) { c.strokeStyle = YELLOW; c.lineWidth = 4; c.setLineDash(arms.locked ? [] : [9, 7]); c.beginPath(); c.moveTo(x, y - z); c.lineTo(x + z, y); c.lineTo(x, y + z); c.lineTo(x - z, y); c.closePath(); c.stroke(); c.setLineDash([]); }
+    c.textAlign = 'center'; c.fillStyle = hue; c.fillText(shotWord(arms.seeker.label, word), p.x, !this.likeHud && p.y < 340 ? p.y + 86 : p.y - 62); // Near the top the readings are in the way.
   }
 
   /** Flares and chaff left, the jammer, damage once there is some, an amber arrowhead towards a radar that fills until it fires, and red ones towards missiles. */
   private fight(c: CanvasRenderingContext2D, s: Flight, o: NonNullable<CockpitState['fight']>) {
     const [cx, cy] = layout.hud.center, g = new Etched(c);
     c.font = mono(20); c.textAlign = 'right'; c.fillStyle = o.flares ? MINT : AMBER; g.text(`FLR+CHF ${o.flares}`, cx + LINES, cy + 200);
-    if (o.jam) { c.fillStyle = o.jam.state === 'out' ? RED : o.jam.state === 'rest' || o.jam.state === 'weak' ? AMBER : MINT; g.text(jamText(o.jam), cx + LINES, cy + 235); }
+    if (o.jam) { c.fillStyle = jamHue(o.jam); g.text(jamText(o.jam), cx + LINES, cy + 235); }
     const hurt = o.damage.headline;
     if (hurt) { c.textAlign = 'left'; c.fillStyle = hurt.bad ? RED : AMBER; g.text(hurt.text, cx - LINES, cy + 200); }
     if (o.low) { c.textAlign = 'left'; c.fillStyle = MINT; g.text(`HGT ${this.height(s)}`, cx - LINES, cy + 235); }

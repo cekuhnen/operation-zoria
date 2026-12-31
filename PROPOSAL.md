@@ -315,6 +315,7 @@ and gloves (`src/cockpit/body.ts`). The hands hold the stick and the throttle an
 pulls the trigger when the cannon fires. Nothing of it shows in the forward view. The helmet marks switch off while you look down into the cockpit.
 
 **The helmet sight.** After the Targo helmet of the Gripen E, as Elbit's Targo-II brochure draws it: a cross, the heading along the top, speed and height in boxes.
+A preference on the notice board, *Helmet sight*, shows the look of the head-up display instead, with its dials, its places for weapons and flares, and its ring for the lock (`likeHud` in `src/cockpit/cockpit.ts`).
 Q or Y chooses the target nearest to the cross (within 35 degrees). A heat seeker locks up to 60 degrees from the nose while you look within 12 degrees of the target, and then
 holds it alone (`HELMET` in `src/sim/weapons.ts`). The shot is flown ahead of time, and TOO TIGHT says that the missile would not come round. Enemy fighters fire up to 25 degrees (Pilot)
 or 32 degrees (Veteran) from the nose within 4 km, on Cadet 18 as before, and in the big battles with bombers (*Wild geese*, *Northwester*, *The long night*, *Road base*) always 18:
