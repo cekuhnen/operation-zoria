@@ -11,11 +11,12 @@ import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
 import { type Plane, type Planes, type Size, Picture, eyesOn, inView } from './memory';
+import { outside } from './outline';
 import { base, groundHeight } from './terrain';
 import type { Trace } from './radarHunt';
 import { type Threat, UnderFire, clockTo, escape, said } from './underFire';
 import { Course, type Json, type Loss, type Link, type Shared, flat as three, numbers, packFrame, round, vec, wearFrame, word } from './shared';
-import { ACTIVE, AIR, GUN, type Hit, type Missile, type Own, type Target, SEEKERS, carries, running } from './weapons';
+import { ACTIVE, AIR, GUN, type Hit, type Missile, type Own, type Target, HOMING, SEEKERS, carries, running } from './weapons';
 
 const G = 9.81, clearGround = (p: Vec3) => groundHeight(p.x, p.z);
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -23,8 +24,8 @@ const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a:
 export const DUEL = {
   start: 48000, hold: 20000, height: 3600, cruise: 230,
   /** From here somebody warns you of a fighter behind you. */ warn: 5000,
-  /** What one of your rounds does to the part it meets, where 1 destroys it. A missile spreads `burst` over what is near and strains the fuselage by `shock`, give or take. */
-  round: 0.24, burst: 2, shock: [0.5, 1.5],
+  /** What one of your rounds does to the part it meets, where 1 destroys it. A missile spreads `burst` over what is near and strains the fuselage by `shock`, give or take. A heat seeker goes off at an engine, at the very back, and strains it by `heat`. */
+  round: 0.24, burst: 2, shock: [0.5, 1.5], heat: [0.8, 2],
   /** The most an engine gives once one of the two is hit, as a share of full afterburner: the good one, a smoking one, a dead one. */
   engine: [0.61, 0.43, 0.15],
   /** Kilograms of fuel a fighter can lose before it has to turn back, and seconds it burns before it blows up. */
@@ -341,7 +342,7 @@ export class Duel extends UnderFire {
     this.radar.primary = this.selected;
     this.radar.step(s, this.known.map((_, i) => { const b = this.contact(i); return !b || b.gone ? null : b; }).map(b => b && !('plan' in b) ? { pos: b.pos, vel: b.vel, ...('heat' in b ? { heat: b.heat } : {}), ...('range' in b ? { range: b.range } : {}) } : b && { pos: b.pos, vel: b.vel, heat: b.throttle > 0.95 ? 1.3 : 1, ...(this.drowned(s, b) ? { range: DUEL.hide.range } : {}) }), dt);
     this.observe(s, dt);
-    for (const h of this.weapons.step(s, alive, this.selected, dt)) if (leads) this.wound(h); else this.link!.hit(h);
+    for (const h of this.weapons.step(s, alive, this.selected, dt)) { this.flash(h); if (leads) this.wound(h); else this.link!.hit(h); }
     if (this.phase !== 'defend' && this.phase !== 'home') return;
     this.identify(s, dt);
     this.readType(s, dt);
@@ -498,6 +499,13 @@ export class Duel extends UnderFire {
     this.log.push(`${this.sides.type} shot down by ${this.whose(b.credit, b.helper, b.mate)}`);
     this.news = this.left ? `Fighter shot down. ${this.left} left` : 'Last fighter shot down';
   }
+  /** A missile is seen to go off at a fighter, also when that flies on. */
+  protected flash(h: Hit) {
+    const b = h.by === 'missile' ? this.fighters[h.target] : undefined;
+    if (!b || b.gone) return;
+    const att = banditAttitude(b), off = inside(att, h.off ?? v3());
+    this.blast(add(b.pos, outside(att, h.kind === 'ir' ? b.frame.exhaust(off) ?? off : off)), HOMING.size, b.vel);
+  }
   protected wound(h: Hit) {
     if (h.target === this.mate) { this.mistake(h); return; }
     const b = this.fighters[h.target], f = b.frame;
@@ -506,7 +514,9 @@ export class Duel extends UnderFire {
     b.credit = h.post ? 'post' : h.pair ? 'pair' : h.wing ? 'wing' : h.by;
     if (h.squad) b.helper = h.squad;
     b.mate = h.mate; b.by = h.by;
-    const [low, high] = DUEL.shock, worse = h.by === 'gun' ? f.round(off, way, DUEL.round) : f.burst(off, DUEL.burst, low + this.roll() * (high - low));
+    const hot = h.kind === 'ir' ? f.exhaust(off) : null, [low, high] = hot ? DUEL.heat : DUEL.shock, worse = h.by === 'gun' ? f.round(off, way, DUEL.round) : f.burst(hot ?? off, DUEL.burst, low + this.roll() * (high - low));
+    // What you are told is what it went for.
+    if (hot) worse.sort((p, q) => +q.startsWith('engine') - +p.startsWith('engine'));
     if (f.lost) { this.down(b, 'break'); return; }
     if (f.state('engine') === 2 && f.state('engine2') === 2) { this.down(b, 'engine'); return; }
     // A torn tank or a wrecked engine often catches fire, and that ends it a little later.

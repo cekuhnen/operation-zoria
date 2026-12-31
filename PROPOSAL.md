@@ -706,7 +706,7 @@ Over Lofoten, in an invented crisis. Russia has sent a Tu-95 with four cruise mi
 
 - **The clock is a place**, not a countdown: the bomber launches 45 km from your airfield, about 7 to 9 minutes after the alarm. Loading uses the same time:
   six missiles take 90 seconds, two take 30. Every engine you stop slows the bomber and moves the launch back.
-- **The bomber** has parts like every other aircraft, and four engines. Two to four missiles bring it down, never one alone. Heat seekers go for the engines, but flares can fool them.
+- **The bomber** has parts like every other aircraft, and four engines. Two to four missiles usually bring it down, never one alone. Heat seekers go for the engines, but flares can fool them.
   It jams, so a radar missile locks only from about 15 km. One good cannon pass costs it about a third of its fuselage. The tail gun covers 34 degrees to each side behind it, out to 1.4 km.
   Its gunner needs one to two seconds to find you before the first burst, and again if you were out of its sight for more than a second, so a quick pass from behind can work.
 - **The fighters** need not be shot down. One comes to meet you if your radar gives you away, the other stays with the bomber until you are near. They fire radar missiles
@@ -969,6 +969,9 @@ Each part works, is damaged, or has failed.
 - A leak always leaves a last reserve. The ground crew repairs everything and refuels the jet.
 - The JET page of the left display shows damage: the Gripen from above, amber for damaged and red for failed. It shows for
   five seconds after a hit that breaks something, and F selects it. The head-up display names the worst fault.
+- **Heat seekers and enemy fighters** (`exhaust` in `src/sim/airframe.ts`, `DUEL.heat` in `src/sim/duel.ts`). A heat seeker goes off at the exhaust of the nearest engine that still runs and always stops it. Most fighters then break up; the others burn or limp home on one engine.
+  Every missile that hits a fighter is seen to go off, also when the fighter flies on, and by both players in co-op. A radar missile still hurts whatever it goes off beside. Su-34s, Su-25s, your own jet, Two and allies keep the older rule for both kinds.
+  Balance, 384 simulated dogfights each: Pilot 133 won before and after, Veteran 67 before and 58 after, which is within chance. A jet on one engine leaves slowly and keeps you busy, so the break-up had to be made likelier to keep the fights as hard as they were.
 - Su-35s have two engines and can lose one. A few hits on a wing leave them trailing fuel and turning worse.
   They go home when something important fails, when two parts are damaged or when too much fuel is gone. One that burns blows up a little later.
 - Two, the wingman, has the same jet with the same parts. With light damage Two goes on, slower or losing fuel, and says so
@@ -998,6 +1001,10 @@ Each part works, is damaged, or has failed.
   damaged truck drives at half speed. Ships lose their guns, radar or engine one by one, and sink when the hull gives way.
   A landing ship without its engine never reaches the beach, so it counts as stopped.
 - Hits on every other aircraft flash too, on the first part in the round's way (`skin` in `src/sim/airframe.ts`, `glance` in `src/sim/weapons.ts`): fighters, bombers, transports, helicopters, drones and cruise missiles.
+- **Missiles and the Tu-95** (`HOMING` in `src/sim/weapons.ts`, `batter` in `src/sim/tu95.ts`). Missiles do not fly at its middle. A radar missile follows an echo from one place on it, a different one each time,
+  and its proximity fuse sets it off about 3.5 m from the first skin it comes near. Its splinters fly out on all sides: what is near catches most, what lies behind something else little, and they leave up to 14 holes.
+  The blast strains the wing or the body, whichever caught the most. A heat seeker flies on to the exhaust of an engine that still runs, breaks it, and strains that wing instead of the fuselage. Every burst is seen, also when the bomber flies on.
+  Of 400 bombers shot at from all sides, a radar missile used to break the fuselage of every one; now it is about 220, and a wing of the rest. They still need 2.8 radar missiles on average, or three heat seekers.
 - The Tu-95 is hit where it is drawn (`src/sim/outline.ts`), from its wingtips to its tail gun. Each round flashes on its skin and throws off splinters.
   Holes stay, broken wings and fins lose whole sheets down to the spars, dead engines stand still and the dead tail gun hangs (`src/render/tu95Damage.ts`).
   A torn wing makes it hang to that side and slows it, a damaged tail makes it wander, without hydraulics it answers slowly, and without electrics its jammer is dead.

@@ -5,11 +5,11 @@ import type { Reach } from './duel';
 import { type Flight, axes } from './flight';
 import type { Level } from './levels';
 import { type Quat, type Vec3, clamp, len, norm, scale, v3 } from './math';
-import { bearOutline, through } from './outline';
+import { EXHAUSTS, bearOutline, clearance, through } from './outline';
 import { clearLine } from './radar';
 import { groundHeight } from './terrain';
 import { type Fate, Unit } from './unmanned';
-import { type Bullet, GUN, type Hit } from './weapons';
+import { type Bullet, GUN, HOMING, type Hit } from './weapons';
 
 const G = 9.81;
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -22,12 +22,12 @@ export const BEAR = {
   /** Its jammer: share of the usual range at which a radar missile can lock on it. */ jammer: 0.5,
   /** Share of its speed with none, one, two, three and four engines working. A damaged engine counts half. With only one left it comes down. */
   pace: [0.3, 0.45, 0.62, 0.82, 1],
-  /** What one of your rounds does to the part it meets. A missile spreads `burst` over what is near and strains the fuselage by `shock`. A heat seeker goes for an engine: `hot` and `heat` are the same for it. */
-  round: 0.045, /** Its long wings and body feel only this much of a round: one hole matters less there. */ frail: 0.6, burst: 0.35, shock: [0.2, 0.34], hot: 1.5, heat: [0.24, 0.38],
+  /** What one of your rounds does to the part it meets. The warhead of a radar missile goes off beside the skin: its `splinters` fly out on all sides, `burst` is shared among the parts they meet, and `shock` strains whichever holds the most of them, the body or a wing. A heat seeker goes for an engine: `hot` and `heat` are the same for it, and strain the wing that engine hangs on. */
+  round: 0.045, /** Its long wings and body feel only this much of a round: one hole matters less there. */ frail: 0.6, burst: 0.6, shock: [0.26, 0.38], splinters: 160, hot: 1.5, heat: [0.1, 0.24],
   /** A torn wing drags: its share of the speed while whole, damaged and failed. How far it then hangs to that side, how far it rolls to and fro with a damaged tail, both in radians, and how quickly it answers without hydraulics. */
   wing: [1, 0.94, 0.84], lean: [0, 0.07, 0.17], wander: [0, 0.1, 0.2], slack: [1, 0.6, 0.35],
   /** It loses fuel this much faster than a fighter, and turns back when so many kilograms are gone. */ leak: 3, spare: 2500,
-  /** Holes that are drawn at most. */ marks: 120,
+  /** Holes that are drawn at most, and of these from one missile. */ marks: 120, torn: 14,
   /** Chance that a broken engine or tank burns, seconds a fire lasts, and how often it wins. */
   burn: 0.3, fire: 12, burns: 0.4,
   /** How near a missile must be before its flares can draw it away, and how likely that is. From ahead its engines are hidden, so flares work `ahead` times as well there. Chaff works less well against radar. */
@@ -77,23 +77,47 @@ export function giving(f: Airframe, att: Quat, pos: Vec3, how: 'blast' | 'break'
   const [x, y, z] = part === 'left' ? [-15, -0.3, -5] : part === 'right' ? [15, -0.3, -5] : part === 'fuselage' ? [0, 0, -11.5] : TU95.find(s => s.part === part)?.at ?? [0, 0, 0], { right, up, fwd } = axes(att);
   return { pos: add(pos, add(add(scale(right, x), scale(up, y)), scale(fwd, z))), size: (by === 'gun' ? R.bang : R.warhead)[how] };
 }
+/** Where the splinters of a warhead that goes off here strike it: every part they meet with its share of them, the most first, and some of the holes. They fly out evenly on all sides, so what is near catches most, and what lies behind something else little. */
+function splinters(f: Airframe, from: Vec3, turn: number) {
+  const met = new Map<Part, number>(), holes: { at: Vec3; way: Vec3 }[] = [];
+  for (let i = 0; i < R.splinters; i++) {
+    const y = 1 - (i + 0.5) / R.splinters * 2, a = i * 2.39996 + turn * Math.PI * 2, r = Math.sqrt(1 - y * y), way = v3(Math.cos(a) * r, y, Math.sin(a) * r), hit = through(from, way, p => f.condition(p) <= 0, 0);
+    if (!hit) continue;
+    holes.push({ at: hit.at, way });
+    hit.parts.slice(0, 2).forEach((p, n) => met.set(p, (met.get(p) ?? 0) + (n ? 0.4 : 1)));
+  }
+  const all = [...met.values()].reduce((n, k) => n + k, 0) || 1;
+  return { shares: [...met].map(([part, k]) => ({ part, k: k / all })).sort((a, b) => b.k - a.k), holes: holes.filter((_, i) => i % Math.ceil(holes.length / R.torn) === 0) };
+}
+/** What carries this part: the wing for its engines, the body for all the rest. */
+const bearer = (p: Part): 'left' | 'right' | 'fuselage' => p === 'left' || p === 'engine' || p === 'engine2' ? 'left' : p === 'right' || p === 'engine3' || p === 'engine4' ? 'right' : 'fuselage';
+/** Holes in its skin. The oldest go first. */
+function pit(f: Airframe, holes: Airframe['marks']) { f.marks.push(...holes); if (f.marks.length > R.marks) f.marks.splice(0, f.marks.length - R.marks); }
 /** One hit on it. `k`, from 0 to 1, is how hard a missile strains it. Returns the parts that got worse. */
 export function batter(f: Airframe, att: Quat, vel: Vec3, h: Hit, k: number): Part[] {
   let off = inside(att, h.off ?? v3());
   if (h.by === 'gun') {
     const way = inside(att, h.way ?? vel), met = through(off, way, p => f.condition(p) <= 0);
     if (!met) return f.round(off, way, R.round);
-    f.marks.push({ at: met.at, way: norm(way) });
-    if (f.marks.length > R.marks) f.marks.shift();
+    pit(f, [{ at: met.at, way: norm(way) }]);
     return f.pierce(met.parts, R.round, R.frail);
   }
-  const hot = h.kind !== 'rdr', [low, high] = hot ? R.heat : R.shock;
+  const hot = h.kind !== 'rdr', [low, high] = hot ? R.heat : R.shock, shock = low + k * (high - low);
   if (hot) {
     // It flies into the hot exhaust of the nearest engine that still runs.
-    const spot = TU95.filter(s => ENGINES.includes(s.part as typeof ENGINES[number]) && f.state(s.part) < 2).sort((p, q) => Math.abs(p.at[0] - off.x) - Math.abs(q.at[0] - off.x))[0];
-    if (spot) off = v3(spot.at[0], spot.at[1], spot.at[2] - 1.5);
+    const from = off, spot = EXHAUSTS.filter(s => f.state(s.part) < 2).sort((p, q) => len(sub(p.at, from)) - len(sub(q.at, from)))[0];
+    if (spot) off = v3(spot.at.x, spot.at.y - HOMING.hot, spot.at.z);
+    pit(f, splinters(f, off, k).holes);
+    return f.burst(off, R.hot, shock, spot ? bearer(spot.part) : 'fuselage');
   }
-  return f.burst(off, hot ? R.hot : R.burst, low + k * (high - low));
+  // It goes off outside. If all that is known is that it met the middle, then below it.
+  for (const way = off.y > 0 ? 0.5 : -0.5; clearance(off) < HOMING.near - 0.5;) off = v3(off.x, off.y + way, off.z);
+  const { shares, holes } = splinters(f, off, k), held = { left: 0, right: 0, fuselage: 0 };
+  pit(f, holes);
+  for (const s of shares) held[bearer(s.part)] += s.k;
+  const strained = (['fuselage', 'left', 'right'] as const).reduce((a, b) => held[b] > held[a] ? b : a);
+  if (!shares.some(s => s.part === strained)) shares.push({ part: strained, k: 0 });
+  return shares.filter(s => f.harm(s.part, R.burst * s.k + (s.part === strained ? shock : 0))).map(s => s.part);
 }
 
 /** The gun in its tail. */

@@ -6,7 +6,7 @@ import { Partner, packExtra, packJet } from './partner';
 import type { Voice } from './radio';
 import { type Json, type Link, type Loss, flat, line, numbers, vec } from './shared';
 import type { Sortie } from './sortie';
-import { type Bullet, type Hit, type Missile, SEEKERS } from './weapons';
+import { type Bullet, type Hit, type Missile, HOMING, SEEKERS } from './weapons';
 
 /** Times a second that places are told, and seconds between two looks at what changes only now and then. */
 export const RATE = { places: 20, facts: 0.1 };
@@ -133,7 +133,7 @@ export class Together implements Link {
     if (!x.spent || known.done) return;
     known.done = true;
     const at = theirs ? [s, ...m.wings].some(j => away(j.pos, x.pos) < 60) || m instanceof Joint && m.covers.some(g => g.jets.some(j => away(j.pos, x.pos) < 60)) : m.fighters.some(b => away(b.pos, x.pos) < 60);
-    if (mine && !x.tired || theirs && away(s.pos, x.pos) < 40) this.events.push(['x', theirs, id, !!x.far, at, flat(x.pos)]);
+    if (mine && !x.tired || theirs && away(s.pos, x.pos) < 40) this.events.push(['x', theirs, id, !!x.far, at || !!x.burst, flat(x.pos)]);
   }
 
   // What comes from the other computer
@@ -210,7 +210,7 @@ export class Together implements Link {
         if (known) known.done = true;
         if (!q || q.spent) return;
         q.spent = true;
-        if (e[4] === true && at) { q.pos = vec(at); if (e[1] === true) m.goOff(vec(at), 9); else if (SEEKERS[q.kind ?? 'ir'].blast) w.bangs.push({ pos: vec(at), size: SEEKERS[q.kind ?? 'ir'].blast, by: q.kind ?? 'ir' }); }
+        if (e[4] === true && at) { q.pos = vec(at); if (e[1] === true) m.goOff(vec(at), 9); else if (SEEKERS[q.kind ?? 'ir'].blast) w.bangs.push({ pos: vec(at), size: SEEKERS[q.kind ?? 'ir'].blast, by: q.kind ?? 'ir' }); else m.goOff(vec(at), HOMING.size); }
         return;
       }
       case 'h': {

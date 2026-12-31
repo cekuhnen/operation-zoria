@@ -9,7 +9,9 @@ interface Piece { part: Part; faces: { n: Vec3; d: number }[] }
 export interface Touch { k: number; at: Vec3; normal: Vec3 }
 /** The true outline of an aircraft that turns and banks. */
 export interface Outline { /** How it lies in the air now. */ att(): Quat; pieces: Piece[]; /** Nothing sticks out further than this. */ far: number;
-  /** Places on it that are worth aiming at, as the aircraft itself sees them. */ spots: { part: Part; at: Vec3 }[] }
+  /** Places on it that are worth aiming at, as the aircraft itself sees them. A radar missile picks up its echo from one of them. */ spots: Place[];
+  /** Where its engines blow out their heat. */ heat: Place[] }
+export interface Place { part: Part; at: Vec3 }
 
 /** Rounds are drawn as thin lines but judged a hand's width generously. */
 const ROOM = 0.25;
@@ -61,8 +63,12 @@ const PIECES: Piece[] = [
 ];
 /** What the gun help can go for on it, whichever of them you point at: along the body, the fin, both wings and every engine. */
 const SPOTS: Outline['spots'] = ([['fuselage', 0, 0, 0], ['fuselage', 0, 0, 10], ['fuselage', 0, 0, -11], ['radar', 0, -0.6, 18], ['tail', 0, 4, -19.5], ['guns', 0, 0.2, -23], ['left', -19, -0.5, -8.7], ['right', 19, -0.5, -8.7], ['engine', -13, -0.4, -1], ['engine2', -6.4, -0.1, 2], ['engine3', 6.4, -0.1, 2], ['engine4', 13, -0.4, -1]] as [Part, number, number, number][]).map(([part, x, y, z]) => ({ part, at: v3(x, y, z) }));
+/** The exhausts of its engines, a little behind the middle of each. */
+export const EXHAUSTS: Place[] = TU95.filter(s => s.part.startsWith('engine')).map(s => ({ part: s.part, at: v3(s.at[0], s.at[1], s.at[2] - 1.5) }));
 /** `att`: how the bomber lies in the air when it is asked. */
-export const bearOutline = (att: () => Quat): Outline => ({ att, pieces: PIECES, far: 28, spots: SPOTS });
+export const bearOutline = (att: () => Quat): Outline => ({ att, pieces: PIECES, far: 28, spots: SPOTS, heat: EXHAUSTS });
+/** Metres from a place to the nearest skin, less than nothing inside. Beside a sharp edge it is a little less than the true distance. `p` as the aircraft sees it. */
+export const clearance = (p: Vec3, pieces: Outline['pieces'] = PIECES) => Math.min(...pieces.map(q => Math.max(...q.faces.map(f => dot(f.n, p) - f.d + ROOM))));
 
 /** Where the path goes in and out of a piece, in the units of `d`. */
 function cut(a: Vec3, d: Vec3, p: Piece): { k: number; out: number; n: Vec3 } | null {
@@ -97,10 +103,10 @@ export function outside(att: Quat, p: Vec3): Vec3 { const { right, up, fwd } = a
 const INNER: Plan = TU95.filter(s => ['radar', 'electrics', 'fuel', 'hydraulics'].includes(s.part));
 /** A shell bursts just behind the skin: how far on its fragments still do harm, in metres. */
 const DEEP = 6;
-/** The parts a round goes through, in this order, and where it enters. `off` is any point of its path, `dir` its way, both as the aircraft sees them. `spent`: parts with nothing left to break stop nothing. */
-export function through(off: Vec3, dir: Vec3, spent: (p: Part) => boolean = () => false): { parts: Part[]; at: Vec3; normal: Vec3 } | null {
-  const d = norm(dir), a = v3(off.x - d.x * 100, off.y - d.y * 100, off.z - d.z * 100);
-  const met = PIECES.flatMap(p => { const c = cut(a, d, p); return c ? [{ part: p.part, k: c.k, n: c.n }] : []; }).sort((p, q) => p.k - q.k), skin = met[0];
+/** The parts a round goes through, in this order, and where it enters. `off` is any point of its path, `dir` its way, both as the aircraft sees them. `spent`: parts with nothing left to break stop nothing. `back`: it starts this many metres before `off`; a fragment starts right there. */
+export function through(off: Vec3, dir: Vec3, spent: (p: Part) => boolean = () => false, back = 100): { parts: Part[]; at: Vec3; normal: Vec3 } | null {
+  const d = norm(dir), a = v3(off.x - d.x * back, off.y - d.y * back, off.z - d.z * back);
+  const met = PIECES.flatMap(p => { const c = cut(a, d, p); return c && c.out >= 0 ? [{ part: p.part, k: c.k, n: c.n }] : []; }).sort((p, q) => p.k - q.k), skin = met[0];
   if (!skin) return null;
   for (const s of INNER) {
     const to = v3(s.at[0] - a.x, s.at[1] - a.y, s.at[2] - a.z), along = dot(to, d), miss = len(v3(to.x - d.x * along, to.y - d.y * along, to.z - d.z * along));

@@ -1,4 +1,4 @@
-import { Airframe } from './airframe';
+import { Airframe, inside } from './airframe';
 import { type Flight, axes } from './flight';
 import { burden } from './burden';
 import { type Loadout, RAILS, type Rails, STORES, type Store, copyLoad, loadout, seat } from './loadout';
@@ -6,8 +6,8 @@ import { type Vec3, clamp, cross, dot, len, norm, rotate, scale, v3 } from './ma
 import { behind } from './lens';
 import { type Track, clearLine } from './radar';
 import { type Meeting, type Solid, beside, meet as wall, turned, unturned } from './solid';
-import { type Outline, outside, touch as skin } from './outline';
-import { groundHeight } from './terrain';
+import { type Outline, type Place, clearance, outside, touch as skin } from './outline';
+import { groundHeight, hash2 } from './terrain';
 import { TOSS, type Throw, nudge, throwAt } from './toss';
 import { Unit } from './unmanned';
 
@@ -25,6 +25,8 @@ export interface Help { assist: number; bend: number;
 /** What a round leaves where it strikes can be seen for `life` seconds. Rounds that found nothing fly on until they are `fall` seconds old, slowed down by the air: they hurt nobody any more, but they do come down. */
 export const IMPACT = { life: 4, fall: 4.5, slow: 0.35 };
 export const MISSILE = { min: 400, max: 8000, cone: 25 / DEG, lockTime: 1.2, burn: 2.6, push: 270, drag: 45, top: 900, turn: 340, life: 16, fuse: 9 };
+/** On a large aircraft with a true outline a missile does not fly at the middle. `find`: metres from which it tells one part from another. A radar missile goes off this `near` to any skin and throws fragments from there; a heat seeker flies on to the exhaust, until it is this close (`hot`). One that passes by goes off where it was nearest, within the usual `fuse`. `size`: how large the burst is drawn. */
+export const HOMING = { find: 2500, near: 3.5, hot: 1.5, size: 8 };
 
 export interface Target { pos: Vec3; vel: Vec3; /** How its velocity changes, m/s², if that is known. Without it, it is taken to fly straight on. */ acc?: Vec3; /** How near a round must pass to hit; larger aircraft are easier. */ reach?: number;
   /** Its true outline, for what is too large or too tall for a ball around its middle. */ solid?: Solid; /** The same for a large aircraft, which also banks. */ outline?: Outline;
@@ -42,7 +44,7 @@ export interface Struck { of: object; metal?: boolean; /** Too uneven to paint a
 export interface Scenery { meet(from: Vec3, to: Vec3): (Meeting & Struck) | null; /** Something exploded here. */ blast?(pos: Vec3, size: number): void }
 /** What sets one enemy missile apart: how hard it turns, how much it hurts, and whether it follows the heat of your engine or a radar. */
 export interface Own { turn: number; hurt: number; heat: boolean; /** Its motor, if not the usual one. */ by?: Seeker }
-export interface Missile extends Target { /** Fired on another computer, which decides what it hits. Here it is only seen, and can be evaded. */ far?: true; id: number; age: number; target: number; spent: boolean; /** It ended because it had no speed left. */ tired?: boolean; kind?: Store; /** Fired by your wingman. */ wing?: boolean; /** Which wingman: the number of that jet. */ mate?: number; /** Fired by an ally from another airfield. */ pair?: boolean; /** The name of that ally's group. */ squad?: string; /** Fired by your own air defence on the ground. */ post?: boolean; /** Where it left the ground or a deck, if it did: a cloud of smoke stays there, and its trail hangs longer. */ from?: Vec3; /** An enemy missile that is not the usual one of the mission. */ own?: Own; /** Where a rocket pointed as it left: its motor pushes that way. */ aim?: Vec3; trail: { pos: Vec3; age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Thin exhaust instead of booster smoke. */ faint?: boolean; /** Metres along the trail. */ far?: number }[] }
+export interface Missile extends Target { /** Fired on another computer, which decides what it hits. Here it is only seen, and can be evaded. */ far?: true; id: number; age: number; target: number; spent: boolean; /** It ended because it had no speed left. */ tired?: boolean; kind?: Store; /** Fired by your wingman. */ wing?: boolean; /** Which wingman: the number of that jet. */ mate?: number; /** Fired by an ally from another airfield. */ pair?: boolean; /** The name of that ally's group. */ squad?: string; /** Fired by your own air defence on the ground. */ post?: boolean; /** Where it left the ground or a deck, if it did: a cloud of smoke stays there, and its trail hangs longer. */ from?: Vec3; /** An enemy missile that is not the usual one of the mission. */ own?: Own; /** Where a rocket pointed as it left: its motor pushes that way. */ aim?: Vec3; /** The part of a large aircraft that it flies at. */ seeks?: Place; /** It went off beside a large aircraft. */ burst?: true; trail: { pos: Vec3; age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Thin exhaust instead of booster smoke. */ faint?: boolean; /** Metres along the trail. */ far?: number }[] }
 /** How each weapon finds and reaches its target. Bombs have no motor: `glide` is how far they travel for each metre of height. */
 export interface Seeker {
   /** With the helmet sight: how far from the nose this seeker settles on what the pilot looks at, in radians. */ aside?: number;
@@ -365,7 +367,7 @@ export class Weapons {
   /** Your radar's view of the targets, for weapons that need it. */
   tracks: (Track | null)[] = [];
   /** Where bombs and big missiles went off, to be drawn and cleared by the mission. */
-  readonly bangs: { pos: Vec3; size: number; by: Store }[] = [];
+  readonly bangs: { pos: Vec3; size: number; by: Store; /** It flies on with what it went off beside. */ vel?: Vec3 }[] = [];
   trigger = false;
   /** The flight computer is bringing the nose onto the mark, and the cannon waits for it. */
   steered = false;
@@ -782,9 +784,14 @@ export class Weapons {
       }
       if (k.free || m.far) continue;
       targets.forEach((other, i) => {
-        if (!other || m.spent || m.age < 0.3 || closestPass(m, other, dt) > MISSILE.fuse + (k.glide === undefined ? 0 : 5)) return;
-        hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), ...(m.pair ? { pair: true, ...(m.squad ? { squad: m.squad } : {}) } : {}), ...(m.post ? { post: true } : {}), pos: { ...other.pos }, off: passing(m, other, dt), way: sub(m.vel, other.vel) });
+        if (!other || m.spent || m.age < 0.3) return;
+        const large = i === m.target && k.hits === 'air' ? other.outline : undefined;
+        const off = large ? this.fuse(m, other, large, dt) : closestPass(m, other, dt) > MISSILE.fuse + (k.glide === undefined ? 0 : 5) ? null : passing(m, other, dt);
+        if (!off) return;
+        hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), ...(m.pair ? { pair: true, ...(m.squad ? { squad: m.squad } : {}) } : {}), ...(m.post ? { post: true } : {}), pos: { ...other.pos }, off, way: sub(m.vel, other.vel) });
         m.spent = true;
+        // It may take several to bring down something this large, so each one is seen to go off.
+        if (large) { m.burst = true; m.pos = add(other.pos, off); this.bangs.push({ pos: { ...m.pos }, size: HOMING.size, by: kind, vel: { ...other.vel } }); }
         if (k.blast) this.bangs.push({ pos: { ...m.pos }, size: k.blast, by: kind });
       });
     }
@@ -870,9 +877,38 @@ export class Weapons {
     if (k.glide !== undefined && hits.length === before && off < (k.free ? ASTRAY : Infinity) && !m.wing && !m.pair && !m.post && !m.far) this.astray = off;
   }
 
+  /** What a missile finds on a large aircraft: a heat seeker the exhaust of an engine that still runs, most likely the one nearest to its path, a radar missile whatever sends back the strongest echo from where it is. */
+  private seek(m: Missile, t: Target, o: Outline): Place | undefined {
+    const hot = m.kind !== 'rdr', made = madeOf(t), warm = (p: Place) => !hot || !made || made.state(p.part) < 2;
+    if (m.seeks && warm(m.seeks)) return m.seeks;
+    const list = (hot ? o.heat : o.spots).filter(warm), odd = (n: number) => hash2(m.id * 31 + n, Math.round(m.pos.x + m.pos.z));
+    if (!hot) return list[Math.floor(odd(0) * list.length)];
+    const att = o.att(), way = norm(sub(m.vel, t.vel));
+    const beside = (p: Place) => { const to = sub(add(t.pos, outside(att, p.at)), m.pos); return len(sub(to, scale(way, dot(to, way)))); };
+    return list.map((p, n) => ({ p, off: beside(p) + odd(n) * 10 })).sort((a, b) => a.off - b.off)[0]?.p;
+  }
+  /** Where a missile goes off beside a large aircraft during the last step, seen from its middle, or null. */
+  private fuse(m: Missile, t: Target, o: Outline, dt: number): Vec3 | null {
+    const end = sub(m.pos, t.pos), way = scale(sub(m.vel, t.vel), dt), long = len(way);
+    if (len(end) > o.far + long + MISSILE.fuse) return null;
+    const att = o.att(), to = inside(att, end), d = inside(att, way), n = Math.max(1, Math.ceil(long / 0.5)), hot = m.kind !== 'rdr' && m.seeks;
+    let near = Infinity, at = to, last = false;
+    for (let i = 0; i <= n; i++) {
+      const p = sub(to, scale(d, 1 - i / n)), gap = hot ? len(sub(p, hot.at)) : clearance(p, o.pieces);
+      if (gap <= (hot ? HOMING.hot : HOMING.near)) return outside(att, p);
+      if (gap < near) { near = gap; at = p; last = i === n; }
+    }
+    // Still coming nearer, or never near enough.
+    return last || near > MISSILE.fuse ? null : outside(att, at);
+  }
+
   private guide(m: Missile, k: Seeker, t: Target | null): Target | null {
     if (!t) return null;
     const d = len(sub(t.pos, m.pos));
+    if (t.outline && k.hits === 'air' && d < HOMING.find) {
+      m.seeks = this.seek(m, t, t.outline);
+      if (m.seeks) t = { ...t, pos: add(t.pos, outside(t.outline.att(), m.seeks.at)) };
+    }
     if (k.skim) {
       // Low over the waves, and over whatever land lies in between.
       if (d < 700) return t;

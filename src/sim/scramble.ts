@@ -55,5 +55,5 @@ export class Scramble extends Duel {
     this.readType(s, dt);
     if (this.news) { this.host.news = this.news; this.news = ''; }
   }
-  take(h: Hit) { this.wound({ ...h, target: h.target - this.base }); if (this.news) { this.host.news = this.news; this.news = ''; } }
+  take(h: Hit) { const mine = { ...h, target: h.target - this.base }; this.flash(mine); this.wound(mine); if (this.news) { this.host.news = this.news; this.news = ''; } }
 }
