@@ -333,6 +333,17 @@ export class Cockpit {
     for (const [k, at] of Object.entries(this.room.switches) as [Switch, Vec3][]) { const [a, b] = toStage(at, this.room.head); if (Math.abs(p[0] - a) < 24 && Math.abs(p[1] - b) < 34) return k; }
     return null;
   }
+  /** Whether this point of the stage lies on a plate with these corners. */
+  private within(corners: Vec3[], x: number, y: number): boolean {
+    const p = this.seated ? straight(x, y, this.seen) : null;
+    if (!p) return false;
+    const at = corners.map(q => toStage(q, this.room.head)), side = at.map(([ax, ay], i) => { const [bx, by] = at[(i + 1) % at.length]; return (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax); });
+    return side.every(k => k > 0) || side.every(k => k < 0);
+  }
+  /** Whether the lid on the slope beside the right knee is at this point of the stage. Only the 3D cockpit has it. */
+  lidAt(x: number, y: number) { return this.within(this.room.hatch, x, y); }
+  /** A hand on that lid. Returns whether it is open now. */
+  lift() { return this.room.lift(); }
   /** A hand on that switch: it opens the cover, and only then presses the button. */
   press(k: Switch) { return this.room.touch(k); }
   /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
