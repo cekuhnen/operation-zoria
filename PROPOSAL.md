@@ -93,6 +93,8 @@ proportions in our low-poly style; sensors and weapons are simplified.
    **Campaigns** (built): the camera walks to a terrain table in the same room (`src/render/table.ts`, shared with the briefing). The day's threats
    stand on the real ground and can be chosen there or on the paper. Behind the table, a calendar, a dial and model jets show
    the days flown, the state of what you defend and the jets left. The valley has seven days, the island six or seven missions. No people.
+   The map and the table are two stations: the sign on the door to operations offers **Missions** and **Campaigns**, and tabs on both papers lead across.
+   The table opens with all four campaigns and how far the pilot has come in each.
 4. **Briefing** (built): a room in the alert building beside the runway, with a leaning terrain table (`src/render/briefing.ts`). The ground on it is the real height
    data, made up to eight times taller so that hills show. The mission's map is painted on it (`src/screens/map.ts`), names stand on pins, known aircraft
    are small models and unknown ones plain arrows, and glass domes show how far missiles reach. Country names are painted on their own side of the border.
@@ -1025,8 +1027,11 @@ What a mission has no use for is left out, and what is impossible now is grey an
 What Two carries depends on the mission (`WING_LOADS` in `src/sim/loadout.ts`): radar missiles and heat seekers against aircraft, radar hunters with ground missiles or guided bombs against defended targets, anti-ship missiles against ships. Two takes whichever fits the target, a radar hunter first, and fires radar missiles only at what is certainly an enemy, from about 8 km. The night and Northwester stay at two heat seekers: the night is to stay as hard as it is, and in Northwester radar missiles won no more flights. In *Bring them home* Two shoots at helicopters only on your word. Nobody rearms Two on the way. Two says in short on-screen radio calls what is happening. Two also calls out missiles aimed at you, and
 ground control gives the first bearing. Two is drawn in green on the map and head-up display.
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
-mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you. The calls are text; there are no
-recorded voices. Around them you hear the radio: the button, a faint hiss as long as the words would take, and a burst as the other side lets go.
+mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you.
+
+All calls are text, and on devices that have the voice Daniel (Macs and iPads) he reads them aloud (`src/audio/speaker.ts`). He is part of the device: the game holds no recordings
+and sends nothing anywhere. Height and speed of the voice tell the speakers apart, directions are read digit by digit, and a call waits until the last one is finished unless it is
+urgent. The notice board switches him off; without him the calls stay text. Around the words you hear the radio: the button, a faint hiss while they talk, and a burst as the other side lets go.
 Jets sound clean, troops and helicopters rough, and of your own calls you hear only the button (`src/audio/radio.ts`). Calls close together are only a click.
 
 ### Two players (built for Dogfight and Wild geese)

@@ -57,20 +57,55 @@ export function campaignTask(): Task | null {
   const next = c && stateOf(c).next;
   return next ? { kind: next.kind, seed: next.seed, level: c.level, setup: next.setup, step: { campaign: c.id, number: next.number, story: story() } } : null;
 }
-export function campaignLabel() {
-  const c = log.campaign(story()), next = c && stateOf(c).next;
-  return next ? `Campaigns: ${WORDS[story()].name.toLowerCase()}, ${hasMap(c!) ? 'day' : 'mission'} ${next.number}` : 'Campaigns';
+/** How far the current pilot has come in a campaign. */
+function progress(k: Story) {
+  const c = log.campaign(k), s = c && stateOf(c);
+  if (!c || !s) return 'Not started';
+  if (!s.next) return s.over === 'won' ? 'Won' : 'Lost';
+  return `${hasMap(c) ? 'Day' : 'Mission'} ${s.next.number} of ${Math.max(lengthOf(k), s.next.number)}, ${s.jets} of ${CAMPAIGN.jets} jets, level ${LEVELS[c.level].name}`;
+}
+/** All campaigns side by side on the paper, instead of one of them. */
+let overview = true;
+/** All campaigns at the table. */
+export function showCampaigns() { overview = true; confirming = false; showCampaign(); }
+/** Step back from one campaign to all of them. False if they are on the paper already. */
+export function backToCampaigns() {
+  if (overview) return false;
+  const from = story();
+  showCampaigns(); $(`story-${from}`).focus();
+  return true;
+}
+/** The one campaign on the paper after a mission. */
+export function openCampaign(status = '') { overview = false; showCampaign(status); }
+/** What the keyboard stands on when you come to the table. */
+export function focusCampaign() {
+  if (overview) $(`story-${story()}`).focus();
+  else if ($<HTMLButtonElement>('campaign-go').disabled) document.querySelector<HTMLElement>('#front-threats button')?.focus();
+  else $('campaign-go').focus();
+}
+function showOverview() {
+  $('campaign-pilot').textContent = log.current ? `Pilot: ${log.current.name}` : 'You need a pilot, so that your progress can be saved.';
+  for (const k of STORIES) $(`story-${k}`).replaceChildren(el('b', WORDS[k].name), el('small', WORDS[k].sub), el('small', progress(k), 'far'));
+  act.post({ name: 'DAY', jets: CAMPAIGN.jets, of: CAMPAIGN.jets, meter: 100, sheets: [] });
+  // Whatever region is loaded lies on the table, so that nothing has to load before a choice.
+  lay('overview', '', region.id, () => onTable(() => drawFront($<HTMLCanvasElement>('front-map'), [], [])));
 }
 
 let confirming = false;
 export const leaveCampaign = () => { confirming = false; };
 /** Another pilot starts with their own campaign on the screen. */
-export const forgetCampaign = () => { shown = null; };
-export function showCampaign(status = '') {
+export const forgetCampaign = () => { shown = null; overview = true; };
+function showCampaign(status = '') {
   const p = log.current, id = story(), w = WORDS[id], c = log.campaign(id), s = c && stateOf(c);
-  for (const k of STORIES) $(`story-${k}`).setAttribute('aria-pressed', String(k === id));
   $('campaign-status').textContent = status || log.problem;
-  $('campaign-sub').textContent = c ? `${p!.name}, ${LEVELS[c.level].name}` : w.sub;
+  $('campaign-all').hidden = $('campaign-home').hidden = !overview;
+  $('campaign-sub').hidden = $('campaign-go').hidden = $('campaign-others').hidden = overview;
+  if (overview) {
+    for (const k of ['campaign-front', 'campaign-plain', 'campaign-restart', 'campaign-keep']) $(k).hidden = true;
+    showOverview();
+    return;
+  }
+  $('campaign-sub').textContent = c ? `${w.name}. ${p!.name}, ${LEVELS[c.level].name}` : `${w.name}. ${w.sub}`;
   $('campaign-steps').hidden = $('campaign-facts').hidden = !c;
   $('campaign-restart').hidden = !c || !c.outcomes.length || !!s!.over;
   $('campaign-restart').textContent = confirming ? 'Yes, give up this campaign' : 'Start over';
@@ -282,18 +317,20 @@ interface Actions {
   preview(task: Task): Table;
   /** The wall behind the table. */
   post(s: Standing): void;
-  pilots(): void; fly(task: Task): void;
+  /** Get a pilot, and come back to the campaign that `pick` puts on the paper. */
+  pilots(pick: () => void): void; fly(task: Task): void;
 }
 export function setUpCampaign(actions: Actions) {
   act = actions;
   for (const k of STORIES) {
-    const b = Object.assign(el('button', WORDS[k].name, 'quiet'), { id: `story-${k}`, type: 'button', onclick: () => { shown = k; confirming = false; showCampaign(); } });
+    const b = Object.assign(el('button', '', 'quiet'), { id: `story-${k}`, type: 'button', onclick: () => { shown = k; confirming = false; openCampaign(); $('campaign-paper').querySelector('.sheet')!.scrollTop = 0; focusCampaign(); } });
     $('campaign-stories').append(b);
   }
+  $('campaign-others').onclick = () => { backToCampaigns(); };
   $('campaign-go').onclick = () => {
     const c = log.campaign(story());
-    if (!log.current) { act.pilots(); return; }
-    if (!c || stateOf(c).over) { log.startCampaign(story()); confirming = false; showCampaign(); $('campaign-go').focus(); return; }
+    if (!log.current) { const k = story(); act.pilots(() => { shown = k; }); return; }
+    if (!c || stateOf(c).over) { log.startCampaign(story()); confirming = false; showCampaign(); focusCampaign(); return; }
     const task = campaignTask();
     // Come back to this campaign afterwards, also when that was its last mission.
     if (task) { shown = story(); act.fly(task); }
@@ -303,7 +340,7 @@ export function setUpCampaign(actions: Actions) {
     confirming = false;
     log.startCampaign(story());
     showCampaign();
-    $('campaign-go').focus();
+    focusCampaign();
   };
   $('campaign-keep').onclick = () => { confirming = false; showCampaign(); $('campaign-restart').focus(); };
 }

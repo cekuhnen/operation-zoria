@@ -45,7 +45,7 @@
     <section id="lobby" class="desk" aria-labelledby="lobby-title" hidden>
       <h1 id="lobby-title">Operation Zoria</h1>
       <button id="to-pilots" class="spot"><span><b>Lockers</b> <small id="lobby-pilot"></small></span></button>
-      <button id="to-europe" class="spot"><span><b>Operations</b> <small>Missions and campaigns</small></span></button>
+      <div id="ops-door" class="spot" role="group" aria-label="Operations"><div class="ways"><b>Operations</b><button id="to-europe">Missions</button> <button id="to-table">Campaigns</button></div></div>
       <button id="to-training" class="spot"><span><b>Simulator</b> <small id="lobby-training"></small></span></button>
       <button id="to-intro" class="spot"><span><b>Television</b> <small>Watch the intro</small></span></button>
       <button id="to-help" class="spot"><span><b>Notice board</b> <small id="lobby-board">Preferences and backup</small></span></button>
@@ -90,16 +90,16 @@
     <section id="europe" class="desk" aria-labelledby="place-name" hidden>
       <div id="europe-pins" class="signs" role="group" aria-label="Map of Europe: choose a region"></div>
       <div id="europe-paper" class="paper">
+        <div class="tabs" role="group" aria-label="Operations"><span aria-current="page">Missions</span><button id="to-campaign">Campaigns</button></div>
         <div class="sheet">
-          <h1>Operation Zoria</h1>
           <h2 id="place-name"></h2><p id="place-text"></p>
           <p id="place-later" class="sub" hidden>This region is planned but not built yet.</p>
-          <ul id="place-missions"></ul>
+          <h3 id="place-missions-title">Single missions</h3><ul id="place-missions" aria-labelledby="place-missions-title"></ul>
           <h3 id="place-free-title">Free flight</h3><div id="place-free" class="buttons"></div>
           <form id="join"><h3>Join a friend</h3><label for="join-code">Room code</label> <input id="join-code" maxlength="9" size="8" autocomplete="off" autocapitalize="characters" spellcheck="false"> <button id="join-go" class="quiet">Join</button><p id="join-text" class="key" role="status"></p></form>
         </div>
         <p id="europe-status" class="key" role="status"></p>
-        <div class="buttons"><button id="to-campaign"></button><button id="to-lobby" class="quiet">Ready room</button></div>
+        <div class="buttons"><button id="to-lobby" class="quiet">Ready room</button></div>
       </div>
     </section>
     <section id="pilots" class="desk" aria-labelledby="pilots-title" hidden>
@@ -131,8 +131,12 @@
       <canvas id="front-map" width="1280" height="1120" hidden></canvas>
       <div id="front-pins" class="signs" role="group" aria-label="Situation table"></div>
       <div id="campaign-paper" class="paper">
-        <div id="campaign-stories" role="group" aria-label="Choose a campaign"></div>
+        <div class="tabs" role="group" aria-label="Operations"><button id="campaign-back">Missions</button><span aria-current="page">Campaigns</span></div>
         <div class="sheet">
+          <div id="campaign-all">
+            <h2 id="campaign-choose">Choose a campaign</h2><p>Four stories of linked flights. Damage, lost jets and results carry over from one flight to the next.</p><p id="campaign-pilot" class="sub"></p>
+            <div id="campaign-stories" role="group" aria-labelledby="campaign-choose"></div>
+          </div>
           <p id="campaign-sub" class="sub"></p>
           <div id="campaign-front" hidden>
             <h2 id="front-day"></h2><p id="front-goal"></p><ul id="front-news" class="notes"></ul>
@@ -147,7 +151,7 @@
           </div>
         </div>
         <p id="campaign-status" class="key" role="status"></p>
-        <div class="buttons"><button id="campaign-go"></button><button id="campaign-back" class="quiet">Back to the map</button><button id="campaign-restart" class="quiet"></button><button id="campaign-keep" class="quiet" hidden>Keep going</button></div>
+        <div class="buttons"><button id="campaign-go"></button><button id="campaign-others" class="quiet">All campaigns</button><button id="campaign-home" class="quiet">Ready room</button><button id="campaign-restart" class="quiet"></button><button id="campaign-keep" class="quiet" hidden>Keep going</button></div>
       </div>
     </section>
     <section id="brief" class="desk" aria-labelledby="brief-title" hidden>

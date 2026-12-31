@@ -2,6 +2,7 @@ import { backHome, inPlace, lamp, outbound, wayIn, wayOut } from './sim/parking'
 import { SHELTER, inShelter, slide, berthOf } from './sim/shelter';
 import { press, settle, shown, shutDown } from './sim/startup';
 import { Sound } from './audio/engine';
+import { Speaker } from './audio/speaker';
 import { strikeFilm } from './render/film';
 import { paintedMemory } from './render/release';
 import { Cockpit, jamText, warnings, type Warnings } from './cockpit/cockpit';
@@ -90,7 +91,7 @@ import { Command } from './sim/command';
 import { GroundFire } from './sim/groundFire';
 import { Strike } from './sim/strike';
 import { Boats } from './sim/boats';
-import { Radio } from './sim/radio';
+import { Radio, type Voice } from './sim/radio';
 import { Tower } from './sim/tower';
 import { UnderFire, clockTo } from './sim/underFire';
 import { Sortie, type Task, crewTime, placeOf } from './sim/sortie';
@@ -104,7 +105,7 @@ import { type Table, onTable } from './screens/map';
 import { chosenLoad, crewLoad, briefSigns, onLoad, placeTags, setUpScreens, showArming, showBriefing, debriefSigns, replay, showDebrief, showSigns, withWing } from './screens/screens';
 import { LockerRoom } from './render/locker';
 import { learn, learnt, showLobby, lockers, chosenPlace, regionPins, choosePlace, currentLevel, freeSky, trained, leavePilots, log, setUpCareer, setUpSchool, showEurope, showPilots, showSchool, untrained } from './screens/career';
-import { forgetCampaign, frontPins, leaveCampaign, setUpCampaign, showCampaign } from './screens/campaign';
+import { backToCampaigns, focusCampaign, forgetCampaign, frontPins, leaveCampaign, openCampaign, setUpCampaign, showCampaigns } from './screens/campaign';
 import { aftermath } from './sim/campaign';
 import { Scope, passes } from './screens/scope';
 import { fovAt } from './render/world';
@@ -129,6 +130,9 @@ world.room = cockpit.room;
 const input = new Input();
 const touch = new Touch($('touch'), input);
 const sound = new Sound();
+/** Reads the radio calls aloud, on devices that have his voice. */
+const speaker = new Speaker();
+const hear = (from: Voice, text: string) => { const voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
 /** Turns the pilot's head with the player's own. Off at every start, because it needs the camera. */
 const face = new FaceTracker(why => { showTracking(why); if (mode === 'flying') say(why, 5); }, () => showPreferences());
 const tuning = { ...defaultTuning };
@@ -169,7 +173,8 @@ try { face.reach = reach = readReach(localStorage.getItem('head-reach')); } catc
 face.fine = kept('head-fine', ['on', 'off'], 'on') === 'on';
 world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
 input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
-sound.muted = kept('sound', ['on', 'off'], 'on') === 'off';
+sound.muted = speaker.muted = kept('sound', ['on', 'off'], 'on') === 'off';
+speaker.on = kept('voice', ['on', 'off'], 'on') === 'on';
 /** The 3D cockpit is standard; the painted one is a choice. */
 try { cockpit.deep = localStorage.getItem('cockpit') !== 'painted'; } catch { /* storage is optional */ }
 /** Sitting back is standard; leaning forward to the head-up display is a choice. */
@@ -518,7 +523,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   view = 'front'; eyes.stop();
   if (fog) say('ILS: fly the small diamond to where the two bars cross. Gear and flaps down (G) by 8 km, land at 130 to 170 knots', 12); else say(sortie ? 'Press Enter for the plan' : '', 7);
   eyesDue = prefs.eyes === 'start' && !!mission && !(mission instanceof Lesson);
-  sound.start();
+  sound.start(); speaker.wake();
   setMode('flying');
   if (prefs.head === 'on' && face.state === 'off' && cockpit.seated) void trackHead(true);
 }
@@ -562,6 +567,8 @@ function setMode(next: typeof mode, reason = '') {
   // Two players: a pause holds both flights, and going on needs both of you.
   if (pair?.flying && !fromFriend && sortie?.link && (next === 'flying' ? mode === 'paused' : next === 'paused' && mode === 'flying') && !pair.pause(next === 'paused')) { $('reason').textContent = pair.friendAway ? 'Your friend is not looking at the game just now' : 'Going on as soon as your friend is there'; return; }
   mode = next;
+  // A call that belongs to the flight or the film ends with it.
+  speaker.stop();
   input.flying = next === 'flying';
   // You look at the screen when you go on flying, so that is a good moment to find the middle.
   if (next === 'flying' && face.state === 'on') { face.recentre(); if (cockpit.seated) say('Head tracking: look straight ahead', 2); }
@@ -571,6 +578,7 @@ function setMode(next: typeof mode, reason = '') {
   $('menu').hidden = !['paused', 'over'].includes(next);
   for (const id of ['intro', 'lobby', 'manual', 'lookout', 'school', 'europe', 'campaign', 'pilots', 'board', 'brief', 'arming', 'boarding', 'arrange', 'debrief']) $(id).hidden = next !== id;
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
+  $('abandon').textContent = task?.step ? 'Back to the campaign' : 'Back to the map';
   $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
   $('restart').hidden = pair?.leads === false;
   $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range);
@@ -580,8 +588,8 @@ function setMode(next: typeof mode, reason = '') {
   leavePilots();
   leaveCampaign();
   playMusic();
-  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: 'campaign-go', pilots: log.pilots.length ? 'pilots-go' : 'new-name', board: 'board-sheet', manual: 'manual-page', lookout: 'lookout-back', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
-  if (next === 'campaign' && $<HTMLButtonElement>('campaign-go').disabled) document.querySelector<HTMLElement>('#front-threats button')?.focus();
+  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: '', pilots: log.pilots.length ? 'pilots-go' : 'new-name', board: 'board-sheet', manual: 'manual-page', lookout: 'lookout-back', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
+  if (next === 'campaign') focusCampaign();
   else if (focus) $(focus).focus();
   else if (next === 'europe') (document.querySelector<HTMLElement>('#place-missions button') ?? $('to-lobby')).focus();
   else (document.activeElement as HTMLElement | null)?.blur();
@@ -614,7 +622,7 @@ async function toIntro(now = false) {
 /** The film starts, or starts again, at this second. */
 function roll(from: number) {
   filmed = from; filmFrom = performance.now(); filmHeard = ''; soon = false;
-  sound.start();
+  sound.start(); speaker.wake();
   sound.cue(musicAt(from), MUSIC_FROM);
   $('intro').classList.remove('waiting');
   $('intro-skip').textContent = said('Press any key or click to start');
@@ -637,7 +645,7 @@ function film(now: number, dt: number) {
     if (filmed >= INTRO_SECONDS) roll(0);
   }
   const f = introAt(still.matches ? TITLE_AT + 9 : filmed ?? 0), was = filmHeard, line = filmed === null ? '' : f.line, dark = filmed === null ? 1 : still.matches ? 0 : f.dark;
-  if ($('intro-line').textContent !== line) { $('intro-line').textContent = line; if (line && filmed! < TITLE_AT) sound.radio('GROUND', line); }
+  if ($('intro-line').textContent !== line) { $('intro-line').textContent = line; if (line && filmed! < TITLE_AT) hear('GROUND', line); }
   $('fade').style.opacity = String(dark);
   $('intro-title').style.opacity = filmed === null ? '0' : String(f.title);
   $('intro').classList.toggle('titled', f.title > 0);
@@ -691,7 +699,7 @@ function prepareFilm() {
 function endFilm() { filmed = null; soon = false; filmHeard = ''; $('intro-scope').hidden = true; bay?.strike(); cockpit.room.shine(1, 1, 1, 1); }
 function leaveIntro() {
   endFilm();
-  sound.start();
+  sound.start(); speaker.wake();
   park();
   toLobby();
 }
@@ -705,13 +713,17 @@ function walkTo(to: Spot, then: () => void) { if (bound) arrive(); else if (stil
 function toLobby(status = '') { leaveRoom(); const near = mode === 'school' || mode === 'board' || mode === 'manual' || mode === 'lookout'; task = null; bound = null; if (ready) park(); showLobby(status); $('lobby').classList.remove('keys'); setMode('lobby'); lobby().go(null, !near); run(); }
 function toSchool(status = '') { leaveRoom(); const near = mode === 'lobby'; task = null; if (ready) park(); showSchool(status); setMode('school'); lobby().go('school', !near); run(); }
 function toEurope(status = '') { if (!pair?.leads) leaveRoom(); parted(); task = null; if (ready) park(); showEurope(status); setMode('europe'); run(); }
-function toCampaign(status = '') { leaveRoom(); task = null; if (ready) park(); showCampaign(status); setMode('campaign'); }
+function toCampaign(status = '') { leaveRoom(); task = null; if (ready) park(); openCampaign(status); setMode('campaign'); }
+/** The table with all campaigns. */
+function toCampaigns() { leaveRoom(); task = null; if (ready) park(); showCampaigns(); setMode('campaign'); run(); }
 /** Leave a mission's screens for wherever it was chosen. */
 const leaveTask = () => task?.step ? toCampaign() : toEurope();
 /** The changing room: a locker for every pilot. */
 let changing: LockerRoom | null = null;
 const lockerRoom = () => { changing ??= new LockerRoom(); changing.still = still.matches; const { owners, mine } = lockers(); changing.show(owners, mine); return changing; };
-function toPilots() { leaveRoom(); showPilots(); lockerRoom().arrive(); setMode('pilots'); run(); }
+/** Where a chosen pilot goes on to: the missions, or the campaign that asked for a pilot. */
+let onward = toEurope;
+function toPilots(then: () => void = toEurope) { onward = then; leaveRoom(); showPilots(); lockerRoom().arrive(); setMode('pilots'); run(); }
 
 /** Put the jet back on its runway behind the planning screens. */
 function park() {
@@ -861,7 +873,8 @@ function setCamera(to: Camera | null) {
   if (face.state !== 'off') { face.stop(); void trackHead(true); } else showPreferences();
 }
 const cameraChoice = new CameraChoice(face, () => prefs.camera, setCamera);
-function setSound(on: boolean) { sound.muted = !on; keep('sound', on ? 'on' : 'off'); playMusic(); showPreferences(); }
+function setVoice(on: boolean) { speaker.on = on; keep('voice', on ? 'on' : 'off'); speaker.stop(); if (on) hear('TWO', 'On your left wing'); showPreferences(); }
+function setSound(on: boolean) { sound.muted = speaker.muted = !on; if (!on) speaker.stop(); keep('sound', on ? 'on' : 'off'); playMusic(); showPreferences(); }
 function setSeat(back: boolean) { world.head3d.back = back; keep('seat', back ? 'back' : 'forward'); }
 /** How fine the picture is, by choice. */
 function setDetail(to: typeof prefs.detail) { prefs.detail = to; keep('detail', to); slow = 0; world.finest = linesOf(to, handheld); layout(); }
@@ -920,7 +933,7 @@ input.onKey = code => {
   if (mode === 'flying' && !(strain.out > 0) && orders.key(code, performance.now())) return;
   if (code === 'KeyP' || code === 'Escape') {
     if (mode === 'flying') setMode('paused', 'Paused'); else if (mode === 'paused') setMode('flying'); else if (mode === 'arrange') leaveArrange();
-    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'board' || mode === 'manual' || mode === 'lookout' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && (mode === 'campaign' || mode === 'over')) toEurope(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
+    else if (code === 'Escape' && mode === 'brief') leaveTask(); else if (code === 'Escape' && mode === 'debrief') leaveTask(); else if (code === 'Escape' && (mode === 'board' || mode === 'manual' || mode === 'lookout' || mode === 'school' || mode === 'europe' || mode === 'pilots')) toLobby(); else if (code === 'Escape' && mode === 'campaign') { if (!backToCampaigns()) toLobby(); } else if (code === 'Escape' && mode === 'over') leaveTask(); else if (code === 'Escape' && mode === 'arming' && task) toBriefing(task);
     return;
   }
   if (mode !== 'flying') return;
@@ -1037,7 +1050,7 @@ setUpFriend({
   },
   pause: on => forFriend(() => {
     if (on && mode === 'flying') setMode('paused', 'Your friend has paused the flight');
-    else if (!on && (mode === 'paused' || mode === 'arrange')) { if (mode === 'arrange') view = lookedAt; sound.start(); setMode('flying'); }
+    else if (!on && (mode === 'paused' || mode === 'arrange')) { if (mode === 'arrange') view = lookedAt; sound.start(); speaker.wake(); setMode('flying'); }
   }),
   over: () => {
     if (!sortie?.link || mode !== 'flying' && mode !== 'paused' && mode !== 'arrange') return;
@@ -1072,11 +1085,17 @@ setUpCareer({
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
 $('school-back').onclick = $('board-back').onclick = $('manual-back').onclick = $('lookout-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
-$('to-europe').onclick = () => walkTo('europe', toEurope);
+// The door to operations leads to two stations: the map with the missions, and the table with the campaigns.
+const toMap = () => walkTo('europe', () => { ops().enter('map'); toEurope(); });
+$('to-europe').onclick = toMap;
+$('to-table').onclick = () => walkTo('europe', () => { ops().enter('table'); toCampaigns(); });
+$('ops-door').onclick = e => { if (e.target === e.currentTarget) toMap(); };
 /** The button for each thing in the ready room, in the order of SPOTS. */
-const LEADS = ['to-pilots', 'to-europe', 'to-training', 'to-intro', 'to-help', 'to-manual', 'to-window'];
+const LEADS = ['to-pilots', 'ops-door', 'to-training', 'to-intro', 'to-help', 'to-manual', 'to-window'];
 for (const [i, id] of LEADS.entries()) {
-  const b = $(id); b.onpointerenter = b.onfocus = () => { lobby().over = SPOTS[i]; }; b.onpointerleave = b.onblur = () => { lobby().over = null; };
+  const b = $(id); b.onpointerenter = () => { lobby().over = SPOTS[i]; }; b.onpointerleave = () => { lobby().over = null; };
+  // The door holds two buttons, and their focus counts as its own.
+  b.addEventListener('focusin', () => { lobby().over = SPOTS[i]; }); b.addEventListener('focusout', () => { lobby().over = null; });
 }
 $('lobby').onpointerdown = () => { if (bound) arrive(); };
 // The frame around the focused thing shows only while the keys are used to move through the room.
@@ -1085,7 +1104,7 @@ $('lobby').addEventListener('pointermove', e => { if (e.movementX || e.movementY
 // The arrow keys move through the menu of the simulator, and from one thing to the next in the ready room.
 for (const id of ['lobby', 'school']) $(id).addEventListener('keydown', e => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return;
-  const all = [...$(id).querySelectorAll('button')], order = id === 'lobby' ? all.sort((a, b) => a.offsetLeft - b.offsetLeft) : all, at = order.indexOf(document.activeElement as HTMLButtonElement), side = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+  const all = [...$(id).querySelectorAll('button')], order = id === 'lobby' ? all.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left) : all, at = order.indexOf(document.activeElement as HTMLButtonElement), side = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
   const other = id === 'school' && side ? $(step > 0 ? 'range-drills' : 'school-topics').querySelector('button') : order[(at + step + order.length) % order.length];
   e.preventDefault(); other?.focus();
 });
@@ -1099,7 +1118,7 @@ async function overGotland(go: () => void) {
 }
 setUpSchool(course => void overGotland(() => train(course)), drill => void overGotland(() => practise(drill)));
 setUpCampaign({
-  pilots: toPilots,
+  pilots: pick => toPilots(() => { pick(); toCampaign(); }),
   // The paper stays usable meanwhile. If you have moved on, the terrain is no longer wanted.
   ground: where => loadRegion(where, () => mode === 'campaign'),
   lay: (t, paint) => { ops().lay(t, paint); return ops().table.names; },
@@ -1117,7 +1136,9 @@ setUpCampaign({
     toBriefing(next);
   },
 });
-$('to-campaign').onclick = $('campaign-next').onclick = () => toCampaign();
+$('to-campaign').onclick = () => toCampaigns();
+$('campaign-next').onclick = () => toCampaign();
+$('campaign-home').onclick = () => toLobby();
 $('campaign-back').onclick = () => toEurope();
 $('to-pilots').onclick = () => walkTo('pilots', toPilots);
 $('to-help').onclick = () => walkTo('help', () => { openPreferences(); setMode('board'); lobby().go('help'); });
@@ -1138,7 +1159,7 @@ $('to-window').onclick = () => { gaze.clear(); Object.assign(lobby().gaze, gaze.
   addEventListener('keyup', e => { gaze.key(e.code, false); }); addEventListener('blur', () => gaze.release());
 }
 $('to-intro').onclick = () => walkTo('film', () => void toIntro(true));
-$('pilots-go').onclick = () => toEurope();
+$('pilots-go').onclick = () => onward();
 $('pilot-guest').onclick = () => { log.choose(null); toEurope(); };
 $('restart').onclick = () => restart();
 // Any key or click leaves the intro and the climb into the jet. Stopping the event keeps it from also pressing a button on the next screen.
@@ -1152,7 +1173,7 @@ $('brief-next').onclick = $('reload').onclick = toArming;
 $('brief-back').onclick = leaveTask;
 $('brief-sky').onclick = () => { if (task) { task.sky = nextSky(task.sky!); world.setSky(task.sky); hut?.dress(task.sky); $('brief-sky').textContent = `Sky: ${SKY_NAMES[task.sky]}`; if (pair?.task) pair.task.sky = task.sky; } };
 $('to-menu').onclick = () => toEurope();
-$('abandon').onclick = () => toEurope();
+$('abandon').onclick = leaveTask;
 $('arm-back').onclick = () => { if (task) toBriefing(task); };
 $('again').onclick = () => { if (paired()) toggleReady(); else begin('runway', false, task); };
 $('arm-go').onclick = board;
@@ -1168,7 +1189,7 @@ let lookedAt: View = 'front';
 $('to-arrange').onclick = () => { lookedAt = view; view = 'front'; arrange.refresh(); setMode('arrange'); };
 function leaveArrange() { view = lookedAt; setMode('paused', 'Paused'); $('to-arrange').focus(); }
 $('arr-done').onclick = leaveArrange;
-$('resume').onclick = () => { sound.start(); setMode('flying'); };
+$('resume').onclick = () => { sound.start(); speaker.wake(); setMode('flying'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'flying') setMode('paused', 'Paused'); pair?.look(); playMusic(); });
 addEventListener('resize', layout);
 
@@ -1449,7 +1470,7 @@ function frame(now: number) {
   last = now;
   if (mode === 'flying') {
     if (pace > 1 && danger()) { pace = 1; if (!$('message').textContent) say('Back to normal speed', 2); }
-    talk().radio.pace = pace;
+    talk().radio.pace = pace; talk().radio.busy = () => speaker.talking;
     heed(performance.now());
     pending += dt * pace;
     while (pending >= STEP && mode === 'flying') {
@@ -1635,7 +1656,7 @@ function frame(now: number) {
   $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : sortie?.ending ? said(sortie.ending) : said([roll || engine || cold, out, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson || roll ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));
   if ($('radio').textContent !== spoken) $('radio').textContent = spoken;
-  if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) sound.radio(c.from, c.text); }
+  if (mode === 'flying' && talk().radio.sent > heard) { heard = talk().radio.sent; const c = calls.at(-1); if (c) hear(c.from, c.text); }
   const faster = mode === 'flying' && pace > 1 ? `x${pace}` : '';
   if ($('pace').textContent !== faster) $('pace').textContent = faster;
   const wheels = mode === 'flying' && !exit && !isCockpit(view) ? `GEAR ${gearState(flight)}` : '';
@@ -1739,6 +1760,7 @@ world.finest = linesOf(prefs.detail, handheld);
 /** Keeps a copy of the pilots in a folder, if the player has chosen one. */
 const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });
 log.changed = () => { void keeper.save(); };
+speaker.changed = () => { if (mode === 'board') showPreferences(); };
 setUpPreferences([
   { name: 'Picture', choices: [
     { id: 'cockpit', name: 'Cockpit', options: [['3d', '3D'], ['painted', '2D, painted']], now: () => cockpit.deep ? '3d' : 'painted', set: v => setCockpit(v === '3d'),
@@ -1756,7 +1778,8 @@ setUpPreferences([
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
   ] },
-  { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' }] },
+  { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' },
+    { id: 'voice', name: 'Radio voice', options: [['on', 'On'], ['off', 'Off']], now: () => speaker.on ? 'on' : 'off', set: v => setVoice(v === 'on'), under: () => !sound.muted, note: () => !speaker.here ? 'This device does not have the voice Daniel, so the calls stay text only.' : speaker.on ? 'Daniel, a voice of your device, reads every call aloud. The text stays on the screen.' : 'The calls are text only, with the click and hiss of the radio.' }] },
 ], keeper, {
   handOver: () => handOver(log.backup(learnt()), handheld),
   pilots: () => log.pilots.length,
