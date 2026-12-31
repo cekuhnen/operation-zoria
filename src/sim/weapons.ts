@@ -9,6 +9,7 @@ import { type Meeting, type Solid, beside, meet as wall, turned, unturned } from
 import { type Outline, outside, touch as skin } from './outline';
 import { groundHeight } from './terrain';
 import { TOSS, type Throw, nudge, throwAt } from './toss';
+import { Unit } from './unmanned';
 
 const G = 9.81, DEG = 180 / Math.PI;
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -117,10 +118,14 @@ export function passing(a: Target, b: Target, dt: number) {
   return add(p, scale(v, t));
 }
 
+/** The parts of an aircraft, if it is known what it is made of. */
+function madeOf(t: Target) {
+  const { frame, unit, body } = t as Target & { frame?: unknown; unit?: unknown; body?: unknown };
+  return [frame, unit, body].find(p => p instanceof Airframe) as Airframe | undefined;
+}
 /** Where a round is seen to strike an aircraft made of parts, from its middle. `off` and `way` as in a hit. Null if it is not known what it is made of. */
 export function glance(t: Target, off: Vec3, way: Vec3): { at: Vec3; scale: number } | null {
-  const { frame, unit, body, bank = 0, up: top } = t as Target & { frame?: unknown; unit?: unknown; body?: unknown; bank?: number; up?: Vec3 };
-  const made = [frame, unit, body].find(p => p instanceof Airframe) as Airframe | undefined;
+  const { bank = 0, up: top } = t as Target & { bank?: number; up?: Vec3 }, made = madeOf(t);
   if (!made || len(t.vel) < 1) return null;
   // It flies where its nose points, near enough for a flash.
   const fwd = norm(t.vel), level = norm(cross(fwd, v3(0, 1, 0))), high = cross(level, fwd), right = top ? norm(cross(fwd, top)) : sub(scale(level, Math.cos(bank)), scale(high, Math.sin(bank))), up = cross(right, fwd);
@@ -202,10 +207,16 @@ export function carries(by: Seeker, speed: number, age: number, from: number, to
   }
   return best * ENERGY.sure;
 }
-/** Somebody who turns right round and runs, seen from the missile. `now` is how fast it moves away at present. */
-export function running(now: number, speed: number) {
+/** Large aircraft, drones and cruise missiles cannot run: they are at their best speed already. */
+export const steady = (t: Target) => !!t.outline || madeOf(t) instanceof Unit;
+/** Bombers and cruise missiles fly on almost straight, so a heat seeker has nothing over a radar missile until very near. Slow drones are not worth one. */
+const straightOn = (t: Target) => { const made = madeOf(t); return !!t.outline || made instanceof Unit && made.what === 'cruise'; };
+/** Changing from the radar missile to the heat seeker by itself: seconds without a radar track until that one counts as useless, and how much further away the target must get again before the choice goes back. */
+export const SWAP = { blind: 2.6, back: 1.3 };
+/** Somebody who turns right round and runs, seen from the missile. `now` is how fast it moves away at present. `best`: it cannot go faster than it does. */
+export function running(now: number, speed: number, best = false) {
   // Slow things have nowhere to run.
-  const most = speed < 120 ? speed : Math.max(speed, ENERGY.run), turn = ENERGY.about * clamp((1 - now / Math.max(speed, 1)) / 2, 0, 1);
+  const most = best || speed < 120 ? speed : Math.max(speed, ENERGY.run), turn = ENERGY.about * clamp((1 - now / Math.max(speed, 1)) / 2, 0, 1);
   return (time: number) => time >= turn ? most : now + (most - now) * time / turn;
 }
 
@@ -481,12 +492,31 @@ export class Weapons {
     const h = SEEKERS[w].hits;
     return h === 'air' ? !t.is : h === 'radar' ? !!t.emits : h === 'ship' ? t.is === 'ship' : !!t.is;
   }
+  /** For which target the heat seeker was offered because it is near, and for how many seconds the radar has not had which one. */
+  private near = -1;
+  private unseen = { id: -1, time: 0 };
+  /** Has the heat seeker's turn come? With a bomber only once it is too near for the radar missile, with a fighter once it cannot outrun the heat seeker any more, and always when the radar missile is no use. */
+  private heatFirst(s: Flight, t: Target, i: number) {
+    const range = len(sub(t.pos, s.pos)), back = this.near === i ? SWAP.back : 1, { min, max } = SEEKERS.rdr;
+    // Most targets are far away, and then there is nothing to work out.
+    if (range > AIR.max * SWAP.back) { this.near = -1; return false; }
+    const near = range <= min * back || !straightOn(t) && range <= this.sureHeat(s, t, i) * back;
+    this.near = near ? i : -1;
+    const useless = range >= max * (t.faint ?? 1) || !!this.tracks[i]?.ir || this.unseen.id === i && this.unseen.time > SWAP.blind;
+    return near || useless && range < this.reach(s, t, 'ir')![1];
+  }
+  /** From how near a heat seeker is sure, worked out five times a second. */
+  private heat = { id: -1, left: 0, sure: 0 };
+  private sureHeat(s: Flight, t: Target, i: number) {
+    if (this.heat.id !== i || this.heat.left <= 0) this.heat = { id: i, left: 0.2, sure: this.sure(s, t, 'ir')! };
+    return this.heat.sure;
+  }
   /** Offer the best weapon for a target, unless the pilot has chosen one. */
-  offer(s: Flight, t: Target | null) {
+  offer(s: Flight, t: Target | null, i = -1) {
     // The pilot's own choice stays, whatever the target is, until none of it is left.
     if (!t || (this.chosen && this.has(this.kind))) return;
     this.chosen = false;
-    const far = len(sub(t.pos, s.pos)) > AIR.max * 0.9, order: Store[] = !t.is ? far ? ['rdr', 'ir'] : ['ir', 'rdr'] : LIKES[t.emits ? 'radar' : t.is];
+    const order: Store[] = !t.is ? this.has('rdr') && this.has('ir') && this.heatFirst(s, t, i) ? ['ir', 'rdr'] : ['rdr', 'ir'] : LIKES[t.emits ? 'radar' : t.is];
     this.use(order.find(w => this.has(w) && this.suits(w, t)) ?? this.kind);
   }
   private use(w: Store) { if (w !== this.kind) { this.kind = w; this.lock = 0; } }
@@ -514,21 +544,21 @@ export class Weapons {
     return true;
   }
 
-  /** From how near to how far the selected weapon reaches this target from here, in metres. Null for a plain bomb or the wrong target. */
-  reach(s: Flight, t: Target): [number, number] | null {
-    const k = this.seeker;
-    if (k.free || !this.suits(this.kind, t)) return null;
-    const most = k.max * (this.kind === 'rdr' ? t.faint ?? 1 : 1);
-    return [k.min, k.glide ? Math.min(k.max, bombReach(s, t.pos, k)) : k.energy ? Math.min(most, this.carry(s, t, false)) : most];
+  /** From how near to how far the selected weapon, or another one, reaches this target from here, in metres. Null for a plain bomb or the wrong target. */
+  reach(s: Flight, t: Target, w = this.kind): [number, number] | null {
+    const k = SEEKERS[w];
+    if (k.free || !this.suits(w, t)) return null;
+    const most = k.max * (w === 'rdr' ? t.faint ?? 1 : 1);
+    return [k.min, k.glide ? Math.min(k.max, bombReach(s, t.pos, k)) : k.energy ? Math.min(most, this.carry(s, t, false, k)) : most];
   }
   /** From how near the target cannot escape by turning round and running. Null for weapons that this does not matter for. */
-  sure(s: Flight, t: Target): number | null {
-    const far = this.seeker.energy && this.reach(s, t);
-    return far ? Math.min(far[1], this.carry(s, t, true)) : null;
+  sure(s: Flight, t: Target, w = this.kind): number | null {
+    const k = SEEKERS[w], far = k.energy && this.reach(s, t, w);
+    return far ? Math.min(far[1], this.carry(s, t, true, k)) : null;
   }
-  private carry(s: Flight, t: Target, runs: boolean) {
+  private carry(s: Flight, t: Target, runs: boolean, by: Seeker) {
     const d = sub(t.pos, s.pos), now = dot(t.vel, d) / (len(d) || 1);
-    return carries(this.seeker, len(s.vel) + 25, 0, s.pos.y, t.pos.y, runs ? running(now, len(t.vel)) : () => now);
+    return carries(by, len(s.vel) + 25, 0, s.pos.y, t.pos.y, runs ? running(now, len(t.vel), steady(t)) : () => now);
   }
   /** Nobody knows yet whether the target is an enemy. Set by missions where that matters. */
   doubt = false;
@@ -703,7 +733,9 @@ export class Weapons {
 
   step(s: Flight, targets: (Target | null)[], selected: number, dt: number): Hit[] {
     const hits: Hit[] = [], chosen = targets[selected] ?? null;
-    this.offer(s, chosen);
+    this.unseen = { id: selected, time: this.unseen.id === selected && !this.held(selected) ? this.unseen.time + dt : 0 };
+    this.heat.left -= dt;
+    this.offer(s, chosen, selected);
     // The next target may be an aircraft: no bomb is thrown at that.
     if (this.toss && chosen && !this.suits(this.kind, chosen)) this.toss = null;
     this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);

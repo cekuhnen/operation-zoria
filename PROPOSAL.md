@@ -426,6 +426,10 @@ Only then does it come down to the waves, leaving a thin exhaust. If the ship is
 Its top speed is about 545 knots, so launch at 430 knots or less to watch it pull ahead; faster than 545 you overtake it. The numbers are ours (`SKIM` in `src/sim/weapons.ts`).
 
 - **Sure and far.** From near the target the shot is LOCK: turning round and running does not help. Further out it is LONG SHOT. The AIR page fills the sure part of the reach.
+  Bombers, drones and cruise missiles cannot run, so for them only their present speed counts: a heat seeker behind a Tu-95 is sure from about 6.5 km, not 4.3 km.
+  The word at the target names the missile (RDR LOCK, IR LONG SHOT), because the game can change from one to the other by itself and they reach differently far.
+- **Which missile the game picks.** With a bomber or a cruise missile it stays with the radar missile down to 2 km. With a fighter it changes to the heat seeker once that one is sure, so LOCK never turns into LONG SHOT on the way in.
+  Without a radar track, with a silent radar, or when a jammer keeps the radar missile from reaching, the heat seeker comes as soon as it can reach. The pilot's own choice with U always stays.
   Launched at 450 knots at 3,000 m, against a fighter at the same speed:
 
   | Missile | It comes at you: sure, far | It flies away: sure, far |
