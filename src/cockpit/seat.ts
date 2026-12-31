@@ -59,6 +59,11 @@ export const EYE = v3(0, 0.62, -3.92);
 export const HOOP = { w: 0.325, top: 0.075, z: 1.31 };
 /** The consoles beside the seat, tipped towards the pilot. They lie low beside the thighs, and in front they meet the pedestals of the small screens. */
 export const DESK = { x: 0.355, y: -0.52, w: 0.19, from: -0.54, to: 0.36, tip: 0.14 };
+/**
+ * Between a pedestal and its console the metal is folded, not cut: a short steep strip and then a long slope that gets wider towards the pilot.
+ * `fold` is the middle of the edge between the two on the right, `half` half its width, and `to` where the slope reaches the flat console.
+ */
+export const SLOPE = { fold: v3(0.333, -0.464, -0.545), half: 0.056, to: -0.39 };
 /** Where the throttle stands along the ship: idle, and full power. It is ahead of the pilot's elbow all the way, so that an arm can work it. */
 export const THROTTLE = { idle: -0.09, full: -0.36 };
 /** The rear end of the cockpit, and the headrest behind the pilot. */

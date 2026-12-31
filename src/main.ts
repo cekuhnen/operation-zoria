@@ -1307,7 +1307,8 @@ function deselect() {
 function tapped(x: number, y: number) {
   if (mode === 'flying' && exit) { input.onKey('Tap'); return; }
   if (mode !== 'flying' || !isCockpit(view)) return;
-  // Looking elsewhere, any tap looks ahead again.
+  if (strain.out === 0 && !falling() && cockpit.lidAt(x, y)) { sound.shutter(); if (cockpit.lift()) say('Somebody packed you lunch', 3); return; }
+  // Looking elsewhere, any other tap looks ahead again.
   if (view !== 'front') { input.onKey('Digit1'); return; }
   const button = strain.out > 0 || falling() ? null : cockpit.switchAt(x, y);
   if (button) {
@@ -1358,7 +1359,7 @@ $('stage').addEventListener('pointerdown', e => {
 $('stage').addEventListener('pointermove', e => {
   if (mouse.on) return;
   const p = stagePoint(e);
-  if (!drag) { $('stage').style.cursor = view !== 'front' ? '' : cockpit.switchAt(p.x, p.y) ? 'pointer' : cockpit.edgeAt(p.x, p.y) !== null ? 'col-resize' : ''; return; }
+  if (!drag) { $('stage').style.cursor = isCockpit(view) && cockpit.lidAt(p.x, p.y) ? 'pointer' : view !== 'front' ? '' : cockpit.switchAt(p.x, p.y) ? 'pointer' : cockpit.edgeAt(p.x, p.y) !== null ? 'col-resize' : ''; return; }
   if (e.pointerId !== drag.id) return;
   if (drag.tap && Math.hypot(p.x - drag.x, p.y - drag.y) < drag.reach) return;
   if (drag.tap && drag.head) $('stage').style.cursor = 'grabbing';

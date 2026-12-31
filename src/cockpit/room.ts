@@ -11,13 +11,14 @@ import type { Head } from './head';
 import { COLD, Covers, FLYING, type Switch, type Switches } from '../sim/startup';
 import { Body, handles, pedals } from './body';
 import PILOT from './pilot.json';
-import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, WALL, onBow, onPanel, toStage } from './seat';
+import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, SLOPE, WALL, onBow, onPanel, toStage } from './seat';
 
-type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot';
+type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot' | 'bread' | 'crust' | 'ham' | 'cheese' | 'leaf';
 const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
   panel: [0x868d93, 0.6, 0.1], dark: [0x272c30, 0.7, 0.1], black: [0x0d1012, 0.8, 0], hood: [0x1e2123, 0.92, 0],
   metal: [0xa7afb5, 0.38, 0.35], key: [0x1f2427, 0.5, 0], frame: [0x2b3034, 0.45, 0.2], red: [0x9c3a2e, 0.5, 0],
   olive: [0x5d6b4c, 0.95, 0], strap: [0x82745a, 0.9, 0], paper: [0xd9d2b8, 0.9, 0], yellow: [0xd9a02c, 0.6, 0], dot: [0x2f8f5c, 0.5, 0],
+  bread: [0xe3c48d, 0.95, 0], crust: [0x8a5429, 0.85, 0], ham: [0xd07a72, 0.6, 0], cheese: [0xf0bb3c, 0.55, 0], leaf: [0x6f9f3a, 0.7, 0],
 };
 const SHARP = 1.5;
 /** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
@@ -104,11 +105,11 @@ export class Room {
     for (const side of [-1, 1] as const) { this.corner(side); this.wall(side); this.liner(side); }
     this.frame(true);
     this.sight();
-    this.left(); this.right();
+    this.left(); this.right(); for (const side of [-1, 1] as const) this.slope(side);
     this.seat();
     this.shell();
     this.build(this.scene);
-    this.working();
+    this.working(); this.locker();
     this.frame(false); for (const side of [-1, 1] as const) { this.mirror(side); this.folds(side, true); } this.build(this.bow); this.scene.add(this.bow);
     this.grip(); this.build(this.throttle);
     this.handle(); this.build(this.stick);
@@ -245,13 +246,96 @@ export class Room {
     // Under the display: a box between the knees, and one on each pedestal
     this.box('panel', at, 0, -0.345, 0.012, 0.2, 0.085, 0.05, 0.004);
     for (const i of [-1, 1]) for (const v of [-0.316, -0.374]) this.screw(at, i * 0.088, v, 0.0375, i + v * 9);
-    for (const side of [-1, 1] as const) this.knee(side);
   }
-  /** The plain foot of a pedestal, between its screen and the console beside the seat. */
-  private knee(side: -1 | 1) {
-    const at = this.plate.clone().multiply(new THREE.Matrix4().makeTranslation(side * CORNER.x, -0.381, 0.022)).premultiply(this.nearer);
-    this.box('panel', at, 0, 0, -0.03, 0.114, 0.12, 0.06, 0.005);
-    for (const i of [-1, 1]) for (const j of [-1, 1]) this.screw(at, i * 0.05, j * 0.0525, 0.0008, i * 2 + j, 0.003);
+  /** The middle of the slope in front of a console: x to the right, y up the slope, z out of it. With it its corners there: inner and outer at the fold, then outer and inner at the console. */
+  private ramp(side: -1 | 1) {
+    const { fold, half, to } = SLOPE, right = new THREE.Vector3(Math.cos(DESK.tip), side * Math.sin(DESK.tip), 0), top = new THREE.Vector3(side * fold.x, fold.y, fold.z), low = new THREE.Vector3(side * DESK.x, DESK.y, to);
+    const corners = [[top, -half], [top, half], [low, DESK.w / 2], [low, -DESK.w / 2]].map(([p, k]) => (p as THREE.Vector3).clone().addScaledVector(right, side * (k as number)));
+    const up = top.clone().sub(low); up.addScaledVector(right, -up.dot(right)).normalize();
+    const at = new THREE.Matrix4().makeBasis(right, up, right.clone().cross(up)).setPosition(top.clone().add(low).multiplyScalar(0.5)), back = at.clone().invert();
+    return { at, corners, flat: corners.map((p): [number, number] => { const q = p.clone().applyMatrix4(back); return [q.x, q.y]; }) };
+  }
+  /** That outline made smaller: by `sides` on the left and right, and by `ends` above and below. */
+  private inset(flat: [number, number][], side: number, sides: number, ends: number) {
+    const [ri, ro, bo, bi] = flat, across = (a: [number, number], b: [number, number], y: number) => a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), top = ri[1] - ends, low = bi[1] + ends;
+    return [[across(ri, bi, top) + side * sides, top], [across(ro, bo, top) - side * sides, top], [across(ro, bo, low) - side * sides, low], [across(ri, bi, low) + side * sides, low]] as [number, number][];
+  }
+  /** Joins a pedestal to its console: grey sheet folded in two steps and getting wider, closed towards the legs, and dark sheet out to the side panel. On the right there is a lid in it. */
+  private slope(side: -1 | 1) {
+    const { at, corners: [ri, ro, bo, bi], flat } = this.ramp(side), face = this.plates[side], on = (x: number, y: number, z = 0) => new THREE.Vector3(side * x, y, z).applyMatrix4(face);
+    const ti = on(-FACE.x, -0.102), to = on(FACE.x, -0.102), I = new THREE.Vector3(0, -0.006, -0.004), sunk = (p: THREE.Vector3) => p.clone().add(I);
+    this.solid('panel', [ti, to, ro, ri], [ti, to, ro, ri].map(sunk));
+    const s = new THREE.Shape(flat.map(p => new THREE.Vector2(...p)));
+    if (side > 0) s.holes.push(new THREE.Path(this.inset(flat, side, 0.014, 0.014).map(p => new THREE.Vector2(...p))));
+    this.add('panel', new THREE.ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: true, bevelSize: 0.0012, bevelOffset: -0.0012, bevelThickness: 0.0012, bevelSegments: 2 }).translate(0, 0, -0.0052), at);
+    for (const [x, y] of this.inset(flat, side, 0.0065, 0.0065)) this.screw(at, x, y, 0.0008, x * 40 + y * 60, 0.0026);
+    // Down to the floor on the side of the legs, and on the far side
+    const down = (p: THREE.Vector3) => p.clone().setY(-0.84), into = (p: THREE.Vector3, k: number) => p.clone().setX(p.x + side * k);
+    for (const [a, b] of [[ti, ri], [ri, bi]]) this.solid('panel', [a, b, down(b), down(a)], [a, b, down(b), down(a)].map(p => into(p, 0.005)));
+    // Out to the side panel, from beside the small screen down to the console
+    const line = (z: number) => { const i = Math.max(1, LINER.findIndex(p => p[2] >= z)), [a, b] = [LINER[i - 1], LINER[i]]; return a[0] + (b[0] - a[0]) * clamp((z - a[2]) / (b[2] - a[2]), 0, 1) + 0.004; };
+    const outer = [on(FACE.x - 0.002, FACE.low - 0.012, -0.006), on(FACE.x - 0.002, -0.102, -0.006), into(ro, -0.002), into(bo, -0.002)].map((p, i) => i < 2 ? p : p.setY(p.y - 0.005));
+    for (let i = 0; i < 3; i++) { const [a, b] = [outer[i], outer[i + 1]], sheet = [a, b, b.clone().setX(side * line(b.z)), a.clone().setX(side * line(a.z))]; this.solid('frame', sheet, sheet.map(sunk)); }
+  }
+
+  /** The lid in the slope on the right, hinged on the side of the wall, and what somebody keeps under it. */
+  private lid = new THREE.Group();
+  private lunch = new THREE.Group();
+  private open = false;
+  /** The corners of the lid, for a click on it. */
+  readonly hatch: Vec3[] = [];
+  /** Open the lid or shut it. Returns whether it is open now. */
+  lift() { return this.open = !this.open; }
+  private swing(angle: number) { this.lid.rotation.y = angle < 0.002 ? 0 : angle; this.lunch.visible = this.lid.rotation.y > 0; }
+  private locker() {
+    const { at, flat } = this.ramp(1), rim = this.inset(flat, 1, 0.0105, 0.0105), [ri, ro, bo, bi] = rim, deep = 0.062;
+    for (const [x, y] of rim) { const p = new THREE.Vector3(x, y, 0).applyMatrix4(at); this.hatch.push(v3(p.x, p.y, p.z)); }
+    // The lid, in a frame that lies along its hinge
+    const hinge = new THREE.Matrix4().makeRotationZ(Math.atan2(bo[0] - ro[0], ro[1] - bo[1])).setPosition((ro[0] + bo[0]) / 2, (ro[1] + bo[1]) / 2, 0.003), local = hinge.clone().invert();
+    this.slab('panel', local, rim, 0.0008, 0.005);
+    this.slab('dark', local, this.inset(flat, 1, 0.017, 0.017), -0.004, 0.004);
+    const long = Math.hypot(ro[0] - bo[0], ro[1] - bo[1]), latch = local.clone().multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(bi[0] - ri[0], ri[1] - bi[1])).setPosition((ri[0] + bi[0]) / 2, (ri[1] + bi[1]) / 2, 0));
+    this.box('black', latch, 0.012, 0, 0.0056, 0.015, 0.034, 0.002, 0.0008); this.box('metal', latch, 0.0105, 0, 0.0072, 0.006, 0.026, 0.004, 0.0015);
+    for (const y of [-0.32, 0.32]) this.add('metal', new THREE.CylinderGeometry(0.0032, 0.0032, 0.024, 12), new THREE.Matrix4().makeTranslation(0, y * long, 0.0012));
+    this.build(this.lid);
+    const seat = new THREE.Group(); seat.applyMatrix4(at.clone().multiply(hinge)); seat.add(this.lid); this.scene.add(seat);
+    // The box under it, lined with felt
+    const hole = this.inset(flat, 1, 0.0135, 0.0135), none = new THREE.Matrix4(), wide = this.inset(flat, 1, 0.0105, 0.0105);
+    const ring = new THREE.Shape(wide.map(p => new THREE.Vector2(...p))); ring.holes.push(new THREE.Path(hole.map(p => new THREE.Vector2(...p))));
+    this.add('dark', new THREE.ExtrudeGeometry(ring, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep - 0.004));
+    this.slab('olive', none, wide, -deep - 0.006, 0.004);
+    this.sandwich(new THREE.Matrix4().makeRotationZ(0.12).setPosition(-0.029, -0.004, -0.013).multiply(new THREE.Matrix4().makeRotationY(-0.24)));
+    this.flask(new THREE.Matrix4().makeRotationZ(-0.1).setPosition(0.032, -0.012, -0.044));
+    this.build(this.lunch); this.lunch.applyMatrix4(at); this.scene.add(this.lunch); this.swing(0);
+  }
+  /** Half a sandwich, its cut side up: x through the layers, y along the cut, z up. */
+  private sandwich(at: THREE.Matrix4) {
+    const half = 0.047, turn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
+    /** One layer: a triangle whose long side is the cut. */
+    const layer = (paint: Paint, x: number, thick: number, size: number, soft: number, wave = 0) => {
+      const s = new THREE.Shape(); s.moveTo(0, -size); s.lineTo(size, 0);
+      for (let i = 1; i <= 24; i++) s.lineTo(size - size * 2 * i / 24, wave * Math.sin(i * 1.9));
+      this.add(paint, new THREE.ExtrudeGeometry(s, { depth: thick - 2 * soft, bevelEnabled: true, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: 2 }).translate(0, 0, x + soft), at.clone().multiply(turn));
+    };
+    for (const [x, d] of [[-0.0215, 0.0125], [0.0095, 0.0125]]) {
+      layer('bread', x, d, half, 0.0015);
+      // The crust runs along the two short sides.
+      for (const s of [-1, 1]) this.box('crust', at.clone().multiply(new THREE.Matrix4().makeTranslation(x + d / 2, s * half / 2, -half / 2)).multiply(new THREE.Matrix4().makeRotationX(s * Math.PI / 4)), 0, 0, 0, d + 0.0008, half * 1.41, 0.004, 0.0018);
+    }
+    layer('leaf', -0.0092, 0.0042, half + 0.002, 0.001, 0.0022); layer('ham', -0.0052, 0.0048, half, 0.0014, 0.0008); layer('ham', -0.0004, 0.0044, half - 0.001, 0.0014, 0.001); layer('cheese', 0.0042, 0.0052, half + 0.001, 0.001);
+  }
+  /** A small steel flask in a leather sleeve, lying on its back: x across, y towards its cap, z up. Its label is Ukrainian for vodka. */
+  private flask(at: THREE.Matrix4) {
+    this.box('metal', at, 0, 0, 0, 0.05, 0.074, 0.018, 0.0085);
+    this.box('crust', at, 0, -0.012, 0, 0.0515, 0.046, 0.0195, 0.009);
+    const up = (y: number) => at.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0));
+    this.add('metal', new THREE.CylinderGeometry(0.0062, 0.0085, 0.006, 20), up(0.039)); this.add('key', new THREE.CylinderGeometry(0.0078, 0.0078, 0.011, 20), up(0.047));
+    this.box('metal', at, 0, -0.012, 0.0098, 0.038, 0.013, 0.0012, 0.0005);
+    const c = Object.assign(document.createElement('canvas'), { width: 256, height: 80 }).getContext('2d')!;
+    c.fillStyle = '#c3c8cb'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#1c2023'; c.font = 'bold 46px Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ГОРІЛКА', 128, 43, 236);
+    const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.0352, 0.011), this.finish(new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0.2 }), 0));
+    label.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.012, 0.0106))); label.receiveShadow = true; this.lunch.add(label);
   }
 
   private hood() {
@@ -469,7 +553,7 @@ export class Room {
     return new THREE.Matrix4().makeBasis(along, away, new THREE.Vector3().crossVectors(along, away)).setPosition(side * DESK.x, DESK.y, 0);
   }
   private console(side: -1 | 1) {
-    const at = this.desk(side), mid = (DESK.from + DESK.to) / 2 * side, long = DESK.to - DESK.from;
+    const at = this.desk(side), mid = (SLOPE.to + DESK.to) / 2 * side, long = DESK.to - SLOPE.to;
     this.box('dark', at, mid, 0, -0.16, long, DESK.w, 0.32, 0.006);
     return at;
   }
@@ -553,11 +637,11 @@ export class Room {
   /** A hand on one of the buttons: the cover comes first. */
   touch(k: Switch) { return this.timing.touch(k); }
   /** All covers shut at once, for another flight. */
-  shut() { this.timing.reset(); for (const k of BUTTON.keys) this.covers[k].rotation.x = 0; }
+  shut() { this.timing.reset(); this.open = false; this.swing(0); for (const k of BUTTON.keys) this.covers[k].rotation.x = 0; }
   /** Move them towards where they belong, and light the names. In a still picture, without time, they are shut. */
   private flip(w: Switches, dt?: number) {
     if (dt === undefined) this.shut();
-    else { const near = 1 - Math.exp(-dt * 11), open = this.timing.step(w, dt); for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += ((open[k] ? -1.95 : 0) - r.x) * near; } }
+    else { this.swing(this.lid.rotation.y + ((this.open ? 1.5 : 0) - this.lid.rotation.y) * (1 - Math.exp(-dt * 7))); const near = 1 - Math.exp(-dt * 11), open = this.timing.step(w, dt); for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += ((open[k] ? -1.95 : 0) - r.x) * near; } }
     for (const k of BUTTON.keys) { const m = this.names[k], color = lit(k, w); m.emissive.setHex(color ?? UNLIT); m.emissiveIntensity = color === null ? 0.16 + this.glow.value * 0.12 : 1; }
     this.bulbs.power.emissiveIntensity = w.powerLit ? 0.9 : 0; this.bulbs.weapons.emissiveIntensity = w.weapons * 0.9;
     this.bulbs.engine.emissiveIntensity = w.engineLit === 'off' ? 0 : 0.9; this.bulbs.engine.emissive.setHex(w.engineLit === 'starting' ? AMBER : GREEN);
@@ -566,7 +650,6 @@ export class Room {
 
   private left() {
     const at = this.console(-1), { idle, full } = THROTTLE;
-    this.cover(at, 0.464, 0.148);
     this.cover(at, -0.033, 0.182);
     for (const [y, w] of [[0.06, 0.148], [0.036, 0.148]] as const) { this.box('black', at, -0.033, y, 0.0045, w, 0.017, 0.003, 0.001); for (let i = 0; i < 6; i++) this.box('dot', at, -0.033 + (i - 2.5) * 0.023, y, 0.0062, 0.012, 0.0022, 0.0006, 0.0002); }
     this.keys(at, -0.052, -0.03, 5, 5, 0.0185);
@@ -606,7 +689,6 @@ export class Room {
   /** Right: a narrow strip beside the seat, and a second panel along the wall that is tipped further towards the pilot. Forward is on the left-hand side here. */
   private right() {
     const at = this.console(1), y = -0.046, h = 0.084;
-    this.face(at, -0.464, 0, 0.148, DESK.w - 0.022);
     this.face(at, -0.222, y, 0.33, h);
     this.knob(at, -0.358, y + 0.004, 1.2); this.knob(at, -0.314, y + 0.004, -0.4);
     this.words.put('ring', at, -0.257, y, 0.0044, 0.052); this.knob(at, -0.257, y, 0.7);
