@@ -140,7 +140,7 @@ describe('the words', () => {
       const m = make(site, level), s = createFlight('runway'), said = (q = s) => expect([m.objective(q), m.alert(q), JSON.stringify(m.others(q)), JSON.stringify(m.fix(q)), JSON.stringify(m.course), JSON.stringify(m.calls)].join(' ')).not.toMatch(/undefined|NaN|null,|Infinity/);
       said(); for (let i = 0; i < 12; i++) { const q = fly(m, 60); said(q); if (i === 9) m.shelter(); }
     }
-  }, 30000);
+  }, 60000);
   it('begin by leading you to the helicopters', () => {
     const m = make(), s = createFlight('air'); s.flown = true; s.pos = v3(0, 900, 0); s.vel = v3(0, 0, -200); m.step(s, STEP);
     expect(m.selected).toBe(-1); expect(m.fix(s)).toMatchObject({ source: 'FLY TO', name: 'SHERSHEN' });

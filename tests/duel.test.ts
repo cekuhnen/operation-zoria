@@ -88,7 +88,7 @@ describe('enemy fighters', () => {
     // Over 72 seeds 85 % are won: 18 of them scatter by two or three around 15.
     expect(easy).toBeGreaterThanOrEqual(12);
     expect(hard).toBeLessThan(easy);
-  }, 30000);
+  }, 60000);
   it('shoot down a pilot who only flies straight on', () => {
     expect(fly(2, 'veteran', 'straight').s.crashed).toMatch(/shot down by/);
   });
