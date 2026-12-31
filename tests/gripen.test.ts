@@ -30,6 +30,20 @@ it('matches the published size of the Gripen E', () => {
   expect(Math.abs(s.y - 4.5)).toBeLessThan(0.1);
 });
 
+it('has air intakes with nothing of the fuselage inside', () => {
+  const jet = new Gripen(); jet.update(0, false, 0); jet.group.updateMatrixWorld(true);
+  const body = jet.group.children[0] as THREE.Mesh, colour = body.geometry.getAttribute('color'), ray = new THREE.Raycaster(), out: string[] = [];
+  let seen = 0;
+  // From points across the opening, straight in and slanting to each side, up and down: only the dark tunnel may be there.
+  for (const s of [-1, 1]) for (let x = 0.88; x < 1.2; x += 0.04) for (let y = -0.84; y < -0.05; y += 0.06) for (const [dx, dy] of [[0, 0], [-0.4, 0], [0.4, 0], [0, 0.3], [0, -0.3], [-0.15, 0.1]]) {
+    ray.set(new THREE.Vector3(s * x, y, -3.05), new THREE.Vector3(s * dx, dy, 1).normalize());
+    const hit = ray.intersectObject(jet.group, true)[0]; seen++;
+    if (hit?.object !== body || hit.point.z > -1.5 || colour.getX(hit.face!.a) > 0.08) out.push([s * x, y, dx, dy].map(v => v.toFixed(2)).join(' '));
+  }
+  expect(seen).toBeGreaterThan(500);
+  expect(out, `${out.length} of ${seen}`).toEqual([]);
+});
+
 it('folds the landing gear into the body and shuts the doors over it', () => {
   const jet = new Gripen(), box = (o: THREE.Object3D) => { jet.group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o, true); };
   const { gear, doors } = jet as unknown as { gear: THREE.Group; doors: { part: { mesh: THREE.Mesh } }[] };

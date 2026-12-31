@@ -15,7 +15,7 @@ import { NEUTRAL, type Surfaces, gearStages, moveSurfaces } from './surfaces';
 const UPPER = 0x87929b, LOWER = 0xa4adb3, PANEL = 0x5b646c, DARK = 0x15181c, METAL = 0x4b4e55, GLASS = 0x2d4a5c;
 /** How high the middle of the engine lies. */
 const ENGINE = -0.34;
-const BLUE = 0x2f6fc4, YELLOW = 0xf2cf3a, JOINT = 0x6b757e, RADOME = 0x747e87, TUB = 0x23282c, OLIVE = 0x4f5842, WHITE = 0xd5d8d6, TYRE = 0x1b1d1f, STRIP = 0xb9c4a0;
+const BLUE = 0x2f6fc4, YELLOW = 0xf2cf3a, JOINT = 0x6b757e, RADOME = 0x949da4, TUB = 0x23282c, OLIVE = 0x4f5842, WHITE = 0xd5d8d6, TYRE = 0x1b1d1f, STRIP = 0xb9c4a0;
 /** The canopy: place along z, half width, top, bottom, squareness. It is widest halfway up, and there it meets the body in its frame. */
 const GLAZING: Row[] = [[-5.5, 0.04, 0.24, 0.1, 2.2], [-5.0, 0.38, 0.54, 0.12, 2.2], [-4.5, 0.48, 0.87, -0.03, 2.2], [-3.85, 0.52, 0.94, -0.1, 2.2], [-3.1, 0.44, 0.82, 0.02, 2.3], [-2.55, 0.335, 0.69, 0.15, 2.4]];
 const CANOPY = curve(GLAZING as number[][]);
@@ -29,6 +29,11 @@ const mainBay = (s: number): [number, number] => s > 0 ? [BAY.main.v0, BAY.main.
 
 /** The cannon low on the left: a groove in the skin that deepens towards the muzzle, just ahead of the air intake. Two sides of the skin wide. `mouth`: where the muzzle is. */
 const GUN_BAY = { z0: -5.2, z1: -3.1, v0: 19 / 32, v1: 21 / 32, mouth: MUZZLE.z, deep: 0.15 };
+
+/** The air intakes: where the lip is, and the tunnel behind it as place along z, inner and outer wall, top and bottom. */
+const INTAKE = { lip: -3.2, tunnel: [[-3.2, 0.851, 1.219, -0.018, -0.882], [-2.7, 0.86, 1.2, -0.03, -0.87], [-2.2, 0.905, 1.19, -0.05, -0.85], [-1.6, 0.965, 1.17, -0.1, -0.8]] };
+/** Where the leading edge of the wing steps forward: outside the outer pylon. The flaps are split further in, at 2.65. */
+const TOOTH = 3.15;
 
 /** The furthest a wheel turns from one picture to the next, in radians. */
 const FASTEST = 0.42;
@@ -172,7 +177,8 @@ export class Gripen {
     for (const z of [-1.7, -0.2, 1.3]) b.patch(spine, z, z + 0.025, 0.02, 0.48, JOINT, { nv: 10 });
     for (let k = 0; k < 5; k++) b.patch(spine, -1.35 + k * 0.12, -1.28 + k * 0.12, 0.17, 0.33, DARK, { nv: 4 });
     // Antennas: blades above and below, and small lamps
-    for (const [z, y, h] of [[0.9, 0.62, 0.2], [-5.5, -1.0, -0.18], [2.9, -1.16, -0.16]]) b.foil([[0, y, z], [0, y, z + 0.32]], [[0, y + h, z + 0.16], [0, y + h, z + 0.34]], [0.015, 0.008], PANEL, { up: [1, 0, 0], chord: 4, span: 1 });
+    b.foil([[0, 0.66, -0.6], [0, 0.66, -0.18]], [[0, 1.02, -0.24], [0, 1.02, -0.06]], [0.018, 0.008], PANEL, { up: [1, 0, 0], chord: 6, span: 1 });
+    for (const [z, y, h] of [[-5.5, -1.0, -0.18], [2.9, -1.16, -0.16]]) b.foil([[0, y, z], [0, y, z + 0.32]], [[0, y + h, z + 0.16], [0, y + h, z + 0.34]], [0.015, 0.008], PANEL, { up: [1, 0, 0], chord: 4, span: 1 });
     // Infrared search sensor ahead of the windscreen
     b.lathe('z', [0, 0.12, -5.68], [[-0.2, 0.0], [-0.17, 0.06], [-0.1, 0.1], [0, 0.12], [0.1, 0.115, PANEL], [0.3, 0.05], [0.42, 0]], GLASS, 14);
     for (const [x, y] of [[0.09, -0.5], [-0.09, -0.5], [0.12, -0.38], [-0.12, -0.38]]) b.rod([x, y, -7.2], [x * 2.1, y - 0.02, -7.32], 0.012, METAL, 5);
@@ -182,32 +188,35 @@ export class Gripen {
 
     for (const s of [-1, 1]) {
       const p = (x: number, y: number, z: number): P => [s * x, y, z];
-      // Air intakes: a slanted lip, a dark tunnel, and a gap to the fuselage
-      b.through(([x, y, z]) => [x, y, z + (z < -1 ? (Math.abs(x) - 0.95) * 0.35 * Math.min(1, -1 - z) : 0)], () => {
-        const duct = b.skin([[-2.95, 0.23, -0.02, -0.9, 6, s * 0.99], [-2.2, 0.27, 0.01, -0.92, 6, s * 0.95], [0, 0.25, -0.01, -0.95, 5, s * 0.93], [1.8, 0.2, -0.06, -0.92, 4, s * 0.88], [3.1, 0.1, -0.15, -0.8, 3, s * 0.82]], [UPPER, LOWER], { sides: 24, front: false });
-        b.skin([[-2.95, 0.205, -0.045, -0.875, 6, s * 0.99], [-2.4, 0.19, -0.06, -0.86, 6, s * 0.97], [-1.2, 0.17, -0.1, -0.82, 4, s * 0.94]], 0x22262a, { sides: 24, front: false, inside: true });
-        for (let k = 0; k < 24; k++) b.patch((u, v) => { const a = duct(-2.95, v), c: P = [s * 0.99 + (a[0] - s * 0.99) * 0.89, -0.46 + (a[1] + 0.46) * 0.945, -2.951]; return u ? c : [a[0], a[1], -2.95]; }, 0, 1, k / 24, (k + 1) / 24, 0xb4bcc2);
+      // Air intakes: a thin lip that stands clear of the fuselage, so that the slow air along the skin passes between them. Its inner edge reaches furthest forward.
+      b.through(([x, y, z]) => [x, y, z + (z < -1.8 ? (Math.abs(x) - 1.03) * 0.4 * Math.min(1, (-1.8 - z) / 1.2) : 0)], () => {
+        const lip = INTAKE.lip, duct = b.skin([[lip, 0.2, 0, -0.9, 6, s * 1.035], [-2.7, 0.217, 0.07, -0.91, 6, s * 1.015], [-2.2, 0.24, 0.1, -0.92, 6, s * 0.985], [-1.2, 0.25, 0.06, -0.94, 5.5, s * 0.955], [0, 0.25, -0.01, -0.95, 5, s * 0.93], [1.8, 0.2, -0.06, -0.92, 4, s * 0.88], [3.1, 0.1, -0.15, -0.8, 3, s * 0.82]], [UPPER, LOWER], { sides: 24, front: false });
+        // The tunnel stays outside the fuselage, which gets wider behind the lip: its inner wall swings out with it.
+        const inside = INTAKE.tunnel.map(([z, inner, outer, top, bottom]): Row => [z, (outer - inner) / 2, top, bottom, 6, s * (outer + inner) / 2]);
+        const tunnel = b.skin(inside, p => p[2] < lip + 0.12 ? 0x4a5157 : p[2] < lip + 0.35 ? 0x23272b : 0x0d0f11, { sides: 24, steps: 6, front: false, inside: true });
+        b.patch((u, v) => { const a = duct(lip, v), c = tunnel(lip, v); return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u, lip - 0.012 * Math.sin(Math.PI * u)]; }, 0, 1, 0, 1, 0x9ca5ab, { lift: 0, nu: 2, nv: 48 });
         for (const z of [-2.4, -1.1, 0.6]) b.patch(duct, z, z + 0.025, s > 0 ? -0.25 : 0.25, s > 0 ? 0.25 : 0.75, JOINT, { nv: 12 });
         b.frame(duct, -0.9, 0.3, s > 0 ? -0.05 : 0.47, s > 0 ? 0.03 : 0.55, 0.022, 0.004, JOINT, 3, 2);
       });
-      b.quad(p(0.74, 0.0, -3.05), p(0.77, 0.0, -2.2), p(0.77, -0.9, -2.2), p(0.74, -0.9, -2.95), PANEL);
-      // Cropped delta with a dogtooth halfway along the leading edge
+      // Cropped delta with a dogtooth outside the outer pylon
       const y = -0.1, inner = b.foil([p(0.85, y, -1.18), p(0.85, y, 3.36)], [p(2.65, y - 0.06, 1.25), p(2.65, y - 0.06, 3.25)], [0.15, 0.08], [UPPER, LOWER], { part: [0.07, 0.83], part2: [0.11, 0.735], chord: 10, span: 6 });
-      const outer = b.foil([p(2.65, y - 0.06, 1.07), p(2.65, y - 0.06, 3.25)], [p(4.12, y - 0.12, 3.05), p(4.12, y - 0.12, 3.15)], [0.08, 0.035], [UPPER, LOWER], { part: [0.105, 0.75], part2: [0.18, 0.27], chord: 8, span: 5 });
+      const ty = y - 0.08, middle = b.foil([p(2.65, y - 0.06, 1.25), p(2.65, y - 0.06, 3.25)], [p(TOOTH, ty, 1.93), p(TOOTH, ty, 3.216)], [0.08, 0.065], [UPPER, LOWER], { part: [0.11, 0.735], part2: [0.137, 0.66], chord: 10, span: 2 });
+      const outer = b.foil([p(TOOTH, ty, 1.72), p(TOOTH, ty, 3.216)], [p(4.12, y - 0.12, 2.87), p(4.12, y - 0.12, 3.15)], [0.065, 0.035], [UPPER, LOWER], { part: [0.124, 0.69], part2: [0.156, 0.375], chord: 8, span: 4 });
       // Dark tooth where the leading edge steps forward
-      b.quad(p(2.655, y - 0.02, 0.8), p(2.655, y - 0.02, 1.3), p(2.655, y - 0.1, 1.3), p(2.655, y - 0.1, 0.8), PANEL);
+      b.quad(p(TOOTH + 0.004, ty + 0.025, 1.47), p(TOOTH + 0.004, ty + 0.03, 1.93), p(TOOTH + 0.004, ty - 0.03, 1.93), p(TOOTH + 0.004, ty - 0.025, 1.47), PANEL);
       for (const f of [inner.top, inner.bottom]) {
         for (const v of [0.3, 0.66, 0.985]) b.patch(f, 0, 1, v, v + 0.013, JOINT, { nu: 10 });
         for (const u of [0.06, 0.5, 0.93]) b.patch(f, u, u + 0.012, 0.1, 1, JOINT, { nv: 6 });
         b.frame(f, 0.58, 0.8, 0.38, 0.58, 0.01, 0.012, JOINT);
       }
-      for (const f of [outer.top, outer.bottom]) { for (const v of [0.35, 0.7]) b.patch(f, 0, 1, v, v + 0.015, JOINT, { nu: 8 }); b.patch(f, 0.55, 0.57, 0, 0.7, JOINT, { nv: 4 }); b.patch(f, 0.35, 0.65, 0.86, 0.9, STRIP, { nu: 2 }); }
+      for (const f of [middle.top, middle.bottom]) b.patch(f, 0.5, 0.512, 0, 1, JOINT, { nv: 2 });
+      for (const f of [outer.top, outer.bottom]) { b.patch(f, 0, 1, 0.45, 0.47, JOINT, { nu: 8 }); b.patch(f, 0.55, 0.57, 0, 0.45, JOINT, { nv: 4 }); b.patch(f, 0.35, 0.65, 0.84, 0.89, STRIP, { nu: 2 }); }
       // Fairings of the flap drives under the wing
       for (const [x, z] of [[1.5, 3.3], [2.45, 3.2], [3.4, 3.15]]) b.skin([[z - 0.75, 0.01, y - 0.1, y - 0.13], [z - 0.3, 0.06, y - 0.06, y - 0.24], [z + 0.15, 0.05, y - 0.06, y - 0.2], [z + 0.4, 0.01, y - 0.09, y - 0.12]], LOWER, { sides: 10, steps: 2, x: s * x });
       // Wingtip rail with the lamp through it, above and below because a missile hangs on its outer side, and warning receivers at both ends
-      b.skin([[1.75, 0.02, y - 0.1, y - 0.14], [2.0, 0.09, y - 0.04, y - 0.2, 3], [4.1, 0.09, y - 0.04, y - 0.2, 3], [4.25, 0.05, y - 0.07, y - 0.17]], [PANEL, PANEL], { sides: 14, steps: 3, x: s * 4.21 });
+      b.skin([[1.2, 0.035, y - 0.09, y - 0.15, 3], [1.5, 0.09, y - 0.04, y - 0.2, 3], [4.15, 0.09, y - 0.04, y - 0.2, 3], [4.45, 0.05, y - 0.07, y - 0.17, 3]], [PANEL, PANEL], { sides: 14, steps: 3, x: s * 4.21 });
       b.drum('y', p(4.2, y - 0.12, 2.6), -0.1, 0.1, 0.035, s < 0 ? 0xc23a30 : 0x2f9a58, 10);
-      b.lathe('z', p(4.21, y - 0.12, 4.25), [[0, 0.05], [0.06, 0.035], [0.08, 0]], DARK, 10);
+      b.lathe('z', p(4.21, y - 0.12, 4.45), [[0, 0.05], [0.06, 0.035], [0.08, 0]], DARK, 10);
       // Weapon pylons: a slim body with a shoe at its foot
       for (const [x, z] of [[1.95, 1.1], [3.05, 2.2]]) {
         b.foil([p(x, y - 0.05, z), p(x, y - 0.05, Math.min(3.2, z + 1.6))], [p(x, y - 0.36, z + 0.2), p(x, y - 0.36, Math.min(3.15, z + 1.45))], [0.06, 0.05], PANEL, { up: [1, 0, 0], span: 1 });
@@ -217,8 +226,9 @@ export class Gripen {
       // Two stations under the body
       b.box(s * 0.42, 1.2, 0.05, -1.36, -1.12, 0.65, PANEL);
     }
-    // Single fin with an air scoop at its foot and a warning antenna on top
-    const fin = b.foil([[0, 0.36, 1.45], [0, 0.36, 4.49]], [[0, 1.95, 3.92], [0, 1.95, 4.86]], [0.11, 0.045], UPPER, { up: [1, 0, 0], part: [0, 0.8], part2: [0, 0.69], chord: 10, span: 6 });
+    // Single fin with an air scoop at its foot. The warning antenna sits below its tip, and above it the fin goes on narrower.
+    const fin = b.foil([[0, 0.36, 1.45], [0, 0.36, 4.49]], [[0, 1.72, 3.56], [0, 1.72, 4.81]], [0.11, 0.055], UPPER, { up: [1, 0, 0], part: [0, 0.8], part2: [0, 0.73], chord: 10, span: 6 });
+    b.foil([[0, 1.72, 3.95], [0, 1.72, 5.25]], [[0, 2.1, 4.5], [0, 2.1, 5.27]], [0.05, 0.025], UPPER, { up: [1, 0, 0], chord: 8, span: 2 });
     for (const f of [fin.top, fin.bottom]) {
       for (const v of [0.22, 0.52, 0.8]) b.patch(f, 0, 1, v, v + 0.014, JOINT, { nu: 10 });
       b.patch(f, 0.6, 0.612, 0.08, 1, JOINT, { nv: 6 }); b.frame(f, 0.66, 0.88, 0.28, 0.46, 0.012, 0.014, JOINT);
@@ -227,20 +237,20 @@ export class Gripen {
       flag(cross, f, 'sweden', 3.62, 1.2, 0.42);
       flash.patch(f, 0.18, 0.72, 0.67, 0.76, BLUE, { nu: 5, lift: 0.02 }); flash.patch(f, 0.18, 0.72, 0.58, 0.67, YELLOW, { nu: 5, lift: 0.02 });
     }
-    b.skin([[3.75, 0.01, 2.0, 1.97], [3.95, 0.055, 2.08, 1.92], [4.8, 0.07, 2.1, 1.92], [5.35, 0.055, 2.08, 1.94], [5.45, 0.02, 2.03, 1.98]], PANEL, { sides: 14, steps: 3 });
+    b.skin([[3.55, 0.02, 1.75, 1.69], [3.75, 0.065, 1.8, 1.64], [4.8, 0.075, 1.81, 1.63], [5.3, 0.06, 1.79, 1.65], [5.42, 0.03, 1.75, 1.69]], PANEL, { sides: 14, steps: 3 });
     b.skin([[0.9, 0.04, 0.68, 0.5], [1.25, 0.11, 0.78, 0.4], [2.6, 0.09, 0.72, 0.3], [3.6, 0.02, 0.6, 0.3]], UPPER, { sides: 14, steps: 3 });
     b.lathe('z', [0, 0.7, 1.05], [[0, 0.045], [0.02, 0.0]], DARK, 10);
-    b.drum('x', [0, 2.0, 5.42], -0.03, 0.03, 0.03, WHITE, 8);
+    b.drum('x', [0, 1.72, 5.4], -0.03, 0.03, 0.03, WHITE, 8);
     this.canopy();
     this.group.add(b.mesh(), this.well, this.glass);
     this.flags = { ukraine: flash.mesh(), sweden: cross.mesh() }; this.wear(home());
     this.group.add(this.flags.ukraine, this.flags.sweden, this.pod);
 
     this.parts = {
-      canard: both([0.95, 0.06, -1.85], [2.15, 0.16, -1.85], (q, p) => {
-        const f = q.foil([p(0.95, 0.06, -2.75), p(0.95, 0.06, -1.28)], [p(2.15, 0.16, -1.55), p(2.15, 0.16, -1.03)], [0.055, 0.02], [UPPER, LOWER], { span: 4 });
+      canard: both([1.2, 0.03, -2.0], [2.25, 0.13, -2.0], (q, p) => {
+        const f = q.foil([p(1.2, 0.03, -3.02), p(1.2, 0.03, -1.4)], [p(2.25, 0.13, -1.45), p(2.25, 0.13, -0.95)], [0.055, 0.02], [UPPER, LOWER], { span: 4 });
         for (const g of [f.top, f.bottom]) { q.patch(g, 0.1, 0.9, 0.88, 0.91, JOINT, { nu: 5 }); q.patch(g, 0.72, 0.74, 0.08, 0.88, JOINT, { nv: 4 }); }
-        q.drum('x', p(0.95, 0.06, -1.85), p(-0.12, 0, 0)[0], p(0.04, 0, 0)[0], 0.13, PANEL, 14);
+        q.drum('x', p(1.2, 0.03, -2.0), p(-0.1, 0, 0)[0], p(0.03, 0, 0)[0], 0.1, PANEL, 14);
       }),
       inner: both([1, -0.1, 3.35], [2.65, -0.16, 3.25], (q, p) => {
         const f = q.foil([p(1, -0.1, 3.37), p(1, -0.1, 4.25)], [p(2.62, -0.16, 3.27), p(2.62, -0.16, 4.1)], [0.15, 0.08], [UPPER, LOWER], { part: [0.83, 1], part2: [0.735, 1], chord: 5 });
@@ -250,15 +260,19 @@ export class Gripen {
         const f = q.foil([p(2.68, -0.16, 3.27), p(2.68, -0.16, 4.1)], [p(4.08, -0.22, 3.17), p(4.08, -0.22, 3.95)], [0.08, 0.035], [UPPER, LOWER], { part: [0.75, 1], part2: [0.3, 1], chord: 6 });
         for (const g of [f.top, f.bottom]) { q.patch(g, 0, 0.08, 0, 1, PANEL, { nv: 4 }); q.patch(g, 0.08, 1, 0.5, 0.514, JOINT, { nu: 3 }); }
       }),
-      slatIn: both([0.95, -0.1, -1.05], [2.65, -0.16, 1.25], (q, p) => { const f = q.foil([p(0.95, -0.1, -1.45), p(0.95, -0.1, -1.05)], [p(2.65, -0.16, 0.9), p(2.65, -0.16, 1.25)], [0.15, 0.08], [UPPER, LOWER], { part: [0, 0.07], part2: [0, 0.11], chord: 6 }); q.patch(f.top, 0.93, 1, 0, 1, PANEL, { nv: 4, lift: 0.006 }); }),
-      slatOut: both([2.65, -0.16, 1.07], [4.12, -0.22, 3.05], (q, p) => { const f = q.foil([p(2.65, -0.16, 0.72), p(2.65, -0.16, 1.07)], [p(4.12, -0.22, 2.85), p(4.12, -0.22, 3.05)], [0.08, 0.035], [UPPER, LOWER], { part: [0, 0.105], part2: [0, 0.18], chord: 6 }); q.patch(f.top, 0.93, 1, 0, 1, PANEL, { nv: 4, lift: 0.006 }); }),
+      slatIn: both([0.95, -0.1, -1.05], [2.65, -0.16, 1.25], (q, p) => {
+        const f = q.foil([p(0.95, -0.1, -1.45), p(0.95, -0.1, -1.05)], [p(2.65, -0.16, 0.9), p(2.65, -0.16, 1.25)], [0.15, 0.08], [UPPER, LOWER], { part: [0, 0.07], part2: [0, 0.11], chord: 6 });
+        const g = q.foil([p(2.65, -0.16, 0.9), p(2.65, -0.16, 1.25)], [p(TOOTH, -0.18, 1.59), p(TOOTH, -0.18, 1.93)], [0.08, 0.065], [UPPER, LOWER], { part: [0, 0.11], part2: [0, 0.137], chord: 6, span: 2 });
+        for (const { top } of [f, g]) q.patch(top, 0.93, 1, 0, 1, PANEL, { nv: 4, lift: 0.006 });
+      }),
+      slatOut: both([TOOTH, -0.18, 1.72], [4.12, -0.22, 2.87], (q, p) => { const f = q.foil([p(TOOTH, -0.18, 1.38), p(TOOTH, -0.18, 1.72)], [p(4.12, -0.22, 2.67), p(4.12, -0.22, 2.87)], [0.065, 0.035], [UPPER, LOWER], { part: [0, 0.124], part2: [0, 0.156], chord: 6 }); q.patch(f.top, 0.93, 1, 0, 1, PANEL, { nv: 4, lift: 0.006 }); }),
       // Air brakes: the piece missing from the fuselage side, hinged at its front edge
       brake: ([-1, 1] as const).map(s => {
         const x = hull(BRAKE.z0, s > 0 ? 0 : 0.5)[0];
         return new Hinged([x, -0.65, BRAKE.z0], [x, 0, BRAKE.z0], q => brakePanel(q, hull, s > 0 ? 0 : 0.5));
       }) as Pair,
-      rudder: new Hinged([0, 0.4, 4.5], [0, 1.95, 4.86], q => {
-        const f = q.foil([[0, 0.42, 4.52], [0, 0.42, 5.25]], [[0, 1.92, 4.87], [0, 1.92, 5.29]], [0.11, 0.045], UPPER, { up: [1, 0, 0], part: [0.8, 1], part2: [0.69, 1], chord: 5 });
+      rudder: new Hinged([0, 0.4, 4.5], [0, 1.72, 4.81], q => {
+        const f = q.foil([[0, 0.42, 4.52], [0, 0.42, 5.25]], [[0, 1.61, 4.8], [0, 1.61, 5.28]], [0.11, 0.058], UPPER, { up: [1, 0, 0], part: [0.8, 1], part2: [0.73, 1], chord: 5 });
         for (const g of [f.top, f.bottom]) { q.patch(g, 0, 0.09, 0, 1, PANEL, { nv: 4 }); for (const v of [0.35, 0.68]) q.patch(g, 0.09, 1, v, v + 0.014, JOINT, { nu: 3 }); }
       }),
     };
