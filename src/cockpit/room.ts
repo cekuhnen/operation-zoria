@@ -8,7 +8,7 @@ import { MIRROR_GLASS } from '../render/mirrors';
 import { type Vec3, clamp, v3 } from '../sim/math';
 import { lampPositions, layout } from './layout';
 import type { Head } from './head';
-import { FLYING, type Switch, type Switches } from '../sim/startup';
+import { COLD, Covers, FLYING, type Switch, type Switches } from '../sim/startup';
 import { Body, handles, pedals } from './body';
 import PILOT from './pilot.json';
 import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, WALL, onBow, onPanel, toStage } from './seat';
@@ -22,6 +22,8 @@ const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
 const SHARP = 1.5;
 /** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
 const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
+/** The colours of their lamps, and of a name that is not lit. */
+const GREEN = 0x4dff9a, AMBER = 0xffb84d, RED = 0xff3b2a, UNLIT = 0x8d9994;
 const BUTTON = { v: 0.0965, keys: Object.keys(BUTTONS) as Switch[] };
 /** A canvas that is drawn in the coordinates of the 1920x1080 stage, but only holds one part of it. */
 function sheet(x: number, y: number, w: number, h: number) {
@@ -296,7 +298,7 @@ export class Room {
     const v = BUTTON.v; this.plates[side] = at;
     for (const k of BUTTON.keys) {
       const { x, name, side: on } = BUTTONS[k]; if (on !== side) continue;
-      this.words.put(name, at, x, 0.0745, 0.0006, 0.0078);
+      this.label(k, name, at, x, 0.0745, 0.0006, 0.0078);
       const p = new THREE.Vector3(x, v, 0.006).applyMatrix4(at); this.switches[k] = v3(p.x, p.y, p.z);
       this.box('black', at, x, v, 0.0012, 0.0225, 0.0285, 0.003, 0.001);
     }
@@ -508,6 +510,19 @@ export class Room {
   /** Where the working buttons are, for a click on them. */
   readonly switches = {} as Record<Switch, Vec3>;
   private plates = {} as Record<-1 | 1, THREE.Matrix4>;
+  /** The names below them, each lit by itself. */
+  private names = {} as Record<Switch, THREE.MeshStandardMaterial>;
+  private timing = new Covers();
+  /** One such name: grey letters on a black label, with a lamp behind them. */
+  private label(k: Switch, name: string, at: THREE.Matrix4, x: number, y: number, z: number, size: number) {
+    const c = document.createElement('canvas').getContext('2d')!, font = 'bold 60px Helvetica, Arial, sans-serif';
+    c.font = font; const w = c.canvas.width = Math.ceil(c.measureText(name).width) + 24, h = c.canvas.height = 64;
+    c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.font = font; c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(name, 12, h / 2 + 3);
+    const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const m = this.names[k] = this.finish(new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: UNLIT, emissive: UNLIT, roughness: 0.7 }), 0), mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * w / h, size), m);
+    mesh.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z))); mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
   private covers = { power: new THREE.Group(), engine: new THREE.Group(), fire: new THREE.Group(), weapons: new THREE.Group() };
   private bulb(color: number, emissive: number) { return new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.4 }); }
   private bulbs = { power: this.bulb(0x24483a, 0x4dff9a), engine: this.bulb(0x24483a, 0x4dff9a), fire: this.bulb(0x5a1f1a, 0xff3b2a), weapons: this.bulb(0x24483a, 0x4dff9a) };
@@ -525,15 +540,21 @@ export class Room {
       panel.add(g, bulb);
       this.scene.add(panel);
     }
-    this.flip(FLYING, 1);
+    this.flip(FLYING);
   }
-  /** Move them towards where they belong. */
-  private flip(w: Switches, dt: number) {
-    const near = 1 - Math.exp(-dt * 11);
-    for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += (-w[k] * 1.95 - r.x) * near; }
+  /** All covers shut at once, for another flight. */
+  shut() { this.timing.reset(); for (const k of BUTTON.keys) this.covers[k].rotation.x = 0; }
+  /** Move them towards where they belong, and light the names. In a still picture, without time, they are shut. */
+  private flip(w: Switches, dt?: number) {
+    if (dt === undefined) this.shut();
+    else { const near = 1 - Math.exp(-dt * 11), open = this.timing.step(w, dt); for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += ((open[k] ? -1.95 : 0) - r.x) * near; } }
+    const name = (k: Switch, color: number | null) => { const m = this.names[k]; m.emissive.setHex(color ?? UNLIT); m.emissiveIntensity = color === null ? 0.16 + this.glow.value * 0.12 : 1; };
+    name('power', w.powerLit ? GREEN : null); name('weapons', w.weapons ? GREEN : null);
+    name('engine', w.engineLit === 'off' ? null : w.engineLit === 'starting' ? AMBER : GREEN);
+    name('fire', w.fireLit === 'off' ? null : w.fireLit === 'working' ? AMBER : RED);
     this.bulbs.power.emissiveIntensity = w.powerLit ? 0.9 : 0; this.bulbs.weapons.emissiveIntensity = w.weapons * 0.9;
-    this.bulbs.engine.emissiveIntensity = w.engineLit === 'off' ? 0 : 0.9; this.bulbs.engine.emissive.setHex(w.engineLit === 'starting' ? 0xffb84d : 0x4dff9a);
-    this.bulbs.fire.emissiveIntensity = w.fireLit === 'off' ? 0 : 0.9; this.bulbs.fire.emissive.setHex(w.fireLit === 'working' ? 0xffb84d : 0xff3b2a);
+    this.bulbs.engine.emissiveIntensity = w.engineLit === 'off' ? 0 : 0.9; this.bulbs.engine.emissive.setHex(w.engineLit === 'starting' ? AMBER : GREEN);
+    this.bulbs.fire.emissiveIntensity = w.fireLit === 'off' ? 0 : 0.9; this.bulbs.fire.emissive.setHex(w.fireLit === 'working' ? AMBER : RED);
   }
 
   private left() {
@@ -740,7 +761,7 @@ export class Room {
       this.sun.target.position.set(0, -0.2, -0.1);
     }
     this.glow.value = night;
-    this.spill.intensity = 0.012 * night * (o.awake ?? 1); this.flip(o.switches ?? FLYING, o.dt ?? 0);
+    this.spill.intensity = 0.012 * night * (o.awake ?? 1); this.flip(o.switches ?? FLYING, o.dt);
     for (const m of this.keylights) m.emissiveIntensity = o.awake ?? 1; this.flood.intensity = 0.09 * night;
     // Right rudder pushes the right pedal forward, and the left one comes back.
     const how = { pitch: o.stick.pitch, roll: o.stick.roll, yaw: o.stick.yaw ?? 0, throttle: o.throttle }, at = handles(how), push = pedals(how.yaw);
@@ -770,7 +791,7 @@ export class Room {
   sleep() { this.lampsLit = 'off'; for (const { c, map } of [this.main, this.engine, this.horizon, this.lamps]) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#07090a'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); map.needsUpdate = true; } }
   /** Draw the empty cockpit into a scene that is already drawn, as part of it. The camera is given from the pilot's eye, with the same lens and depth as in that scene. */
   within(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, light: THREE.HemisphereLight, lamp: { dir: Vec3; power: number; color: [number, number, number] }) {
-    this.update({ sway: v3(0, 0, 0), sun: lamp, light: 1, throttle: 0, stick: { pitch: 0, roll: 0 }, fresh: false, picture: null });
+    this.update({ sway: v3(0, 0, 0), sun: lamp, light: 1, throttle: 0, stick: { pitch: 0, roll: 0 }, switches: COLD, fresh: false, picture: null });
     this.sky.color.copy(light.color); this.sky.groundColor.copy(light.groundColor).lerp(light.color, 0.25); this.sky.intensity = light.intensity; this.sky.position.set(0, 1, 0);
     const auto = r.shadowMap.autoUpdate, clear = r.autoClear;
     this.bow.visible = this.body.visible = this.skull.visible = false; r.shadowMap.autoUpdate = true; r.autoClear = false;

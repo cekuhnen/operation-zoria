@@ -396,7 +396,7 @@ export class Cockpit {
   /** Is this point of the stage on the radar page? */
   onRadar(x: number, y: number) { const at = this.onGlass(x, y); return !!at && (this.shown === 'air' || this.shown === 'ground') && this.windowAt(at.x, at.y) === 'page'; }
   /** A new flight starts with the radar for its targets. */
-  fresh(page: Page) { this.sensor = this.shown = page; this.pages.expand = false; this.pages.reach.reset(); this.pages.ground.clear(); this.alarm = this.peek = this.known = this.stay = 0; this.hush = this.warned = this.called = false; }
+  fresh(page: Page) { this.room.shut(); this.sensor = this.shown = page; this.pages.expand = false; this.pages.reach.reset(); this.pages.ground.clear(); this.alarm = this.peek = this.known = this.stay = 0; this.hush = this.warned = this.called = false; }
 
   /** How dark it is outside, 0 to 1. */
   private dark = 0;

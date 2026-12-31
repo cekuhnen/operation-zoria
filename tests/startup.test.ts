@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Controls, SPOOL, WAKE, createFlight, running, step } from '../src/sim/flight';
 import { Damage } from '../src/sim/damage';
-import { FLYING, press, ready, settle, shown, shutDown, toggleEngine, waking } from '../src/sim/startup';
+import { COLD, COVER, Covers, FLYING, type Switch, press, ready, settle, shown, shutDown, toggleEngine, waking } from '../src/sim/startup';
 
 const cold = () => {
   const s = Object.assign(createFlight('runway'), { spin: 0, awake: 0 }), c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: true, gear: true, off: true, dead: true, rest: false };
@@ -29,16 +29,39 @@ describe('starting the jet by hand', () => {
   });
 });
 
+describe('the covers', () => {
+  const watch = (c: Controls, s: ReturnType<typeof createFlight>) => {
+    const covers = new Covers(), up = () => { const o = covers.step(shown(c, s), 0); return (Object.keys(o) as Switch[]).filter(k => o[k]); }; up();
+    return { up, wait: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { settle(c, s); step(s, c); covers.step(shown(c, s), 1 / 60); } } };
+  };
+  it('flip up one at a time, each with its own button, and shut by themselves', () => {
+    const { s, c } = cold(); c.safe = true; const { up, wait } = watch(c, s); expect(up()).toEqual([]);
+    for (const k of ['power', 'engine', 'weapons', 'weapons', 'engine', 'power'] as const) {
+      press(k, c, s); expect(up(), k).toEqual([k]); wait(COVER - 0.1); expect(up(), k).toEqual([k]); wait(0.2); expect(up(), k).toEqual([]);
+      wait(SPOOL.start + 1); expect(up(), k).toEqual([]);
+    }
+  });
+  it('stay shut when a button refuses', () => {
+    const { s, c } = cold(), { up } = watch(c, s); press('engine', c, s); expect(up()).toEqual([]);
+    ready(c); s.awake = s.spin = 1; const later = watch(c, s); press('power', c, s); expect(later.up()).toEqual([]);
+  });
+  it('move by themselves with one key for everything, and start shut on another flight', () => {
+    const { s, c } = cold(); c.safe = true; const { up, wait } = watch(c, s); ready(c); expect(up()).toEqual(['power']);
+    let seen = false; for (let i = 0; i < 40; i++) { wait(0.1); seen ||= up().includes('engine'); } expect(seen).toBe(true); wait(COVER); expect(up()).toEqual([]);
+    const covers = new Covers(); covers.step(COLD, 0); covers.reset(); expect(Object.values(covers.step(FLYING, 0))).toEqual([false, false, false, false]);
+  });
+});
+
 describe('one key for everything', () => {
   it('starts the jet two seconds later than a warm one, with the buttons lighting one after another', () => {
     const { s, c, run } = cold(); ready(c); const seen: string[] = [];
-    for (let i = 0; i < 700; i++) { run(1 / 60); const w = shown(c, s), now = [w.power && w.powerLit && 'power', w.engine && w.engineLit].filter(Boolean).join(' '); if (seen.at(-1) !== now) seen.push(now); if (running(s)) break; }
+    for (let i = 0; i < 700; i++) { run(1 / 60); const w = shown(c, s), now = [w.powerLit && 'power', w.engineLit !== 'off' && w.engineLit].filter(Boolean).join(' '); if (seen.at(-1) !== now) seen.push(now); if (running(s)) break; }
     expect(seen).toEqual(['power', 'power starting', 'power on']);
     expect(s.time).toBeGreaterThan(SPOOL.start + WAKE.up - 0.1); expect(s.time).toBeLessThan(SPOOL.start + WAKE.up + 0.2);
   });
-  it('shuts the covers in the air, and opens ENGINE again when it is off', () => {
+  it('shows power and engine on in the air, and ENGINE off when it is off', () => {
     const { c } = cold(), s = createFlight('air'); ready(c); c.safe = true; expect(shown(c, s)).toEqual(FLYING);
-    press('engine', c, s); step(s, c); expect(shown(c, s)).toMatchObject({ power: 0, engine: 1, engineLit: 'off' });
+    press('engine', c, s); step(s, c); expect(shown(c, s)).toMatchObject({ powerLit: true, engineLit: 'off' });
   });
   it('switches the power off by itself after the engine at the end, but not otherwise', () => {
     const a = cold(); ready(a.c); a.run(10); toggleEngine(a.c); a.run(15); expect([a.s.spin, a.s.awake]).toEqual([0, 1]);
