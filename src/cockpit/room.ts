@@ -272,10 +272,10 @@ export class Room {
     // Down to the floor on the side of the legs, and on the far side
     const down = (p: THREE.Vector3) => p.clone().setY(-0.84), into = (p: THREE.Vector3, k: number) => p.clone().setX(p.x + side * k);
     for (const [a, b] of [[ti, ri], [ri, bi]]) this.solid('panel', [a, b, down(b), down(a)], [a, b, down(b), down(a)].map(p => into(p, 0.005)));
-    // Out to the side panel, from beside the small screen down to the console
-    const line = (z: number) => { const i = Math.max(1, LINER.findIndex(p => p[2] >= z)), [a, b] = [LINER[i - 1], LINER[i]]; return a[0] + (b[0] - a[0]) * clamp((z - a[2]) / (b[2] - a[2]), 0, 1) + 0.004; };
+    // Out to the side panel and never above its edge, from beside the small screen down to the console
+    const line = ({ y, z }: THREE.Vector3) => { const i = Math.max(1, LINER.findIndex(p => p[2] >= z)), [a, b] = [LINER[i - 1], LINER[i]], k = clamp((z - a[2]) / (b[2] - a[2]), 0, 1), on = (j: 0 | 1) => a[j] + (b[j] - a[j]) * k; return new THREE.Vector3(side * (on(0) + 0.004), Math.min(y, on(1) - 0.014), z); };
     const outer = [on(FACE.x - 0.002, FACE.low - 0.012, -0.006), on(FACE.x - 0.002, -0.102, -0.006), into(ro, -0.002), into(bo, -0.002)].map((p, i) => i < 2 ? p : p.setY(p.y - 0.005));
-    for (let i = 0; i < 3; i++) { const [a, b] = [outer[i], outer[i + 1]], sheet = [a, b, b.clone().setX(side * line(b.z)), a.clone().setX(side * line(a.z))]; this.solid('frame', sheet, sheet.map(sunk)); }
+    for (let i = 0; i < 3; i++) { const [a, b] = [outer[i], outer[i + 1]], sheet = [a, b, line(b), line(a)]; this.solid('frame', sheet, sheet.map(sunk)); }
   }
 
   /** The lid in the slope on the right, hinged on the side of the wall, and what somebody keeps under it. */
