@@ -15,6 +15,7 @@ import type { Missile } from './weapons';
 import type { Hunt, Look, Wingman } from './wingman';
 import { CRASH, HOLE, type Scar, thin } from './scars';
 import { OVER_COST, Structures } from './structures';
+import { TOSS } from './toss';
 import { Unit } from './unmanned';
 import { type Loss, type Wreck, fall, wreckOf } from './wreck';
 
@@ -143,6 +144,7 @@ export abstract class Armed {
   deselect(): boolean {
     if (this.selected < 0 || !this.flying()[this.selected]) return false;
     this.deselected = true; this.selected = -1; this.weapons.lock = 0;
+    if (this.weapons.set) this.weapons.cancel();
     return true;
   }
   /** Where the displays show this target, for the helmet. */
@@ -179,7 +181,9 @@ export abstract class Armed {
   }
 
   launch(s: Flight): string {
-    const w = this.weapons, t = this.alive()[this.selected], k = w.seeker, name = STORES[w.kind].name.replace(/,.*/, '');
+    const w = this.weapons;
+    if (w.set) { w.cancel(); return 'Throw cancelled. The bomb stays on board'; }
+    const t = this.alive()[this.selected], k = w.seeker, name = STORES[w.kind].name.replace(/,.*/, '');
     if (w.away) return 'No weapon selected. U selects one';
     if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
     if (s.onGround) return 'You can only launch in flight';
@@ -193,7 +197,7 @@ export abstract class Armed {
       return `No lock. Point at the ${this.what}${k.aside ? ' or look at it' : ''} ${k.min > 1000 ? `from ${k.min / 1000} to` : 'within'} ${k.max / 1000} km and wait for the ring to close`;
     }
     // Too far for a plain bomb to fall there: hold the key and throw it.
-    if (w.prepare(s)) return w.toss!.low ? `Toss: keep holding. Fly at the ${this.what} and pull up when told` : 'Keep holding. The bomb drops by itself';
+    if (w.prepare(s)) return w.toss!.low ? `Toss: keep holding for ${TOSS.keep} seconds. Fly at the ${this.what} and pull up when told` : `Keep holding for ${TOSS.keep} seconds. The bomb drops by itself`;
     w.launch(s, this.selected);
     this.launched(w.flying.at(-1)!);
     // Stay on the target: only the pilot moves on to another one, or its end.
@@ -265,7 +269,10 @@ export abstract class Armed {
     const thrown = this.weapons.thrown;
     if (thrown) {
       this.weapons.thrown = null;
-      if (thrown === 'past') this.news = `No bomb dropped: the ${this.what} was too far to the side`; else { this.launched(thrown); this.news = 'Bomb away. Turn away'; }
+      if (thrown === 'set') this.news = 'The bomb is set: you can let go. Press again to cancel';
+      else if (thrown === 'early') this.news = `Throw cancelled. Hold for ${TOSS.keep} seconds before you let go`;
+      else if (thrown === 'other') this.news = 'Throw cancelled: the target has changed';
+      else if (thrown === 'past') this.news = `No bomb dropped: the ${this.what} was too far to the side`; else { this.launched(thrown); this.news = 'Bomb away. Turn away'; }
     }
     if (this.weapons.faded) { this.weapons.faded = false; this.news = 'Your missile ran out of speed. Fire from closer'; }
     if (this.weapons.astray !== null) { this.news = `Bomb missed by ${Math.max(1, Math.round(this.weapons.astray))} m`; this.weapons.astray = null; }

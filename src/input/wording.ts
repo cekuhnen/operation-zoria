@@ -30,7 +30,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   // Weapons
   [/\bU selects one/g, 'WEAPON selects one'], [/U changes the weapon, Q the target/g, 'Tap WEAPON or TARGET to change'], [/Q changes the target, U the weapon/g, 'Tap TARGET or WEAPON to change'],
   [/\bpress X for a picture/g, 'tap PHOTO for a picture'], [/\bPress X for a picture/g, 'Tap PHOTO for a picture'], [/\bX takes a picture/g, 'PHOTO takes a picture'],
-  [/\bhold X\b/g, 'hold LAUNCH'], [/LOCK: press X/g, 'LOCK: tap LAUNCH'], [/\bpress X\b/g, 'tap MARK'], [/ \(X\)/g, ' (MARK)'], [/\bX marks\b/g, 'MARK chooses'],
+  [/\bhold X\b/g, 'hold LAUNCH'], [/\bPress again to cancel/g, 'Tap again to cancel'], [/LOCK: press X/g, 'LOCK: tap LAUNCH'], [/\bpress X\b/g, 'tap MARK'], [/ \(X\)/g, ' (MARK)'], [/\bX marks\b/g, 'MARK chooses'],
   [/\bhold C\b/g, 'hold GUN'], [/ \(C\)/g, ' (GUN)'], [/ \(J\)/g, ' (TWO)'], [/ \(H\)/g, ''], [/ \(O\)/g, ' (JAM)'], [/ \(full stop\)/g, ' (on the AIR page)'],
   [/\b(P|p)ress Q\b/g, 'tap TARGET'], [/\bQ switches between/g, 'STORE switches between'], [/\bQ (changes|chooses|for)\b/g, 'TARGET $1'],
   [/\bPress E until STEER shows/g, 'Tap the steering window until it shows'], [/\bpress E to go home/g, 'tap the steering window to go home'],

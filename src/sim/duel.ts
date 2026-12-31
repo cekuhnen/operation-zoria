@@ -905,7 +905,7 @@ export class Duel extends UnderFire {
   /** Your jet is lost, but the other player fights on. */
   bailOut(s: Flight) {
     this.watching = true;
-    this.weapons.trigger = this.weapons.salvo = false;
+    this.weapons.cease();
     for (const m of this.missiles) if (m.target === 0) m.target = -1;
     const { fwd } = axes(s.att), high = s.pos.y - Math.max(0, clearGround(s.pos));
     if (high > 30) this.wreck('you', 'gripen', this.damage, { pos: s.pos, vel: scale(fwd, 180), att: s.att }, 'break', 20); else this.blast(s.pos, 24);

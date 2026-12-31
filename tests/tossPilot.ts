@@ -8,7 +8,7 @@ import { load } from './arms';
 import { scouted } from './scouted';
 
 /** `react` seconds after the cue, how hard the pull is, metres the approach starts beside the line, climb that is held if the bomb has not left yet. */
-export interface Hand { speed?: number; react?: number; pull?: number; beside?: number; level?: Level; seed?: number; height?: number; letGo?: boolean; /** Flies straight on past the target instead of steering at it. */ blind?: boolean; what?: string; /** Which launch site, and whether to come up its hidden valley with the air defence alive. */ site?: number; lane?: boolean }
+export interface Hand { speed?: number; react?: number; pull?: number; beside?: number; level?: Level; seed?: number; height?: number; /** Seconds after which the launch key is let go. Otherwise it stays down. */ keep?: number; /** Flies straight on past the target instead of steering at it. */ blind?: boolean; what?: string; /** Which launch site, and whether to come up its hidden valley with the air defence alive. */ site?: number; lane?: boolean }
 /** Somebody with the real controls flies low at one target, holds the launch key and pulls up on the cue. */
 export function toss(o: Hand = {}) {
   const { speed = 250, react = 0.4, pull = 0.7, beside = 0, height = 90 } = o;
@@ -25,10 +25,10 @@ export function toss(o: Hand = {}) {
   let seen = 0, seenBefore = 0, fired = 0;
   const c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0.9, burner: false, brake: false, gear: false }, w = m.weapons;
   let said = '', since = -1, left: { climb: number; range: number; g: number; time: number } | null = null, near = Infinity;
-  const cues: string[] = [];
+  const cues: string[] = [], news: string[] = [];
   for (let i = 0; i < 60 * 110 && !s.crashed && !(left && !w.flying.some(q => !q.spent)); i++) {
     if (i === 30) said = m.launch(s);
-    w.salvo = i >= 30 && !(o.letGo && since > 0.5);
+    w.salvo = i >= 30 && i < 30 + (o.keep ?? Infinity) * 60;
     const now = w.toss && cue(w.toss), { right, up } = axes(s.att), l = Math.hypot(s.vel.x, s.vel.z), dx = t.pos.x - s.pos.x, dz = t.pos.z - s.pos.z, d = Math.hypot(dx, dz);
     if (now && now !== cues.at(-1)) cues.push(now);
     if (now === 'PULL UP' && since < 0) since = 0;
@@ -55,16 +55,17 @@ export function toss(o: Hand = {}) {
     else {
       c.roll = clamp((clamp(o.blind ? 0 : turn * 4, -0.9, 0.9) - bank) * 2, -1, 1);
       const steady = clamp((clamp((floor + height - s.pos.y) / 500, -0.15, 0.25) - climb) * 3 + (1 / Math.max(up.y, 0.35) - 1) * 0.12, -0.4, 0.6);
-      c.pitch = since > react && !(o.letGo && since > 0.5) ? (climb > 0.62 ? 0 : pull) : steady;
+      c.pitch = since > react ? (climb > 0.62 ? 0 : pull) : steady;
     }
     c.throttle = clamp(0.8 + (speed - len(s.vel)) * 0.02, 0, 1);
     const n = w.used.missiles;
     step(s, m.damage.limit(c)); m.step(s, STEP);
+    if (m.news) { news.push(m.news); m.news = ''; }
     if (w.used.missiles > n) left = { climb: Math.asin(climb) * 57.3, range: d, g: s.g, time: i / 60 };
     if (m.visible(s)) { seen += STEP; if (!left && since < 0) seenBefore += STEP; }
     fired = Math.max(fired, m.threat(s) ? 1 : 0);
     near = Math.min(near, d);
   }
   const struck = m.struck;
-  return { struck, seen, seenBefore, fired, m, s, t, said, cues, left, near, dropped: w.used.missiles };
+  return { struck, seen, seenBefore, fired, m, s, t, said, cues, news, left, near, dropped: w.used.missiles };
 }

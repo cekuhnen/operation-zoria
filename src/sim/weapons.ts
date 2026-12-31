@@ -344,8 +344,17 @@ export class Weapons {
   /** The launch key is held: rockets keep coming once the first is away. */
   salvo = false;
   private pouring = false;
-  /** A throw that waits for the right moment, while the launch key is held. */
+  /** A throw that waits for the right moment. The launch key has to be held for the first seconds; then the bomb is set and the hand is free to fly. */
   toss: Throw | null = null;
+  private pressed = 0;
+  /** Seconds the launch key must still be held until the bomb is set. */
+  get hold() { return Math.max(0, TOSS.keep - this.pressed); }
+  /** The bomb is set: it leaves by itself, also with the key let go. */
+  get set() { return !!this.toss && this.hold <= 0; }
+  /** Call off a throw, set or not. */
+  cancel() { this.toss = null; this.pressed = 0; }
+  /** Nobody is at the controls any more: nothing fires, and nothing leaves by itself. */
+  cease() { this.trigger = this.salvo = false; this.cancel(); }
   /** What the pilot aims at, as the weapons last knew it, and its number. */
   private mark: { pos: Vec3; vel: Vec3; id: number } | null = null;
   /** How the target's velocity changes, as the gunsight measures it. */
@@ -358,8 +367,8 @@ export class Weapons {
   }
   /** The selected target together with its measured turn, for the gunsight. */
   led(t: Target): Target { return { ...t, acc: this.turning }; }
-  /** How a throw has just ended: the bomb that left, or that you flew past. Cleared when told. */
-  thrown: Missile | 'past' | null = null;
+  /** What has just become of a throw: the bomb is set, it left, you flew past, you let go too early, or the target changed. Cleared when told. */
+  thrown: Missile | 'set' | 'past' | 'early' | 'other' | null = null;
   private pause = 0;
   /** What was launched, kind by kind, and what the store at home still holds. Without a store there is always more. */
   readonly spent: Partial<Record<Store, number>> = {};
@@ -674,15 +683,21 @@ export class Weapons {
     if (this.kind !== 'mk' || this.missiles <= 0 || s.onGround || !this.mark) return false;
     const t = throwAt(s, this.mark);
     if (!t || (t.gap !== null && t.gap < TOSS.short)) return false;
-    this.toss = t;
+    this.toss = t; this.pressed = 0;
     return true;
   }
   /** Let go at the moment when the bomb would reach the target. */
-  private swing(s: Flight, selected: number) {
+  private swing(s: Flight, selected: number, dt: number) {
     const was = this.toss;
     if (!was) return;
+    const ready = this.set;
     this.toss = null;
-    if (!this.salvo || this.kind !== 'mk' || this.missiles <= 0 || s.onGround || !this.mark) return;
+    if (this.kind !== 'mk' || this.missiles <= 0 || s.onGround || !this.mark) return;
+    if (!ready) {
+      if (!this.salvo) { this.thrown = 'early'; return; }
+      this.pressed += dt;
+      if (this.hold <= 0) this.thrown = 'set';
+    }
     const now = throwAt(s, this.mark);
     if (!now) { this.thrown = 'past'; return; }
     const turn = nudge(now, this.help), miss = Math.abs(now.beside - Math.tan(turn) * now.range);
@@ -749,6 +764,8 @@ export class Weapons {
     this.offer(s, chosen, selected);
     // The next target may be an aircraft: no bomb is thrown at that.
     if (this.toss && chosen && !this.suits(this.kind, chosen)) this.toss = null;
+    // A bomb that is set was meant for one target. With the key still down it follows the choice.
+    if (this.set && !this.salvo && chosen && this.mark && this.mark.id !== selected) { this.cancel(); this.thrown = 'other'; }
     this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
     this.close = !!chosen && !!this.seeker.glide && !this.locked && this.status(s, chosen, selected) === 'TOO CLOSE';
     this.check -= dt;
@@ -761,7 +778,7 @@ export class Weapons {
     if (chosen) this.mark = { pos: { ...chosen.pos }, vel: { ...chosen.vel }, id: selected };
     else if (!this.toss) this.mark = null;
     else if (this.mark) this.mark.pos = add(this.mark.pos, scale(this.mark.vel, dt));
-    this.swing(s, this.mark?.id ?? selected);
+    this.swing(s, this.mark?.id ?? selected, dt);
 
     fade(this.impacts, dt);
     for (const b of this.strays) {

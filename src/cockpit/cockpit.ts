@@ -1062,7 +1062,7 @@ export class Cockpit {
     c.font = mono(20); c.fillStyle = MINT;
     c.textAlign = 'left'; if (this.held) c.fillStyle = AMBER; g.text(this.held ? 'WPN OFF' : `GUN ${arms.rounds}`, cx - LINES, cy + 165); c.fillStyle = MINT;
     c.textAlign = 'right'; g.text(arms.away ? 'NO WEAPON' : `${arms.seeker.label} ${arms.missiles}`, cx + LINES, cy + 165);
-    if (arms.toss) this.toss(c, s, arms.toss);
+    if (arms.toss) this.toss(c, s, arms.toss, arms.hold);
     else if (bomb) {
       // A rocket flies for a few seconds, so a moving target has to be led.
       const { rocket, wide = 1 } = arms.seeker, t = bomb.time ?? 0, off = target && Math.hypot(target.pos.x + target.vel.x * t - bomb.x, target.pos.z + target.vel.z * t - bomb.z);
@@ -1111,7 +1111,8 @@ export class Cockpit {
    * Throwing a bomb: an upright line towards the target to steer along, a bar on it that sinks to the flight path and
    * touches it when the bomb leaves, and what to do now in large letters.
    */
-  private toss(c: CanvasRenderingContext2D, s: Flight, t: Throw) {
+  /** `hold`: seconds the launch key must still be held. */
+  private toss(c: CanvasRenderingContext2D, s: Flight, t: Throw, hold: number) {
     const [cx, cy] = layout.hud.center, [mx, my] = middleOfGlass(), R = layout.hud.radius, { right, up, fwd } = axes(s.att), g = new Etched(c), word = cue(t);
     const at = (climb: number): [number, number] | null => { const d = v3(Math.sin(t.heading) * Math.cos(climb), Math.sin(climb), -Math.cos(t.heading) * Math.cos(climb)), z = dot(d, fwd); return z < 0.2 ? null : [cx + dot(d, right) * FOCAL / z, cy - dot(d, up) * FOCAL / z]; };
     const on = Math.abs(t.beside) < TOSS.miss, a = at(t.climb - 4 / DEG), b = at(t.climb + 9 / DEG), bar = at(t.climb + 8 / DEG * clamp((t.gap ?? 0) / 2000, 0, 1));
@@ -1124,9 +1125,12 @@ export class Cockpit {
     }
     c.restore();
     const now = word === 'PULL UP';
+    // Below the cue, so that a look ahead tells when the finger may leave the key.
+    c.font = mono(20); c.textAlign = 'center'; c.fillStyle = hold > 0 ? AMBER : MINT; g.text(hold > 0 ? `HOLD ${Math.ceil(hold)}` : 'BOMB SET', cx, cy + 194);
     if (now && Math.floor(s.time * 6) % 3 === 2) return;
     c.font = mono(now ? 34 : 26); c.textAlign = 'center'; c.fillStyle = now ? RED : word === 'HOLD' || word.startsWith('PULL') ? MINT : AMBER;
-    g.text(word, cx, cy + 162);
+    // HOLD would sound like the key, which may be let go by now.
+    g.text(word === 'HOLD' && hold <= 0 ? 'STEADY' : word, cx, cy + 162);
     c.font = mono(20);
   }
 

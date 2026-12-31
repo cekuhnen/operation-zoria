@@ -76,10 +76,10 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     if (plain && !away && flat < 9000 && Math.abs(turn2(to.x, to.z)) < 0.05 && Math.abs(right.y) < 0.35 && (s.pos.y - t.pos.y < 420 || flat < 3500) && !w.toss && i - fired > 60) { w.salvo = true; fired = i; const n = w.missiles; m.launch(s); if (w.missiles < n) { away = 60 * 40; w.salvo = false; } pull = false; }
     const now = w.toss && cue(w.toss);
     if (now === 'PULL UP' && Math.abs(w.toss!.beside) < 55) pull = true;
-    // Missed the moment: let go of the key and come round again.
-    if (w.toss && (w.toss.gap !== null && w.toss.gap < -150 || now === 'PULL UP' && !pull)) { w.salvo = false; pull = false; away = 60 * 40; }
+    // Missed the moment: call it off and come round again.
+    if (w.toss && (w.toss.gap !== null && w.toss.gap < -150 || now === 'PULL UP' && !pull)) { w.salvo = false; w.cancel(); pull = false; away = 60 * 40; }
     if (w.salvo && !w.toss && i - fired > 5) { w.salvo = false; if (pull) away = 60 * 40; pull = false; }
-    if (missile && w.toss) { w.salvo = false; pull = false; }
+    if (missile && w.toss) { w.salvo = false; w.cancel(); pull = false; }
     let want = away ? v3(-to.x / flat, 0, -to.z / flat) : v3(to.x / flat, 0, to.z / flat);
     if (missile) { const n = norm(v3(s.pos.x - missile.pos.x, 0, s.pos.z - missile.pos.z)); want = v3(n.x * 0.3 - n.z, 0, n.z * 0.3 + n.x); }
     let need = -Infinity;
