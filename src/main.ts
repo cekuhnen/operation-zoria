@@ -521,8 +521,8 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   world.orbit = { yaw: 0, pitch: 0 };
   cockpit.waypoint = 0;
   before = snapshot();
-  // On the runway the weapons are off, except in lessons and on the practice range.
-  input.reset(from === 'air', !carries() || from !== 'air' && !lesson && !range); guided = null;
+  // On the runway the weapons are always off: POWER must not switch them on.
+  input.reset(from === 'air', !carries() || from !== 'air'); guided = null;
   if (start === 'runway') flight.spin = flight.awake = 0;
   if (lesson) { lesson.pull = input.invertPitch ? 'Up arrow' : 'Down arrow'; lesson.push = input.invertPitch ? 'Down arrow' : 'Up arrow'; }
   if (fog) input.controls.throttle = flight.power = 0.35;
@@ -1253,7 +1253,7 @@ const stagePoint = (e: MouseEvent) => {
 const PARTS = { map: 'KeyM', steer: 'KeyE', mirror: 'Digit4' } as const;
 /** Does this flight carry weapons at all? */
 const carries = () => mission instanceof Armed && !(mission instanceof SubHunt || mission instanceof SilentShip);
-const weaponsOff = () => `The weapons are off: press Shift+C${cockpit.seated ? ', or click WEAPONS' : ''}`;
+const weaponsOff = () => `The weapons are off: press Shift+C${cockpit.seated ? ', or open WEAPONS and press it' : ''}`;
 /** All weapons on or off. */
 function weapons() { if (carries()) { sound.shutter(); say(input.weapons(flight), 2); } else say('This flight carries no weapons', 2); }
 /** Empty the fire extinguisher into the engine bay. */
@@ -1305,6 +1305,12 @@ function tapped(x: number, y: number) {
   // Looking elsewhere, any tap looks ahead again.
   if (view !== 'front') { input.onKey('Digit1'); return; }
   const button = strain.out > 0 || falling() ? null : cockpit.switchAt(x, y);
+  if (button) {
+    // The first press opens the yellow cover, the next one reaches the button.
+    const hand = cockpit.press(button);
+    if (hand === 'opens') { sound.shutter(); say(`${{ power: 'POWER', engine: 'ENGINE', fire: 'FIRE EXT', weapons: 'WEAPONS' }[button]} cover open. Now press the button`, 3); }
+    if (hand !== 'pressed') return;
+  }
   if (button === 'weapons') { weapons(); return; }
   if (button === 'fire') { sound.shutter(); extinguish(); return; }
   if (button) { sound.shutter(); say(press(button, input.controls, flight), 3); return; }
@@ -1690,9 +1696,9 @@ function frame(now: number) {
   const led = mode === 'flying' && !exit && !watching() ? talk().tower.line(flight) : '', hint = led || (mode === 'flying' && !exit ? talk().tower.hint(flight) : '');
   // The tower leads you in: the steering mark is for the way home now. E still changes it.
   if (!!led !== leading) { leading = !!led; if (leading) { steered = { follow: cockpit.follow, waypoint: cockpit.waypoint }; cockpit.follow = false; cockpit.waypoint = 0; } }
-  const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press Shift+S to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or click POWER' : ', or click ENGINE' : ''}` : '';
-  // A reminder, once an enemy is near.
-  const foe = mission?.fix(flight), cold = !engine && !exit && !watching() && !flight.onGround && input.controls.safe && carries() && foe?.side === 'hostile' && Math.hypot(foe.pos.x - flight.pos.x, foe.pos.z - flight.pos.z) < 30000 ? weaponsOff() : '';
+  const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press Shift+S to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or open POWER and press it' : ', or open ENGINE and press it' : ''}` : '';
+  // A reminder, once an enemy is near or a lesson is about the weapons.
+  const foe = mission?.fix(flight), cold = !engine && !exit && !watching() && !flight.onGround && input.controls.safe && carries() && (mission instanceof Lesson ? mission.part === 'weapons' : foe?.side === 'hostile' && Math.hypot(foe.pos.x - flight.pos.x, foe.pos.z - flight.pos.z) < 30000) ? weaponsOff() : '';
   const roll = !mission && backHome(flight) ? wayIn(flight) : '', out = sortie?.holding && outbound(flight) ? sortie.behind(flight) || wayOut(flight, sortie.tower.cleared === 'takeoff') : sortie?.joining ?? '';
   $('objective').textContent = mode === 'flying' ? exit ? said(`${exit.out.words}${exit.out.open >= 1 ? '\nPress any key to go on' : ''}`) : falling() ? said(`The jet is lost! Press Shift+E to eject: ${Math.ceil(falling()!.left)} s`) : sortie?.ending ? said(sortie.ending) : said([roll || engine || cold, out, mission?.objective(flight), mission?.alert(flight), sortie?.fuelNote(flight), mission instanceof Lesson || roll ? '' : hint].filter(Boolean).join('\n')) : '';
   const calls = mode === 'flying' ? talk().radio.calls : [], spoken = said(calls.map(c => `${c.from}: ${c.text}`).join('\n'));

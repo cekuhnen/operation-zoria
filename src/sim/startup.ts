@@ -9,20 +9,35 @@ export const FLYING: Switches = { powerLit: true, engineLit: 'on', fire: 0, fire
 /** Everything off, in the shelter. */
 export const COLD: Switches = { powerLit: false, engineLit: 'off', fire: 0, fireLit: 'off', weapons: 0 };
 
-/** Seconds a cover stands open after its button was pressed. */
-export const COVER = 2;
-/** The covers: each one flips up when its own thing goes on or off, whichever way that was done, and shuts by itself. Only the extinguisher's stays open for as long as it is needed. */
+/** Seconds a cover stands open after its button was pressed, and while it waits for somebody to press it. */
+export const COVER = 2, WAITING = 6;
+/** Seconds a cover needs to rise. Until then nobody can reach the button, so that a double click only opens it. */
+export const RISE = 0.3;
+const none = (): Record<Switch, number> => ({ power: 0, engine: 0, fire: 0, weapons: 0 });
+/** The covers. By hand, the first press only opens one and the second reaches the button below it. A cover also flips up when its own thing goes on or off in another way, with a key for example. It shuts by itself. Only the extinguisher's stays open for as long as it is needed. */
 export class Covers {
   private was: Record<Switch, boolean> | null = null;
-  private left: Record<Switch, number> = { power: 0, engine: 0, fire: 0, weapons: 0 };
+  private left = none();
+  /** How long each has been open. */
+  private up = none();
   /** Another flight begins: all shut, and nothing has been pressed. */
-  reset() { this.was = null; this.left = { power: 0, engine: 0, fire: 0, weapons: 0 }; }
+  reset() { this.was = null; this.left = none(); this.up = none(); }
+  private stands(k: Switch) { return this.left[k] > 0 || k === 'fire' && !!this.was?.fire; }
+  /** A hand on one of them: it opens the cover, or finds it still rising, or presses the button. */
+  touch(k: Switch): 'opens' | 'rises' | 'pressed' {
+    if (!this.stands(k)) { this.left[k] = WAITING; this.up[k] = 0; return 'opens'; }
+    return this.up[k] < RISE ? 'rises' : 'pressed';
+  }
   /** Which of them stand open now. */
   step(w: Switches, dt: number): Record<Switch, boolean> {
-    const on = { power: w.powerLit, engine: w.engineLit !== 'off', fire: w.fire > 0, weapons: w.weapons > 0 }, open = {} as Record<Switch, boolean>;
+    const on = { power: w.powerLit, engine: w.engineLit !== 'off', fire: w.fire > 0, weapons: w.weapons > 0 }, open = {} as Record<Switch, boolean>, was = this.was;
     for (const k of Object.keys(on) as Switch[]) {
-      this.left[k] = this.was && this.was[k] !== on[k] ? COVER : Math.max(0, this.left[k] - dt);
-      open[k] = k === 'fire' ? on.fire : this.left[k] > 0;
+      const stood = this.stands(k);
+      // The weapons lose their power together with everything else: that is not their own button.
+      const moved = !!was && was[k] !== on[k] && !(k === 'weapons' && was.power !== on.power);
+      this.left[k] = moved ? COVER : Math.max(0, this.left[k] - dt);
+      open[k] = this.left[k] > 0 || k === 'fire' && on.fire;
+      this.up[k] = open[k] && stood ? this.up[k] + dt : 0;
     }
     this.was = on;
     return open;
@@ -36,15 +51,17 @@ function stop(c: Controls) { c.off = true; c.throttle = 0; c.burner = false; }
 export function shutDown(c: Controls) { stop(c); c.rest = c.safe = true; }
 /** Engine off and nothing else, or everything on again. */
 export function toggleEngine(c: Controls) { if (c.off) { ready(c); c.throttle = 0; c.burner = false; } else { stop(c); c.rest = false; } }
+/** Without power the weapons are off too, and stay off when it comes back. */
+function dark(c: Controls) { c.dead = c.safe = true; c.rest = false; }
 /** Called once per step: the power goes off when it was asked to. */
-export function settle(c: Controls, s: Flight) { if (c.rest && s.onGround && s.spin < 0.5) { c.dead = true; c.rest = false; } }
+export function settle(c: Controls, s: Flight) { if (c.rest && s.onGround && s.spin < 0.5) dark(c); }
 
 /** Press one of the buttons by hand. Returns what to say about it. */
 export function press(which: Exclude<Switch, 'fire'>, c: Controls, s: Flight): string {
   if (which === 'power') {
     if (!s.onGround) return 'POWER stays on in the air';
     if (!c.dead && !c.off) return 'First switch ENGINE off';
-    c.dead = !c.dead; c.rest = false;
+    if (c.dead) c.dead = c.rest = false; else dark(c);
     return c.dead ? 'Power off' : 'Power on. Next is ENGINE';
   }
   if (c.dead) return 'First switch POWER on';

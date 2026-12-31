@@ -1,5 +1,5 @@
 import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
-import { type Switch, type Switches, waking } from '../sim/startup';
+import { FLYING, type Switch, type Switches, waking } from '../sim/startup';
 import { type Bearing, COVER, type Cover, ago } from '../sim/listening';
 import { type Fault, Watch, blank } from './watch';
 import type { Trace } from '../sim/radarHunt';
@@ -19,7 +19,7 @@ import type { Radar } from '../sim/radar';
 import { FIELD, groundHeight, heightSample, region, waypoints } from '../sim/terrain';
 import { climbText, heightOf, heightText, letters, speedOf, speedText, stepped } from '../input/units';
 import { Art } from './art';
-import { Room } from './room';
+import { BUTTONS, Room, lit } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
 import { type Head, turned } from './head';
 import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under, called, times } from './contacts';
@@ -318,6 +318,8 @@ export class Cockpit {
     for (const [k, at] of Object.entries(this.room.switches) as [Switch, Vec3][]) { const [a, b] = toStage(at, this.room.head); if (Math.abs(p[0] - a) < 24 && Math.abs(p[1] - b) < 34) return k; }
     return null;
   }
+  /** A hand on that switch: it opens the cover, and only then presses the button. */
+  press(k: Switch) { return this.room.touch(k); }
   /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
   edgeAt(x: number, y: number, reach = 18): Win | null {
     const at = this.onGlass(x, y);
@@ -533,7 +535,7 @@ export class Cockpit {
 
     this.front.save();
     this.front.translate(0, shift);
-    this.overlay(s, w, onFire);
+    this.overlay(s, w, onFire); this.names(this.front, o.switches ?? FLYING);
     this.front.restore();
   }
 
@@ -1357,6 +1359,18 @@ export class Cockpit {
         if (locked) label(this.unknown ? 'UNKNOWN' : 'LOCK', 1, AMBER);
       }
     }
+  }
+
+  /** The names below the covered buttons in the painted cockpit, a little larger than in the painting so that large pixels can show them. */
+  private names(c: CanvasRenderingContext2D, w: Switches) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 19px Helvetica, Arial, sans-serif';
+    for (const [k, [x, y, wide, high]] of Object.entries(layout.names ?? {}) as [Switch, [number, number, number, number]][]) {
+      const cx = x + wide / 2, cy = y + high / 2, color = lit(k, w), half = Math.max(wide / 2, 36);
+      c.fillStyle = '#0d1012'; c.fillRect(cx - half, cy - 9, half * 2, 18);
+      c.fillStyle = `#${(color ?? 0x8d9994).toString(16).padStart(6, '0')}`; c.globalAlpha = color === null ? 1 - this.dark * 0.5 : 1;
+      c.fillText(BUTTONS[k].name, cx, cy + 1, half * 2 - 4); c.globalAlpha = 1;
+    }
+    c.restore();
   }
 
   private overlay(s: Flight, w: Warnings, fire: boolean, room: Room | null = null) {

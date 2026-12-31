@@ -3,6 +3,7 @@ import { Head } from '../cockpit/head';
 import { layout } from '../cockpit/layout';
 import { HOOD, MIRROR_EDGE, PANEL, mirrorZ, toStage } from '../cockpit/seat';
 import { v3 } from '../sim/math';
+import { COLD } from '../sim/startup';
 
 /**
  * Takes the painted cockpit from the 3D one. The panel is set upright first, so that its screens appear as plain
@@ -43,7 +44,7 @@ function shoot(look: Look, up = 0): HTMLCanvasElement {
   level(head, look);
   // The painted cockpit has one flat picture for behind, so there the pilot still looks straight back.
   if (look === 'rear') Object.assign(head.pose, { yaw: Math.PI, pitch: -4 * Math.PI / 180, x: -0.1, y: 0, z: -0.1 });
-  room.update({ sway: head.lean, sun: { dir: v3(-0.35, 0.85, 0.4), power: 0.5, color: [255, 244, 226] }, light: 1, throttle: 0.5, stick: { pitch: 0, roll: 0 }, fresh: false, picture: null });
+  room.update({ sway: head.lean, sun: { dir: v3(-0.35, 0.85, 0.4), power: 0.5, color: [255, 244, 226] }, light: 1, throttle: 0.5, stick: { pitch: 0, roll: 0 }, fresh: false, picture: null, switches: COLD });
   renderer.clear();
   room.draw(renderer, light, new THREE.Vector3(0, 1, 0), head, [], new THREE.Texture());
   const to = Object.assign(document.createElement('canvas'), { width: W, height: H }), c = to.getContext('2d')!;
@@ -72,7 +73,7 @@ room.throttle.traverse(o => inLever.add(o));
 /** Where the foot of the lever stands in the left view, with this much power. */
 const foot = (throttle: number) => {
   const head = new Head(); head.turn('left', 0, true); level(head, 'left');
-  room.update({ sway: head.lean, sun: null, light: 1, throttle, stick: { pitch: 0, roll: 0 }, fresh: false, picture: null });
+  room.update({ sway: head.lean, sun: null, light: 1, throttle, stick: { pitch: 0, roll: 0 }, fresh: false, picture: null, switches: COLD });
   room.camera.updateMatrixWorld();
   const p = room.throttle.position.clone().project(room.camera);
   return [Math.round((p.x + 1) * W / 2), Math.round((1 - p.y) * H / 2)];
@@ -99,7 +100,13 @@ function hole(x: number, y: number) {
 }
 const edge = MIRROR_EDGE.map(([x, y]) => toStage(v3(x, y, mirrorZ(x, y)))), xs = edge.map(p => p[0]), ys = edge.map(p => Math.max(0, p[1]));
 const [e, h] = [layout.sides!.engine, layout.sides!.horizon];
-$('numbers').textContent = JSON.stringify({ display: hole(960, 800), engine: hole(e[0] + 60, e[1] + 90), horizon: hole(h[0] + 60, h[1] + 90), mirror: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(Math.round), lever: [foot(0), foot(1)].map(([x, y]) => [x, y + UP]) });
+/** The box round each name below the covered buttons: x, y, width, height. The game writes them itself, because they light up. */
+const lean = (() => { const head = new Head(); head.turn('front', 0, true); return head.lean; })();
+const names = Object.fromEntries(Object.entries(room.signs).map(([k, m]) => {
+  const b = new THREE.Box3().setFromObject(m), z = (b.min.z + b.max.z) / 2, [l, t] = toStage(v3(b.min.x, b.max.y, z), lean), [r, u] = toStage(v3(b.max.x, b.min.y, z), lean);
+  return [k, [l, t, r - l, u - t].map(Math.round)];
+}));
+$('numbers').textContent = JSON.stringify({ names, display: hole(960, 800), engine: hole(e[0] + 60, e[1] + 90), horizon: hole(h[0] + 60, h[1] + 90), mirror: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(Math.round), lever: [foot(0), foot(1)].map(([x, y]) => [x, y + UP]) });
 for (const [name, canvas] of Object.entries(art)) { canvas.id = name; const box = document.createElement('figure'), text = document.createElement('figcaption'); text.textContent = name; box.append(text, canvas); $('views').append(box); }
 $('save').onclick = async () => {
   try {
