@@ -288,8 +288,8 @@ export class Cockpit {
     const c = this.small ??= Object.assign(document.createElement('canvas'), { width: 24, height: 12 }).getContext('2d', { willReadFrequently: true })!;
     const empty = (from: HTMLCanvasElement, x = 0, y = 0, w = from.width, h = from.height) => { if (!w || !h) return true; c.clearRect(0, 0, 24, 12); c.drawImage(from, x, y, w, h, 0, 0, 24, 12); return blank(c.getImageData(0, 0, 24, 12).data); };
     const at = this.room.onScreen(), { width: W, height: H } = screen;
-    const f = empty(this.map) ? 'map' : empty(this.room.main.c.canvas) ? 'display' : at && empty(screen, at.x * W, at.y * H, at.w * W, at.h * H) ? 'screen' : null;
-    if (f === 'map') { this.map.width = this.map.height = 0; this.map = drawMap(true); }
+    const f = empty(this.map) || this.chart && empty(this.chart.c.canvas) ? 'map' : empty(this.room.main.c.canvas) ? 'display' : at && empty(screen, at.x * W, at.y * H, at.w * W, at.h * H) ? 'screen' : null;
+    if (f === 'map') { this.map.width = this.map.height = 0; this.map = drawMap(true); this.chart = null; }
     if (f) this.room.renew();
     this.watch.saw(f); return f;
   }
@@ -434,8 +434,8 @@ export class Cockpit {
 
   /** One picture on the displays of the 3D cockpit, whatever cockpit the player has chosen. For the opening film. */
   still(s: Flight, w: Warnings, o: CockpitState) {
-    const { deep, pixelated } = this; this.deep = true; this.pixelated = false;
-    try { this.draw(s, w, o); } finally { this.deep = deep; this.pixelated = pixelated; }
+    const { deep, pixelated, turns } = this; this.deep = true; this.pixelated = false; this.turns = 1;
+    try { this.draw(s, w, o); } finally { this.deep = deep; this.pixelated = pixelated; this.turns = turns; }
   }
   draw(s: Flight, w: Warnings, o: CockpitState) {
     this.sight = null;
@@ -466,7 +466,9 @@ export class Cockpit {
 
     const c = this.behind;
     c.clearRect(0, 0, 1920, 1080);
-    this.front.clearRect(0, 0, 1920, 1080);
+    // Every full sheet that is touched costs a tablet several milliseconds, even an empty one.
+    if (this.marked || !room) this.front.clearRect(0, 0, 1920, 1080);
+    this.marked = !room;
     // At night the lettering on the panels glows.
     const glow = this.art.glow(o.view), night = this.dark = clamp((0.75 - (o.light ?? 1)) / 0.3, 0, 1);
     if (glow && night && !room) { this.front.globalAlpha = night; this.front.drawImage(glow, 0, shift, 1920, 1080); this.front.globalAlpha = 1; }
@@ -476,7 +478,7 @@ export class Cockpit {
       style.transform = o.head.resting && zoom === 1 ? '' : turned(o.head.q, FOCAL, layout.hud.center[0], layout.hud.center[1], middle, FOCAL * zoom);
       style.opacity = String(1 - helmet);
       const marks = helmet * (1 - o.head.inside);
-      if (marks && o.gaze) { this.front.globalAlpha = marks; this.helmet(this.front, s, o, o.gaze, middle, FOCAL * zoom); this.front.globalAlpha = 1; }
+      if (marks && o.gaze) { this.marked = true; this.front.globalAlpha = marks; this.helmet(this.front, s, o, o.gaze, middle, FOCAL * zoom); this.front.globalAlpha = 1; }
     } else if (c.canvas.style.transform || c.canvas.style.opacity) c.canvas.style.transform = c.canvas.style.opacity = '';
     // The head sinks a little under G. The marks at infinity stay where they are; only the cockpit around them moves.
     const sway = v3(o.head.lean.x + across * 0.0011, o.head.lean.y - this.shift * 0.0004 + beat * 0.002, o.head.lean.z), seat = { sway, sun, light: o.light ?? 1, throttle: o.throttle, stick: o.stick, firing: !!o.arms?.firing, switches: o.switches, dt: o.dt, awake: s.awake };
@@ -529,10 +531,12 @@ export class Cockpit {
     bigger = 1;
 
     if (room) {
-      this.screens(room.main.c, s, heading, nav, land, o, back);
-      this.engine(room.engine.c, s, layout.sides!.engine); this.horizon(room.horizon.c, s, layout.sides!.horizon);
+      // The main display in one picture, the small ones in the next: no picture has to wait for all of them.
+      const turn = this.turn = (this.turn + 1) % this.turns, large = turn === 0, small = this.turns === 1 || turn === 1;
+      if (large) { this.screens(room.main.c, s, heading, nav, land, o, back); this.pictured = this.picture; room.main.map.needsUpdate = true; } else this.picture = this.pictured;
+      if (small) { this.engine(room.engine.c, s, layout.sides!.engine); this.horizon(room.horizon.c, s, layout.sides!.horizon); room.engine.map.needsUpdate = room.horizon.map.needsUpdate = true; }
       this.overlay(s, w, onFire, room);
-      room.update({ ...seat, picture: this.picture, fresh: true });
+      room.update({ ...seat, picture: this.picture, fresh: false });
       return;
     }
     c.save();
@@ -844,6 +848,45 @@ export class Cockpit {
   }
   private leaving = false;
 
+  /** For a tablet: displays that take less time to paint and to send. They change in every second picture. */
+  spare() { this.turns = 2; this.soft = true; this.chart = null; this.room.soften(); }
+  private soft = false;
+  /** Whether anything stands on the front sheet. */
+  private marked = true;
+  /** The displays are painted in every so many pictures. */
+  private turns = 1;
+  private turn = 0;
+  /** Where the camera's picture was when the main display was last painted. */
+  private pictured: Cockpit['picture'] = null;
+  private chart: { c: CanvasRenderingContext2D; k: number; x: number; z: number; map: HTMLCanvasElement; dots: number } | null = null;
+  /** The part of the map that seldom changes: heights, waters, roads and railways. `x`, `y` is where the middle of the region lies. */
+  private land(c: CanvasRenderingContext2D, k: number, x: number, y: number, left: number, top: number, w: number, h: number) {
+    const half = MAP_KM * 500 * k; c.imageSmoothingEnabled = !this.pixelated;
+    // Beyond the surveyed square there is only open sea off Norway.
+    if (region.sea) { c.fillStyle = `rgb(${BRIGHT_SEA})`; c.fillRect(left, top, w, h); }
+    c.drawImage(this.map, x - half, y - half, half * 2, half * 2);
+    c.save(); c.translate(x, y); c.scale(k, k);
+    if (this.waters) drawWaters(c, this.waters, 1 / k);
+    c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
+    c.strokeStyle = '#1c2422'; c.setLineDash([6 / k, 4 / k]); c.stroke(this.rails);
+    c.strokeStyle = '#c2452f'; c.lineWidth = 3 / k; c.setLineDash([14 / k, 5 / k, 3 / k, 5 / k]); c.stroke(this.frontier); c.setLineDash([]); c.restore();
+  }
+  /** The land on a sheet a little larger than the display. It is drawn again only when you come near its edge, or change the scale. */
+  private drawChart(c: CanvasRenderingContext2D, s: Flight, k: number, cx: number, cy: number) {
+    const w = BOX.w, h = BOX.bottom - BOX.top, spare = 160, dots = c.getTransform().a, W = w + spare * 2, H = h + spare * 2;
+    let t = this.chart;
+    // Where the middle of the sheet has to be: at the middle of the glass
+    const mx = s.pos.x + (BOX.x + w / 2 - cx) / k, mz = s.pos.z + (BOX.top + h / 2 - cy) / k;
+    if (!t || t.k !== k || t.map !== this.map || t.dots !== dots || Math.abs(mx - t.x) * k > spare - 2 || Math.abs(mz - t.z) * k > spare - 2) {
+      const d = t?.c ?? document.createElement('canvas').getContext('2d', { willReadFrequently: this.soft })!, pw = Math.round(W * dots), ph = Math.round(H * dots);
+      if (d.canvas.width !== pw || d.canvas.height !== ph) { d.canvas.width = pw; d.canvas.height = ph; }
+      d.setTransform(dots, 0, 0, dots, 0, 0); d.fillStyle = GLASS; d.fillRect(0, 0, W, H);
+      this.land(d, k, W / 2 - mx * k, H / 2 - mz * k, 0, 0, W, H);
+      t = this.chart = { c: d, k, x: mx, z: mz, map: this.map, dots };
+    }
+    c.imageSmoothingEnabled = !this.pixelated;
+    c.drawImage(t.c.canvas, BOX.x - spare + (t.x - mx) * k, BOX.top - spare + (t.z - mz) * k, W, H);
+  }
   /** The map fills the glass. The jet is in the middle of `free`, the part between the windows. */
   private mapZone(c: CanvasRenderingContext2D, s: Flight, free: Pane, heading: number, bearing: number) {
     const panes = this.order.flatMap(id => this.panes[id] ?? []);
@@ -858,18 +901,10 @@ export class Cockpit {
       }
       c.save(); c.strokeStyle = '#0b1a18'; c.lineWidth = 5; c.lineJoin = 'round'; c.setLineDash([]); c.strokeText(text, x, y); c.restore(); c.fillText(text, x, y); };
     const near = this.field === 'on', { k, bar } = near ? AIRFIELD_SCALE : MAP_SCALES[this.mapScale], cx = free.x + free.w / 2, cy = free.y + free.h / 2;
-    const size = MAP_KM * 1000 * k, at = (x: number, z: number): [number, number] => [cx + (x - s.pos.x) * k, cy + (z - s.pos.z) * k];
-    const [mx, my] = at(-MAP_KM * 500, -MAP_KM * 500);
+    const at = (x: number, z: number): [number, number] => [cx + (x - s.pos.x) * k, cy + (z - s.pos.z) * k];
     c.imageSmoothingEnabled = !this.pixelated;
-    // Beyond the surveyed square there is only open sea off Norway.
-    if (region.sea) { c.fillStyle = `rgb(${BRIGHT_SEA})`; c.fillRect(BOX.x, BOX.top, BOX.w, BOX.bottom - BOX.top); }
-    c.drawImage(this.map, mx, my, size, size);
+    this.drawChart(c, s, k, cx, cy);
     if (this.memory?.cover) this.safe(c, this.memory.cover, at, k);
-    c.save(); c.translate(cx - s.pos.x * k, cy - s.pos.z * k); c.scale(k, k);
-    if (this.waters) drawWaters(c, this.waters, 1 / k);
-    c.strokeStyle = '#d8c79a'; c.lineWidth = 2 / k; c.stroke(this.roads);
-    c.strokeStyle = '#1c2422'; c.setLineDash([6 / k, 4 / k]); c.stroke(this.rails);
-    c.strokeStyle = '#c2452f'; c.lineWidth = 3 / k; c.setLineDash([14 / k, 5 / k, 3 / k, 5 / k]); c.stroke(this.frontier); c.setLineDash([]); c.restore();
     if (near) this.airfield(c, placeOf(s), at, k, label);
     // The scale stands in the lower right corner, or left of the windows that reach down there.
     const len = bar * 1000 * k, low = panes.filter(p => p.y + p.h > BOX.bottom - 60).sort((a, b) => b.x - a.x);

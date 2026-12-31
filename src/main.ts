@@ -1805,7 +1805,7 @@ async function loadRegion(id: Region['id'], wanted = () => true) {
   } finally { if (turn === loads) $('europe').inert = false; }
 }
 
-if (handheld) setTouch(true);
+if (handheld) { setTouch(true); cockpit.spare(); }
 world.finest = linesOf(prefs.detail, handheld);
 /** Keeps a copy of the pilots in a folder, if the player has chosen one. */
 const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });

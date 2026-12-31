@@ -1165,6 +1165,12 @@ clearer mirror. Lagoons level with the sea belong to the sheet, which turns calm
 finds a mapped lake of at least 4 km² nearby and land on most sides. In winter lakes and rivers are ice, drawn as ground.
 Speed on an iPad has not been measured.
 
+**Speed on a tablet.** On an iPad Pro M2 the game ran at 20 pictures a second. The cause was the painted displays, not the scenery: without them it reached 80. The main display
+now draws heights, waters, roads and railways once on a sheet a little larger than the glass and then only moves it; the sheet for the helmet's marks is left alone while it is
+empty; and on a tablet the displays are kept in ordinary memory, from where they are sent faster, and take turns, so that each is painted in every second picture. The view
+outside and the head-up display still move in every picture. The owner measured 56 pictures a second with it. Each full sheet that is touched costs time whatever its size, so
+moving the head-up display into the 3D picture would be the next step.
+
 **Little memory on a tablet.** Safari allows only so much memory for painted pictures, and may leave one empty beyond that. So on a tablet the rooms of the menus are
 given up when a flight starts and built again afterwards (81 MB in flight instead of 200, `src/render/release.ts`). Every two seconds the game looks whether the map, the
 main display or its picture on the screen is empty, and renews it (`src/cockpit/watch.ts`). The pause card shows the version, the memory and what was found.
