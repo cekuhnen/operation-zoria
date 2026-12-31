@@ -33,6 +33,12 @@ After changing the 3D one, run `npm run dev`, open http://localhost:5199/paintin
 also a panel of your own, so keep a copy of that. The page also shows where the screens, mirrors
 and lever ended up; those numbers belong in `cockpit-layout.json` and in `LEVER` in `cockpit.ts`.
 
+The names below the four covered buttons (`names` in the layout) are unlit in the picture. The game
+writes them on top, so that they light up as in the 3D cockpit.
+
+The front view was last taken on 2026-12-31. The side views and the lever are older: the pilot's
+eyes have moved since, so if you save those too, `LEVER` needs the new numbers from the page.
+
 The earlier painting and its script are kept in `original/painted/`, and the first blank
 template, with round dials and a curved display, in `original/`.
 

@@ -10,6 +10,8 @@ export interface Layout {
   sides?: { engine: [number, number, number, number]; horizon: [number, number, number, number] };
   /** Two mirrors on the canopy frame, left and right: x, y, width, height. The painting is open there. */
   mirrors?: [number, number, number, number][];
+  /** The names below the four covered buttons, which light up: x, y, width, height. */
+  names?: Record<'power' | 'engine' | 'fire' | 'weapons', [number, number, number, number]>;
   warningLamps: { x: number; y: number; w: number; h: number; gap: number; count: number; positions?: Pair[] };
   /** True when the painting already includes these, so the game stops drawing them. */
   painted?: { dialMarks: boolean; lampNames: boolean };

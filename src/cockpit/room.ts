@@ -21,9 +21,15 @@ const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
 };
 const SHARP = 1.5;
 /** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
-const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
+export const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
 /** The colours of their lamps, and of a name that is not lit. */
 const GREEN = 0x4dff9a, AMBER = 0xffb84d, RED = 0xff3b2a, UNLIT = 0x8d9994;
+/** The colour in which a name is lit, or null while it is not. */
+export function lit(k: Switch, w: Switches): number | null {
+  if (k === 'engine') return w.engineLit === 'off' ? null : w.engineLit === 'starting' ? AMBER : GREEN;
+  if (k === 'fire') return w.fireLit === 'off' ? null : w.fireLit === 'working' ? AMBER : RED;
+  return (k === 'power' ? w.powerLit : w.weapons) ? GREEN : null;
+}
 const BUTTON = { v: 0.0965, keys: Object.keys(BUTTONS) as Switch[] };
 /** A canvas that is drawn in the coordinates of the 1920x1080 stage, but only holds one part of it. */
 function sheet(x: number, y: number, w: number, h: number) {
@@ -512,6 +518,8 @@ export class Room {
   private plates = {} as Record<-1 | 1, THREE.Matrix4>;
   /** The names below them, each lit by itself. */
   private names = {} as Record<Switch, THREE.MeshStandardMaterial>;
+  /** Where each name stands, for the painted cockpit. */
+  readonly signs = {} as Record<Switch, THREE.Mesh>;
   private timing = new Covers();
   /** One such name: grey letters on a black label, with a lamp behind them. */
   private label(k: Switch, name: string, at: THREE.Matrix4, x: number, y: number, z: number, size: number) {
@@ -521,7 +529,7 @@ export class Room {
     const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
     const m = this.names[k] = this.finish(new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: UNLIT, emissive: UNLIT, roughness: 0.7 }), 0), mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * w / h, size), m);
     mesh.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z))); mesh.receiveShadow = true;
-    this.scene.add(mesh);
+    this.scene.add(this.signs[k] = mesh);
   }
   private covers = { power: new THREE.Group(), engine: new THREE.Group(), fire: new THREE.Group(), weapons: new THREE.Group() };
   private bulb(color: number, emissive: number) { return new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.4 }); }
@@ -550,10 +558,7 @@ export class Room {
   private flip(w: Switches, dt?: number) {
     if (dt === undefined) this.shut();
     else { const near = 1 - Math.exp(-dt * 11), open = this.timing.step(w, dt); for (const k of BUTTON.keys) { const r = this.covers[k].rotation; r.x += ((open[k] ? -1.95 : 0) - r.x) * near; } }
-    const name = (k: Switch, color: number | null) => { const m = this.names[k]; m.emissive.setHex(color ?? UNLIT); m.emissiveIntensity = color === null ? 0.16 + this.glow.value * 0.12 : 1; };
-    name('power', w.powerLit ? GREEN : null); name('weapons', w.weapons ? GREEN : null);
-    name('engine', w.engineLit === 'off' ? null : w.engineLit === 'starting' ? AMBER : GREEN);
-    name('fire', w.fireLit === 'off' ? null : w.fireLit === 'working' ? AMBER : RED);
+    for (const k of BUTTON.keys) { const m = this.names[k], color = lit(k, w); m.emissive.setHex(color ?? UNLIT); m.emissiveIntensity = color === null ? 0.16 + this.glow.value * 0.12 : 1; }
     this.bulbs.power.emissiveIntensity = w.powerLit ? 0.9 : 0; this.bulbs.weapons.emissiveIntensity = w.weapons * 0.9;
     this.bulbs.engine.emissiveIntensity = w.engineLit === 'off' ? 0 : 0.9; this.bulbs.engine.emissive.setHex(w.engineLit === 'starting' ? AMBER : GREEN);
     this.bulbs.fire.emissiveIntensity = w.fireLit === 'off' ? 0 : 0.9; this.bulbs.fire.emissive.setHex(w.fireLit === 'working' ? AMBER : RED);
