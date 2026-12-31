@@ -455,7 +455,9 @@ Built. The game uses generic names; the third column is the kind of real weapon 
 - Ranges, damage and numbers are simplified for play and are not the real figures.
 - The jet offers a fitting weapon for each target. One key (U) goes through everything on board, and that choice stays; a weapon that does not fit the target says so at launch. Loads cost ground
   crew time only, so the handling stays as approved.
-- A radar hunter makes the radar switch off while it flies, so bombs can be dropped from height.
+- A radar hunter makes the radar switch off while it flies, so bombs can be dropped from height. It remembers the place: fired from
+  within about 6 km it always hits, and only on longer flights may it miss. After the last hunter the crew stays silent for ten
+  more seconds, and you are told when the radar is on again (`HUNTED` in `src/sim/groundFire.ts`).
   It may still miss a silent radar. A warship or air defence can shoot down slow weapons.
 - Rockets are not listed for the Gripen E. They are in because they are fun. Hold X to fire a stream;
   they fly where the nose points, from left and right in turn, scatter a little, and do little to tanks and large ships.
@@ -629,8 +631,8 @@ or more away from every mapped house. What stands there is invented.
   places you believe in, so it is only as good as your marks. Marks more than 1.2 km uncertain are left out.
 - **Finding a silent one.** Your eyes find it from 2.5 km, the target camera from 4 km, or 8 km with the sensor pod.
 - **Radio.** Two or the ground says which radar is on and in which direction from you, never where.
-- **Weapons.** A radar hunter only needs to hear its target, and may lose it when it switches off. It always misses a radar that
-  has driven away. Ground missiles, bombs and the cannon need the exact place.
+- **Weapons.** A radar hunter only needs to hear its target, and may lose it on a long flight, once it has switched off. From
+  within about 6 km it always hits. It always misses a radar that has driven away. Ground missiles, bombs and the cannon need the exact place.
 - **High or low.** Low down or behind a mountain the radars lose you. Low down, guns guard the meadows, and a pickup fires
   shoulder-fired heat seekers, as in the column mission. Guns and the pickup only count for the score.
 

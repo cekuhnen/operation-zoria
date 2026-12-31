@@ -13,6 +13,12 @@ export const DEFENCE = {
   see: 14000, range: 8500, near: 1200, reload: 9, forget: 1.5,
   gun: { range: 2100, high: 1600, burst: 0.8, rest: 2.4, perSecond: 14, speed: 900 },
 };
+/**
+ * Radar hunters against a radar that switches off. `notice`: seconds after the launch until it does. A hunter remembers the place for `sure`
+ * seconds and always hits; from there to `vague` seconds its chance falls to the level's own. `last`: metres before the target at which that
+ * is decided. `wait`: seconds without a hunter in the air until the crew dares to switch on again.
+ */
+export const HUNTED = { notice: 3, sure: 6, vague: 15, last: 1500, wait: 10 };
 /** Your radar jammer: seconds it runs and rests, how close to the radar it stops helping, what it leaves of the radar's aiming speed, and its chance to throw off a radar missile. */
 export const JAMMER = { run: 12, rest: 25, near: 3000, slow: 0.7, miss: 0.35, after: 2 };
 export interface Jam { state: 'ready' | 'on' | 'weak' | 'rest' | 'out'; /** Seconds until that changes. */ left: number }
@@ -85,17 +91,43 @@ export abstract class GroundFire extends UnderFire {
     return range < far && d.y / range > Math.sin(this.skill.hide * DEG) && clearLine(add(r.pos, v3(0, 4, 0)), p);
   }
   /** Radar hunters in the air make the crew switch the radar off, a few seconds after the launch. */
-  get silent() { return this.weapons.flying.some(m => !m.spent && m.kind === 'arm' && m.age > 3); }
-  /** Decided at the launch: does the hunter remember exactly where the silent radar stood? */
-  protected sure = new Map<number, boolean>();
+  get silent() { const r = this.eye; return this.hunted(r) || this.dark > 0 && this.nearby(r, this.sought); }
+  private hunted(r: Post | undefined) { return this.weapons.flying.some(m => !m.spent && m.kind === 'arm' && m.age > HUNTED.notice && this.nearby(r, this.posts[m.target]?.pos ?? null)); }
+  /** Does this radar feel threatened by a hunter that flies to `goal`? Null: nobody knows where it flies. */
+  protected nearby(_r: Post | undefined, _goal: Vec3 | null) { return true; }
+  /** Seconds until the crews switch on again after the last hunter, and where that one flew to. */
+  private dark = 0;
+  private sought: Vec3 | null = null;
+  /** The crews wait a while after the last hunter, then switch on again. */
+  private lieLow(s: Flight, dt: number) {
+    const was = this.silent;
+    this.dark = Math.max(0, this.dark - dt);
+    for (const m of this.weapons.flying) if (!m.spent && m.kind === 'arm' && m.age > HUNTED.notice) { this.dark = HUNTED.wait; this.sought = this.posts[m.target]?.pos ?? this.sought; }
+    const r = this.eye;
+    if (was && !this.silent && r && !s.onGround && len(sub(s.pos, r.pos)) < DEFENCE.see && clearLine(add(r.pos, v3(0, 4, 0)), s.pos)) this.news ||= 'The radar is on again';
+  }
+  /** The luck of each hunter, drawn at the launch: it misses if this is not below its chance. */
+  protected draws = new Map<number, number>();
+  /** The chance that a hunter still finds a radar that has been silent since it noticed this one. */
+  private chance(m: Missile) { return 1 - (1 - this.skill.hunter) * clamp((m.age - HUNTED.notice - HUNTED.sure) / (HUNTED.vague - HUNTED.sure), 0, 1); }
   private tried = new Set<number>();
-  protected launched(m: Missile) { if (m.kind === 'arm') { this.sure.set(m.id, this.roll() < this.skill.hunter); this.news = 'Radar hunter away. The radar will switch off'; } }
+  protected launched(m: Missile) { if (m.kind === 'arm') { this.draws.set(m.id, this.roll()); this.news = 'Radar hunter away. The radar will switch off'; } }
   /** Slow weapons that pass close to a working radar may be shot down before they arrive. */
   protected intercept() {
     const r = this.eye;
     for (const m of this.weapons.flying) {
       if (m.spent || !m.kind) continue;
-      if (m.kind === 'arm') { const t = this.posts[m.target]; /** Two's have the same luck as yours. */ if (m.wing && t && !this.sure.has(m.id)) this.sure.set(m.id, this.roll() < this.skill.hunter); if (this.sure.get(m.id) === false && t && !t.gone && len(sub(t.pos, m.pos)) < 1500) { m.target = -1; this.sure.delete(m.id); m.vel = add(m.vel, v3(40, 0, 40)); if (!m.pair && !m.wing) this.news = 'The radar went silent in time. Missed'; } }
+      if (m.kind === 'arm') {
+        const t = this.posts[m.target];
+        // Two's have the same luck as yours.
+        if (m.wing && t && !this.draws.has(m.id)) this.draws.set(m.id, this.roll());
+        const luck = this.draws.get(m.id);
+        if (luck !== undefined && t && !t.gone && len(sub(t.pos, m.pos)) < HUNTED.last) {
+          // Decided once: a hunter that finds it does not have to try again.
+          this.draws.set(m.id, -1);
+          if (luck >= this.chance(m)) { m.target = -1; m.vel = add(m.vel, v3(40, 0, 40)); if (!m.pair && !m.wing) this.news = 'Missed. The radar was silent for too long: fire from closer'; }
+        }
+      }
       if (!r || this.silent || (m.kind !== 'sdb' && m.kind !== 'asm') || this.tried.has(m.id) || len(sub(m.pos, r.pos)) > 2200) continue;
       this.tried.add(m.id);
       if (this.roll() < this.skill.stop) { m.spent = true; m.trail.length = 0; this.blast(m.pos, 10); this.news = `The ${this.guard} shot down ${m.wing ? "Two's" : 'your'} ${m.kind === 'sdb' ? 'glide bomb' : 'missile'}`; this.log.push(this.news); }
@@ -118,6 +150,7 @@ export abstract class GroundFire extends UnderFire {
   }
   protected defend(s: Flight, dt: number) {
     const r = this.eye, aiming = this.skill.aiming * (r?.frame.state('radar') ? 1.6 : 1), flying = this.missiles.filter(m => !m.spent && m.target >= 0), guided = flying.filter(m => !m.own?.heat);
+    this.lieLow(s, dt);
     const hindered = this.runJammer(s, dt, guided);
     const w = this.wing && this.wing.engaged ? this.wing : null, near = w ?? (this.wing?.hurt && !this.wing.down ? this.wing : null);
     this.look -= dt;

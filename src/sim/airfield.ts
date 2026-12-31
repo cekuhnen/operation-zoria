@@ -95,7 +95,7 @@ export class Airfield extends BorderRaid {
   get toGo() { return Math.max(0, this.rules.need - this.burnt); }
   get cut() { return this.targets.some(t => t.what === 'runway' && t.gone); }
   /** Nobody in the tower tells them when to start. */
-  get silent() { return this.targets.some(t => t.what === 'tower' && t.gone); }
+  get leaderless() { return this.targets.some(t => t.what === 'tower' && t.gone); }
   get alerts() { return this.targets.filter(t => t.what === 'alert'); }
   protected label(t: Mark) { return t.known ? t.what === 'mock' ? 'WOOD' : super.label(t) : 'JET'; }
   protected long(t: Mark) { return t.known ? super.long(t) : 'Parked jet'; }
@@ -133,7 +133,7 @@ export class Airfield extends BorderRaid {
   private taxi(dt: number) {
     const way = v3(Math.sin(this.lie), 0, -Math.cos(this.lie));
     this.alerts.forEach((t, i) => {
-      if (!this.there(t) || this.time < this.alarm! + this.rules.scramble + (this.silent ? ALARM.silent : 0) + i * ALARM.apart) return;
+      if (!this.there(t) || this.time < this.alarm! + this.rules.scramble + (this.leaderless ? ALARM.silent : 0) + i * ALARM.apart) return;
       let r = this.runs.find(q => q.id === t.id);
       if (this.cut) { t.vel = v3(); if (r) r.speed = 0; return; }
       if (!r) { this.runs.push(r = { id: t.id, speed: 0 }); if (!i) this.calls.push({ text: 'Their fighters are rolling', urgent: true }); }

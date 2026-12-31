@@ -2,7 +2,7 @@ import { shown } from './allies';
 import { Beachhead, KINDS, type Mark, SHORES } from './beachhead';
 import { type Edge, big, clock, count } from './border';
 import type { Flight } from './flight';
-import { DEFENCE } from './groundFire';
+import { DEFENCE, type Post } from './groundFire';
 import type { Fix, Other } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
@@ -80,7 +80,7 @@ export class Four extends Beachhead {
   private get covered() { return this.pair.able.length > 0 && this.pair.stage !== 'home'; }
 
   /** A hunter only silences the radars of the site it flies to. */
-  get silent() { const r = this.eye; return this.weapons.flying.some(m => !m.spent && m.kind === 'arm' && m.age > 3 && (!r || !this.targets[m.target] || flat(this.targets[m.target].pos, r.pos) < FOUR.hush)); }
+  protected nearby(r: Post | undefined, goal: Vec3 | null) { return !r || !goal || flat(goal, r.pos) < FOUR.hush; }
   protected get further(): Partial<Raiders> {
     return {
       radars: this.up.filter(t => this.side[t.id] === 1), dumps: this.standing(1), hold: this.hold, signal: this.alarm !== null || this.near,

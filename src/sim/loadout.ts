@@ -16,7 +16,7 @@ export const STORES: Record<Store, { name: string; many: string; short: string; 
   ir: { name: 'Heat-seeking missile', many: 'heat-seeking missiles', short: 'IR', use: 'Aircraft and drones, up to 8 km. One that runs away gets clear from about 4 km', each: 1, time: 15 },
   rdr: { name: 'Radar missile', many: 'radar missiles', short: 'RDR', use: 'Aircraft up to 30 km, drones up to 12 km. Fighters can outrun it from about 14 km. Keep the target on your radar', each: 1, time: 15 },
   ag: { name: 'Ground missile', many: 'ground missiles', short: 'AG', use: 'Vehicles and ships, up to 6 km, from any height', each: 1, time: 15 },
-  arm: { name: 'Radar hunter', many: 'radar hunters', short: 'ARM', use: 'Air defence radars, up to 16 km. The radar switches off while it flies', each: 1, time: 20 },
+  arm: { name: 'Radar hunter', many: 'radar hunters', short: 'ARM', use: 'Air defence radars, up to 16 km. The radar switches off while it flies: sure within 6 km, further away it may miss', each: 1, time: 20 },
   gbu: { name: 'Guided bomb', many: 'guided bombs', short: 'GBU', use: 'Hits hard and precisely. Reaches further the higher you fly', each: 1, time: 20 },
   sdb: { name: 'Glide bombs, rack of 4', many: 'glide bombs', short: 'SDB', use: 'Small, glides about 6 km for each 1,000 m of height. Air defences can shoot it down', each: 4, time: 25 },
   mk: { name: 'Plain bombs, pair', many: 'plain bombs', short: 'MK', use: 'No guidance: fly the cross over the target and drop, or hold the launch key low down and pull up to throw it up to 4 km', each: 2, time: 15 },

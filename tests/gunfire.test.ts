@@ -111,9 +111,9 @@ describe('cannon rounds on land', () => {
     useRegion('border');
     const m = new Airfield(1), t = m.targets.find(q => q.what === 'tower')!;
     expect(len(v3(t.pos.x - m.site.x, 0, t.pos.z - m.site.z))).toBeLessThan(700);
-    expect(m.silent).toBe(false);
+    expect(m.leaderless).toBe(false);
     for (let i = 0; i < 25; i++) m['wound']({ target: t.id, by: 'gun', pos: t.pos, off: v3(0, 1, 3), way: v3(0, 0, -1) });
-    expect(t.gone).toBe(true); expect(m.silent).toBe(true); expect(t.frame.lost).toBeNull();
+    expect(t.gone).toBe(true); expect(m.leaderless).toBe(true); expect(t.frame.lost).toBeNull();
     const theirs = m.structures.list.filter(b => !b.ours); expect(theirs.filter(b => !b.bang)).toHaveLength(6); expect(theirs.filter(b => b.name === 'fuel lorry')).toHaveLength(6);
   });
   it('covers the power station where there is one', () => {
