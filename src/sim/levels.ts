@@ -6,7 +6,7 @@ export const LEVELS: Record<Level, { name: string; text: string; /** Gun aiming 
   foes: number; pull: number; aim: number; missiles: number; flare: number; hurt: number;
   /** Ground strike: seconds until the launchers fire, seconds the radar needs to aim, how low hides you (degrees above the horizon), guns, and missiles in stock. */
   deadline: number; aiming: number; hide: number; guns: number; stock: number;
-  /** Chance that a radar hunter still hits a radar that has switched off, and that air defences shoot down a slow weapon. */
+  /** Chance that a radar hunter still hits a radar that has long been switched off, and that air defences shoot down a slow weapon. */
   hunter: number; stop: number; /** Chance that the transponder of a friend is broken. */ mute: number;
   /** Enemy aircraft you do not see: seconds between two reports, seconds until a fighter you lost is forgotten, and seconds until somebody warns you of one behind you. */
   report: number; fade: number; warn: number }> = {

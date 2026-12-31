@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Duel } from '../src/sim/duel';
 import { STEP, createFlight } from '../src/sim/flight';
+import { HUNTED } from '../src/sim/groundFire';
 import { KINDS, PRESETS, RAILS, STORES, type Store, allowed, choices, loadingTime, loadout } from '../src/sim/loadout';
 import { len, v3 } from '../src/sim/math';
 import { Raid } from '../src/sim/raid';
@@ -101,7 +102,7 @@ describe('each weapon', () => {
     run(4, () => m.weapons.locked);
     expect(m.weapons.kind).toBe('arm'); expect(m.launch(s)).toBe('');
     expect(m.silent).toBe(false); run(4); expect(m.silent).toBe(true); expect(m.watched(s)).toBeNull();
-    run(40, () => m.weapons.flying.every(q => q.spent)); expect(m.silent).toBe(false);
+    run(40, () => m.weapons.flying.every(q => q.spent)); expect(m.silent).toBe(true); run(HUNTED.wait + 0.5); expect(m.silent).toBe(false);
     expect(typeof t.gone).toBe('boolean');
   });
   it('an anti-ship missile skims the water and sinks a ship from 20 km', () => {

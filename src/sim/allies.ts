@@ -1,7 +1,7 @@
 import type { Flight } from './flight';
 import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix, Other } from './intercept';
-import { type Vec3, clamp, len, norm, scale, v3 } from './math';
+import { type Vec3, len, norm, scale, v3 } from './math';
 import { type Friend, type Group, type Orders, PAIR, TYPES } from './pair';
 
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -62,7 +62,7 @@ export abstract class Allied extends GroundFire {
   private hunter(j: Friend, at: Post) {
     const f = norm(j.vel), m = { id: 700 + this.shotsOfPair++, age: 0, target: at.id, spent: false, kind: 'arm' as const, trail: [], wing: true, pair: true, pos: add(j.pos, v3(0, -2, 0)), vel: add(j.vel, scale(f, 25)) };
     this.weapons.flying.push(m);
-    this.sure.set(m.id, this.roll() < clamp(this.skill.hunter + PAIR.better, 0, 1));
+    this.draws.set(m.id, this.roll() - PAIR.better);
     return m;
   }
 
