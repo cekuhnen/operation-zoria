@@ -1037,7 +1037,7 @@ ground control gives the first bearing. Two is drawn in green on the map and hea
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
 mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you.
 
-All calls are text, and on devices that have the voice Daniel (Macs and iPads) he reads them aloud (`src/audio/speaker.ts`). He is part of the device: the game holds no recordings
+All calls are text, and on devices that have the voice Daniel (Macs and iPads) he reads them aloud (`src/audio/speaker.ts`), first the name of the speaker, then the message; only your own calls have no name. He is part of the device: the game holds no recordings
 and sends nothing anywhere. Height and speed of the voice tell the speakers apart, directions are read digit by digit, and a call waits until the last one is finished unless it is
 urgent. The notice board switches him off; without him the calls stay text. Around the words you hear the radio: the button, a faint hiss while they talk, and a burst as the other side lets go.
 Jets sound clean, troops and helicopters rough, and of your own calls you hear only the button (`src/audio/radio.ts`). Calls close together are only a click.
