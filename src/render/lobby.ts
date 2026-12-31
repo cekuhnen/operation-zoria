@@ -65,7 +65,9 @@ function room() {
   });
   casement(b, glow, { ...PANE, z: back + 0.05 });
   of('enamel', () => {
-    b.box(mid, WALL + 0.05, half + 0.09, PANE.high + 0.02, PANE.high + 0.15, 0.05, 0x5b6663, undefined, 0.01); b.box(mid, WALL + 0.02, half + 0.05, PANE.low - 0.035, PANE.low, 0.06, 0x5b6663, undefined, 0.006);
+    b.box(mid, WALL + 0.05, half + 0.09, PANE.high + 0.02, PANE.high + 0.15, 0.05, 0x5b6663, undefined, 0.01);
+    // The edge of the sill: a board before the wall, wider than the opening, and a thin lip that lies on the concrete between its sides. Neither may share a face with the wall.
+    b.box(mid, WALL + 0.04, half + 0.05, PANE.low - 0.035, PANE.low + 0.005, 0.04, 0x5b6663, undefined, 0); b.box(mid, WALL - 0.02, half - 0.001, PANE.low + 0.001, PANE.low + 0.005, 0.02, 0x5b6663, undefined, 0);
     // Under it a flat radiator with its valve and two pipes
     b.box(mid, WALL + 0.11, 0.8, 0.2, 0.78, 0.02, WHITE, undefined, 0.008); b.box(mid, WALL + 0.06, 0.8, 0.2, 0.78, 0.012, WHITE, undefined, 0); for (let k = 0; k < 40; k++) b.box(mid - 0.76 + k * 0.039, WALL + 0.131, 0.012, 0.24, 0.74, 0.004, 0xd2cfc3, undefined, 0); for (let k = 0; k < 32; k++) b.box(mid - 0.775 + k * 0.05, WALL + 0.085, 0.004, 0.77, 0.785, 0.03, 0xb9b7ad, undefined, 0);
     for (const x of [0.86, 0.92]) b.rod([mid + x, 0, WALL + 0.09], [mid + x, x < 0.9 ? 0.26 : 0.7, WALL + 0.09], 0.011, WHITE, 10); b.rod([mid + 0.8, 0.26, WALL + 0.09], [mid + 0.86, 0.26, WALL + 0.09], 0.011, WHITE, 10); b.rod([mid + 0.8, 0.7, WALL + 0.09], [mid + 0.92, 0.7, WALL + 0.09], 0.011, WHITE, 10); b.drum('x', [mid + 0.92, 0.7, WALL + 0.09], 0, 0.06, 0.022, WHITE, 18);
