@@ -1,15 +1,15 @@
 import { type Flight, axes, running } from './flight';
 import { type Vec3, len, v3 } from './math';
+import { EXITS, TAXIWAY } from './paving';
 import { SHELTER, SHELTERS, berthOf, covered } from './shelter';
 import { FIELD } from './terrain';
+export { EXITS, TAXIWAY };
 
 /** Where you stand in your shelter after a flight: metres east of the runway's middle and south of it. You roll in nose first, towards the east. */
 export const HOME = { name: 'shelter 3', x: 240, z: SHELTER.z, /** Where it is good to stop. */ from: 231, to: 249, side: 4, /** The lamps that tell you when to stop. */ lamps: 256 };
 const PLACES = new Map(SHELTERS.map((z, i) => [z, z === HOME.z ? HOME : { ...HOME, name: `shelter ${i + 1}`, z }]));
 /** Where you belong: shelter 3, or shelter 2 if you fly as Two with a friend. */
 export const placeOf = (s: Flight) => PLACES.get(berthOf(s))!;
-/** The yellow lines off the runway, and the taxiway they lead to. */
-export const EXITS = [-150, 350, 1150], TAXIWAY = 170;
 const EDGE = FIELD.halfWidth + 14;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** On the ground of your own airfield, after a flight. */

@@ -1,4 +1,5 @@
 import { type Quat, type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, qmul, qnorm, rotate, scale, smooth, v3 } from './math';
+import { WHEELS, rough, soil, wearing } from './paving';
 import { BUMP, blocked } from './shelter';
 import { FIELD, footing, landable, region } from './terrain';
 
@@ -58,6 +59,7 @@ export interface Flight {
   power: number; burning: boolean; fuel: number; heat: number;
   alpha: number; g: number; stalled: boolean; onGround: boolean; flown: boolean;
   /** Where the gear handle stands: true is down. */ gear: boolean; /** Where the wheels are, 0 locked in to 1 locked out. */ wheels: number; /** Landing flaps, 0 in to 1 out. */ flaps: number; crashed: string | null; touchdown: number;
+  /** What fast rolling over grass has taken from the wheels, 0 nothing to 1 all. */ wear: number; /** Seconds since the wheels broke, or 0 while they hold. */ broken: number; /** Seconds it has lain still since. */ still?: number;
   /** Weight and drag. Without them the jet flies clean, whatever its fuel. */ load?: Heft;
   /** You began in your shelter: how far its doors are open, 0 to 1. */ door?: number; /** Which shelter is yours, if not the usual one. See `berthOf`. */ berth?: number;
 }
@@ -70,13 +72,13 @@ export function createFlight(start: 'runway' | 'air'): Flight {
     vel: air ? v3(0, 0, -210) : v3(), att: fromHeadingPitch(0, 0), rates: v3(),
     spin: 1, starting: false, awake: 1, power: air ? 0.6 : 0, burning: false, fuel: FUEL_MAX, heat: 0.2,
     alpha: 0, g: 1, stalled: false, onGround: !air, flown: air,
-    gear: !air, wheels: air ? 0 : 1, flaps: 0, crashed: null, touchdown: 0,
+    gear: !air, wheels: air ? 0 : 1, flaps: 0, crashed: null, touchdown: 0, wear: 0, broken: 0,
   };
 }
 
-export type GearState = 'UP' | 'MOVING' | 'DOWN';
+export type GearState = 'UP' | 'MOVING' | 'DOWN' | 'BROKEN';
 /** UP and DOWN only once the gear is locked there. */
-export const gearState = (s: Pick<Flight, 'wheels'>): GearState => s.wheels >= 1 ? 'DOWN' : s.wheels <= 0 ? 'UP' : 'MOVING';
+export const gearState = (s: Pick<Flight, 'wheels'> & Partial<Pick<Flight, 'broken'>>): GearState => s.broken ? 'BROKEN' : s.wheels >= 1 ? 'DOWN' : s.wheels <= 0 ? 'UP' : 'MOVING';
 
 export const axes = (q: Quat) => ({
   right: rotate(q, v3(1)), up: rotate(q, v3(0, 1)), fwd: rotate(q, v3(0, 0, -1)),
@@ -101,7 +103,7 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
   s.time += dt;
   const heavy = s.load?.mass ?? 1, mass = MASS * heavy;
   if (!s.onGround) s.gear = c.gear;
-  s.wheels = s.onGround ? 1 : clamp(s.wheels + (s.gear ? dt : -dt) / GEAR_TIME, 0, 1);
+  s.wheels = s.broken ? Math.max(0, s.wheels - dt / WHEELS.fold) : s.onGround ? 1 : clamp(s.wheels + (s.gear ? dt : -dt) / GEAR_TIME, 0, 1);
 
   // Engines spool, burn fuel and heat up. Overheating or no fuel cuts the burner.
   s.awake = clamp(s.awake + (c.dead && s.onGround ? -dt / WAKE.down : dt / WAKE.up), 0, 1);
@@ -144,7 +146,7 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
   s.g = s.onGround ? 1 : dot(acc, up) / G;
   acc.y -= G;
 
-  if (s.onGround) { roll(s, c, acc, dt); return; }
+  if (s.onGround) { if (s.broken) skid(s, dt); else roll(s, c, acc, dt); return; }
 
   // The wing carries only so much, so a heavy jet may pull fewer G and needs more speed to stay up. A light one may not pull more.
   // Fly-by-wire: the stick asks for G. Centred, the jet holds its flight path.
@@ -194,6 +196,26 @@ function touch(s: Flight, ground: number) {
   s.rates = v3();
 }
 
+/** The wheels are gone: the jet comes down on its belly and slides until it lies still. Nothing steers it. */
+function skid(s: Flight, dt: number) {
+  const { fwd } = axes(s.att), heading = headingOf(fwd), speed = Math.max(0, Math.hypot(s.vel.x, s.vel.z) - WHEELS.slide * dt), was = Math.asin(clamp(fwd.y, -1, 1));
+  // The front leg goes first, so the nose drops before the rest.
+  const nose = was + clamp((s.wheels > 0 ? -0.06 : -0.02) - was, -0.25 * dt, 0.25 * dt);
+  s.broken += dt;
+  s.att = fromHeadingPitch(heading, nose);
+  s.vel = v3(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed);
+  s.pos.x += s.vel.x * dt; s.pos.z += s.vel.z * dt;
+  s.pos.y = footing(s.pos.x, s.pos.z) + WHEELS.low + (GEAR_HEIGHT - WHEELS.low) * s.wheels;
+  s.stalled = false;
+  if (blocked(s.pos, heading, s.door, s.berth)) { s.crashed = 'You slid into a building'; s.vel = v3(); return; }
+  if (!landable(s.pos.x, s.pos.z)) { s.crashed = 'Ran off the airfield'; s.vel = v3(); return; }
+  // Lying still, there is a moment to see it. After a mission that moment is enough to count as being home.
+  const lain = s.still ?? 0;
+  s.still = speed > 0 ? 0 : lain + dt;
+  // Said once only: the end of a won mission takes it back.
+  if (lain <= WHEELS.rest && s.still > WHEELS.rest) s.crashed = `Too fast over the ${soil()}: the wheels broke`;
+}
+
 function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
   const { fwd } = axes(s.att);
   let speed = Math.hypot(s.vel.x, s.vel.z);
@@ -205,8 +227,8 @@ function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
   const nose = pitch + clamp(pitchGoal - pitch, -0.12 * dt, 0.16 * dt);
   s.att = fromHeadingPitch(heading, nose);
 
-  const hx = Math.sin(heading), hz = -Math.cos(heading);
-  const friction = (c.brake ? WHEEL_BRAKES : 0.2) * dt;
+  const soft = rough(s.pos), hx = Math.sin(heading), hz = -Math.cos(heading);
+  const friction = ((c.brake ? WHEEL_BRAKES : 0.2) + (soft ? WHEELS.drag : 0)) * dt;
   speed = Math.max(0, speed + (acc.x * hx + acc.z * hz) * dt - friction);
   s.vel = v3(hx * speed, Math.max(0, acc.y * dt), hz * speed);
   s.pos.x += s.vel.x * dt;
@@ -221,6 +243,7 @@ function roll(s: Flight, c: Controls, acc: Vec3, dt: number) {
     s.vel = v3(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed);
   }
   if (!landable(s.pos.x, s.pos.z)) { s.crashed = region.road && Math.hypot(s.pos.x - region.road.x, s.pos.z - region.road.z) < 3000 ? 'Ran off the road' : 'Ran off the airfield'; s.vel = v3(); return; }
+  if (soft && s.vel.y <= 0 && (s.wear += wearing(speed) * dt) >= 1) { s.wear = 1; s.broken = dt; return; }
   if (s.vel.y > 0) {
     s.onGround = false;
     s.flown = true;

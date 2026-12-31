@@ -47,6 +47,12 @@ describe('the end of a mission in your place', () => {
     shutDown(c); const t = go(s, c, 60); expect(t).toBeGreaterThan(6); expect(t).toBeLessThan(14);
     expect(run.report(s).success).toBe(true); expect(run.events.map(e => e.text)).toContain('Parked and switched off');
   });
+  it('still counts when the wheels break on the grass afterwards, but costs something', () => {
+    const { run, m, go } = home(), s = down(-150, 0, 0, 60), t = go(s, hands(), 40);
+    expect(s.broken).toBeGreaterThan(0); expect(t).toBeLessThan(20); expect(m.phase).toBe('done'); expect(s.crashed).toBeNull();
+    const r = run.report(s); expect(r.success).toBe(true); expect(r.lines.some(l => /wheels broke/.test(l.text) && l.points < 0)).toBe(true);
+    expect(run.events.filter(e => /wheels broke/.test(e.text))).toHaveLength(1);
+  });
   it('never makes you park', () => {
     const { run, m, go } = home(), s = down(0, 0, 0);
     expect(go(s, hands(), 60)).toBeLessThan(30); expect(run.report(s).success).toBe(true);

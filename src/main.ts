@@ -120,6 +120,7 @@ import { GunAim } from './sim/gunAim';
 import { Legs } from './sim/legs';
 import { endure, fresh, held, sight } from './sim/strain';
 import { showSight } from './screens/sight';
+import { WHEELS, rough, soil } from './sim/paving';
 import { type Controls, type Flight, STEP, axes, createFlight, defaultTuning, gearState, headingOf, running as engineRuns, step } from './sim/flight';
 import { type Vec3, clamp, fromHeadingPitch, len, lerp, qmul, qnorm, scale, smooth, v3 } from './sim/math';
 
@@ -144,6 +145,8 @@ let flight = createFlight('runway');
 let strain = fresh();
 /** You have been told once on this flight why it gets dark. */
 let toldStrain = false;
+/** You were told that the grass is too rough for this speed, and until when that holds. */
+let toldRough = -Infinity;
 /** The mission being planned or flown. Its seed lets R restart exactly the same one. */
 let task: Task | null = null;
 let sortie: Sortie | null = null;
@@ -488,7 +491,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   drops.length = 0; legs.reset(); exit = null; sure = -Infinity;
   vapour.clear(); contrails.clear(); gunSmoke.clear(); flareSmoke.clear();
   strain = fresh();
-  toldStrain = false;
+  toldStrain = false; toldRough = -Infinity;
   if (fog) { flight.pos = v3(-1200, FIELD.elevation + 786, 16500); flight.vel.z = -130; }
   else if (from === 'air') {
     // The mountains lie to the south in both regions, so start facing them.
@@ -1407,7 +1410,7 @@ function afterStep() {
   }
   if (mission && (flight.crashed || mission.phase === 'failed' || mission.phase === 'done')) { toDebrief(); return; }
   if (flight.crashed) { setMode('over', `${flight.crashed}. Try again?`); return; }
-  if (flight.flown && flight.onGround && len(flight.vel) === 0 && !landedShown && !mission) {
+  if (flight.flown && flight.onGround && !flight.broken && len(flight.vel) === 0 && !landedShown && !mission) {
     landedShown = true;
     say(`Safely down. Touchdown at ${(flight.touchdown * 196.85).toFixed(0)} feet per minute`, 8);
   }
@@ -1533,7 +1536,10 @@ function frame(now: number) {
       if (!awake) { Object.assign(input.controls, { throttle: hand, off }); input.trigger = input.launching = false; }
       if (awake && input.asked && carries() && !falling()) say(weaponsOff(), 3);
       guide();
+      const whole = !flight.broken;
       step(flight, controls(), tuning);
+      if (whole && flight.broken) say(`The wheels broke on the ${soil()}`, 5);
+      else if (!flight.broken && flight.onGround && flight.time > toldRough && len(flight.vel) > WHEELS.safe * 0.85 && rough(flight.pos)) { toldRough = flight.time + 8; say(`Too fast for the ${soil()}. Slow down, or the wheels break`, 3); }
       legs.step(flight, controls().brake, STEP);
       endure(strain, flight.g, STEP);
       if (awake && strain.out > 0) say('You blacked out', 5);
@@ -1660,9 +1666,9 @@ function frame(now: number) {
   const t = mode === 'flying' ? pending / STEP : 1, a = before, b = seat();
   const flat = qnorm({ x: lerp(a.att.x, b.att.x, t), y: lerp(a.att.y, b.att.y, t), z: lerp(a.att.z, b.att.z, t), w: lerp(a.att.w, b.att.w, t) });
   // Something heavy was dropped: the jet jumps up and settles again.
-  const kick = jump(drops, flight.time - (1 - t) * STEP), nod = still.matches || watching() ? { nose: 0, rise: 0 } : legs.at(t), nose = kick.nose + nod.nose, lifted = scale(axes(flat).up, kick.rise + nod.rise);
+  const kick = jump(drops, flight.time - (1 - t) * STEP), nod = still.matches || watching() ? { nose: 0, rise: 0, lean: 0 } : legs.at(t), nose = kick.nose + nod.nose, lifted = scale(axes(flat).up, kick.rise + nod.rise);
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
-  const att = nose ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: 0, w: Math.cos(nose / 2) })) : flat;
+  const att = nose || nod.lean ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: Math.sin(nod.lean / 2), w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
     key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, torn: n.torn, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
@@ -1749,6 +1755,8 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
+  // Rough ground shakes it too, only less.
+  if (!still.matches && mode === 'flying') cockpit.kick = Math.max(cockpit.kick, legs.shaking * 0.3);
   if (!inside) cockpit.sight = null;
   const under = inside ? underCross() : null;
   if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Strike ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,

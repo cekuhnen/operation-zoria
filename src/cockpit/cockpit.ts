@@ -1390,7 +1390,7 @@ export class Cockpit {
     row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
     row(3, 'HEIGHT', heightText(s.pos.y - groundHeight(s.pos.x, s.pos.z)));
     const wheels = gearState(s);
-    row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
+    row(4, 'GEAR', wheels, wheels === 'MOVING' || wheels === 'BROKEN' ? AMBER : MINT);
     const speed = len(s.vel);
     if (land) row(5, 'LAND', speed > 90 ? 'TOO FAST' : speed < 66 ? 'TOO SLOW' : wheels === 'DOWN' ? 'SPEED OK' : 'GEAR!', speed > 90 || speed < 66 || wheels !== 'DOWN' ? AMBER : MINT);
     else row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);

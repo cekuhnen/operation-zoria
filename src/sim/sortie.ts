@@ -1,3 +1,4 @@
+import { soil } from './paving';
 import { EJECTED, type Ejection } from './eject';
 import { SEEKERS } from './weapons';
 import { HARM_COST, HOME_COST, OVER_COST, OWN_COST } from './structures';
@@ -409,6 +410,7 @@ export class Sortie {
       : `${way}\n${late.map(w => `${w.who.name}: ${w.doing.toLowerCase()}`).join('. ')}\nPress Enter for the debriefing`;
     return true;
   }
+  private lame = false;
   private log(s: Flight, dt: number, { was, twist, phase, left, hits }: { was: number; twist: Twist; phase: string; left: number; hits: number }) {
     const m = this.mission;
     if (!s.onGround && !this.airborne) { this.airborne = true; this.note(s, 'Took off'); }
@@ -420,6 +422,7 @@ export class Sortie {
     this.surprise(twist);
     this.talk(s, dt);
     for (const text of m.log.slice(was)) this.note(s, text);
+    if (s.broken && !this.lame) { this.lame = true; this.note(s, `The wheels broke on the ${soil()}`); }
     if (this.airborne && s.onGround && len(s.vel) === 0) { if (!this.landed) this.note(s, 'Landed'); this.landed = true; }
     else if (!s.onGround) this.landed = false;
     if (m.time >= this.next || s.crashed || m.phase === 'done' || m.phase === 'failed') { this.record(s); this.next = m.time + 2; }
@@ -787,6 +790,7 @@ export class Sortie {
     const homes = m instanceof Intercept ? 0 : m.structures.homesLost;
     let earned = Math.max(0, lines.reduce((n, l) => n + l.points, 0));
     const pay = (text: string, cost: number) => { const p = Math.min(earned, cost); earned -= p; add(text, -p); };
+    if (s.broken) pay('The wheels broke beside the runway', 15);
     // Lost missions pay for them too, but no score falls below zero.
     if (homes) pay(homes === 1 ? 'A civilian building was destroyed' : `${homes} civilian buildings were destroyed`, homes * HOME_COST);
     // Drones come over towns and villages, so there you also answer for where they fall.
