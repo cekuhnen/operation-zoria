@@ -52,11 +52,13 @@ function pavement(b: Shape, y: number) {
   // Runway in poured strips, no two quite alike, and the rubber of many landings
   for (let i = 0; i < 40; i++) for (let j = 0; j < 4; j++) slab(-W + W / 4 + j * W / 2, -L + L / 40 + i * L / 20, W / 4, L / 40, 0.25, tone([0x3c3f47, 0x3f4249, 0x393c44, 0x3c3f47], j * 31 + 7, i * 17));
   for (const e of [-1, 1]) for (let k = 0; k < 22; k++) { const v = hash2(k + 3, e + 9), s = k % 2 ? 1 : -1; slab(s * (2.2 + v * 3.4), e * (L - 250 - v * 190 - k * 6), 0.28, 30 + v * 45, 0.32, 0x2c2e34); }
-  slab(170, 500, 11, 700, 0.25, 0x4a4d55); for (const z of EXITS) slab(95, z, 75, 11, 0.25, 0x4a4d55);
+  slab(170, 500, 11, 700, 0.25, 0x4a4d55); 
+  // The ways off the runway reach under its edge: two colours at the same height would flicker.
+  for (const z of EXITS) slab(95, z, 75, 11, 0.2, 0x4a4d55);
   // Apron of square slabs with dark joints, service road
   slab(260, 500, 80, 260, 0.2, 0x43464d);
   for (let i = 0; i < 8; i++) for (let j = 0; j < 26; j++) slab(190 + i * 20, 250 + j * 20, 9.85, 9.85, 0.27, tone([0x565962, 0x595c65, 0x53565f, 0x5b5e66], i * 13, j * 29));
-  slab(300, 205, 118, 7, 0.24, 0x4d5057); slab(348, 470, 8, 272, 0.24, 0x50535b);
+  slab(300, 205, 118, 7, 0.24, 0x4d5057); slab(348, 470, 8, 272, 0.21, 0x50535b);
   // Runway marks: centre line, edges, thresholds, numbers, touchdown blocks
   for (let z = -L + 220; z < L - 200; z += 70) slab(0, z, 0.7, 17, 0.5, WHITE);
   for (const s of [-1, 1]) slab(s * (W - 1.2), 0, 0.45, L - 12, 0.42, WHITE);

@@ -81,7 +81,8 @@ export function buildField(o: Place) {
   const half = long / 2, side = wide / 2, row = Math.max(...Object.values(FIELD_LEVELS).map(l => l.parked + l.mock)) * apron.gap / 2 + 20;
   pave(-half, half, -side, side, TARMAC); pave(-half, half, taxi - 9, taxi + 9, TARMAC);
   for (const a of [-half + 15, 0, half - 15]) pave(a - 11, a + 11, side, taxi - 9, TARMAC);
-  pave(-row, row, apron.side - apron.deep / 2 - 14, apron.side + apron.deep / 2, SLAB); pave(-60, 60, taxi + 9, apron.side - apron.deep / 2 - 14, TARMAC);
+  // It begins where the taxiway ends: two colours at the same height would flicker.
+  pave(-row, row, taxi + 9, apron.side + apron.deep / 2, SLAB);
   // Paint: centre line, thresholds, edges, a line to each parking place
   const mark = PAVED + 0.12;
   for (let a = -half + 120; a < half - 120; a += 60) pave(a, a + 30, -0.5, 0.5, [WHITE], mark);
