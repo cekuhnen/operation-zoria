@@ -34,6 +34,8 @@ export class Radio {
     if (urgent) { this.queue = []; this.quiet = 0; this.cut = true; }
     this.queue.push(call);
   }
+  /** Takes back what somebody still wanted to say, because it no longer counts. */
+  drop(from: Voice) { this.queue = this.queue.filter(c => c.from !== from); }
   step(dt: number) {
     dt /= this.pace;
     this.time += dt;

@@ -46,6 +46,17 @@ export class Tower {
     this.asked = { what, wait: TOWER.answer };
   }
 
+  /** You find your own way from here, or take back the question. The permission to land stays. False when there is nothing to stop. */
+  stop(s: Flight): boolean {
+    if (s.onGround || s.crashed || !this.guide && !(this.leads && this.asked)) return false;
+    const led = !!this.guide;
+    this.guide = this.asked = null;
+    this.radio.drop('TOWER');
+    this.radio.say('YOU', led ? 'I find my own way from here' : 'Forget the landing, I stay up here', false, 0);
+    this.radio.say('TOWER', this.cleared === 'landing' ? 'Understood. You are still cleared to land' : 'Understood. Call again when you come home', false, 0);
+    return true;
+  }
+
   step(s: Flight, dt: number) {
     if (this.wasDown === null) this.wasDown = s.onGround;
     if (this.asked && (this.asked.wait -= dt) <= 0) { const { what } = this.asked; this.asked = null; this.answer(s, what); }

@@ -197,6 +197,8 @@ let pace: 1 | 2 | 4 = 1;
 let landedShown = false;
 /** The tower is leading you to the runway. */
 let leading = false;
+/** What you steered to before the tower led you, for when you stop it. */
+let steered: { follow: boolean; waypoint: number } | null = null;
 /** The launchers are gone but the second target still stands. */
 let secondUp = false;
 /** The map has zoomed in on the search area once. */
@@ -975,6 +977,17 @@ input.onKey = code => {
   if (code === 'Tab') { if (pace === 1 && danger()) say('Not now: danger', 2); else pace = pace === 1 ? 2 : pace === 2 ? 4 : 1; }
   if (code === 'KeyL' && ways.touch && sortie?.ending) { sortie.leave(); return; }
   if (code === 'Runway' || code === 'KeyL' && input.shift && sortie?.holding) { if (sortie?.holding) { sortie.hurry(flight); before = snapshot(); say('On the runway', 2); } return; }
+  // A finger that stays on the button a little long has only just asked, so there it needs the directions to be there already.
+  if (code === 'TowerOff' || code === 'KeyL' && input.shift && !flight.onGround) {
+    const { tower } = talk();
+    if (code === 'TowerOff' && !tower.guide) return;
+    if (!tower.stop(flight)) { say('The tower is not leading you', 2); return; }
+    // Back to what you steered to, unless you have chosen something else since.
+    if (steered && !cockpit.follow && cockpit.waypoint === 0) Object.assign(cockpit, steered);
+    steered = null;
+    say('Directions off', 2);
+    return;
+  }
   if (code === 'KeyL') talk().tower.ask(flight);
   if (code === 'Eject' || code === 'KeyE' && input.shift) { handle(); return; }
   if (code === 'KeyE') say(`Steering to ${cockpit.nextWaypoint(!!mission)}`, 2);
@@ -1555,7 +1568,7 @@ function frame(now: number) {
         // After a strike, steering stays on the second target while there is one.
         const more = mission instanceof Strike && mission.more, had = secondUp;
         secondUp = more && mission.phase === 'home';
-        if ((phase !== 'home' && mission.phase === 'home' && !more) || (had && !secondUp)) { cockpit.follow = false; cockpit.waypoint = 0; }
+        if ((phase !== 'home' && mission.phase === 'home' && !more) || (had && !secondUp)) { steered = null; cockpit.follow = false; cockpit.waypoint = 0; }
       } else { slide(flight, STEP); idleRadar.step(flight, [], STEP); freeTower.step(flight, STEP); freeRadio.step(STEP); }
       afterStep();
       pending -= STEP;
@@ -1676,7 +1689,7 @@ function frame(now: number) {
   input.menu = orders.open;
   const led = mode === 'flying' && !exit && !watching() ? talk().tower.line(flight) : '', hint = led || (mode === 'flying' && !exit ? talk().tower.hint(flight) : '');
   // The tower leads you in: the steering mark is for the way home now. E still changes it.
-  if (!!led !== leading) { leading = !!led; if (leading) { cockpit.follow = false; cockpit.waypoint = 0; } }
+  if (!!led !== leading) { leading = !!led; if (leading) { steered = { follow: cockpit.follow, waypoint: cockpit.waypoint }; cockpit.follow = false; cockpit.waypoint = 0; } }
   const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press Shift+S to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or click POWER' : ', or click ENGINE' : ''}` : '';
   // A reminder, once an enemy is near.
   const foe = mission?.fix(flight), cold = !engine && !exit && !watching() && !flight.onGround && input.controls.safe && carries() && foe?.side === 'hostile' && Math.hypot(foe.pos.x - flight.pos.x, foe.pos.z - flight.pos.z) < 30000 ? weaponsOff() : '';

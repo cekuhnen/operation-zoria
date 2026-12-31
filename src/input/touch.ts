@@ -51,7 +51,11 @@ export class Touch {
     let held = 0;
     this.button(far, 'KeyQ', 'TARGET', on => { clearTimeout(held); if (on) { input.onKey('KeyQ'); held = window.setTimeout(() => input.onKey('Deselect'), 600); } });
     this.button(far, 'KeyU', 'WEAPON'); this.button(far, 'KeyJ', 'TWO', on => { input.touch.order = on; if (on) input.onKey('KeyJ'); }); this.button(far, 'KeyG', 'GEAR');
-    this.button(extra, 'Engine', 'START ENGINE'); this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'Runway', 'TO RUNWAY'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE'); this.button(extra, 'Eject', 'EJECT'); this.button(extra, 'Weapons', 'WEAPONS');
+    this.button(extra, 'Engine', 'START ENGINE');
+    // Held on, it stops the directions of the tower.
+    let calling = 0;
+    this.button(extra, 'KeyL', 'TOWER', on => { clearTimeout(calling); if (on) { input.onKey('KeyL'); calling = window.setTimeout(() => input.onKey('TowerOff'), 600); } });
+    this.button(extra, 'Runway', 'TO RUNWAY'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE'); this.button(extra, 'Eject', 'EJECT'); this.button(extra, 'Weapons', 'WEAPONS');
     this.button(tl, 'KeyP', 'PAUSE'); this.button(tl, 'Tab', 'x1');
     this.button(tr, 'Digit5', 'EYES'); this.button(tr, 'Comma', 'LOOK DOWN'); this.button(tr, 'KeyV', 'VIEW');
 
