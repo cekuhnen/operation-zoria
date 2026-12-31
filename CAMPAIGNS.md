@@ -490,7 +490,7 @@ Rules in `src/sim/northwester.ts`, and what it shares with *Wild geese* in `src/
 | Cadet / Pilot / Veteran | 24 of 24 / 34 of 48 / 11 of 24 |
 | Pilot, with late, key-like input | 21 of 48 |
 | At home, any level | 0 (72 battles with nearly final settings, 6 in the tests with the final ones) |
-| Without Haukka | 23 of 48 |
+| Without Haukka | 20 of 48 |
 | Without Falk / without Korp | 7 of 24 / 4 of 24, against 13 of 24 with everybody * |
 | Answers calls for help / ignores them | 40 of 60 / 32 of 60 * |
 | Korp forward for the first wave / all the time | 11 of 24 / 1 of 24, against 13 of 24 at the coast * |

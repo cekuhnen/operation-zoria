@@ -219,12 +219,18 @@ export class Airframe {
     return worse.filter(p => !!p) as Part[];
   }
 
-  /** A warhead that goes off beside the aircraft. Fragments reach what is near; `shock` strains the fuselage wherever it was. */
-  burst(off: Vec3, power: number, shock: number): Part[] {
+  /** A warhead that goes off beside the aircraft. Fragments reach what is near; `shock` strains the fuselage wherever it was, or on something very large the part named in `strained`. */
+  burst(off: Vec3, power: number, shock: number, strained: Part = 'fuselage'): Part[] {
     // It goes off outside, on the side it came from, never in the middle.
     const at = len(off) < 3 ? scale(norm(len(off) > 0.01 ? off : v3(0, 0, -1)), 3) : off;
     const near = this.plan.map(s => ({ part: s.part, k: Math.exp(-len(v3(s.at[0] - at.x, s.at[1] - at.y, s.at[2] - at.z)) / 2.2) })), all = near.reduce((n, s) => n + s.k, 0);
-    return near.filter(s => this.harm(s.part, power * s.k / all + (s.part === 'fuselage' ? shock : 0))).map(s => s.part);
+    return near.filter(s => this.harm(s.part, power * s.k / all + (s.part === strained ? shock : 0))).map(s => s.part);
+  }
+
+  /** Where a heat seeker goes off: at the exhaust of the nearest engine that still runs. Null without one. */
+  exhaust(off: Vec3): Vec3 | null {
+    const hot = this.plan.filter(s => s.part.startsWith('engine') && this.state(s.part) < 2).map(s => v3(s.at[0], s.at[1], s.at[2] - 1.5)), far = (p: Vec3) => len(v3(p.x - off.x, p.y - off.y, p.z - off.z));
+    return hot.sort((a, b) => far(a) - far(b))[0] ?? null;
   }
 
   /**
