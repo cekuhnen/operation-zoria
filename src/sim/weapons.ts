@@ -44,6 +44,7 @@ export interface Own { turn: number; hurt: number; heat: boolean; /** Its motor,
 export interface Missile extends Target { /** Fired on another computer, which decides what it hits. Here it is only seen, and can be evaded. */ far?: true; id: number; age: number; target: number; spent: boolean; /** It ended because it had no speed left. */ tired?: boolean; kind?: Store; /** Fired by your wingman. */ wing?: boolean; /** Which wingman: the number of that jet. */ mate?: number; /** Fired by an ally from another airfield. */ pair?: boolean; /** The name of that ally's group. */ squad?: string; /** Fired by your own air defence on the ground. */ post?: boolean; /** Where it left the ground or a deck, if it did: a cloud of smoke stays there, and its trail hangs longer. */ from?: Vec3; /** An enemy missile that is not the usual one of the mission. */ own?: Own; /** Where a rocket pointed as it left: its motor pushes that way. */ aim?: Vec3; trail: { pos: Vec3; age: number; /** Seconds before it is gone, if not the usual. */ life?: number; /** Thin exhaust instead of booster smoke. */ faint?: boolean; /** Metres along the trail. */ far?: number }[] }
 /** How each weapon finds and reaches its target. Bombs have no motor: `glide` is how far they travel for each metre of height. */
 export interface Seeker {
+  /** With the helmet sight: how far from the nose this seeker settles on what the pilot looks at, in radians. */ aside?: number;
   label: string; min: number; max: number; loft: number; cone: number; lockTime: number; turn: number;
   burn: number; push: number; drag: number; top: number; life: number;
   hits: 'air' | 'ground' | 'radar' | 'ship'; glide?: number; free?: boolean; skim?: boolean;
@@ -60,10 +61,12 @@ export const ENERGY = { at: 600, height: 3000, thin: 9000, turn: 0.22, slow: 280
 export const LEAVE = { off: 25, ahead: 30, ease: 0.25 };
 /** Seconds that a missile flies straight after launch: a weaker motor needs longer to get clear. */
 export const straight = (by: Seeker) => by.push > 0 ? (Math.sqrt(LEAVE.off ** 2 + 2 * by.push * LEAVE.ahead) - LEAVE.off) / by.push : 0;
+/** The helmet sight. `aside`: how far from the nose a heat seeker follows the pilot's eyes. `look`: how near the cross the target must be while it settles. `pick`: how near for choosing it: about what the pilot sees at once, because the views to the side look down a little and a target at your height is well above the cross. Radians. */
+export const HELMET = { aside: 60 / DEG, look: 12 / DEG, pick: 35 / DEG };
 const motor = { burn: MISSILE.burn, push: MISSILE.push, drag: MISSILE.drag, top: MISSILE.top, life: MISSILE.life, turn: MISSILE.turn, cone: MISSILE.cone, lockTime: MISSILE.lockTime, power: 1, blast: 0 };
 const bomb = { min: 0, max: 20000, loft: 0, cone: 70 / DEG, lockTime: 0.8, turn: 60, burn: 0, push: 0, drag: 0, top: 320, life: 200, hits: 'ground' as const };
 export const SEEKERS: Record<Store, Seeker> = {
-  ir: { ...motor, label: 'IR', min: MISSILE.min, max: MISSILE.max, loft: 0, life: 45, hits: 'air', energy: { cruise: 0 } },
+  ir: { ...motor, aside: HELMET.aside, label: 'IR', min: MISSILE.min, max: MISSILE.max, loft: 0, life: 45, hits: 'air', energy: { cruise: 0 } },
   // A ramjet pushes it for much of the way.
   rdr: { ...motor, label: 'RDR', min: 2000, max: 30000, loft: 0.03, cone: 45 / DEG, lockTime: 2, turn: 240, burn: 4.5, push: 185, drag: 25, top: 1100, life: 90, hits: 'air', energy: { cruise: 12 } },
   ag: { ...motor, label: 'AG', min: 900, max: 6000, loft: 0.13, hits: 'ground' },
@@ -315,7 +318,7 @@ export function bombFall(s: Pick<Flight, 'pos' | 'vel'>, t: Target, by: Seeker):
 
 /** What each kind of weapon is made for, in words. */
 export const MADE_FOR: Record<Seeker['hits'], string> = { air: 'targets in the air', ground: 'targets on the ground or at sea', radar: 'radars', ship: 'ships' };
-export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'TURN BACK' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
+export type Status = 'NO WEAPON' | 'EMPTY' | 'ON GROUND' | 'NO TARGET' | 'WRONG TARGET' | 'USE CROSS' | 'TOSS' | 'NO LOCK' | 'LOCK' | 'LONG SHOT' | 'TOO TIGHT' | 'UNKNOWN' | 'DROP' | 'TOO FAR' | 'TOO CLOSE' | 'CLIMB' | 'TURN' | 'LOOK' | 'TURN BACK' | 'NO RADAR' | 'LOCKING' | 'HIDDEN';
 /** Cannon, missiles and bombs for one jet. */
 export class Weapons {
   rounds = GUN.rounds;
@@ -531,6 +534,23 @@ export class Weapons {
   doubt = false;
   /** Locked, but the target could still outrun it. */
   long = false;
+  /** Locked far aside, but too near for the missile to come round. */
+  tight = false;
+  /** Flies the shot ahead of time: would it still get round to a target that flies straight on? Along the nose that is no question. */
+  private misses(s: Flight, t: Target) {
+    const k = this.seeker, { fwd } = axes(s.att), d = sub(t.pos, s.pos), dt = 1 / 30;
+    if (!k.aside || dot(d, fwd) / (len(d) || 1) > Math.cos(k.cone)) return false;
+    const m: Missile = { id: -1, age: 0, target: 0, spent: false, trail: [], pos: { ...s.pos }, vel: add(s.vel, scale(fwd, LEAVE.off)) }, to = { pos: { ...t.pos }, vel: t.vel };
+    for (let last = Infinity; m.age < 14;) {
+      to.pos = add(to.pos, scale(to.vel, dt));
+      if (!flyMissile(m, to, k.turn, dt, k)) return true;
+      const range = len(sub(to.pos, m.pos));
+      if (m.age > 0.3 && closestPass(m, to, dt) < MISSILE.fuse) return false;
+      if (m.age > 3 && range > last + 5) return true;
+      last = Math.min(last, range);
+    }
+    return true;
+  }
   /** Too close for the selected guided bomb: it would fly over the target. */
   close = false;
   /** The last answer about a bomb's fall, good for as long as hardly anything has changed. */
@@ -554,7 +574,7 @@ export class Weapons {
     if (!this.suits(this.kind, t)) return 'WRONG TARGET';
     if (k.free) return this.toss ? 'TOSS' : 'USE CROSS';
     if (this.delay === Infinity) return 'NO LOCK';
-    if (this.locked) return k.glide ? 'DROP' : this.doubt ? 'UNKNOWN' : this.long ? 'LONG SHOT' : 'LOCK';
+    if (this.locked) return k.glide ? 'DROP' : this.doubt ? 'UNKNOWN' : this.tight ? 'TOO TIGHT' : this.long ? 'LONG SHOT' : 'LOCK';
     // Flying on would only lead further away from something on the ground.
     if (t.is && behind(s, t.pos)) return 'TURN BACK';
     const d = sub(t.pos, s.pos), slant = len(d), range = k.glide ? Math.hypot(d.x, d.z) : slant, [min, max] = this.reach(s, t)!;
@@ -563,15 +583,22 @@ export class Weapons {
     if (k.glide && d.y >= -100) return 'CLIMB';
     const fall = k.glide ? this.falls(s, t) : 'HIT';
     if (fall === 'TOO CLOSE') return fall;
-    if (dot(d, axes(s.att).fwd) / slant <= Math.cos(k.cone)) return 'TURN';
+    if (!this.points(s, d)) return k.aside && dot(d, axes(s.att).fwd) / slant > Math.cos(k.aside) ? 'LOOK' : 'TURN';
     if (fall !== 'HIT') return fall;
     if (this.kind === 'rdr' && !this.held(i)) return 'NO RADAR';
     return this.sees(s, t, i) ? 'LOCKING' : 'HIDDEN';
   }
+  /** Where the pilot looks through the helmet sight, or null while it is off. */
+  sight: Vec3 | null = null;
+  /** Can the seeker be turned this way? Near the nose always. Further aside a heat seeker needs the pilot's eyes to find the target, and then holds it by itself. */
+  private points(s: Flight, d: Vec3) {
+    const k = this.seeker, range = len(d) || 1, off = dot(d, axes(s.att).fwd) / range;
+    return off > Math.cos(k.cone) || !!k.aside && off > Math.cos(k.aside) && (this.locked || !!this.sight && dot(d, this.sight) / range > Math.cos(HELMET.look));
+  }
   /** Can the selected weapon reach this target right now? */
   sees(s: Flight, t: Target, i = -1) {
     const d = sub(t.pos, s.pos), range = len(d), k = this.seeker;
-    if (s.onGround || !this.suits(this.kind, t) || dot(d, axes(s.att).fwd) / range <= Math.cos(k.cone)) return false;
+    if (s.onGround || !this.suits(this.kind, t) || !this.points(s, d)) return false;
     if (k.free) return false;
     if (k.glide) return Math.hypot(d.x, d.z) < Math.min(k.max, bombReach(s, t.pos, k)) && s.pos.y - t.pos.y > 100 && this.falls(s, t) === 'HIT';
     if (this.kind === 'rdr' && !this.held(i)) return false;
@@ -682,7 +709,7 @@ export class Weapons {
     this.lock = chosen && !this.away && this.missiles > 0 && this.sees(s, chosen, selected) ? Math.min(1, this.lock + dt / this.lockTime) : Math.max(0, this.lock - dt * 3);
     this.close = !!chosen && !!this.seeker.glide && !this.locked && this.status(s, chosen, selected) === 'TOO CLOSE';
     this.check -= dt;
-    if (this.check <= 0 || !this.locked) { this.check = 0.2; const sure = chosen && this.locked ? this.sure(s, chosen) : null; this.long = sure !== null && len(sub(chosen!.pos, s.pos)) > sure; }
+    if (this.check <= 0 || !this.locked) { this.check = 0.2; const sure = chosen && this.locked ? this.sure(s, chosen) : null; this.long = sure !== null && len(sub(chosen!.pos, s.pos)) > sure; this.tight = !!chosen && this.locked && this.misses(s, chosen); }
     this.measure(chosen, selected, dt);
     if (this.mark?.id !== selected) this.spot = null;
     this.point(s, chosen);

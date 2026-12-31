@@ -1,3 +1,5 @@
+import { inUnits, units } from '../input/units';
+
 /** The pilot manual in the ready room. Its pages are in manual.html, its pictures in public/manual. Both load when you first open it. */
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let chapters: HTMLElement[] = [], open = 0;
@@ -27,7 +29,9 @@ export async function showManual() {
   try {
     const { default: text } = await import('./manual.html?raw');
     if (chapters.length) return;
-    const t = document.createElement('template'); t.innerHTML = text;
+    const t = document.createElement('template'); t.innerHTML = inUnits(text);
+    // The pictures were taken once, in knots and feet.
+    if (units() === 'metric') for (const i of t.content.querySelectorAll('img')) if (/(cockpit|takeoff|toss|landing)\.jpg$/.test(i.getAttribute('src')!)) i.after(Object.assign(document.createElement('p'), { className: 'sub', textContent: 'This picture was taken with speed in knots (KT) and height in feet (FT).' }));
     for (const i of t.content.querySelectorAll('img')) { i.loading = 'lazy'; i.src = import.meta.env.BASE_URL + i.getAttribute('src'); }
     t.content.append(chapter('All controls', 'controls'), chapter('About the game', 'about'));
     chapters = [...t.content.querySelectorAll('article')];
@@ -39,6 +43,8 @@ export async function showManual() {
     turn(open);
   } catch { page.textContent = 'The manual could not be loaded. Go back and open it again.'; }
 }
+/** The next time it opens it is written anew, in the units of the player. */
+export function rewriteManual() { chapters = []; }
 export function setUpManual() {
   // A button that has just been switched off would lose the keyboard, so the page takes it.
   const step = (by: number) => { turn(open + by); $('manual-page').focus(); };

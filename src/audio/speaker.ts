@@ -34,7 +34,7 @@ export function aloud(text: string): string {
     .replace(/(^|[.!?] )Press [A-Z]\b[^.!?]*[.!?]?/g, '$1').replace(/ \([A-Z]\)/g, '')
     .replace(/\b(runway|heading|bearing) (\d{2,3})\b/gi, (_, what: string, n: string) => `${what} ${digits(n)}`)
     .replace(/\b(\d+):(\d\d)\b/g, (_, m: string, s: string) => [+m ? some(+m, 'minute') : '', +s || !+m ? some(+s, 'second') : ''].filter(Boolean).join(' '))
-    .replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/(\d) km\b/g, '$1 kilometres')
+    .replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/(\d) km\/h/g, '$1 kilometres an hour').replace(/(\d) m\/s/g, '$1 metres a second').replace(/(\d) km\b/g, '$1 kilometres').replace(/(\d) m\b/g, '$1 metres')
     .replace(/\b(MiG|Su|Tu|F)-(?=\d)/g, '$1 ')
     .replace(/[\s.]+$/, '').trim();
 }

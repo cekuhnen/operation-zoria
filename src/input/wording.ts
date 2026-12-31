@@ -1,3 +1,5 @@
+import { inUnits } from './units';
+
 /** Whether the player uses the controls on the screen rather than the keyboard. */
 export const ways = { touch: false };
 
@@ -41,4 +43,4 @@ export function forTouch(text: string): string {
   return text.replace(/(^|[.\n] ?)(tap|pull|push)\b/g, (m: string) => m.replace(/[a-z]/, c => c.toUpperCase()));
 }
 /** The sentence as this player should read it. */
-export const said = (text: string) => ways.touch ? forTouch(text) : text;
+export const said = (text: string) => inUnits(ways.touch ? forTouch(text) : text);

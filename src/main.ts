@@ -14,6 +14,7 @@ import { Input } from './input/input';
 import { MouseStick } from './input/mouse';
 import { Touch } from './input/touch';
 import { said, ways } from './input/wording';
+import { type Units, inUnits, setUnits, units, withUnits } from './input/units';
 import { type MapData, ROAD_LIFT } from './render/realMap';
 import type { WaterData } from './render/waters';
 import { showWaters, showFrontier } from './screens/map';
@@ -41,7 +42,7 @@ import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
-import { setUpManual, showManual } from './screens/manual';
+import { rewriteManual, setUpManual, showManual } from './screens/manual';
 import { Keeper, handOver } from './screens/backup';
 import { CameraChoice } from './screens/camera';
 import { DETAILS, keep, kept, linesOf, openPreferences, setUpPreferences, showPreferences } from './screens/preferences';
@@ -132,7 +133,7 @@ const touch = new Touch($('touch'), input);
 const sound = new Sound();
 /** Reads the radio calls aloud, on devices that have his voice. */
 const speaker = new Speaker();
-const hear = (from: Voice, text: string) => { const voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
+const hear = (from: Voice, words: string) => { const text = inUnits(words), voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
 /** Turns the pilot's head with the player's own. Off at every start, because it needs the camera. */
 const face = new FaceTracker(why => { showTracking(why); if (mode === 'flying') say(why, 5); }, () => showPreferences());
 const tuning = { ...defaultTuning };
@@ -175,6 +176,10 @@ world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
 input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
 sound.muted = speaker.muted = kept('sound', ['on', 'off'], 'on') === 'off';
 speaker.on = kept('voice', ['on', 'off'], 'on') === 'on';
+setUnits(kept<Units>('units', ['metric', 'air'], 'metric'));
+/** The controls and tips on the pause card stand in the page, written in knots and feet. */
+const written = (() => { const all: [Node, string][] = [], walk = document.createTreeWalker($('controls'), NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const text = walk.currentNode.textContent ?? ''; if (/\d (knots|feet)\b/.test(text)) all.push([walk.currentNode, text]); } return all; })();
+withUnits(() => { for (const [node, text] of written) node.textContent = inUnits(text); rewriteManual(); });
 /** The 3D cockpit is standard; the painted one is a choice. */
 try { cockpit.deep = localStorage.getItem('cockpit') !== 'painted'; } catch { /* storage is optional */ }
 /** Sitting back is standard; leaning forward to the head-up display is a choice. */
@@ -969,6 +974,7 @@ input.onKey = code => {
     if (!(mission instanceof Armed)) say('This flight carries no weapons', 2);
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
+    else if (code === 'KeyQ' && underCross() !== null) choose(underCross()!);
     else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
@@ -1001,8 +1007,8 @@ input.onKey = code => {
   if (input.shift && RANGE_KEYS[code] === 1) { say(cockpit.autoRange(), 2); return; }
   if (code in RANGE_KEYS) { radarRange(RANGE_KEYS[code]); return; }
   if (code === 'KeyY') {
-    const t = ahead(flight, cockpit.contacts);
-    if (!t) say(mission instanceof Armed ? 'Nothing to choose ahead of the nose' : 'There is no target to choose', 2); else choose(t.id!);
+    const seen = underCross(), t = seen === null ? ahead(flight, cockpit.contacts) : null;
+    if (seen !== null) choose(seen); else if (!t) say(mission instanceof Armed ? 'Nothing to choose ahead of the nose' : 'There is no target to choose', 2); else choose(t.id!);
   }
   if (code === 'KeyM') cockpit.nextMapScale();
   if (code === 'KeyZ') say(`Display: ${cockpit.displays.next().toLowerCase()}`, 2);
@@ -1253,7 +1259,9 @@ function sayAlly(a: Ally | null) {
   const t = clockTo(flight, a.pos), km = t.range / 1000;
   say(`${a.name[0]}${a.name.slice(1).toLowerCase()}: ${km.toFixed(km < 10 ? 1 : 0)} km${flight.onGround ? '' : `, ${t.clock} o'clock`}`, 3);
 }
-/** Choose a target that was tapped, or that the nose points at. */
+/** The target under the cross of the helmet. While the eyes follow a target the cross is always on that one, so then Q goes through all of them. */
+const underCross = () => mission instanceof Armed && cockpit.sight && view !== 'track' && !flight.onGround ? mission.underCross(flight, cockpit.sight) : null;
+/** Choose a target that was tapped, or that the pilot looks at. */
 function choose(id: number) {
   if (!(mission instanceof Armed)) return;
   if (!mission.pick(id)) { say('That one cannot be chosen now', 2); return; }
@@ -1501,6 +1509,8 @@ function frame(now: number) {
           const blasts = mission.blasts.at(-1)?.id ?? -1;
           mission.weapons.trigger = input.trigger && !(mission instanceof SubHunt || mission instanceof SilentShip);
           mission.weapons.salvo = input.launching;
+          // Without your senses you look at nothing.
+          mission.weapons.sight = awake ? cockpit.sight : null;
           const { rockets, missiles } = mission.weapons.used;
           const atSea = mission instanceof Lesson && mission.atSea;
           if (mission instanceof Lesson) mission.screen = cockpit.screen;
@@ -1702,7 +1712,9 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (!inside) cockpit.sight = null;
+  const under = inside ? underCross() : null;
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
@@ -1779,6 +1791,9 @@ setUpPreferences([
     { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
+  ] },
+  { name: 'Speed and height', choices: [
+    { id: 'units', name: 'Units', options: [['metric', 'Metric'], ['air', 'Knots and feet']], now: units, set: v => { setUnits(v as Units); keep('units', v); }, note: () => units() === 'metric' ? 'Speed in km/h, height in metres, climb rate in metres a second, on the displays and on the radio.' : 'Speed in knots, height in feet, climb rate in feet a minute, as most pilots fly today. Distances stay in kilometres.' },
   ] },
   { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' },
     { id: 'voice', name: 'Radio voice', options: [['on', 'On'], ['off', 'Off']], now: () => speaker.on ? 'on' : 'off', set: v => setVoice(v === 'on'), under: () => !sound.muted, note: () => !speaker.here ? 'This device does not have the voice Daniel, so the calls stay text only.' : speaker.on ? 'Daniel, a voice of your device, reads every call aloud. The text stays on the screen.' : 'The calls are text only, with the click and hiss of the radio.' }] },

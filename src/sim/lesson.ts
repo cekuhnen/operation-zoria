@@ -335,7 +335,7 @@ export class Lesson extends GroundFire {
       case 'power': return s.power > 0.9;
       case 'lift': return !s.onGround && high > 25;
       case 'gear': return !s.gear && !s.onGround;
-      case 'climb': return s.pos.y * FT > 2000;
+      case 'climb': return s.pos.y > 600; // 2,000 feet, or the round 600 m that metric pilots are told.
       case 'level': return !s.onGround && Math.abs(s.vel.y) < 5 && Math.abs(axes(s.att).right.y) < 0.2;
       case 'turn': return !s.onGround && Math.abs(this.turn(s)) < 8 && Math.abs(axes(s.att).right.y) < 0.35;
       case 'speed': return !s.onGround && speed * KT > 245 && speed * KT < 305;
@@ -403,7 +403,7 @@ export class Lesson extends GroundFire {
       case 'ask': return 'Press L to ask the tower for take-off, and wait for the answer';
       case 'call': return 'Press L to ask the tower for landing. Keep following the amber arrow';
       case 'power': return s.spin < 1 && !s.starting ? 'Hold W to start the engine, until it runs at full power. It stays there when you let go' : 'Hold W until the engine runs at full power. It stays there when you let go';
-      case 'lift': return len(s.vel) * KT < 140 ? 'Roll straight ahead; A and D steer. Your speed is on the left (KT): wait for 140' : `Now hold the ${pull} gently until the jet lifts off`;
+      case 'lift': return len(s.vel) * KT < 140 ? 'Roll straight ahead; A and D steer. Your speed is on the left (KT): wait for 140 knots' : `Now hold the ${pull} gently until the jet lifts off`;
       case 'gear': return s.onGround ? 'Take off again' : 'Press G to pull in the wheels';
       case 'climb': return `Climb to 2000 feet: tap the ${pull}. Your height is on the right (FT)`;
       case 'level': return `Fly level: tap the ${push} until FPM on the right is near 0, then let go. The jet keeps its path by itself`;

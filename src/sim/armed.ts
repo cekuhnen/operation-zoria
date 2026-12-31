@@ -6,11 +6,11 @@ import { LOAD_TIME, type Carry, type Loadout, STORES, type Store } from './loado
 import { fighterAttitude } from './fighter';
 import { groundHeight, hash2, onWater } from './terrain';
 import { bearingOff } from './lens';
-import { type Quat, type Vec3, len, scale, v3 } from './math';
+import { type Quat, type Vec3, dot, len, scale, v3 } from './math';
 import { bent } from './trail';
 import type { Wisp } from './vapour';
 import { Radar } from './radar';
-import { type Help, MADE_FOR, type Target, Weapons, keep } from './weapons';
+import { HELMET, type Help, MADE_FOR, type Target, Weapons, keep } from './weapons';
 import type { Missile } from './weapons';
 import type { Hunt, Look, Wingman } from './wingman';
 import { CRASH, HOLE, type Scar, thin } from './scars';
@@ -137,6 +137,16 @@ export abstract class Armed {
   }
   /** Choose one target directly, as on a radar page. False if it cannot be chosen now. */
   pick(i: number): boolean { if (!this.flying()[i]) return false; this.select(i); return true; }
+  /** Where the displays show this target, for the helmet. */
+  seenAt(i: number) { return this.shown(i); }
+  /** The target the pilot looks at through the helmet: the one nearest to the cross. If that is chosen already, the next one out from it, so that a second press goes on. Null if there is no other. */
+  underCross(s: Flight, sight: Vec3): number | null {
+    const near = this.flying().flatMap((up, i) => {
+      const at = up ? this.shown(i) : null, d = at && sub(at, s.pos), k = d ? dot(d, sight) / (len(d) || 1) : -1;
+      return k > Math.cos(HELMET.pick) ? [{ i, k }] : [];
+    }).sort((a, b) => b.k - a.k);
+    return (near[0]?.i === this.selected ? near[1] : near[0])?.i ?? null;
+  }
   /** Can this target be chosen now? */
   offers(i: number) { return !!this.flying()[i]; }
   /** Something of yours is on its way to the chosen target. */
@@ -171,7 +181,7 @@ export abstract class Armed {
       if (w.close) return `${name}: too close, it would fly over the ${this.what}. Fly out, come back and drop as soon as DROP shows`;
       if (k.glide) return `${name}: out of reach. Climb or get closer, and point roughly at the ${this.what}`;
       if (w.kind === 'rdr' && !w.held(this.selected)) return !this.radar.emits ? 'Radar missiles need the radar. Switch it on (full stop) or use a heat seeker' : 'Your radar does not see the target. Turn towards it';
-      return `No lock. Point at the ${this.what} ${k.min > 1000 ? `from ${k.min / 1000} to` : 'within'} ${k.max / 1000} km and wait for the ring to close`;
+      return `No lock. Point at the ${this.what}${k.aside ? ' or look at it' : ''} ${k.min > 1000 ? `from ${k.min / 1000} to` : 'within'} ${k.max / 1000} km and wait for the ring to close`;
     }
     // Too far for a plain bomb to fall there: hold the key and throw it.
     if (w.prepare(s)) return w.toss!.low ? `Toss: keep holding. Fly at the ${this.what} and pull up when told` : 'Keep holding. The bomb drops by itself';

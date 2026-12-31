@@ -17,6 +17,7 @@ import type { MissionPlan } from '../sim/plan';
 import { GUN, SPLASH, type Target, type Weapons, leadPath } from '../sim/weapons';
 import type { Radar } from '../sim/radar';
 import { FIELD, groundHeight, heightSample, region, waypoints } from '../sim/terrain';
+import { climbText, heightOf, heightText, letters, speedOf, speedText, stepped } from '../input/units';
 import { Art } from './art';
 import { Room } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
@@ -28,7 +29,7 @@ import { LAMPS, displayBox, displayPath, displayPoints, lampPositions, layout, o
 import { Displays, EDGE, type Pane, SIZE, type Win, inner, pull, ringIn, room as roomFor } from './windows';
 import type { Waters } from '../render/waters';
 
-const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', GLASS = '#0b1a18';
+const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', YELLOW = '#ffe45c', GLASS = '#0b1a18';
 const FOCAL = 540 / Math.tan(FOV * Math.PI / 360);
 const DEG = 180 / Math.PI;
 export const MAP_KM = 200;
@@ -129,7 +130,7 @@ export interface CockpitState { /** The covered buttons. */ switches?: Switches;
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
   lens?: { wide: number; blind: string | null; late: boolean } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
-  /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean;
+  /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean; /** The target under the helmet's cross, which Q would choose. */ under?: Vec3 | null;
   /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
   /** The sun as it reaches the jet: where it is, how strong, and its colour. */ sun?: { dir: Vec3; power: number; color: [number, number, number] } }
 
@@ -414,6 +415,7 @@ export class Cockpit {
     try { this.draw(s, w, o); } finally { this.deep = deep; this.pixelated = pixelated; }
   }
   draw(s: Flight, w: Warnings, o: CockpitState) {
+    this.sight = null;
     const room = this.seated ? this.room : null, away = room ? o.head.away * DEG : 0;
     // In the 3D cockpit the head-up display fades into the helmet's own marks as the head turns.
     const helmet = room ? clamp((away - 22) / 14, 0, 1) : 0, front = room ? away < 89 : o.view === 'front';
@@ -656,12 +658,12 @@ export class Cockpit {
     };
     arc(true, speed / 800); arc(false, alt / 40000);
     c.font = mono(34);
-    c.textAlign = 'left'; g.text(speed.toFixed(0), cx - NUMBERS, cy - 62);
-    c.textAlign = 'right'; g.text(alt.toFixed(0), cx + NUMBERS, cy - 62);
+    c.textAlign = 'left'; g.text(speedOf(len(s.vel)).toFixed(0), cx - NUMBERS, cy - 62);
+    c.textAlign = 'right'; g.text(heightOf(s.pos.y).toFixed(0), cx + NUMBERS, cy - 62);
     c.font = mono(20);
-    g.text('FT', cx + NUMBERS, cy - 32); c.textAlign = 'left'; g.text('KT', cx - NUMBERS, cy - 32);
+    g.text(letters().height, cx + NUMBERS, cy - 32); c.textAlign = 'left'; g.text(letters().speed, cx - NUMBERS, cy - 32);
     g.text(`${s.g.toFixed(1)} G`, cx - LINES, cy + 104);
-    c.textAlign = 'right'; g.text(`${(s.vel.y * 196.85 / 100 | 0) * 100} FPM`, cx + LINES, cy + 104);
+    c.textAlign = 'right'; g.text(climbText(s.vel.y), cx + LINES, cy + 104);
 
     // Heading arc along the top.
     const heading = headingOf(fwd) * DEG, hy = cy + DIAL.down, r = DIAL.r;
@@ -994,7 +996,7 @@ export class Cockpit {
     }
     if (!target || s.onGround) return;
     // Missiles lock; bombs are simply close enough to drop.
-    const word = arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.long && !arms.doubt;
+    const word = arms.close ? 'TOO CLOSE' : arms.seeker.glide ? 'DROP' : arms.doubt ? 'UNKNOWN' : arms.tight ? 'TOO TIGHT' : arms.long ? 'LONG SHOT' : 'LOCK', good = arms.locked && !arms.tight && !arms.long && !arms.doubt;
     const d = v3(target.pos.x - s.pos.x, target.pos.y - s.pos.y, target.pos.z - s.pos.z), range = len(d);
     const view = (p: Vec3): [number, number] => { const k = FOCAL / Math.max(dot(p, fwd), 1e-3); return [cx + dot(p, right) * k, cy - dot(p, up) * k]; };
     const [x, y] = view(d), ahead = dot(d, fwd) > 0;
@@ -1088,10 +1090,13 @@ export class Cockpit {
     if (on) { const down = 102, beside = cx + (x - cx) * clamp(down / Math.max(y - 14 - cy, 1), 0, 1); c.textAlign = 'right'; c.fillText(word, beside - 14, cy + down); }
   }
 
-  /** Height above the ground in feet, rounded so it can be read at a glance. */
-  private height(s: Flight) { return Math.max(0, Math.round((s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281 / 10) * 10); }
+  /** Height above the ground, rounded so it can be read at a glance. */
+  private height(s: Flight) { return Math.max(0, stepped(s.pos.y - groundHeight(s.pos.x, s.pos.z), 5, 10)); }
 
-  /** What the pilot's helmet shows when looking away from the front: the essentials, and where everything is. */
+  /** Where the pilot looks through the helmet sight, or null while it is off: ahead the head-up display is there, and down in the cockpit there is nothing to aim at. */
+  sight: Vec3 | null = null;
+
+  /** What the pilot's helmet shows when looking away from the front, after the Targo helmet of the Gripen E: a cross, the heading, the essentials, and where everything is. */
   private helmet(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, gaze: Quat, cy = 540, focal = FOCAL) {
     const cx = 960, R = 330, right = rotate(gaze, v3(1, 0, 0)), up = rotate(gaze, v3(0, 1, 0)), fwd = rotate(gaze, v3(0, 0, -1)), nose = axes(s.att).fwd;
     const see = (d: Vec3) => { const z = dot(d, fwd), x = dot(d, right), y = dot(d, up); return { ahead: z > 0.05 * len(d), x: cx + focal * x / Math.max(z, 1e-3), y: cy - focal * y / Math.max(z, 1e-3), angle: Math.atan2(-y, x) }; };
@@ -1106,12 +1111,31 @@ export class Cockpit {
     };
     const to = (p: Vec3) => v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z);
     c.font = mono(24); c.textBaseline = 'middle'; c.fillStyle = MINT;
-    c.textAlign = 'left'; c.fillText(`${(len(s.vel) * 1.944).toFixed(0)} KT`, 700, 130);
-    c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
-    c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
+    this.sight = fwd;
+    c.strokeStyle = MINT; c.lineWidth = 3; c.textAlign = 'center';
+    const boxed = (text: string, x: number) => { c.strokeRect(x - 78, 192, 156, 38); c.fillText(text, x, 212); };
+    boxed(speedText(len(s.vel)), cx - 290);
+    boxed(heightText(s.pos.y), cx + 290);
     c.font = mono(20);
-    const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
-    c.fillText(items.join('   '), cx, 166);
+    c.fillText(`${s.g.toFixed(1)} G`, cx - 290, 252); c.fillText(`HGT ${this.height(s)}`, cx + 290, 252);
+    // The compass heading of where the pilot looks. Straight up or down there is none.
+    if (Math.hypot(fwd.x, fwd.z) > 0.2) {
+      const h = headingOf(fwd) * DEG;
+      for (let n = Math.ceil((h - 24) / 5) * 5; n <= h + 24; n += 5) {
+        const x = cx + (n - h) * 9;
+        if (n % 10) { c.beginPath(); c.moveTo(x, 90); c.lineTo(x, 100); c.stroke(); } else c.fillText(String((n % 360 + 360) % 360).padStart(3, '0'), x, 96);
+      }
+      c.beginPath(); c.moveTo(cx - 11, 128); c.lineTo(cx, 114); c.lineTo(cx + 11, 128); c.stroke();
+    }
+    // The cross. With the target on it, the marks of the target take its place, or nobody could see the aircraft.
+    const on = o.fix && see(to(o.fix.pos));
+    if (!on?.ahead || Math.hypot(on.x - cx, on.y - cy) > 40) {
+      c.lineWidth = 4; c.beginPath();
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + x * 7, cy + y * 7); c.lineTo(cx + x * 22, cy + y * 22); }
+      c.stroke();
+    }
+    const items = [...(o.eyes ? ['EYES'] : []), ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
+    c.fillText(items.join('   '), cx, 160);
     // The real horizon, broken in the middle
     const flat = Math.hypot(fwd.x, fwd.z);
     if (flat > 0.15) {
@@ -1126,11 +1150,24 @@ export class Cockpit {
       const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
       const old = o.fix.mark, words = old ? `${o.fix.name} ~${(len(d) / 1000).toFixed(0)} KM  ${ago(old)}` : '';
       if (old) mark(d, AMBER, words, (x, y) => { c.setLineDash([8, 7]); c.beginPath(); c.arc(x, y, 30, 0, 7); c.stroke(); c.setLineDash([]); c.fillText(words, x, y + 50); });
-      else mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 18); });
+      else mark(d, AMBER, range, (x, y) => { const k = Math.max(20, Math.min(70, 24 * focal / len(d))); c.beginPath(); for (const i of [-1, 1]) { c.moveTo(x + i * k * 0.5, y - k * 0.8); c.lineTo(x + i * k, y); c.lineTo(x + i * k * 0.5, y + k * 0.8); } c.stroke(); c.fillText(range, x, y + k * 0.8 + 44); });
     }
+    if (o.under) { const p = see(to(o.under)); if (p.ahead) { c.strokeStyle = YELLOW; c.lineWidth = 3; c.setLineDash([5, 7]); c.beginPath(); c.arc(p.x, p.y, 34, 0, 7); c.stroke(); c.setLineDash([]); } }
+    this.seeker(c, s, o, see, cx, cy);
     const f = o.fight;
     if (f?.threats.length) { if (Math.floor(s.time * 8) % 2 === 0) f.threats.slice(0, 2).forEach((t, i) => mark(to(t.pos), RED, i ? '' : 'MISSILE', (x, y) => { const k = i ? 11 : 18; c.strokeRect(x - k, y - k, k * 2, k * 2); if (!i) c.fillText('MISSILE', x, y - 34); })); }
     else if (f?.watched) { const word = watchWord(f.watched, f.aimed); mark(to(f.watched.pos), AMBER, word, (x, y) => { c.strokeRect(x - 14, y - 14, 28, 28); c.fillRect(x - 14, y + 14 - 28 * f.aimed, 28, 28 * f.aimed); c.fillText(word, x, y - 28); }, 26); }
+  }
+
+  /** A yellow diamond that goes from the cross to the target while the seeker settles, and under the target in a word whether it is ready. */
+  private seeker(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, see: (d: Vec3) => { ahead: boolean; x: number; y: number }, cx: number, cy: number) {
+    const { arms, aim } = o;
+    if (!arms || !aim || arms.away || s.onGround || o.fix?.mark || !o.fix) return;
+    const p = see(v3(aim.pos.x - s.pos.x, aim.pos.y - s.pos.y, aim.pos.z - s.pos.z));
+    if (!p.ahead || Math.hypot(p.x - cx, p.y - cy) > 330) return;
+    const word = arms.status(s, aim, o.selected ?? -1), k = arms.lock, x = cx + (p.x - cx) * k, y = cy + (p.y - cy) * k, z = 42;
+    if (k > 0) { c.strokeStyle = YELLOW; c.lineWidth = 4; c.setLineDash(arms.locked ? [] : [9, 7]); c.beginPath(); c.moveTo(x, y - z); c.lineTo(x + z, y); c.lineTo(x, y + z); c.lineTo(x - z, y); c.closePath(); c.stroke(); c.setLineDash([]); }
+    c.textAlign = 'center'; c.fillStyle = word === 'LOCK' || word === 'DROP' ? RED : AMBER; c.fillText(word, p.x, p.y < 340 ? p.y + 86 : p.y - 62); // Near the top the readings are in the way.
   }
 
   /** Flares and chaff left, the jammer, damage once there is some, an amber arrowhead towards a radar that fills until it fires, and red ones towards missiles. */
@@ -1206,13 +1243,13 @@ export class Cockpit {
     c.fillStyle = GLASS; c.fillRect(x0, p.y, w, TITLE + 14);
     c.font = mono(20); c.textAlign = 'left'; c.fillStyle = MINT; c.fillText(`AHEAD ${Math.round(range / 1000)} KM`, x0 + 12, ty);
     c.textAlign = 'right'; c.fillStyle = s.pos.y < safe ? AMBER : MINT;
-    c.fillText(`SAFE ${Math.ceil(safe * 3.281 / 100) * 100}`, x0 + w - 12, ty);
+    c.fillText(`SAFE ${stepped(safe, 50, 100, Math.ceil)}`, x0 + w - 12, ty);
   }
 
   private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number) {
     const { x: x0, w } = p;
     // Six lines fill the window, so a larger window has larger letters.
-    const radar = (s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281, gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
+    const gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
     c.font = mono(size); c.textAlign = 'left';
     const row = (i: number, name: string, value: string, color = MINT) => {
       c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
@@ -1228,11 +1265,11 @@ export class Cockpit {
       if (len(t.vel) > 1) {
         // Heat alone tells neither speed nor exact height.
         const warm = t.source === 'IR';
-        row(3, 'LEVEL', `${warm ? '~' : ''}${(t.pos.y * 3.281 / (warm ? 1000 : 1)).toFixed(0)}${warm ? '000' : ''} FT`);
-        row(4, 'SPEED', warm ? '--' : `${(len(t.vel) * 1.944).toFixed(0)} KT`);
-        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${(closing * 1.944).toFixed(0)} KT`);
+        row(3, 'LEVEL', warm ? `~${stepped(t.pos.y, 500, 1000)} ${letters().height}` : heightText(t.pos.y));
+        row(4, 'SPEED', warm ? '--' : speedText(len(t.vel)));
+        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${speedText(closing)}`);
       } else {
-        row(3, 'HEIGHT', `${this.height(s)} FT`);
+        row(3, 'HEIGHT', `${this.height(s)} ${letters().height}`);
         if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
         row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
@@ -1240,7 +1277,7 @@ export class Cockpit {
     if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', this.led ? 'TOWER' : (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
     row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
     row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
-    row(3, 'HEIGHT', `${radar.toFixed(0)} FT`);
+    row(3, 'HEIGHT', heightText(s.pos.y - groundHeight(s.pos.x, s.pos.z)));
     const wheels = gearState(s);
     row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
     const speed = len(s.vel);

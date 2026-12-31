@@ -313,6 +313,12 @@ are followed only if they were there when it was switched on. Looking elsewhere 
 **The pilot's body.** Looking down (comma key, LOOK DOWN on a touch screen, direction pad down, or dragging) shows your legs, boots, arms
 and gloves (`src/cockpit/body.ts`). The hands hold the stick and the throttle and move with them, the boots push the pedals, and a finger
 pulls the trigger when the cannon fires. Nothing of it shows in the forward view. The helmet marks switch off while you look down into the cockpit.
+
+**The helmet sight.** After the Targo helmet of the Gripen E, as Elbit's Targo-II brochure draws it: a cross, the heading along the top, speed and height in boxes.
+Q or Y chooses the target nearest to the cross (within 35 degrees). A heat seeker locks up to 60 degrees from the nose while you look within 12 degrees of the target, and then
+holds it alone (`HELMET` in `src/sim/weapons.ts`). The shot is flown ahead of time, and TOO TIGHT says that the missile would not come round. Enemy fighters fire up to 25 degrees (Pilot)
+or 32 degrees (Veteran) from the nose within 4 km, on Cadet 18 as before, and in the big battles with bombers (*Wild geese*, *Northwester*, *The long night*, *Road base*) always 18:
+with more, *Northwester* became too hard, and *The long night* is to stay as it is. The real angles are wider or secret; these numbers are ours.
 The body has the proportions of a person of about 1.78 m, and no joint bends further than a person's can, wherever the controls are.
 To make that possible the seat cushion, the pedals, the stick and the throttle were moved to where a seated pilot reaches them.
 The model is made by scripts in Blender 5.3: `tools/pilot/build.sh` shapes the gloves around the real grips, lets cloth fall over the arms and

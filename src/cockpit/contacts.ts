@@ -1,3 +1,4 @@
+import { speedText } from '../input/units';
 import type { Fix, Other } from '../sim/intercept';
 import type { Side } from '../sim/identity';
 import type { Flight } from '../sim/flight';
@@ -72,8 +73,7 @@ export function allies(wings: { who: { voice: string }; pos: Vec3; vel: Vec3 }[]
 
 /** What it flies and how fast, as for a target. What is known only from the plan has no speed. */
 export function aboutAlly(a: Ally): string {
-  const knots = Math.round(len(a.vel) * 1.944);
-  return [a.type ?? '', a.live && knots > 2 ? `${knots} KT` : ''].filter(Boolean).join(' ');
+  return [a.type ?? '', a.live && len(a.vel) > 1 ? speedText(len(a.vel)) : ''].filter(Boolean).join(' ');
 }
 
 export interface Spot<T> { x: number; y: number; reach: number; what: T; chosen: boolean }
