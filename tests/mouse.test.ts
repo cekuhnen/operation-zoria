@@ -43,6 +43,23 @@ describe('mouse and keys together', () => {
     for (let i = 0; i < 60; i++) input.update(1 / 60);
     expect(input.controls.roll).toBe(1); expect(input.controls.pitch).toBe(0.4);
   });
+  it('launches with the middle button like X, with the stick or without, but not where the wheel changes the range', async () => {
+    const { Input } = await import('../src/input/input'), { MouseStick } = await import('../src/input/mouse'), input = new Input();
+    vi.stubGlobal('document', { addEventListener() {}, pointerLockElement: null, exitPointerLock() {} });
+    const stage: typeof on = {}, keys: string[] = [], at = { flying: true, radar: false };
+    input.onKey = code => { keys.push(code); };
+    const stick = new MouseStick({ addEventListener: (name: string, f: (e: unknown) => void) => { stage[name] = f; }, classList: { toggle() {} } } as unknown as HTMLElement,
+      { querySelector: () => ({ style: {} }) } as unknown as HTMLElement, input, () => at.flying, () => false, () => at.radar, () => {});
+    const click = (button: number) => stage.mousedown({ button, preventDefault() {} }), launching = () => { input.update(1 / 60); return input.launching; };
+    click(1); expect(keys).toEqual(['KeyX']); expect(launching()).toBe(true); expect(input.trigger).toBe(false);
+    // Letting go of another button changes nothing.
+    on.mouseup({ button: 0 }); expect(launching()).toBe(true); on.mouseup({ button: 1 }); expect(launching()).toBe(false);
+    at.radar = true; click(1); expect(keys).toHaveLength(1); expect(launching()).toBe(false);
+    // With the stick the hidden pointer lies on nothing.
+    click(2); expect(stick.on).toBe(true); click(1); expect(keys).toHaveLength(2); expect(launching()).toBe(true);
+    stick.modeChanged(); expect(launching()).toBe(false);
+    at.flying = false; click(1); expect(keys).toHaveLength(2); expect(launching()).toBe(false);
+  });
   it('turns the pull round with the same setting as the keys', async () => {
     const { Input } = await import('../src/input/input'), input = new Input();
     input.invertPitch = true; input.mouse.pitch = 0.4; input.update(1 / 60);

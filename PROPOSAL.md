@@ -1150,7 +1150,8 @@ Keyboard first, plus gamepad and optional mouse. All keys can be remapped.
 
 **Mouse.** It has either the stick or the pointer, never both (`src/input/mouse.ts`). A right click gives it the stick, another
 one or Esc gives the pointer back for displays, mirrors and looking around. While it flies, the left button is the cannon, the
-left hand keeps W, S, A, D and X, and an arrow key goes before the mouse. It works like a joystick without a spring, so a small square
+left hand keeps W, S, A, D and X, and an arrow key goes before the mouse. The middle button is the same as X, held or clicked,
+also while the mouse has the pointer, except over the radar page, where the wheel changes the range. The mouse works like a joystick without a spring, so a small square
 beside the head-up display shows where the stick stands. Pausing frees the pointer; going on takes the stick again.
 
 On a tablet such as an iPad the controls lie on the screen. They appear at the first touch and go away when

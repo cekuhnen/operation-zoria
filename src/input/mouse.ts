@@ -11,6 +11,7 @@ export const moved = (at: { x: number; y: number }, dx: number, dy: number) => (
  * The mouse as the stick. It has either the stick or the pointer, never both: a right click changes between them, so displays, mirrors and looking
  * around work as always while it has the pointer. The browser is asked to hold the pointer (pointer lock). If it refuses,
  * flying works all the same, only the hidden pointer can then leave the window.
+ * The middle button does the same as X, whichever of the two the mouse has.
  */
 export class MouseStick {
   /** The mouse has the stick now. */
@@ -20,17 +21,25 @@ export class MouseStick {
   private at = { x: 0, y: 0 };
   private mark: HTMLElement;
 
-  /** `flying` tells whether there is a stick to take, `busy` whether the pointer is dragging something. */
-  constructor(private stage: HTMLElement, private sign: HTMLElement, private input: Input, private flying: () => boolean, busy: () => boolean, private say: (text: string, seconds: number) => void) {
+  /**
+   * `flying` tells whether there is a stick to take, `busy` whether the pointer is dragging something, and `turning` whether the wheel changes
+   * something under the pointer: a wheel pressed by accident while it turns must not launch a missile.
+   */
+  constructor(private stage: HTMLElement, private sign: HTMLElement, private input: Input, private flying: () => boolean, busy: () => boolean, turning: (e: MouseEvent) => boolean, private say: (text: string, seconds: number) => void) {
     this.mark = sign.querySelector('i')!;
     // Mouse events rather than pointer events: those do not tell of a second button while the first is down.
     stage.addEventListener('mousedown', e => {
       if (!flying()) return;
       if (e.button === 2 && !busy()) { if (this.on) this.free(); else { this.wanted = true; this.set(true); say('Flying with the mouse. Right click to free it', 3); } }
       if (e.button === 0 && this.on) { input.mouse.trigger = true; input.onKey('KeyC'); }
+      if (e.button === 1) {
+        // Some browsers would scroll the page with it.
+        e.preventDefault();
+        if (this.on || !turning(e)) { input.mouse.launch = true; input.onKey('KeyX'); }
+      }
     });
-    addEventListener('mouseup', e => { if (e.button === 0) input.mouse.trigger = false; });
-    addEventListener('blur', () => { input.mouse.trigger = false; });
+    addEventListener('mouseup', e => { if (e.button === 0) input.mouse.trigger = false; if (e.button === 1) input.mouse.launch = false; });
+    addEventListener('blur', () => { input.mouse.trigger = input.mouse.launch = false; });
     addEventListener('mousemove', e => { if (this.on) this.put(moved(this.at, e.movementX, e.movementY)); });
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === stage;
@@ -51,8 +60,8 @@ export class MouseStick {
     this.input.mouse.roll = soften(at.x, 0.06); this.input.mouse.pitch = soften(at.y, 0.06);
     this.mark.style.left = `${50 + at.x * 50}%`; this.mark.style.top = `${50 + at.y * 50}%`;
   }
-  /** Stick in the middle, trigger let go. */
-  centre() { this.put({ x: 0, y: 0 }); this.input.mouse.trigger = false; }
+  /** Stick in the middle, both buttons let go. */
+  centre() { this.put({ x: 0, y: 0 }); this.input.mouse.trigger = this.input.mouse.launch = false; }
   /** The flight begins, goes on or stops: the menus need the pointer. */
   modeChanged() {
     const fly = this.flying() && this.wanted;

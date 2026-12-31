@@ -1241,11 +1241,13 @@ $('frame').addEventListener('contextmenu', e => { if (mode === 'flying') e.preve
 // Mouse or touch: tap a display to use it, drag the edge of a window, or drag to look around, in the 3D cockpit or outside the jet.
 let drag: { id: number; edge: Win | null; head: boolean; /** Has not moved yet, so it may be a tap. */ tap: boolean; reach: number; x: number; y: number } | null = null;
 /** A right click gives the mouse the stick instead, and another one the pointer back. */
-const mouse = new MouseStick($('stage'), $('mouse-stick'), input, () => mode === 'flying', () => !!drag, say);
+const mouse = new MouseStick($('stage'), $('mouse-stick'), input, () => mode === 'flying', () => !!drag, e => overRadar(e), say);
 const stagePoint = (e: MouseEvent) => {
   const r = $('stage').getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * 1920, y: (e.clientY - r.top) / r.height * 1080 };
 };
+/** Is the pointer on the radar page, where the wheel changes the range? */
+const overRadar = (e: MouseEvent) => { const p = stagePoint(e); return view === 'front' && !(strain.out > 0) && cockpit.onRadar(p.x, p.y); };
 /** The key that does the same as touching this part of the cockpit. */
 const PARTS = { map: 'KeyM', steer: 'KeyE', mirror: 'Digit4' } as const;
 /** Does this flight carry weapons at all? */
@@ -1334,8 +1336,7 @@ function tapped(x: number, y: number) {
 // The wheel over the radar page changes its range, one step for each notch.
 let wheeled = 0;
 $('stage').addEventListener('wheel', e => {
-  const p = stagePoint(e);
-  if (mode !== 'flying' || view !== 'front' || strain.out > 0 || !cockpit.onRadar(p.x, p.y)) { wheeled = 0; return; }
+  if (mode !== 'flying' || !overRadar(e)) { wheeled = 0; return; }
   e.preventDefault();
   if (wheeled * e.deltaY < 0) wheeled = 0;
   wheeled += e.deltaMode ? e.deltaY * 30 : e.deltaY;
