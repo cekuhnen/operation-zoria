@@ -58,6 +58,8 @@ const NAMES: Record<Unmanned, string> = { drone: 'DRONE', decoy: 'DRONE', jet: '
  * gives up: it drops its missiles into nothing and goes home. What it has launched flies on to your places on the ground.
  */
 export abstract class Heavies extends Joint {
+  /** In these big battles with bombers the fighters shoot along the nose only: there are many of them, and the battles are hard enough. */
+  protected get aside() { return DUEL.missile.cone; }
   readonly bears: Goose[] = [];
   readonly flyers: Flyer[] = [];
   readonly places: Place[] = [];

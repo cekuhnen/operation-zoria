@@ -52,7 +52,8 @@ export const DUEL = {
   /** `cone`: how near the lead mark must be to the nose before they fire. `fixed`: the barrel points along the nose, so no round leaves further from it than this. Both in radians. */
   gun: { range: 850, cone: 0.075, fixed: 1.5 * Math.PI / 180, burst: 0.6, rest: 2.6, perSecond: 22 },
   /** `gamble`: from how far they fire, as a share of what the missile can fly if you change nothing. You can outrun the longest of these shots. */
-  missile: { min: 900, max: 6500, gamble: 0.9, cone: 0.32, lock: 2.2, rest: 16, turn: 230, hurt: 42 },
+  missile: { min: 900, max: 6500, gamble: 0.9, cone: 0.32, lock: 2.2, rest: 16, turn: 230, hurt: 42,
+    /** Their pilots have helmet sights too: how far from the nose they can fire at what they see, in radians, and from how near. */ aside: { cadet: 0.32, pilot: 0.44, veteran: 0.55 } as Record<Level, number>, seen: 4000 },
 };
 /** What you can see from outside when a part of a fighter is hit. */
 const SEEN: Partial<Record<Part, string>> = {
@@ -687,6 +688,8 @@ export class Duel extends UnderFire {
   protected fair(_s: Flight, _to: Vec3) { return true; }
   /** From how far a radar missile reaches whoever carries this number, as a share of the usual. */
   protected faintness(_mark: number) { return 1; }
+  /** How far from the nose their helmet sights let them fire a heat seeker, in radians. */
+  protected get aside() { return DUEL.missile.aside[this.level]; }
   /** Their trigger discipline: short bursts and few missiles, so there is always time to react. */
   private shoot(b: Fighter, s: Flight, dt: number) {
     const to = sub(s.pos, b.pos), d = len(to), nose = noseOf(b), calm = this.sheltered(s) || b.plan !== 'attack';
@@ -710,7 +713,7 @@ export class Duel extends UnderFire {
       }
       if (b.burst <= 0) b.wobble = v3();
     }
-    const good = !calm && b.missiles > 0 && !b.frame.radarLost && this.time > b.nextMissile && (!this.apart || this.rested('heat', this.numberFor(s))) && d > m.min && d < m.max && d < m.gamble * carries(AIR, len(b.vel) + 25, 0, b.pos.y, s.pos.y, () => dot(s.vel, to) / d) && dot(nose, scale(to, 1 / d)) > Math.cos(m.cone)
+    const good = !calm && b.missiles > 0 && !b.frame.radarLost && this.time > b.nextMissile && (!this.apart || this.rested('heat', this.numberFor(s))) && d > m.min && d < m.max && d < m.gamble * carries(AIR, len(b.vel) + 25, 0, b.pos.y, s.pos.y, () => dot(s.vel, to) / d) && dot(nose, scale(to, 1 / d)) > Math.cos(d < m.seen ? this.aside : m.cone)
       // Heat seekers want to see your exhaust, and only one missile flies at a time.
       && (this.glows(s) || dot(norm(s.vel), scale(to, 1 / d)) > -0.2) && !this.missiles.some(x => !x.spent && (this.apart ? x.target === this.numberFor(s) : x.target >= 0)) && clearLine(b.pos, s.pos);
     b.lock = good ? b.lock + dt : 0;
