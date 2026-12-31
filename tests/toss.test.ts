@@ -4,6 +4,7 @@ import { v3 } from '../src/sim/math';
 import { Strike } from '../src/sim/strike';
 import { groundHeight } from '../src/sim/terrain';
 import { load } from './arms';
+import { scouted } from './scouted';
 import { useRegion } from './heights';
 import { type Hand, toss } from './tossPilot';
 
@@ -33,7 +34,7 @@ describe('throwing a bomb', () => {
   const near = (dist: number) => {
     useRegion('carpathians');
     const m = new Strike(3, load('strike', 'Plain bombs'), 'cadet'), t = m.sites.find(x => x.what === 'launcher')!, s = createFlight('air');
-    m.sites.forEach(x => { if (x !== t) x.gone = true; }); m.selected = t.id;
+    m.sites.forEach(x => { if (x !== t) x.gone = true; }); scouted(m).selected = t.id;
     s.pos = v3(t.pos.x, groundHeight(t.pos.x, t.pos.z) + 300, t.pos.z + dist); s.vel = v3(0, 0, -220);
     m.step(s, STEP);
     return { m, s, t };

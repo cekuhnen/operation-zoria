@@ -750,6 +750,15 @@ Hunting radars and using the hills takes time, and a countdown turned that into 
 | Hornets | 8 | 7 |
 | Hornets, landing the helicopters whenever fighters are near | 11 | 4 |
 
+### Searching in the ground strike (31 December 2026)
+
+The launchers and the depot were known exactly on the runway, so they were on the radar page before the radar could see them. Now the
+scouts only name an area (a circle of 2 km, up to 1.3 km wrong), and STEER leads there. The radar finds a vehicle from 15 km in front of the
+nose with no hill in between, eyes from 9 km, or 12 km with the pod. What was found stays, and is called KNOWN instead of REPORTED.
+The late truck is watched by the scouts, so STEER leads to it, but it shows as a contact only once found. The three sites behind ridges
+keep an exact place to steer to, because plain bombs are thrown there unseen; it is no contact either. The ship strike is unchanged.
+Balance on Pilot, 24 seeds each: low attacks won 21 before and after, high ones 9 before and 8 after.
+
 ### Raids across the border (built)
 
 Three single missions north of Sumy, step 2 of the plan in `CAMPAIGNS.md`. Everything attacked is invented; the land, the railway and the border are real.

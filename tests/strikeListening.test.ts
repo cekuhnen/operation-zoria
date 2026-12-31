@@ -20,9 +20,9 @@ function stay(m: Strike, s: Flight, south: number, east: number, up: number, sec
 const make = (load?: Loadout, sea = false) => ({ m: new Strike(1, load, 'pilot', { site: 0 }, sea), s: createFlight('air') });
 
 describe('hearing radars early in the ground strike', () => {
-  it('knows nothing of the defences at first, but all about launchers and depot', () => {
+  it('knows nothing of the defences at first, and of launchers and depot only where to look', () => {
     const { m, s } = make();
-    expect([m.traces, m.bearings, m.pick(id(m, 'radar')), m.pick(id(m, 'gun')), m.pick(id(m, 'depot'))]).toEqual([[], [], false, false, true]);
+    expect([m.traces, m.bearings, m.pick(id(m, 'radar')), m.pick(id(m, 'gun')), m.pick(id(m, 'depot'))]).toEqual([[], [], false, false, false]);
     expect(m.others(s).some(o => o.name === 'SAM' || o.name === 'GUN')).toBe(false);
   });
   it('hears the SAM long before it sees you: first a direction, then a place that always holds it', () => {

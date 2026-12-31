@@ -1,11 +1,13 @@
 import { Airframe, type Part, type Plan, inside } from './airframe';
-import type { Flight } from './flight';
+import { SPOT } from './border';
+import { type Flight, axes } from './flight';
 import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix } from './intercept';
+import { lookThrough } from './lens';
 import type { Level } from './levels';
 import { type Loadout, STORES, loadout } from './loadout';
 import { type Bearing, EARS, type Mode, type Shape, middle, overheard, reachOf, ring, wind } from './listening';
-import { type Vec3, fromHeadingPitch, len, scale, v3 } from './math';
+import { type Vec3, dot, fromHeadingPitch, len, scale, v3 } from './math';
 import { clearLine } from './radar';
 import type { Trace } from './radarHunt';
 import { hull } from './solid';
@@ -34,6 +36,8 @@ export const STRIKE = {
   truck: { start: 2600, stop: 120, speed: 10 },
   /** Metres from which you hear the small radar of a gun, and from which it follows you. Metres within which a place is good enough to aim at, and how far around the known targets the scouts expect the defences. */
   small: { heard: 12000, follows: 4000 }, exact: 60, around: 1500,
+  /** Metres from which your radar picks a vehicle or the depot out of the ground, and the area in which the scouts have seen them: how large it is, and how far its middle may be wrong. */
+  echo: 15000, area: { reach: 2000, astray: 1300 },
 };
 /** Empty beaches on Gotland's east coast, 1.4 km or more from the nearest house, with the direction of the open sea in degrees. */
 export const BEACHES: { at: [number, number]; sea: number }[] = [
@@ -114,8 +118,10 @@ export class Strike extends GroundFire {
       for (let i = 1; i < this.skill.guns; i++) this.sites[i].armed = true;
       return;
     }
+    this.turn = a * 7;
     this.near = { pos: v3(place.main[0], 0, place.main[1]), reach: Math.hypot(place.main[0] - place.second[0], place.main[1] - place.second[1]) + STRIKE.around };
     this.lane = place.lane?.map(([x, z]) => ({ x, z })) ?? null;
+    if (!this.lane) this.selected = -1;
     for (let i = 0; i < this.total; i++) put('launcher', place.main, 70, a + i * 2.1);
     put('radar', place.main, 550, a + 1);
     put('gun', place.main, 260, a + 3.4);
@@ -132,15 +138,48 @@ export class Strike extends GroundFire {
   }
 
   // ---- What you know about the defences ----
-  /** The scouts know the launchers and the depot. Around them, somewhere, stand the radar and the guns. Null at sea, where every ship is known. */
+  /** Around the launchers and the depot, somewhere, stand the radar and the guns. Null at sea, where every ship is known. */
   readonly near: { pos: Vec3; reach: number } | null = null;
   private readonly known = new Map<number, Known>();
   private glance = 0;
+  /** Launchers, depot and truck that your radar or your eyes have found. They stay found. */
+  readonly spotted = new Set<number>();
+  /** The scouts only say where to look. Behind a ridge they have photographed the launchers, so that bombs can be thrown there unseen, but that is a place to fly to and no contact. */
+  private photographed(t: Site) { return !!this.lane && t.what === 'launcher'; }
+  private hidden(t: Site) { return !this.sea && !this.secret(t) && !this.spotted.has(t.id); }
+  /** Where to look for it: near it, but not on it. */
+  private area(t: Site) {
+    const { reach, astray } = STRIKE.area, a = this.turn + t.id, x = t.pos.x + Math.sin(a) * astray, z = t.pos.z - Math.cos(a) * astray;
+    return { pos: v3(x, groundHeight(x, z), z), reach };
+  }
+  private readonly turn: number = 0;
+  /** What comes next and has not been found: a launcher while none of those left is known, then the truck, then the depot. */
+  private get unfound(): Site | null {
+    if (this.sea) return null;
+    const left = this.sites.filter(t => this.main(t));
+    if (left.length) return left.some(t => this.open(t)) ? null : left[0];
+    const rest = this.sites.filter(t => there(t) && (t.what === 'truck' || t.what === 'depot'));
+    return rest.some(t => this.open(t)) ? null : rest.find(t => t.what === 'truck') ?? rest[0] ?? null;
+  }
+  /** Where STEER leads while that has not been found. The truck is watched on its way, so its place is right. */
+  private get destination(): Fix | null {
+    const t = this.unfound;
+    return t && { source: 'FLY TO', name: t.what === 'launcher' ? 'AREA' : KINDS[t.what].name, pos: t.what === 'truck' ? { ...t.pos } : this.area(t).pos, vel: { ...t.vel } };
+  }
+  /** The area to search, for the map. */
+  get circles() { const t = this.unfound; return t && t.what !== 'truck' ? [this.area(t)] : []; }
+  /** Where the briefing puts one of these: exactly, or only the middle of its area. */
+  told(what: What): Vec3 { const t = this.sites.find(q => q.what === what)!; return this.hidden(t) && !this.photographed(t) ? this.area(t).pos : t.pos; }
+  private spot(t: Site, how: string) {
+    const first = !this.sites.some(q => q.what === t.what && this.spotted.has(q.id));
+    this.spotted.add(t.id);
+    if (first) this.news ||= `${t.what === 'launcher' && this.launchers > 1 ? 'Launchers' : KINDS[t.what].long} ${how}`;
+  }
   /** Has to be heard or seen before anybody knows of it. */
   private secret(t: Site) { return !this.sea && (t.what === 'radar' || t.what === 'gun'); }
-  private open(t: Site | undefined): t is Site { return there(t) && (!this.secret(t) || this.known.has(t.id)); }
+  private open(t: Site | undefined): t is Site { return there(t) && (this.secret(t) ? this.known.has(t.id) : !this.hidden(t) || this.photographed(t)); }
   /** You know exactly where it is. Nothing here drives away, so a place once found stays good. */
-  found(i: number) { const t = this.sites[i], k = this.known.get(i); return there(t) && (!this.secret(t) || !!k && reachOf(k.shape) <= STRIKE.exact); }
+  found(i: number) { const t = this.sites[i], k = this.known.get(i); return this.open(t) && (!this.secret(t) || !!k && reachOf(k.shape) <= STRIKE.exact); }
   /** Your receiver hears it at this moment. */
   hears(i: number) { const k = this.known.get(i); return !!k && there(this.sites[i]) && this.time - k.heard < 0.5; }
   /** Its radar is on, and no hill is between you. */
@@ -156,8 +195,14 @@ export class Strike extends GroundFire {
   private at: Flight | null = null;
   /** Five times a second: what the receiver and your eyes find. */
   private sense(s: Flight) {
+    const fwd = axes(s.att).fwd, eyes = this.weapons.load.pod ? SPOT.pod : SPOT.eyes;
     for (const t of this.sites) {
-      if (!this.secret(t) || !there(t)) continue;
+      if (!there(t)) continue;
+      if (this.hidden(t) && !s.onGround) {
+        const d = sub(t.pos, s.pos), range = len(d);
+        if (range < eyes && dot(d, fwd) / range > SPOT.cone && !lookThrough(s, t.pos, SPOT.size, this.radar.overcast).blind) this.spot(t, 'in sight');
+      }
+      if (!this.secret(t)) continue;
       const k = this.known.get(t.id), name = t.what === 'gun' ? 'Gun radar' : 'SAM radar';
       if (this.audible(s, t)) {
         const { bearing, shape } = overheard(k?.shape ?? ring(this.near!.pos, this.near!.reach), s.pos, t.pos, this.time, t.id);
@@ -187,7 +232,7 @@ export class Strike extends GroundFire {
   }
   protected shown(i: number) { const t = this.sites[i]; return !this.open(t) ? null : this.secret(t) && !this.found(i) ? this.trace(i)!.pos : t.pos; }
   /** Two attacks only what has been found, or what he hears as you do. */
-  get hunt() { const h = super.hunt; return { ...h, targets: h.targets.map((t, i) => t && (this.found(i) || this.hears(i)) ? t : null) }; }
+  get hunt() { const h = super.hunt; return { ...h, none: this.unfound ? 'Nothing found yet. Staying with you' : h.none, targets: h.targets.map((t, i) => t && (this.found(i) || this.hears(i)) ? t : null) }; }
   /** A radar hunter needs only to hear its target, and is offered for it. Everything else needs the exact place. */
   private get aimable() { return this.found(this.selected) || this.weapons.has('arm') && this.hears(this.selected); }
 
@@ -226,28 +271,35 @@ export class Strike extends GroundFire {
   /** Main targets first, then whatever is nearest. */
   /** The launchers come first, even behind you, as long as nothing else is much closer. */
   protected best(s: Flight) {
+    // While STEER leads to a place to search, nothing else takes over by itself.
+    if (this.unfound) return -1;
     const chased = new Set(this.weapons.flying.filter(m => !m.spent).map(m => m.target));
     const cost = (t: Site) => this.effort(s, this.shown(t.id)!, t.id) * (this.main(t) ? 0.2 : t.adrift ? 2 : this.launchers && (t.what === 'depot' || t.what === 'truck') ? 0.6 : t.what === 'depot' ? 0.3 : t.what === 'truck' ? 0.25 : 1) * (chased.has(t.id) ? 50 : 1);
     return this.sites.filter(t => this.open(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   /** The pilot chose this target by hand. */
   private picked = false;
-  next(s?: Flight) { super.next(s); this.picked = true; }
+  next(s?: Flight) {
+    if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Follow STEER'; return; }
+    super.next(s); this.picked = true;
+  }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
   launch(s: Flight) {
     const t = this.sites[this.selected], w = this.weapons;
     if (t && !s.onGround && !w.away && !w.locked && !w.seeker.free && w.missiles > 0 && w.seeker.hits === 'ground' && w.kind !== 'arm' && there(t) && !this.found(t.id)) return `You know only roughly where this ${t.what} is. Fly across its direction, or press Q for another target`;
+    if (this.unfound && this.selected < 0 && !s.onGround && !w.away && !w.seeker.free && w.missiles > 0) return this.flying().some(Boolean) ? 'No target chosen. Q chooses one' : 'Nothing found yet. Follow STEER';
     const said = super.launch(s); if (!said) this.picked = true; return said;
   }
   private inSight(s: Flight, t: Site) { return len(sub(t.pos, s.pos)) < (this.sea ? 11000 : 7000) && clearLine(s.pos, t.pos); }
   fix(s: Flight): Fix | null {
     const t = this.sites[this.selected];
-    if (!this.open(t)) return null;
+    if (!this.open(t)) return this.destination;
+    if (this.hidden(t)) return { source: 'FLY TO', name: NAME(t), pos: { ...t.pos }, vel: v3() };
     const k = this.secret(t) && !this.inSight(s, t) ? this.trace(t.id) : null;
     if (k) return { source: 'SEARCH', name: k.name, pos: k.pos, vel: v3(), mark: { age: k.age, live: k.live } };
-    return { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', name: this.sea ? KINDS[t.what].name : NAME(t), pos: { ...t.pos }, vel: { ...t.vel } };
+    return { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', name: this.sea ? KINDS[t.what].name : NAME(t), pos: { ...t.pos }, vel: { ...t.vel }, ...(this.sea ? {} : { found: true as const }) };
   }
-  others(s: Flight) { return this.sites.filter(t => there(t) && t.id !== this.selected && this.inSight(s, t)).map(t => ({ id: t.id, name: this.sea ? KINDS[t.what].name : NAME(t), pos: t.pos, vel: t.vel })); }
+  others(s: Flight) { return this.sites.filter(t => this.open(t) && !this.hidden(t) && t.id !== this.selected && this.inSight(s, t)).map(t => ({ id: t.id, name: this.sea ? KINDS[t.what].name : NAME(t), pos: t.pos, vel: t.vel })); }
 
   step(s: Flight, dt: number) {
     if (this.phase === 'done' || this.phase === 'failed') return;
@@ -260,7 +312,8 @@ export class Strike extends GroundFire {
     if (this.glance <= 0) { this.glance = 0.2; this.sense(s); }
     const alive = this.alive();
     this.radar.primary = this.selected;
-    this.radar.step(s, alive.map((t, i) => t && this.found(i) ? { pos: t.pos, vel: t.vel, range: this.sea ? 40000 : 20000, heat: this.sea ? 0.7 : 0.35 } : null), dt);
+    this.radar.step(s, alive.map((t, i) => t && (this.found(i) || this.hidden(this.sites[i])) ? { pos: t.pos, vel: t.vel, range: this.sea ? 40000 : this.hidden(this.sites[i]) ? STRIKE.echo : 20000, heat: this.sea ? 0.7 : 0.35 } : null), dt);
+    for (const t of this.sites) if (this.radar.tracks[t.id] && this.hidden(t)) this.spot(t, this.radar.tracks[t.id]!.ir ? 'on the infrared sensor' : 'on radar');
     for (const h of this.weapons.step(s, alive, this.aimable ? this.selected : -1, dt)) this.wound(h);
     if (this.weapons.kind !== 'arm' && !this.found(this.selected)) this.weapons.lock = 0;
     this.intercept();
@@ -270,7 +323,7 @@ export class Strike extends GroundFire {
     // While a launcher stands it comes first, unless the pilot picked the target or fired at it.
     const now = this.sites[this.selected];
     if (!there(now)) this.picked = false;
-    if (!there(now) || (!this.picked && !this.main(now) && this.launchers)) this.select(this.best(s));
+    if (!there(now) || (!this.picked && !this.main(now) && this.launchers)) { const i = this.best(s); if (i < 0) { if (this.selected >= 0) { this.selected = -1; this.weapons.lock = 0; } } else this.select(i); }
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase !== 'strike') return;
     if (!this.launchers) this.phase = 'home';
@@ -329,7 +382,7 @@ export class Strike extends GroundFire {
     if (this.phase === 'home') return this.second ? `${this.sea ? 'Every ship is stopped' : 'Both targets destroyed'}. Return home and land` : `${this.sea ? 'Landing ships stopped' : 'Launchers destroyed'}. STEER now shows the ${this.words.other}. Hit it too, or press E to go home`;
     if (this.phase !== 'strike') return '';
     const t = `${Math.floor(this.left / 60)}:${String(Math.floor(this.left % 60)).padStart(2, '0')}`;
-    if (!this.sea && s.onGround) return 'Take off, stay low and follow STEER to the launchers';
-    return s.onGround ? `${this.words.ground} in ${t}. Take off, stay low and follow STEER` : `${this.sea ? 'Landing ships' : 'Launchers'} left: ${this.launchers}${this.sea ? `. They ${this.words.act} in ${t}` : ''}${truck ? `\nAlso: ${truck}` : ''}`;
+    if (!this.sea && s.onGround) return 'Take off, stay low and follow STEER to the launchers\' area';
+    return s.onGround ? `${this.words.ground} in ${t}. Take off, stay low and follow STEER` : `${this.sea ? 'Landing ships' : 'Launchers'} left: ${this.launchers}${this.circles.length ? '. Search the area with your radar' : ''}${this.sea ? `. They ${this.words.act} in ${t}` : ''}${truck ? `\nAlso: ${truck}` : ''}`;
   }
 }

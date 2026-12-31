@@ -117,10 +117,10 @@ describe('air defences', () => {
     expect([m.missiles.length, m.watched(s)]).toEqual([0, null]);
   });
   it('punish a high attack far more than a low one', () => {
-    const run = (how: How) => [1, 2, 3, 4, 5, 6].map(seed => fly(seed, 'pilot', how));
+    const run = (how: How) => Array.from({ length: 24 }, (_, i) => fly(i + 1, 'pilot', how));
     const low = run('low'), high = run('high'), won = (r: typeof low) => r.filter(x => x.m.phase === 'home').length;
-    expect(won(low)).toBeGreaterThanOrEqual(5);
-    expect(won(high)).toBeLessThan(won(low) - 1);
+    expect(won(low)).toBeGreaterThanOrEqual(20);
+    expect(won(high)).toBeLessThan(won(low) - 4);
   }, 30000);
 });
 
