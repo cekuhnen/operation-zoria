@@ -542,6 +542,8 @@ export class Room {
     }
     this.flip(FLYING);
   }
+  /** A hand on one of the buttons: the cover comes first. */
+  touch(k: Switch) { return this.timing.touch(k); }
   /** All covers shut at once, for another flight. */
   shut() { this.timing.reset(); for (const k of BUTTON.keys) this.covers[k].rotation.x = 0; }
   /** Move them towards where they belong, and light the names. In a still picture, without time, they are shut. */

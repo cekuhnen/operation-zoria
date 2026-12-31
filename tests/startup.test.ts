@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Controls, SPOOL, WAKE, createFlight, running, step } from '../src/sim/flight';
 import { Damage } from '../src/sim/damage';
-import { COLD, COVER, Covers, FLYING, type Switch, press, ready, settle, shown, shutDown, toggleEngine, waking } from '../src/sim/startup';
+import { COLD, COVER, Covers, RISE, WAITING, FLYING, type Switch, press, ready, settle, shown, shutDown, toggleEngine, waking } from '../src/sim/startup';
 
 const cold = () => {
   const s = Object.assign(createFlight('runway'), { spin: 0, awake: 0 }), c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, burner: false, brake: true, gear: true, off: true, dead: true, rest: false };
@@ -49,6 +49,34 @@ describe('the covers', () => {
     const { s, c } = cold(); c.safe = true; const { up, wait } = watch(c, s); ready(c); expect(up()).toEqual(['power']);
     let seen = false; for (let i = 0; i < 40; i++) { wait(0.1); seen ||= up().includes('engine'); } expect(seen).toBe(true); wait(COVER); expect(up()).toEqual([]);
     const covers = new Covers(); covers.step(COLD, 0); covers.reset(); expect(Object.values(covers.step(FLYING, 0))).toEqual([false, false, false, false]);
+  });
+});
+
+describe('a hand on a cover', () => {
+  const quiet = () => { const covers = new Covers(), wait = (seconds: number, w = COLD) => { let o = covers.step(w, 0); for (let i = 0; i < seconds * 60; i++) o = covers.step(w, 1 / 60); return (Object.keys(o) as Switch[]).filter(k => o[k]); }; wait(0); return { covers, wait }; };
+  it('opens it first and presses the button only the next time, for every button', () => {
+    for (const k of ['power', 'engine', 'fire', 'weapons'] as const) {
+      const { covers, wait } = quiet();
+      expect(covers.touch(k), k).toBe('opens'); expect(covers.touch(k), k).toBe('rises'); expect(wait(RISE / 2), k).toEqual([k]); expect(covers.touch(k), k).toBe('rises');
+      expect(wait(RISE), k).toEqual([k]); expect(covers.touch(k), k).toBe('pressed');
+    }
+  });
+  it('shuts again when nobody presses the button, and then has to be opened again', () => {
+    const { covers, wait } = quiet(); covers.touch('engine'); expect(wait(WAITING - 0.1)).toEqual(['engine']); expect(wait(0.2)).toEqual([]); expect(covers.touch('engine')).toBe('opens');
+  });
+  it('finds the extinguisher open while the engine burns', () => {
+    const { covers, wait } = quiet(), burning = { ...FLYING, fire: 1 }; wait(COVER + WAITING, burning); expect(covers.touch('fire')).toBe('pressed');
+  });
+});
+
+describe('POWER and the weapons', () => {
+  it('never switches them on, nor moves their cover, even if they were on before', () => {
+    const { s, c, run } = cold(); c.safe = true; press('power', c, s); expect(shown(c, s).weapons).toBe(0);
+    press('weapons', c, s); expect(shown(c, s).weapons).toBe(1); const covers = new Covers(); covers.step(shown(c, s), 0);
+    press('power', c, s); expect(c.safe).toBe(true); expect(covers.step(shown(c, s), 0)).toMatchObject({ power: true, weapons: false });
+    press('power', c, s); expect(shown(c, s)).toMatchObject({ powerLit: true, weapons: 0 }); expect(covers.step(shown(c, s), 0).weapons).toBe(false);
+    // The same when the power went off by itself at the end.
+    ready(c); run(10); shutDown(c); c.safe = false; run(15); expect([c.dead, c.safe]).toEqual([true, true]);
   });
 });
 

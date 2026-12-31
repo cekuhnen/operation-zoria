@@ -318,6 +318,8 @@ export class Cockpit {
     for (const [k, at] of Object.entries(this.room.switches) as [Switch, Vec3][]) { const [a, b] = toStage(at, this.room.head); if (Math.abs(p[0] - a) < 24 && Math.abs(p[1] - b) < 34) return k; }
     return null;
   }
+  /** A hand on that switch: it opens the cover, and only then presses the button. */
+  press(k: Switch) { return this.room.touch(k); }
   /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
   edgeAt(x: number, y: number, reach = 18): Win | null {
     const at = this.onGlass(x, y);
