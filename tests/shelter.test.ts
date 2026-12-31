@@ -78,8 +78,8 @@ describe('wingmen roll out behind you', () => {
     expect(t).toBeLessThan(45); expect(w.seen.near).toBeGreaterThan(12); expect(w.seen.jump).toBeLessThan(15);
     for (const q of run.wings) { expect(Math.abs(q.pos.x - s.pos.x - q.who.side * 15)).toBeLessThan(1.5); wide = Math.max(wide, Math.abs(q.pos.z - s.pos.z)); expect(q.taxi).toBeNull(); expect(q.door).toBe(0); }
     expect(wide).toBeLessThan(25); expect(run.radio.log.map(q => q.text).join()).toMatch(/Rolling out behind you.*On your left, ready/);
-    // And up together.
-    c.brake = false; c.throttle = 1; for (t = 0; t < 60 && !run.wings.every(q => q.climbing); t += STEP) { c.pitch = len(s.vel) > 75 ? 0.4 : 0; w.tick(); }
+    // And up together, straight along the runway: the grass beside it breaks the wheels.
+    c.brake = false; c.throttle = 1; for (t = 0; t < 60 && !run.wings.every(q => q.climbing); t += STEP) { c.pitch = len(s.vel) > 75 ? 0.4 : 0; c.yaw = s.onGround ? clamp(-axes(s.att).fwd.x * 4, -1, 1) : 0; w.tick(); }
     expect(s.crashed).toBeNull(); expect(run.wings.every(q => q.climbing)).toBe(true); expect(run.mission.time).toBeGreaterThan(5);
   });
   it('come after you if you do not wait, and the clock runs from your take-off', () => {

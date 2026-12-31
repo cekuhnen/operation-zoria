@@ -79,7 +79,8 @@ tasks. You fly one and send others, and the rest happens without you.
 |---|---|---|
 | **The depot** | Find the full bunkers among empty ones, hit them from a toss | Fewer glide bombs and air defence missiles for some days |
 | **The airfield** | Joint attack at dawn on parked Su-34s and fuel; leave before the fighters are up | Fewer glide bombers. The rest spread to other fields |
-| **The train** | Catch a freight train on open line before it reaches the next town. Engine first, then the wagons. Decoy wagons at higher levels | Reinforcements come late |
+| **The train** | Catch a freight train on open line before it reaches the next town. Engine first, then the wagons. Decoy wagons at higher levels. As a single mission also with helicopters beside it | Reinforcements come late |
+| **The ghost train** (single mission, not in the campaign) | A supply train is trapped on one of two lines. Follow an old sighting and its radio, tell it from an empty train, then find the one covered wagon with a missile launcher, guarded by a silent Pantsir. Search too long and fighters come | Nothing yet |
 | **The command centre** | A buried post, known only by its aerials and vehicles. Needs heavy bombs and a second look | Their radars and fighters work on their own for two days |
 | **The bridge** | Cut a military supply bridge over the river between two convoys | Supplies halve until it is repaired |
 | **Glide bomber hunt** | Reach Su-34s high behind the front, with a friendly air defence battery you can lure their escort into | The front stands firmer the next day |

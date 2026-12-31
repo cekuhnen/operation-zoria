@@ -206,7 +206,7 @@ export class Range extends GroundFire {
   /** Straight and level at this height or higher, clear of the hills. */
   private settle(s: Flight, heading: number, height: number) {
     s.pos.y = Math.max(height, safeHeight(s.pos, heading));
-    Object.assign(s, { att: fromHeadingPitch(heading, 0), vel: v3(Math.sin(heading) * 210, 0, -Math.cos(heading) * 210), rates: v3(), alpha: 0, g: 1, stalled: false, onGround: false, flown: true, crashed: null });
+    Object.assign(s, { att: fromHeadingPitch(heading, 0), vel: v3(Math.sin(heading) * 210, 0, -Math.cos(heading) * 210), rates: v3(), alpha: 0, g: 1, stalled: false, onGround: false, flown: true, crashed: null, wear: 0, broken: 0, still: 0 });
     // Nothing that was chasing you finds you again.
     for (const m of this.missiles) m.target = -1;
     this.aimed = 0;

@@ -31,6 +31,8 @@ export class Scramble extends Duel {
   protected aware(b: Fighter, s: Flight, d: number) { return Math.hypot(s.pos.x - this.hold.x, s.pos.z - this.hold.z) < LEASH && super.aware(b, s, d); }
   /** Those in the air. */
   get up() { return this.fighters.filter(b => !b.gone); }
+  /** Those that are after you now, by their numbers in the mission. */
+  after(s: Flight) { return this.up.length ? this.menaces(s) : []; }
   /** One leaves the runway. */
   off(i: number, pos: Vec3, vel: Vec3) {
     const b = this.fighters[i];

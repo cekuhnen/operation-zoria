@@ -88,6 +88,7 @@ import { Bridge } from './sim/bridge';
 import { Flown } from './sim/flyers';
 import { Hornets } from './sim/hornets';
 import { Rescue } from './sim/rescue';
+import { Ghost } from './sim/ghost';
 import { Train } from './sim/train';
 import { Command } from './sim/command';
 import { GroundFire } from './sim/groundFire';
@@ -120,6 +121,7 @@ import { GunAim } from './sim/gunAim';
 import { Legs } from './sim/legs';
 import { endure, fresh, held, sight } from './sim/strain';
 import { showSight } from './screens/sight';
+import { WHEELS, rough, soil } from './sim/paving';
 import { type Controls, type Flight, STEP, axes, createFlight, defaultTuning, gearState, headingOf, running as engineRuns, step } from './sim/flight';
 import { type Vec3, clamp, fromHeadingPitch, len, lerp, qmul, qnorm, scale, smooth, v3 } from './sim/math';
 
@@ -144,6 +146,8 @@ let flight = createFlight('runway');
 let strain = fresh();
 /** You have been told once on this flight why it gets dark. */
 let toldStrain = false;
+/** You were told that the grass is too rough for this speed, and until when that holds. */
+let toldRough = -Infinity;
 /** The mission being planned or flown. Its seed lets R restart exactly the same one. */
 let task: Task | null = null;
 let sortie: Sortie | null = null;
@@ -209,7 +213,7 @@ let messageUntil = 0;
 let heard = 0;
 
 /** Length in metres of everything the target camera can look at. */
-const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
+const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, launchcar: 14, sheetcar: 14, emptycar: 14, pantsircar: 15, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
 const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak', pickup: 'pickup' } as const satisfies Record<Vehicle['what'], Plane['kind']>;
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** What the camera watched last, so that it can stay a moment when the target is hit. */
@@ -378,6 +382,7 @@ function enemies(): Seen[] {
   ]; }
   if (mission instanceof BorderRaid) { const m = mission; return [
     // From 30 km nothing here covers a pixel, and it is a lot to draw.
+    ...(m instanceof Ghost ? m.scramble.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake })) : []),
     ...(m instanceof Airfield ? [
       ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `yavir${j.id}`, kind: 'mig29' as const, pos: { ...j.pos }, att: j.att })),
       ...m.scramble.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake })),
@@ -387,6 +392,7 @@ function enemies(): Seen[] {
       ...m.hunters.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake })),
       ...m.darts.map(d => ({ key: `dart${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
     ] : []),
+    ...(m instanceof Train ? m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: 'gunship' as const, pos: { ...f.pos }, att: m.attitude(f) })) : []),
     ...(m instanceof Rescue ? [
       ...(m.helo.lost ? [] : [{ key: 'leleka', kind: 'helo' as const, pos: { ...m.helo.pos }, att: m.stance }]),
       ...(m.aboard ? [] : [{ key: 'canopy', kind: 'canopy' as const, pos: v3(m.pilot.x + 34, groundHeight(m.pilot.x + 34, m.pilot.z + 26), m.pilot.z + 26), att: fromHeadingPitch(0.7, 0), still: true }]),
@@ -399,7 +405,7 @@ function enemies(): Seen[] {
       ...m.darts.map(d => ({ key: `dart${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
       ...m.troops.filter(t => near(t.pos)).map(t => ({ key: `troop${t.id}`, kind: t.what, pos: { ...t.pos }, att: fromHeadingPitch(t.heading, 0), dead: t.gone, still: !len(t.vel) })),
     ] : []),
-    ...m.targets.filter(t => near(t.pos) && !t.away && t.what !== 'runway').map(t => ({ key: `target${t.id}`, wheels: t.what === 'bomber' || t.what === 'alert', kind: m instanceof Depot && t.what === 'bunker' && m.full.has(t.id) ? 'fullbunker' as const : ({ gun: 'gun', radar: 'mast', bunker: 'bunker', engine: 'locomotive', boxcar: 'boxcar', tankcar: 'tankcar', flatcar: 'flatcar', dummy: 'dummycar', flakcar: 'flakcar', post: 'post', camp: 'camp', bomber: 'su34', mock: 'mocksu34', alert: 'su35', fuel: 'fuelstore', runway: 'fuelstore', dugtank: 'dugtank', dugapc: 'dugapc', tower: 'tower', bridge: m instanceof Bridge && m.place.wide > 60 ? 'longbridge' : 'bridge', lorry: 'cargo', flak: 'flak', pickup: 'pickup', apc: 'apc' } as const)[t.what], pos: { ...t.pos }, att: fromHeadingPitch(t.heading, m instanceof Train && t.id < m.cars.length ? m.at(m.road[t.id]).slope : 0), dead: t.gone, down: !!t.frame.lost, still: !t.radar && !len(t.vel) })),
+    ...m.targets.filter(t => near(t.pos) && !t.away && t.what !== 'runway').map(t => ({ key: `target${t.id}`, wheels: t.what === 'bomber' || t.what === 'alert', kind: m instanceof Depot && t.what === 'bunker' && m.full.has(t.id) ? 'fullbunker' as const : ({ gun: 'gun', radar: 'mast', bunker: 'bunker', engine: 'locomotive', boxcar: 'boxcar', tankcar: 'tankcar', flatcar: 'flatcar', dummy: 'dummycar', flakcar: 'flakcar', pantsir: 'pantsircar', launchcar: 'launchcar', sheetcar: 'sheetcar', oldengine: 'locomotive', emptycar: 'emptycar', post: 'post', camp: 'camp', bomber: 'su34', mock: 'mocksu34', alert: 'su35', fuel: 'fuelstore', runway: 'fuelstore', dugtank: 'dugtank', dugapc: 'dugapc', tower: 'tower', bridge: m instanceof Bridge && m.place.wide > 60 ? 'longbridge' : 'bridge', lorry: 'cargo', flak: 'flak', pickup: 'pickup', apc: 'apc' } as const)[t.what], pos: { ...t.pos }, att: fromHeadingPitch(t.heading, m instanceof Train && t.id < m.cars.length ? m.at(m.road[t.id]).slope : 0), dead: t.gone, down: !!t.frame.lost, still: !t.radar && !len(t.vel) })),
     ...(m instanceof Depot ? m.lorries.filter(l => near(l.pos)).map((l, i) => ({ key: `lorry${i}`, kind: 'cargo' as const, pos: { ...l.pos, y: l.pos.y + 1.6 }, att: fromHeadingPitch(l.heading, 0), dead: m.targets[l.by].gone || l.body.since !== null, still: true })) : []),
     ...shots([...m.weapons.flying, ...m.missiles]),
   ]; }
@@ -488,7 +494,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   drops.length = 0; legs.reset(); exit = null; sure = -Infinity;
   vapour.clear(); contrails.clear(); gunSmoke.clear(); flareSmoke.clear();
   strain = fresh();
-  toldStrain = false;
+  toldStrain = false; toldRough = -Infinity;
   if (fog) { flight.pos = v3(-1200, FIELD.elevation + 786, 16500); flight.vel.z = -130; }
   else if (from === 'air') {
     // The mountains lie to the south in both regions, so start facing them.
@@ -1407,7 +1413,7 @@ function afterStep() {
   }
   if (mission && (flight.crashed || mission.phase === 'failed' || mission.phase === 'done')) { toDebrief(); return; }
   if (flight.crashed) { setMode('over', `${flight.crashed}. Try again?`); return; }
-  if (flight.flown && flight.onGround && len(flight.vel) === 0 && !landedShown && !mission) {
+  if (flight.flown && flight.onGround && !flight.broken && len(flight.vel) === 0 && !landedShown && !mission) {
     landedShown = true;
     say(`Safely down. Touchdown at ${(flight.touchdown * 196.85).toFixed(0)} feet per minute`, 8);
   }
@@ -1415,7 +1421,7 @@ function afterStep() {
 }
 
 /** Are the targets of this flight on the ground or at sea? */
-const onSurface = () => (mission instanceof Lesson ? mission.atSea : mission instanceof Range ? mission.surface : mission instanceof GroundFire && !((mission instanceof Airfield || mission instanceof Flown || mission instanceof Hornets) && (mission.selected < 0 || mission.selected >= mission.targets.length))) || mission instanceof Boats || mission instanceof SubHunt || mission instanceof SilentShip;
+const onSurface = () => (mission instanceof Lesson ? mission.atSea : mission instanceof Range ? mission.surface : mission instanceof GroundFire && !((mission instanceof Airfield || mission instanceof Ghost || mission instanceof Flown || mission instanceof Hornets) && (mission.selected < 0 || mission.selected >= mission.targets.length))) || mission instanceof Boats || mission instanceof SubHunt || mission instanceof SilentShip;
 /** Does somebody shoot back? In training only while that is being taught. */
 const defending = () => mission instanceof UnderFire && (!(mission instanceof Lesson) || mission.defending);
 /** What the tactical view shows beside your jet: the nearest missile, or else what was just destroyed, or else the target. */
@@ -1533,7 +1539,10 @@ function frame(now: number) {
       if (!awake) { Object.assign(input.controls, { throttle: hand, off }); input.trigger = input.launching = false; }
       if (awake && input.asked && carries() && !falling()) say(weaponsOff(), 3);
       guide();
+      const whole = !flight.broken;
       step(flight, controls(), tuning);
+      if (whole && flight.broken) say(`The wheels broke on the ${soil()}`, 5);
+      else if (!flight.broken && flight.onGround && flight.time > toldRough && len(flight.vel) > WHEELS.safe * 0.85 && rough(flight.pos)) { toldRough = flight.time + 8; say(`Too fast for the ${soil()}. Slow down, or the wheels break`, 3); }
       legs.step(flight, controls().brake, STEP);
       endure(strain, flight.g, STEP);
       if (awake && strain.out > 0) say('You blacked out', 5);
@@ -1660,9 +1669,9 @@ function frame(now: number) {
   const t = mode === 'flying' ? pending / STEP : 1, a = before, b = seat();
   const flat = qnorm({ x: lerp(a.att.x, b.att.x, t), y: lerp(a.att.y, b.att.y, t), z: lerp(a.att.z, b.att.z, t), w: lerp(a.att.w, b.att.w, t) });
   // Something heavy was dropped: the jet jumps up and settles again.
-  const kick = jump(drops, flight.time - (1 - t) * STEP), nod = still.matches || watching() ? { nose: 0, rise: 0 } : legs.at(t), nose = kick.nose + nod.nose, lifted = scale(axes(flat).up, kick.rise + nod.rise);
+  const kick = jump(drops, flight.time - (1 - t) * STEP), nod = still.matches || watching() ? { nose: 0, rise: 0, lean: 0 } : legs.at(t), nose = kick.nose + nod.nose, lifted = scale(axes(flat).up, kick.rise + nod.rise);
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
-  const att = nose ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: 0, w: Math.cos(nose / 2) })) : flat;
+  const att = nose || nod.lean ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: Math.sin(nod.lean / 2), w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
     key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, torn: n.torn, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
@@ -1749,9 +1758,11 @@ function frame(now: number) {
   if (dimmed !== world.panel) { dimmed = world.panel; $('panel').style.filter = dimmed === 1 ? '' : `brightness(${dimmed})`; }
   // Your cannon shakes the cockpit, unless you asked your computer for less motion.
   cockpit.kick = still.matches || mode !== 'flying' ? 0 : clamp(cockpit.kick + (armed?.weapons.firing ? dt / 0.04 : -dt / 0.16), 0, 1);
+  // Rough ground shakes it too, only less.
+  if (!still.matches && mode === 'flying') cockpit.kick = Math.max(cockpit.kick, legs.shaking * 0.3);
   if (!inside) cockpit.sight = null;
   const under = inside ? underCross() : null;
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Strike ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Strike || mission instanceof Ghost ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, rail: mission instanceof Ghost ? mission.stretch : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });

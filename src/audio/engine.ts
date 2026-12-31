@@ -1,5 +1,6 @@
 import { type Flight, SPOOL, axes, running } from '../sim/flight';
 import { Barrier, soundSpeed } from '../sim/barrier';
+import { rough } from '../sim/paving';
 import { type Vec3, clamp, len, smooth } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
@@ -327,7 +328,7 @@ export class Sound {
   }
 
   /** What was so a moment ago, to hear what changes. */
-  private was: { flight: Flight; ground: boolean; crashed: boolean; speed: number; nose: boolean; running: boolean } | null = null;
+  private was: { flight: Flight; ground: boolean; crashed: boolean; speed: number; nose: boolean; running: boolean; broken: boolean } | null = null;
   private landedAt = -Infinity;
   /** The main wheels are down after a flight, and the nose wheel is not yet. */
   private settling = false;
@@ -335,11 +336,12 @@ export class Sound {
   private barrier = new Barrier();
   /** What happens once: wheels touch, the engine goes out, the jet breaks, or it gets faster than sound. */
   private moments(s: Flight, speed: number, /** Someone on the way hears it when it gets there. */ post: boolean) {
-    const now = { flight: s, ground: s.onGround, crashed: !!s.crashed, speed, nose: s.onGround && axes(s.att).fwd.y < 0.012, running: running(s) }, was = this.was, t = this.ctx!.currentTime;
+    const now = { flight: s, ground: s.onGround, crashed: !!s.crashed, speed, nose: s.onGround && axes(s.att).fwd.y < 0.012, running: running(s), broken: !!s.broken }, was = this.was, t = this.ctx!.currentTime;
     this.was = now;
     // Another flight has begun: nothing has happened in it yet.
     if (!was || was.flight !== s) { this.landedAt = -Infinity; this.settling = false; this.barrier = new Barrier(); this.barrier.step(speed / soundSpeed(s.pos.y), 0); return; }
     if (now.crashed) { if (!was.crashed) this.play('crash', { via: 'frame', gain: 0.55 + 0.7 * smooth(20, 120, was.speed) }); return; }
+    if (now.broken && !was.broken) this.play('crash', { via: 'frame', gain: 0.3 + 0.3 * smooth(20, 80, speed) });
     if (this.barrier.step(speed / soundSpeed(s.pos.y), 0) && !post) this.sonic();
     if (now.ground && !was.ground && t - this.landedAt > 0.5) {
       this.landedAt = t; this.settling = true;
@@ -379,14 +381,16 @@ export class Sound {
     this.run('buffet', near * 0.42 * Math.min(1, torn), 0.8 + 0.5 * Math.min(1, press));
 
     const rolling = s.onGround ? Math.min(1, speed / 75) : 0;
-    this.run('roll', near * 1.15 * rolling ** 0.6, 0.55 + 0.55 * rolling);
+    // Grass rumbles deeper and louder than concrete. Without wheels the belly scrapes over it.
+    const soft = s.onGround && (!!s.broken || rough(s.pos));
+    this.run('roll', near * (soft ? 1.6 : 1.15) * rolling ** 0.6, (0.55 + 0.55 * rolling) * (soft ? 0.7 : 1));
     // The legs squeak only while they take up the weight after a touchdown, less and less. Taxiing and taking off, you hear just the wheels roll.
     const fresh = 1 - (t - this.landedAt) / SETTLES;
     if (s.onGround && !paused && !s.crashed && speed > 15 && fresh > 0 && t > this.squeakAt) {
       this.squeakAt = t + 0.35 + Math.random() * 0.6;
       this.play(this.another('squeak'), { gain: near * (0.1 + Math.random() * 0.1) * (0.4 + 0.6 * fresh), rate: 0.85 + Math.random() * 0.35, pan: Math.random() < 0.5 ? -0.4 : 0.4 });
     }
-    this.run('brake', s.onGround && ear.brake ? near * BRAKES * smooth(1, 25, speed) : 0, 0.75 + 0.3 * rolling, 0.15);
+    this.run('brake', s.onGround && (ear.brake || s.broken) ? near * BRAKES * (s.broken ? 2 : 1) * smooth(1, 25, speed) : 0, 0.75 + 0.3 * rolling, 0.15);
     this.run('pump', !s.onGround && s.wheels > 0 && s.wheels < 1 ? near * 0.105 : 0, 1, 0.12);
     this.cannon(!!arms?.firing && !paused && !s.crashed);
 
