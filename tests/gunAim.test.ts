@@ -5,6 +5,7 @@ import { type Controls, STEP, axes, createFlight, step } from '../src/sim/flight
 import { AIM, GunAim } from '../src/sim/gunAim';
 import { LEVELS, type Level } from '../src/sim/levels';
 import { type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, v3 } from '../src/sim/math';
+import { type Throw, nudge } from '../src/sim/toss';
 import { type Target, Weapons, leadDirection } from '../src/sim/weapons';
 
 const DEG = Math.PI / 180, sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -69,5 +70,21 @@ describe('gun aim', () => {
     const t = { pos: v3(Math.sin(6 * DEG) * 800, 4000, -800), vel: v3(0, 0, -200) }; let held = 0;
     for (let i = 0; i < 180; i++) { aim.steer(s, c, true, w, t, 0, STEP); if (w.holding) held += STEP; }
     expect(held).toBeGreaterThan(1); expect(held).toBeLessThan(AIM.patience + 0.1);
+  });
+  it('leaves all the aiming to you once aim assist is switched off, also in the middle of a burst', () => {
+    const s = createFlight('air'), w = new Weapons(undefined, LEVELS.cadet), aim = new GunAim(), c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 1, burner: false, brake: false, gear: false };
+    Object.assign(s, { pos: v3(0, 4000, 0), vel: v3(0, 0, -200), att: fromHeadingPitch(0, 0) });
+    // Half a degree off the mark, inside the help of a cadet, and too far off to hit without it.
+    const t: Target = { pos: v3(Math.sin(0.5 * DEG) * 1000, 4000, -1000), vel: v3(0, 0, -200), reach: 3.5 }, side = () => { const b = w.bullets.at(-1)!; return Math.atan2(b.vel.x, -b.vel.z); };
+    const shoot = () => { w.bullets.length = 0; w.trigger = true; for (let i = 0; i < 6; i++) w.step(s, [t], 0, STEP); return side(); };
+    expect(aim.steer(s, c, true, w, t, 0, STEP)).not.toBe(c); expect(w.steered).toBe(true); w.holding = false;
+    expect(w.onTarget(s, t)).toBe(true); const bent = shoot();
+    w.unaided = true;
+    expect(aim.steer(s, c, true, w, t, 0, STEP)).toBe(c); expect(w.steered).toBe(false); expect(w.holding).toBe(false); expect(aim.hand).toBe(0);
+    expect(w.onTarget(s, t)).toBe(false); const straight = shoot();
+    expect(bent).toBeGreaterThan(0.22 * DEG); expect(Math.abs(straight)).toBeLessThan(0.2 * DEG);
+    expect(nudge({ beside: 10, range: 1000 } as Throw, w.help)).toBe(0);
+    w.unaided = false;
+    expect(aim.steer(s, c, true, w, t, 0, STEP)).not.toBe(c); expect(nudge({ beside: 10, range: 1000 } as Throw, w.help)).toBeGreaterThan(0);
   });
 });
