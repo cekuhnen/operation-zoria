@@ -1,6 +1,6 @@
 import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
 import { type Switch, type Switches, waking } from '../sim/startup';
-import { COVER, type Cover, ago } from '../sim/listening';
+import { type Bearing, COVER, type Cover, ago } from '../sim/listening';
 import { type Fault, Watch, blank } from './watch';
 import type { Trace } from '../sim/radarHunt';
 import { FOV, type View } from '../render/world';
@@ -119,7 +119,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 /** The jammer in a few letters: ready, seconds it still runs, seconds it cools, or broken. */
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 
-export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: { name: string; angle: number; half: number }[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -138,6 +138,9 @@ const LEVEL: Quat = { x: 0, y: 0, z: 0, w: 1 };
 
 /** The painted panel with live instruments behind it and needles and lamps in front. */
 const SEA = [14, 42, 48], BRIGHT_SEA = [36, 78, 106];
+
+/** Where the map names a beam: on it, inside the compass ring, and clear of your own jet. */
+const named = (b: Bearing, cx: number, cy: number): [number, number] => [cx + Math.sin(b.angle) * 72, cy - Math.cos(b.angle) * 72];
 
 export class Cockpit {
   private behind: CanvasRenderingContext2D;
@@ -566,7 +569,7 @@ export class Cockpit {
     if (page) this.pane(c, page, () => {
       const f = o.fight, pages = this.pages, found = this.contacts.some(q => q.chosen);
       const state = { s, heading, radar: o.radar, lost: !!damage?.radarLost, contacts: this.contacts, friends: [...this.wings, ...o.sea?.friends ?? [], ...o.coast?.ships ?? []], allies: this.allies, ally: this.ally, arms: o.arms, aim: found ? o.aim : null, selected: o.selected ?? -1,
-        threats: f?.threats ?? [], watched: f?.watched ?? null, aimed: f?.aimed ?? 0, flares: f?.flares ?? null, jam: f?.jam ? { text: jamText(f.jam), state: f.jam.state } : null, damage: damage ?? this.whole, mates: (o.wings ?? []).flatMap(w => { const h = w.down ? { text: 'DOWN', bad: true } : w.damage.headline; return h ? [{ ...h, text: `${w.who.voice}: ${h.text}` }] : []; }) };
+        threats: f?.threats ?? [], watched: f?.watched ?? null, heard: this.memory?.bearings, aimed: f?.aimed ?? 0, flares: f?.flares ?? null, jam: f?.jam ? { text: jamText(f.jam), state: f.jam.state } : null, damage: damage ?? this.whole, mates: (o.wings ?? []).flatMap(w => { const h = w.down ? { text: 'DOWN', bad: true } : w.damage.headline; return h ? [{ ...h, text: `${w.who.voice}: ${h.text}` }] : []; }) };
       pages.spots = [];
       if (shown === 'air' || shown === 'ground') pages.radar(c, page, state, shown);
       else if (shown === 'threat') pages.threat(c, page, state);
@@ -853,6 +856,7 @@ export class Cockpit {
     const taken: [number, number][] = waypoints().map(p => { const [x, y] = at(p.x, p.z); return [x, y + 24]; });
     taken.push([right - len / 2, BOX.bottom - 32]);
     // The names and ages of the radars you remember come before those of towns.
+    for (const b of this.memory?.bearings ?? []) if (b.mode && !b.placed) taken.push(named(b, cx, cy));
     for (const m of this.memory?.traces ?? []) if (!m.fixed) { const [x, y] = at(m.pos.x, m.pos.z); taken.push([x, y - 22]); }
     for (const [name, size, px, pz] of this.places) {
       const [x, y] = at(px, pz);
@@ -965,10 +969,14 @@ export class Cockpit {
   private recall(c: CanvasRenderingContext2D, m: NonNullable<CockpitState['memory']>, at: (x: number, z: number) => [number, number], k: number, cx: number, cy: number, label: (text: string, x: number, y: number) => void) {
     c.save(); c.lineJoin = 'round';
     for (const b of m.bearings) {
+      if (b.placed) continue;
       const far = 45000 * k, end = (a: number): [number, number] => [cx + Math.sin(a) * far, cy - Math.cos(a) * far];
       c.fillStyle = '#ffb84d59'; c.beginPath(); c.moveTo(cx, cy); c.lineTo(...end(b.angle - b.half)); c.lineTo(...end(b.angle + b.half)); c.fill();
     }
     c.font = mono(16); c.textAlign = 'center';
+    // Radars and guns stand close together, so their names make room for each other.
+    const taken: [number, number][] = [], write = (text: string, x: number, y: number) => { while (taken.some(([a, b]) => Math.abs(a - x) < 110 && Math.abs(b - y) < 18)) y -= 18; taken.push([x, y]); label(text, x, y); };
+    m.bearings.filter(b => b.mode && !b.placed).forEach(b => { c.fillStyle = b.mode === 'LAUNCH' ? RED : AMBER; write(`${b.name} ${b.mode}`, ...named(b, cx, cy)); });
     for (const t of m.traces) {
       // The chosen one has its mark already while a report says where it is.
       if (t.fade !== undefined && this.contacts.some(q => q.id === t.id)) continue;
@@ -979,6 +987,7 @@ export class Cockpit {
       // Hollow, unlike something you see at this moment.
       const w = t.fixed || t.fade !== undefined && !t.chosen ? 5 : 8; c.strokeRect(x - w, y - w, w * 2, w * 2);
       // The names of guns only where there is room for them, and of drones, which come in groups, only the chosen one.
+      if (t.said !== undefined) { if (t.said && this.mapScale > 0) write(t.said, x, y - 22); continue; }
       if (this.mapScale > 0 && (t.fade === undefined || t.chosen) && (!t.fixed || this.mapScale > 1)) label(t.fixed ? t.name : `${t.name} ${ago(t)}`, x, y - 22);
     }
     c.restore();

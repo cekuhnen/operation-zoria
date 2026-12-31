@@ -10,6 +10,7 @@ import { homeFuel, steer } from '../sim/nav';
 import type { MissionPlan } from '../sim/plan';
 import { RADAR, type Radar, type Search } from '../sim/radar';
 import { groundHeight } from '../sim/terrain';
+import type { Bearing } from '../sim/listening';
 import { type Threat, said } from '../sim/underFire';
 import { SEEKERS, type Target, type Weapons } from '../sim/weapons';
 import { OUTLINES } from '../render/forms';
@@ -36,7 +37,7 @@ export const pageHeight = (p: Page, w: number) => p === 'air' || p === 'ground' 
 export interface PageState {
   s: Flight; heading: number; radar: Radar; lost: boolean; contacts: Contact[]; friends: { pos: Vec3; vel: Vec3 }[]; /** Your own side, and the one you want to find. */ allies: Ally[]; ally: string | null;
   arms: Weapons | null; /** What the weapons are pointed at, if it has been found. */ aim: Target | null; selected: number;
-  threats: Threat[]; watched: Threat | null; aimed: number; flares: number | null; jam: { text: string; state: Jam['state'] } | null;
+  threats: Threat[]; watched: Threat | null; /** Radars on the ground that your receiver hears and can name. */ heard?: Bearing[]; aimed: number; flares: number | null; jam: { text: string; state: Jam['state'] } | null;
   damage: Damage; mates: { text: string; bad: boolean }[];
 }
 
@@ -78,6 +79,8 @@ const NOSE = -1.7, TAIL = 5.7;
 const SEARCH: Record<Search, string> = { wide: 'WIDE', narrow: 'NARROW', silent: 'SILENT' };
 /** What the radar that follows you is doing. */
 export const watchWord = (t: Threat, aimed: number, seen = 'RADAR') => t.air ? aimed > 0 ? 'LOCKED ON YOU' : 'FIGHTER RADAR' : aimed > 0 ? 'RADAR AIMING' : seen;
+/** Which signal matters most. */
+const URGENT = ['LAUNCH', 'TRACK', 'SEARCH'];
 /** The ranges of the radar pages, in kilometres, and the one each starts with. */
 export const RANGES = { air: [5, 10, 20, 40, 90], ground: [5, 10, 20, 40] };
 type Kind = keyof typeof RANGES;
@@ -362,6 +365,8 @@ export class Pages {
     c.strokeStyle = DIM; c.lineWidth = 2.5; for (const q of [0.5, 1]) { c.beginPath(); c.arc(cx, cy, r * q, 0, 7); c.stroke(); }
     c.beginPath(); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.moveTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r); c.lineTo(cx + Math.sin(a) * (r - (i % 3 ? 7 : 13)), cy - Math.cos(a) * (r - (i % 3 ? 7 : 13))); } c.stroke();
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 13); c.lineTo(cx + 9, cy + 9); c.lineTo(cx, cy + 4); c.lineTo(cx - 9, cy + 9); c.fill();
+    const heard = [...o.heard ?? []].filter(b => b.mode).sort((a, b) => URGENT.indexOf(a.mode!) - URGENT.indexOf(b.mode!));
+    this.rim(c, cx, cy, r, heading, heard);
     this.title(c, p, first ? o.threats.length > 1 ? `${o.threats.length} MISSILES` : 'MISSILE' : 'THREATS', `${scale} KM`, MINT);
     const y = foot - 66;
     if (first) {
@@ -371,8 +376,29 @@ export class Pages {
       this.row(c, p, y, watchWord(o.watched, o.aimed, 'RADAR SEES YOU'), o.watched.rough ? said(o.watched).toUpperCase() : `${(o.watched.range / 1000).toFixed(1)} KM`, AMBER);
       if (o.watched.air) this.row(c, p, y + 23, o.aimed > 0 ? 'KEEP IT IN FRONT' : 'IT IS LOOKING', '', AMBER);
       else { c.fillStyle = FINE; c.fillRect(p.x + 12, y + 16, p.w - 24, 12); c.fillStyle = AMBER; c.fillRect(p.x + 12, y + 16, (p.w - 24) * clamp(o.aimed, 0, 1), 12); }
+    } else if (heard.length) {
+      const turn = Math.round((heard[0].angle - heading) / (Math.PI / 6)), clock = ((turn + 11) % 12 + 12) % 12 + 1;
+      this.row(c, p, y, `${heard[0].name} ${heard[0].mode}`, `${clock} O'CLOCK`, AMBER);
+      this.row(c, p, y + 23, 'NOTHING AIMS AT YOU', heard.length > 1 ? `${heard.length} HEARD` : '', DIM);
     } else this.row(c, p, y + 10, 'NOTHING AIMS AT YOU', '', DIM);
     this.row(c, p, y + 46, `FLR+CHF ${o.flares ?? 0}`, o.jam?.text ?? '', o.flares ? MINT : AMBER, o.jam?.state === 'ready' || o.jam?.state === 'on' ? MINT : AMBER);
+  }
+
+  /** On the rim, the directions in which the receiver hears radars, with names. Names that would lie on each other go inwards. */
+  private rim(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, heading: number, heard: Bearing[]) {
+    const taken: [number, number][] = [];
+    c.save(); c.font = mono(16); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    for (const b of heard) {
+      const a = b.angle - heading, x = Math.sin(a), y = -Math.cos(a), hue = b.mode === 'LAUNCH' ? RED : AMBER;
+      c.strokeStyle = hue; c.lineWidth = b.mode === 'SEARCH' ? 4 : 8; c.beginPath(); c.moveTo(cx + x * r, cy + y * r); c.lineTo(cx + x * (r - 18), cy + y * (r - 18)); c.stroke();
+      const text = `${b.name} ${b.mode}`, half = c.measureText(text).width / 2;
+      // A name at the side stays inside the ring.
+      let tx = cx + x * (r - 32 - half * Math.abs(x)), ty = cy + y * (r - 32);
+      for (let i = 0; i < 6 && taken.some(([u, v]) => Math.abs(u - tx) < half * 2 && Math.abs(v - ty) < 18); i++) ty += y > 0 ? -18 : 18;
+      taken.push([tx, ty]);
+      c.strokeStyle = GLASS; c.lineWidth = 4; c.strokeText(text, tx, ty); c.fillStyle = hue; c.fillText(text, tx, ty);
+    }
+    c.restore();
   }
 
   /** One station's weapons in outline, nose up. What has been launched stays as an empty outline. */
