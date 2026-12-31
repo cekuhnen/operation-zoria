@@ -14,6 +14,7 @@ import { Four } from '../sim/four';
 import { ROADS, RoadBase } from '../sim/roadBase';
 import { BorderRaid } from '../sim/border';
 import { Depot } from '../sim/depot';
+import { Ghost } from '../sim/ghost';
 import { Airfield } from '../sim/airfield';
 import { GLIDE, GlideHunt } from '../sim/glideHunt';
 import { Rooks } from '../sim/rooks';
@@ -26,7 +27,7 @@ import { Bridge } from '../sim/bridge';
 import { Hornets } from '../sim/hornets';
 import { RESCUE, Rescue } from '../sim/rescue';
 import { Command } from '../sim/command';
-import { KINDS, type Kind, type Loadout, LOAD_TIME, PRESETS, RAILS, STORES, type Store, WING_LOADS, choices, inWords, isArmed, loadout, standardLoad } from '../sim/loadout';
+import { KINDS, type Kind, type Loadout, LOAD_TIME, PRESETS, RAILS, STORES, type Store, choices, inWords, isArmed, loadout, standardLoad, wingLoad } from '../sim/loadout';
 import { said } from '../input/wording';
 import { SKY_NAMES } from '../sim/skies';
 import { OUTLINES, POD } from '../render/forms';
@@ -42,7 +43,7 @@ import { POD_AT } from '../render/bay';
 import { chiefSays } from './chief';
 import { paint, paired } from './friend';
 import { Signs } from './signs';
-import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPost, drawPosts } from './map';
+import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawStretch, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPost, drawPosts } from './map';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
@@ -91,6 +92,8 @@ export function showBriefing(task: Task) {
     else if (m instanceof Hornets) drawRaid(map, { target: { name: 'SHERSHEN', at: m.lead.pos, ours: true }, radars, range, road: { way: m.course, end: '', ours: true } });
     else if (m instanceof Rescue) drawRaid(map, { target: { name: 'PILOT', at: m.pilot }, radars, range, road: { way: [m.pilot, spot(m.on(RESCUE.wait, 0))], end: 'LELEKA', ours: true } });
     else if (m instanceof Command) drawRaid(map, { target: { name: 'SEARCH AREA', at: m.circle.pos, reach: m.circle.reach }, radars, range });
+    // Only the two stretches between the breaks are known, and an old sighting.
+    else if (m instanceof Ghost) drawStretch(map, m.ways.map(w => w.map(spot)), m.clue && { at: m.clue.pos, reach: m.clue.reach });
     else drawRaid(map, { target: { name: 'TRAIN', at: m.engine.pos }, radars, range, road: { way: m.track.map(([x, z]) => ({ x, z })), end: 'TOWN' } });
     return;
   }
@@ -166,7 +169,7 @@ export function showArming(task: Task) {
   paintArming();
 }
 const spot = ([x, z]: readonly [number, number]) => ({ x, z });
-const enemies = (kind: Kind) => ({ raid: 'drones do', low: 'drones do', strike: 'launchers do', ships: 'ships do', boats: 'boats do', column: 'vehicles do', radars: 'clock does', corridor: 'F-35s do', four: 'Gripens do', road: 'bombers do', depot: 'lorries do', train: 'train does', command: 'post does', airfield: 'bombers do', glide: 'bombers do', geese: 'bombers do', northwester: 'bombers do', night: 'drones do', advance: 'troops do', bridge: 'convoys do', rescue: 'searchers do', hornets: 'fighters do', rooks: 'Su-25s do', bear: 'bomber does' }[kind as string] ?? 'fighters do');
+const enemies = (kind: Kind) => ({ raid: 'drones do', low: 'drones do', strike: 'launchers do', ships: 'ships do', boats: 'boats do', column: 'vehicles do', radars: 'clock does', corridor: 'F-35s do', four: 'Gripens do', road: 'bombers do', depot: 'lorries do', train: 'train does', ghost: 'fighters do', command: 'post does', airfield: 'bombers do', glide: 'bombers do', geese: 'bombers do', northwester: 'bombers do', night: 'drones do', advance: 'troops do', bridge: 'convoys do', rescue: 'searchers do', hornets: 'fighters do', rooks: 'Su-25s do', bear: 'bomber does' }[kind as string] ?? 'fighters do');
 function change(edit: (l: Loadout) => void) { if (!armingTask) return; edit(loads[armingTask.kind]); paintArming(); changed(); }
 /** Rails with this store on one station, or null if the campaign's stock does not have it. */
 function fitted(task: Task, i: number, w: Store | null) {
@@ -219,7 +222,7 @@ function paintArming() {
     })));
   const podText = `Sensor pod: ${sub ? 'photograph the submarine from 1,300 m instead of 700 m' : silent ? 'photograph ships from 1,300 m instead of 700 m, and tell what kind they are from 10 km instead of 6.5 km' : armed ? `missiles lock on in half the time${kind === 'low' ? ', the camera finds hidden targets from 6.5 km instead of 4 km, and tells decoys apart from 4.5 km instead of 2.5 km' : kind === 'boats' ? ', the camera finds boats from 10 km instead of 6.5 km, and the missile boat from 4.5 km instead of 2.5 km' : kind === 'radars' ? ', and the camera finds radars that are off from 8 km instead of 4 km' : ''}` : 'identify the aircraft from 900 m instead of 500 m'}. Takes ${LOAD_TIME.pod} seconds to fit.${armed ? '' : ' This mission is flown unarmed, so the missile rails stay empty.'}`;
   const fuelText = `The fuel lasts about ${Math.floor(minutes(false))} minutes at full power, but only ${minutes(true).toFixed(1)} with the afterburner. ${always ? 'On Cadet the tanks are always full.' : full ? `Filling them up takes ${LOAD_TIME.fuel} seconds more.` : `Full tanks hold ${kilos(TANK.full)} and take ${LOAD_TIME.fuel} seconds more.`} More fuel makes the jet heavier until it is burnt. Landing during the mission refuels you.`;
-  const wingText = !withWing(task) ? 'You fly alone.' : said(sub ? 'Press J in flight and Two marks a good spot for a buoy. Two can do this twice.' : silent ? 'Press J in flight and Two looks at a ship for you with a second camera. Two can do this twice.' : crews(kind).length > 1 ? `Two flies on your left and Three on your right, each with ${inWords(WING_LOADS[kind]!)}. After that they still have the cannon, for cruise missiles. Press J in flight to send both to attack, and again to call them back. The menu also lets you speak to one of them alone.` : armed ? `Two brings ${inWords(WING_LOADS[kind]!)}, and uses whatever fits the target. Press J in flight to send Two to attack, and again to call Two back.` : 'Two flies beside you, unarmed like you.') + (crews(kind).length > 1 ? ' Both take off with you.' : ' Two takes off with you.');
+  const wingText = !withWing(task) ? 'You fly alone.' : said(sub ? 'Press J in flight and Two marks a good spot for a buoy. Two can do this twice.' : silent ? 'Press J in flight and Two looks at a ship for you with a second camera. Two can do this twice.' : crews(kind).length > 1 ? `Two flies on your left and Three on your right, each with ${inWords(wingLoad(kind, !!task.setup?.edge)!)}. After that they still have the cannon, for cruise missiles. Press J in flight to send both to attack, and again to call them back. The menu also lets you speak to one of them alone.` : armed ? `Two brings ${inWords(wingLoad(kind, !!task.setup?.edge)!)}, and uses whatever fits the target. Press J in flight to send Two to attack, and again to call Two back.` : 'Two flies beside you, unarmed like you.') + (crews(kind).length > 1 ? ' Both take off with you.' : ' Two takes off with you.');
   const storeText = now && now !== true ? `${STORES[now].name}. ${STORES[now].use}. Takes ${STORES[now].time} seconds to fit.` : `Choose what to hang here. Every store takes the ground crew time, and the ${enemies(kind)} not wait. Weight and drag make the jet slower and its turns wider.`;
   $('arm-info').textContent = topic === 'fuel' ? fuelText : topic === 'wing' ? wingText : pod ? podText : `${storeText}${arms ? ' Weapons you launch are gone from the store; the rest comes back with you.' : ''}`;
   facts($('arm-facts'), [

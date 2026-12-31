@@ -165,6 +165,28 @@ export function drawRaid(canvas: HTMLCanvasElement, o: { target: { name: string;
   label(c, o.target.name, Math.min(x + wide + 10, canvas.width / FINE - c.measureText(o.target.name).width - 8), y, o.target.ours ? '#7cc4ff' : '#ffffff', 'left', [x, y]);
   sides(c, at);
 }
+/** Pieces of railway with a break at each end, and something on one of them that nobody has found yet. The circle: where it may have been seen. */
+export function drawStretch(canvas: HTMLCanvasElement, ways: Spot[][], seen: { at: Spot; reach: number } | null) {
+  const { c, at } = start(canvas, [{ x: 0, z: 0 }, ...ways.flat(), ...(seen ? [-1, 1].map(q => ({ x: seen.at.x + q * seen.reach, z: seen.at.z + q * seen.reach })) : [])]), hue = '#ffb84d', long = [...ways].sort((a, b) => b.length - a.length)[0], ends = ways.flatMap(w => [w[0], w[w.length - 1]]);
+  c.strokeStyle = hue; c.lineWidth = 5; c.lineJoin = 'round';
+  for (const way of ways) { c.beginPath(); way.forEach((p, i) => { if (i) c.lineTo(...at(p)); else c.moveTo(...at(p)); }); c.stroke(); }
+  c.font = 'bold 15px Menlo, Consolas, monospace';
+  // A cross where the rails are broken. Its name is written once where two of them lie close together.
+  const named: [number, number][] = [];
+  for (const p of ends) {
+    const [x, y] = at(p); c.strokeStyle = '#ff6a4d'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - 8, y - 8); c.lineTo(x + 8, y + 8); c.moveTo(x + 8, y - 8); c.lineTo(x - 8, y + 8); c.stroke();
+    if (named.some(q => Math.hypot(q[0] - x, q[1] - y) < 70)) continue;
+    named.push([x, y]); label(c, 'BREAK', x - 14 - c.measureText('BREAK').width / 2 - 8, y, '#ff9a84', 'center', [x, y]);
+  }
+  if (seen) {
+    const [x, y] = at(seen.at), r = at({ x: seen.at.x + seen.reach, z: seen.at.z })[0] - x;
+    c.strokeStyle = '#ffffff'; c.fillStyle = '#ffffff2a'; c.lineWidth = 3; c.setLineDash([8, 7]); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); c.setLineDash([]);
+    label(c, 'TRAIN SEEN HERE?', Math.min(x + r + 10, canvas.width / FINE - c.measureText('TRAIN SEEN HERE?').width - 8), y, '#ffffff', 'left', [x, y]);
+  }
+  const [x, y] = at(long[long.length >> 1]);
+  label(c, 'RAILWAY', Math.min(x + 18, canvas.width / FINE - c.measureText('RAILWAY').width - 8), y, hue, 'left', [x, y]);
+  sides(c, at);
+}
 /** Whether the way from home to a place crosses the border: an odd number of times means it is on the other side. */
 export function across(p: Spot, lines = frontier) {
   let n = 0;

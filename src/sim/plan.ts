@@ -10,6 +10,8 @@ import { Escort } from './escort';
 import type { Flight } from './flight';
 import { FOUR, Four } from './four';
 import { WildGeese } from './geese';
+import { Ghost } from './ghost';
+import { Train } from './train';
 import { GlideHunt } from './glideHunt';
 import { Heavies } from './heavies';
 import { HORNETS, Hornets } from './hornets';
@@ -90,6 +92,17 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     now = meets ? 'meet' : p.sent && p.working && n ? 'wait' : 'job';
     foe('RADARS', n ? `${n} on. Stay low` : 'All silent', n > 0);
     foe('FIGHTERS', m.scramble.up.length ? `${m.scramble.up.length} in the air` : m.alarm === null ? 'No alarm yet' : m.cut ? 'Runway is cut' : 'Alarm! Getting ready', m.alarm !== null && !m.cut);
+  } else if (m instanceof Ghost) {
+    const up = m.scramble.up, p = m.pantsir;
+    drafts.push(['find', 'Find the train', `It is on one of the two marked railway lines. ${m.found ? '' : m.clue?.radio ? 'Its radio came from the circle. ' : m.clue ? 'A train was seen in the circle, but it may be an old empty one. ' : ''}Low down they notice you later. High up you hear its radio every two minutes or so. J sends Two to search from the other end. ${m.found ? '' : `Searched: ${Math.round(m.searched * 100)}%.`}`],
+      ['pantsir', 'Destroy the Pantsir', 'It stands on one of the wagons, on a different one each time. Come in low or from behind a hill, or fire from far away. You may also leave it alone and stay low.'],
+      ['look', 'Find the launcher', `Look at the covered wagons: through the camera from 3.5 km, with the sensor pod from 6 km, or fly past. J sends Two to look. ${big(count(m.cars.filter(c => c.what === 'sheetcar' && c.known).length))} of ${count(m.cars.filter(c => c.what === 'sheetcar').length)} harmless ones ruled out.`],
+      ['job', 'Destroy the launcher', 'One good hit is enough. Stay 300 m away from it. Nothing else on the train matters.']);
+    now = !m.found ? 'find' : m.launcher.known ? 'job' : p.gone || m.cars.some(c => c.what === 'sheetcar' && (c.known || c.gone)) ? 'look' : 'pantsir';
+    if (m.found && now !== 'pantsir' && !p.gone) missed.add('pantsir');
+    foe('TRAIN', !m.found ? `Not found, ${Math.round(m.searched * 100)}% searched` : m.engine.gone ? 'Stands still for good' : m.speed[0] > 1 ? 'Driving' : 'Standing', false, m.found ? m.engine.pos : null);
+    foe('PANTSIR', p.gone ? 'Destroyed' : m.awake ? 'Radar on. Stay low' : 'Radar off, still silent', m.awake && !p.gone, m.found && !p.gone ? p.pos : null);
+    foe('FIGHTERS', up.length ? `${up.length} after you` : { quiet: 'None yet', uneasy: 'They have heard you', sent: 'Gone', here: '' }[m.alarm], up.length > 0 || m.alarm === 'uneasy' && !m.found, up[0]?.pos);
   } else if (m instanceof Advance) {
     const meets = group(m.pair, 'They take on the radars, you help the troops.', m.up.length ? 'Attacking the radars' : 'Radars are down'), marked = m.dug.filter(t => t.known).length, air = m.flown.filter(f => f.state !== 'home'), hurt = m.able.length - m.rules.need;
     drafts.push(['troops', 'Join the troops', `They wait for you ${ADVANCE.wait} seconds once they are ready, then set off alone.`],
@@ -200,6 +213,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     now = 'job';
     if (m instanceof SubHunt) for (const h of m.helos) add(`HELICOPTER ${h.id + 1}`, 'navy', Math.hypot(h.vel.x, h.vel.z) > 5 ? 'On its way' : 'Waiting for a spot', h.pos);
     if (m instanceof Boats) add('SHIP', m.ship.name, m.arrived ? `Hit ${m.arrived === 1 ? 'once' : `${m.arrived} times`}` : 'Not hit', m.ship.pos, m.arrived > 0);
+    if (m instanceof Train && m.flyers.length) { const up = m.flown.filter(f => f.state !== 'home'), after = up.some(f => f.state === 'work'); foe('HELICOPTERS', !up.length ? 'None left' : after ? `${up.length} turning on you` : `${up.length} beside the train`, after, up[0]?.pos); }
     if (m instanceof Bridge) limit = { text: 'Second convoy', seconds: m.left };
   }
   drafts.push(m instanceof Northwester ? ['home', 'Fly home together', 'The other pairs join you. Press E until STEER shows the runway, and ask the tower (L) to land.'] : ['home', base === ROAD ? 'Land on the road' : 'Go home and land', 'Press E until STEER shows the runway, and ask the tower (L) to land.']);

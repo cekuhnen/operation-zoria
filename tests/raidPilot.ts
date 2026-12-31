@@ -11,24 +11,25 @@ import { clamp, len, norm, v3 } from '../src/sim/math';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { cue } from '../src/sim/toss';
+import { Ghost } from '../src/sim/ghost';
 import { Train } from '../src/sim/train';
 import { useRegion } from './heights';
 import { refit, swap } from './fitting';
 
-export type RaidKind = 'depot' | 'train' | 'command' | 'airfield' | 'bridge';
+export type RaidKind = 'depot' | 'train' | 'ghost' | 'command' | 'airfield' | 'bridge';
 export interface How { load?: string; two?: boolean; minutes?: number; /** Does nothing for this many seconds first. */ late?: number; /** Never looks first: bombs whatever is nearest. */ blind?: boolean; /** Stays high all the way. */ high?: boolean; /** Leaves the others alone and goes straight in. */ alone?: boolean; edge?: Edge; each?: (m: BorderRaid, s: Flight, run: Sortie) => void }
 /** A fair pilot with the real stick, throttle, launch, chaff, jammer and wingman keys. Flies in low, hunts radars if it can, looks first and then bombs. */
 export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
   useRegion('border');
   const preset = PRESETS[kind]!, load = { rails: [...(preset.find(p => p.name === o.load) ?? preset[0]).rails], pod: false };
   const run = new Sortie({ kind, seed, level, wing: o.two ?? true, ...(o.edge ? { setup: { title: '', story: '', notes: [], start: 0, edge: o.edge } } : {}) }, load), m = run.mission as unknown as BorderRaid, s: Flight = createFlight('air');
-  const main = m instanceof Bridge ? [m.bridge] : m.targets.filter(t => t.what !== 'gun' && t.what !== 'radar' && !(m instanceof Airfield && (t.what === 'fuel' || t.what === 'runway' || t.what === 'alert'))), mid = main[0].pos, l0 = Math.hypot(mid.x, mid.z), way = v3(mid.x / l0, 0, mid.z / l0), h = Math.atan2(way.x, -way.z);
+  const main = m instanceof Bridge ? [m.bridge] : m.targets.filter(t => t.what !== 'gun' && t.what !== 'radar' && !(m instanceof Airfield && (t.what === 'fuel' || t.what === 'runway' || t.what === 'alert'))), /** Nobody knows where the ghost train is. */ mid = m instanceof Ghost ? m['destination'].pos : main[0].pos, l0 = Math.hypot(mid.x, mid.z), way = v3(mid.x / l0, 0, mid.z / l0), h = Math.atan2(way.x, -way.z);
   // Getting ready and taking off takes a while.
   m.prepare(35 + (o.late ?? 0));
   s.pos = v3(way.x * 2500, 400, way.z * 2500); s.vel = v3(way.x * 200, 0, way.z * 200); s.att = { x: 0, y: -Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; s.flown = true;
   const c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 1, burner: false, brake: false, gear: false }, w = m.weapons;
   let i = 0, fired = -999, away = 0, seen = 0, pull = false, guns = false;
-  const good = (t: Mark) => t.known && m.located(t) && (m instanceof Depot ? m.full.has(t.id) : m instanceof Train ? t.what !== 'dummy' : m instanceof Airfield ? t.what === 'bomber' : t.what === 'post' || t.what === 'bridge');
+  const good = (t: Mark) => t.known && m.located(t) && (m instanceof Depot ? m.full.has(t.id) : m instanceof Ghost ? t === m.launcher : m instanceof Train ? t.what !== 'dummy' : m instanceof Airfield ? t.what === 'bomber' : t.what === 'post' || t.what === 'bridge');
   const near = (l: Mark[]) => l.sort((a, b) => Math.hypot(a.pos.x - s.pos.x, a.pos.z - s.pos.z) - Math.hypot(b.pos.x - s.pos.x, b.pos.z - s.pos.z))[0] as Mark | undefined;
   /** What to do next, and with what. */
   function plan(): { t?: Mark; do: 'hunt' | 'look' | 'hit' | 'wait' | 'meet' | 'search' } {
@@ -39,6 +40,11 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     const radar = near(m.up.filter(t => m.located(t)));
     if (w.count('arm') && radar) return w.flying.some(q => !q.spent && q.kind === 'arm') ? { t: radar, do: 'wait' } : { t: radar, do: 'hunt' };
     if (m instanceof Command && m.unclear) return { t: m.post, do: 'look' };
+    if (m instanceof Ghost) {
+      const open = m.targets.filter(t => m['maybe'](t) && m.located(t));
+      if (m.launcher.known) return { t: m.launcher, do: 'hit' };
+      return open.length ? { t: near(open), do: o.blind ? 'hit' : 'look' } : { do: 'search' };
+    }
     if (m instanceof Train) {
       if (!m.engine.gone && m.located(m.engine) && m.rolling && !m.enough(m.engine)) return { t: m.engine, do: 'hit' };
       if (!m.cars.some(t => m['there'](t) && m.located(t))) return { do: 'search' };
@@ -103,4 +109,4 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
   }
   return { s, m, run, time: i / 60, seen };
 }
-export const say = (r: ReturnType<typeof fly>) => { const m = r.m, now = m instanceof Depot ? `full=${m.total - m.standing}/${m.total} chained=${m.chained}` : m instanceof Train ? `burnt=${m.burnt}/${m.rules.need} engine=${m.engine.gone ? 'gone' : 'ok'} through=${m.through}` : m instanceof Command ? `known=${m.post.known} gone=${m.post.gone} looks=${m.looks} circle=${m.reach.toFixed(0)}` : m instanceof Bridge ? `cut=${m.cutAt?.toFixed(0) ?? '-'} stuck=${m.stuck} crossed=${m.crossed}` : m instanceof Airfield ? `burnt=${m.burnt}/${m.rules.need} alarm=${m.alarm?.toFixed(0) ?? '-'} up=${m.started} fuel=${m.targets.some(t => t.what === 'fuel' && t.gone) ? 'burnt' : 'ok'} migs=${m.pair.jets.map(j => j.lost ? 'x' : j.weapons).join('')}${m.pair.met ? '' : ' unmet'} foes=${m.scramble.shot.gun + m.scramble.shot.missile + m.scramble.shot.wing}` : ''; return `${m.phase} ${r.s.crashed ?? ''} t=${r.time.toFixed(0)} left=${m.left.toFixed(0)} ${now} radars=${m.up.length} wasted=${m.wasted} two=${r.run.wing?.kills ?? '-'}${r.run.wing?.hurt ? ' hurt' : ''} used=${m.weapons.used.missiles} seen=${r.seen.toFixed(0)} struck=${m.struck} dodged=${m.dodged} fuel=${r.s.fuel.toFixed(0)}`; };
+export const say = (r: ReturnType<typeof fly>) => { const m = r.m, now = m instanceof Depot ? `full=${m.total - m.standing}/${m.total} chained=${m.chained}` : m instanceof Ghost ? `launcher=${m.launcher.gone ? 'gone' : m.launcher.known ? 'known' : 'hidden'} heard=${m.heard} emptied=${m.emptied} found=${m.foundAt?.toFixed(0)} by ${m.finder} searched=${m.searched.toFixed(2)} heed=${m.heed.toFixed(0)} sent=${m.sentAt?.toFixed(0)} hinted=${m.hinted} awake=${m.awake} pantsir=${m.pantsir.gone ? 'gone' : 'ok'} engine=${m.engine.gone ? 'gone' : 'ok'} foes=${m.scramble.up.length} hit=${m.struck}` : m instanceof Train ? `burnt=${m.burnt}/${m.rules.need} engine=${m.engine.gone ? 'gone' : 'ok'} through=${m.through} helos=${m.flyers.filter(f => f.gone === 'shot').length}/${m.flyers.length}` : m instanceof Command ? `known=${m.post.known} gone=${m.post.gone} looks=${m.looks} circle=${m.reach.toFixed(0)}` : m instanceof Bridge ? `cut=${m.cutAt?.toFixed(0) ?? '-'} stuck=${m.stuck} crossed=${m.crossed}` : m instanceof Airfield ? `burnt=${m.burnt}/${m.rules.need} alarm=${m.alarm?.toFixed(0) ?? '-'} up=${m.started} fuel=${m.targets.some(t => t.what === 'fuel' && t.gone) ? 'burnt' : 'ok'} migs=${m.pair.jets.map(j => j.lost ? 'x' : j.weapons).join('')}${m.pair.met ? '' : ' unmet'} foes=${m.scramble.shot.gun + m.scramble.shot.missile + m.scramble.shot.wing}` : ''; return `${m.phase} ${r.s.crashed ?? ''} t=${r.time.toFixed(0)} left=${m.left.toFixed(0)} ${now} radars=${m.up.length} wasted=${m.wasted} two=${r.run.wing?.kills ?? '-'}${r.run.wing?.hurt ? ' hurt' : ''} used=${m.weapons.used.missiles} seen=${r.seen.toFixed(0)} struck=${m.struck} dodged=${m.dodged} fuel=${r.s.fuel.toFixed(0)}`; };

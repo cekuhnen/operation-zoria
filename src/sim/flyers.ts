@@ -13,12 +13,12 @@ import type { Hit, Own, Target } from './weapons';
 const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z);
 
 /** An attack helicopter: how fast it comes, metres above the ground, its one heat seeker against jets, and from how near and how far it fires that. */
-export const HUNTER = { speed: 68, height: 45, own: { turn: 215, hurt: 30, heat: true } as Own, near: 600, far: 3300 };
+export const HUNTER = { speed: 68, height: 45, own: { turn: 215, hurt: 30, heat: true } as Own, near: 600, far: 3300, /** Seconds between two of them. */ pause: 12 };
 
 /** What comes through the air against those you protect. */
 export interface Flyer extends Fighter, Target {
   id: number; what: 'helo' | 'raider'; wave: number; heading: number; frame: Airframe; reach: number; heat: number;
-  gone: '' | 'later' | 'shot' | 'left'; state: 'in' | 'work' | 'home'; load: number; ready: number; /** Its one missile against jets, and how long it has aimed at you. */ sting: number; aim: number;
+  gone: '' | 'later' | 'shot' | 'left'; state: 'in' | 'work' | 'home'; load: number; ready: number; /** Its missiles against jets, and how long it has aimed at you. */ sting: number; aim: number;
   /** Where it stops and shoots from, or flies over. */ spot: Vec3; credit: 'gun' | 'missile' | 'wing' | 'pair'; doom: number;
 }
 
@@ -54,11 +54,11 @@ export abstract class Flown extends BorderRaid {
     f.bank = clamp(f.bank + (clamp(r / dt * 0.4, -0.5, 0.5) - f.bank) * dt * 2, -0.6, 0.6);
     return l;
   }
-  /** Against you it has one heat seeker, straight ahead only. */
+  /** Against you it has a heat seeker, straight ahead only. One with a second waits a while before it fires again. */
   protected sting(f: Flyer, s: Flight, dt: number) {
     const k = HUNTER, d = sub(s.pos, f.pos), range = len(d), sees = !s.onGround && f.sting > 0 && range > k.near && range < k.far && (d.x * Math.sin(f.heading) - d.z * Math.cos(f.heading)) / range > 0.8 && clearLine(f.pos, s.pos);
-    f.aim = sees ? f.aim + dt : 0;
-    if (f.aim > this.skill.aiming / 2) { f.sting = 0; f.aim = 0; this.launchAtYou(add(f.pos, v3(0, -1, 0)), scale(norm(d), 90), 0, k.own); this.news = 'The helicopter fired a heat seeker at you'; }
+    f.aim = sees || f.aim < 0 ? f.aim + dt : 0;
+    if (f.aim > this.skill.aiming / 2) { f.sting--; f.aim = -HUNTER.pause; this.launchAtYou(add(f.pos, v3(0, -1, 0)), scale(norm(d), 90), 0, k.own); this.news = 'The helicopter fired a heat seeker at you'; }
   }
 
   protected crash(f: Flyer, how: 'blast' | 'break' | 'engine') {

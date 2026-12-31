@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { tallOf } from '../sim/border';
-import { hatch, lamp, stowage } from './kit';
+import { hatch, lamp, stowage, wheels } from './kit';
 import { type P, Shape, camouflage, placed } from './shape';
 
-export type Rolling = 'locomotive' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummycar' | 'flakcar';
+export type Rolling = 'locomotive' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummycar' | 'flakcar' | 'pantsircar' | 'launchcar' | 'sheetcar' | 'emptycar';
 const OLIVE = 0x4d5a3c, DARK = 0x343a2f, BLACK = 0x1d1e1b, STEEL = 0x74787a, RUST = 0x6d4a38, BROWN = 0x6a4335, OCHRE = 0xb08a3e, GLASS = 0x2d3a3c, TANK = 0x6f7472, PLANK = 0x8a7350, FRESH = 0xa98c5e, SAND = 0x8d8461, GREEN = 0x5a6442;
 const PAINT = camouflage([0x454e35, GREEN, GREEN, 0x74734a], 1.5);
-const HEIGHT: Record<Rolling, number> = { locomotive: tallOf('engine'), boxcar: tallOf('boxcar'), tankcar: tallOf('tankcar'), flatcar: tallOf('flatcar'), dummycar: tallOf('dummy'), flakcar: tallOf('flakcar') };
+const HEIGHT: Record<Rolling, number> = { locomotive: tallOf('engine'), boxcar: tallOf('boxcar'), tankcar: tallOf('tankcar'), flatcar: tallOf('flatcar'), dummycar: tallOf('dummy'), flakcar: tallOf('flakcar'), pantsircar: tallOf('pantsir'), launchcar: tallOf('launchcar'), sheetcar: tallOf('sheetcar'), emptycar: tallOf('emptycar') };
 
 /** A bogie: wheels on their axles, side frames with springs and axle boxes. */
 function bogie(b: Shape, y: number, z: number, axles: number[], r = 0.475) {
@@ -100,6 +100,40 @@ function cargo(b: Shape, y: number, wooden: boolean) {
   hatch(b, 0.5, d + 1.82, 0, 0.28, DARK, 5); hatch(b, -0.5, d + 1.82, 0.1, 0.26, DARK);
   b.rod([0, d + 1.48, 1.5], [0, d + 1.62, 6.0], 0.075, DARK, 10); b.rod([0, d + 1.53, 3.2], [0, d + 1.56, 4.0], 0.12, DARK, 10);
 }
+const SHEET = camouflage([0x4a5138, 0x565d42, 0x565d42, 0x66644a], 2.4);
+/** Ropes over a sheet and down to the edge of the wagon. */
+const ropes = (b: Shape, d: number, at: [z: number, half: number, top: number][]) => { for (const [z, w, h] of at) { b.rod([-w * 0.72, h + 0.03, z], [w * 0.72, h + 0.03, z], 0.025, 0x9a8f6c, 5); for (const s of [-1, 1]) b.rod([s * w * 0.72, h + 0.03, z], [s * 1.42, d + 0.02, z + 0.25], 0.025, 0x9a8f6c, 5); } };
+/** A missile launcher under a sheet: one long body with a high cab in front, eight large wheels below the edge, and the nose of the missile showing at the back. */
+function launchcar(b: Shape, y: number) {
+  deck(b, y);
+  const d = y + 1.34;
+  wheels(b, 1.1, d, 0.68, [-4.1, -2.4, 1.6, 3.3], GREEN);
+  b.box(0, -0.3, 0.85, d + 0.6, d + 0.95, 5.2, BLACK);
+  b.skin([[-6.1, 1.2, d + 1.9, d + 0.85, 7], [-5.9, 1.34, d + 2.5, d + 0.8, 7], [-4.2, 1.36, d + 2.62, d + 0.8, 7], [-3.7, 1.36, d + 2.3, d + 0.8, 7], [4.6, 1.36, d + 2.35, d + 0.8, 6], [5.3, 1.25, d + 2.2, d + 0.95, 6]], SHEET, { sides: 32, steps: 5 });
+  // The missile lies along the roof: a long ridge under the sheet, its tip in the open.
+  b.skin([[-3.6, 0.3, d + 2.5, d + 2.0, 3], [-3.0, 0.5, d + 2.86, d + 1.9, 3], [4.9, 0.5, d + 2.88, d + 1.9, 3]], SHEET, { sides: 20 });
+  b.lathe('z', [0, d + 2.35, 0], [[4.8, 0.44, 0x7c8068], [5.4, 0.4, 0x7c8068], [6.0, 0.2, 0x7c8068], [6.3, 0, DARK]], 0x7c8068, 20);
+  ropes(b, d, [[-5, 1.36, d + 2.58], [-1.6, 1.36, d + 2.86], [1, 1.36, d + 2.86], [3.8, 1.36, d + 2.86]]);
+}
+/** Two ordinary lorries under one sheet: a hollow between them, and small wheels. */
+function sheetcar(b: Shape, y: number) {
+  deck(b, y);
+  const d = y + 1.34;
+  for (const m of [-3.2, 3.1]) {
+    wheels(b, 1.0, d, 0.5, [m - 1.8, m + 1.5], DARK);
+    b.skin([[m - 2.85, 1.1, d + 1.5, d + 0.6, 7], [m - 2.6, 1.2, d + 2.35, d + 0.55, 7], [m - 1.3, 1.22, d + 2.4, d + 0.55, 7], [m - 1.0, 1.26, d + 2.75, d + 0.55, 7], [m + 2.4, 1.26, d + 2.75, d + 0.55, 7], [m + 2.7, 1.15, d + 2.4, d + 0.7, 7]], SHEET, { sides: 30, steps: 4 });
+  }
+  // The sheet hangs down between them.
+  b.skin([[-0.7, 1.2, d + 2.2, d + 0.6, 6], [0, 1.15, d + 1.55, d + 0.6, 6], [0.4, 1.18, d + 1.9, d + 0.6, 6]], SHEET, { sides: 24 });
+  ropes(b, d, [[-5.2, 1.22, d + 2.38], [-2.4, 1.26, d + 2.75], [1.4, 1.22, d + 2.38], [4.2, 1.26, d + 2.75]]);
+}
+/** An open wagon with nothing on it but a few planks and rusty stakes. */
+function emptycar(b: Shape, y: number) {
+  deck(b, y, 0x7a7060);
+  const d = y + 1.34;
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.rod([s * 1.42, d, -5.6 + i * 2.24], [s * 1.42, d + 1.0, -5.6 + i * 2.24], 0.05, RUST, 5);
+  for (const [x, z, a] of [[-0.5, -2, 1.4], [0.4, 1.8, 1.9], [0.1, 4.2, 1.1]]) b.box(x, z, 0.14, d, d + 0.06, a, FRESH, FRESH, 0);
+}
 function flakcar(b: Shape, t: Shape, y: number) {
   deck(b, y);
   const d = y + 1.34;
@@ -112,6 +146,44 @@ function flakcar(b: Shape, t: Shape, y: number) {
   t.box(0, 0.75, 0.22, -0.2, -0.12, 0.2, BLACK);
 }
 
+/** A Pantsir tied down on a flat wagon: an eight-wheeled lorry with its cab in front, and behind it the turret, whose middle is `TOWER` along the wagon. */
+const TOWER = 1.75;
+function pantsircar(b: Shape, t: Shape, y: number) {
+  deck(b, y);
+  const d = y + 1.34;
+  wheels(b, 1.02, d, 0.6, [-3.75, -2.1, 2.05, 3.5], GREEN);
+  for (const s of [-1, 1]) { b.box(s * 0.45, -0.1, 0.1, d + 0.75, d + 1.05, 5.1, BLACK); b.box(s * 1.05, 0, 0.22, d + 0.5, d + 1.1, 0.95, DARK); for (const z of [-3.75, -2.1, 2.05, 3.5]) b.box(s * 1.08, z, 0.24, d + 1.26, d + 1.32, 0.72, DARK); for (const e of [-1, 1]) b.rod([s * 1.4, d, e * 5.9], [s * 0.6, d + 0.9, e * 4.7], 0.03, STEEL, 5); }
+  // Cab over the front axle: upright, with a wide two-part windscreen
+  b.skin([[-5.2, 1.22, d + 1.75, d + 0.72, 7], [-5.08, 1.25, d + 2.1, d + 0.7, 7], [-4.72, 1.25, d + 2.95, d + 0.9, 7], [-3.25, 1.25, d + 2.98, d + 1.1, 7], [-3.18, 1.2, d + 2.9, d + 1.1, 7]], PAINT, { sides: 28 });
+  for (const s of [-1, 1]) { b.through(placed(s * 0.58, d + 2.42, -4.96, -0.4), () => b.box(0, 0, 0.5, -0.34, 0.34, 0.025, GLASS, GLASS, 0)); b.box(s * 1.255, -4.2, 0.015, d + 2.05, d + 2.7, 0.4, GLASS, GLASS, 0); lamp(b, s * 0.98, d + 1.05, -5.2, 0.12); b.rod([s * 1.25, d + 2.65, -4.85], [s * 1.5, d + 2.55, -5.0], 0.02, BLACK, 5); b.box(s * 1.52, -5.0, 0.07, d + 2.05, d + 2.55, 0.04, BLACK); }
+  b.box(0, -5.25, 1.2, d + 0.55, d + 0.85, 0.1, BLACK); b.box(0, -5.2, 0.55, d + 1.15, d + 1.55, 0.03, BLACK);
+  // Generator and control cabin behind the cab, then the low bed under the turret
+  b.box(0, -2.05, 1.24, d + 1.15, d + 2.75, 0.95, PAINT); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) b.box(s * 1.25, -2.05, 0.015, d + 1.75 + k * 0.15, d + 1.82 + k * 0.15, 0.6, BLACK, BLACK, 0);
+  b.box(0, 1.9, 1.24, d + 1.1, d + 1.5, 2.95, PAINT); for (const s of [-1, 1]) for (const z of [-0.6, 4.4]) { b.box(s * 1.12, z, 0.12, d + 0.25, d + 1.2, 0.12, DARK); b.box(s * 1.12, z, 0.24, d, d + 0.06, 0.24, STEEL); }
+  b.drum('y', [0, 0, TOWER], d + 1.5, d + 1.68, 1.05, DARK, 24);
+
+  // The turret looks along -z. Its own zero is on the ring.
+  t.skin([[-1.05, 0.5, 0.95, 0.1, 6], [-0.7, 0.66, 1.3, 0.02, 6], [0.85, 0.7, 1.35, 0.02, 6], [1.25, 0.6, 1.1, 0.12, 6]], PAINT, { sides: 24 });
+  hatch(t, 0.28, 1.33, 0.35, 0.24, DARK);
+  // Tracking radar in front, a round face on a short neck, and the camera ball beside it
+  t.rod([0, 1.0, -0.7], [0, 1.5, -0.95], 0.16, DARK, 10); t.lathe('z', [0, 1.55, -1.0], [[-0.24, 0, 0x8b9083], [-0.24, 0.5, 0x8b9083], [-0.16, 0.56, GREEN], [0.1, 0.5], [0.22, 0.2, DARK], [0.22, 0]], GREEN, 24);
+  t.box(0.62, -0.85, 0.15, 1.3, 1.62, 0.16, DARK); t.drum('z', [0.62, 1.47, -1.02], -0.03, 0.03, 0.09, GLASS, 12);
+  // Search radar at the back: a flat slab that leans a little, on its mast
+  t.rod([0, 1.2, 0.95], [0, 2.1, 0.95], 0.13, DARK, 10); t.through(placed(0, 2.55, 0.95, 0.12), () => { t.box(0, 0, 0.92, -0.42, 0.42, 0.11, GREEN, DARK); for (let k = 0; k < 7; k++) t.box(0, -0.125, 0.86, -0.34 + k * 0.105, -0.29 + k * 0.105, 0.015, 0x8b9083, 0x8b9083, 0); });
+  for (const s of [-1, 1]) {
+    // Arms, two guns close to the body, and outside them six tubes in two rows, all raised a little
+    t.box(s * 0.92, 0.1, 0.3, 0.5, 0.95, 0.4, DARK);
+    t.through(placed(s * 1.45, 0.78, 0.1, 0.2), () => {
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) { const x = (k - 1) * 0.235, h = 0.02 + r * 0.245; t.drum('z', [x, h, 0], -1.65, 1.55, 0.105, GREEN, 12, BLACK); for (const z of [-1.5, -0.5, 0.55, 1.4]) t.drum('z', [x, h, z], -0.03, 0.03, 0.12, DARK, 12); }
+      t.box(0, 0, 0.36, -0.16, -0.1, 1.1, DARK); t.box(0, 0.2, 0.37, 0.13, 0.16, 0.09, DARK);
+    });
+    t.through(placed(s * 0.95, 0.5, 0, 0.2), () => {
+      t.box(0, 0.25, 0.17, -0.2, 0.16, 0.85, PAINT, DARK);
+      for (const k of [-0.08, 0.08]) { t.rod([k, -0.03, -0.5], [k, -0.03, -2.75], 0.034, BLACK, 8); t.rod([k, -0.03, -0.55], [k, -0.03, -1.2], 0.06, DARK, 8); t.drum('z', [k, -0.03, -2.75], -0.16, 0.05, 0.052, BLACK, 8); }
+    });
+  }
+}
+
 /** An engine and wagons made up for this game after common types, without markings. They run towards -z. The origin is the aiming point. */
 export class Freight {
   readonly group = new THREE.Group();
@@ -119,10 +191,11 @@ export class Freight {
   private turning: THREE.Mesh | null = null;
   constructor(what: Rolling) {
     const b = new Shape(), t = new Shape(), y = -HEIGHT[what];
-    if (what === 'locomotive') locomotive(b, y); else if (what === 'boxcar') boxcar(b, y); else if (what === 'tankcar') tankcar(b, y); else if (what === 'flakcar') flakcar(b, t, y);
+    if (what === 'locomotive') locomotive(b, y); else if (what === 'boxcar') boxcar(b, y); else if (what === 'tankcar') tankcar(b, y); else if (what === 'flakcar') flakcar(b, t, y); else if (what === 'pantsircar') pantsircar(b, t, y); else if (what === 'launchcar') launchcar(b, y); else if (what === 'sheetcar') sheetcar(b, y); else if (what === 'emptycar') emptycar(b, y);
     else { deck(b, y); cargo(b, y, what === 'dummycar'); }
     this.meshes.push(b.mesh());
     if (what === 'flakcar') { this.turning = t.mesh(); this.turning.position.y = y + 2.3; this.meshes.push(this.turning); }
+    if (what === 'pantsircar') { this.turning = t.mesh(); this.turning.position.set(0, y + 1.34 + 1.68, TOWER); this.meshes.push(this.turning); }
     this.group.add(...this.meshes);
   }
   update(time: number, dead = false) {

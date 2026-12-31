@@ -18,7 +18,7 @@ const WOOD = 0x55625f, PALE = 0x8d9895, DARK = 0x24292d, STEEL = 0x7c8791, RED =
 
 /** What stands on the table for a name, and its length there in metres. Something unknown stays a plain arrow. */
 const FLYING: [RegExp, Kind, number][] = [[/^TU-95/, 'tu95', 0.52], [/^SU-34/, 'su34', 0.36], [/^SU-25/, 'redsu25', 0.28], [/^F-16/, 'f16', 0.28], [/^MIG-29/i, 'mig29', 0.3], [/^F-35/, 'f35', 0.28], [/^JAS-39/, 'gripen', 0.27], [/^BOMBERS/, 'su24', 0.36], [/^TRANSPORT/, 'tp84', 0.44], [/^UGGLA/, 'globaleye', 0.42], [/^FIGHTER/, 'su35', 0.36], [/^ITS MISSILES/, 'cruise', 0.2], [/^GROUP/, 'drone', 0.2]];
-const STANDING: [RegExp, Kind, number][] = [[/^HOME/, 'gripen', 0.27], [/^LAUNCHERS/, 'launcher', 0.23], [/^WARSHIP/, 'warship', 0.3], [/^LANDING SHIPS/, 'landing', 0.28], [/^COLUMN/, 'tank', 0.22], [/^TRAIN/, 'locomotive', 0.24], [/^OUR TROOPS/, 'apc', 0.21], [/^BRIDGE/, 'bridge', 0.3], [/^PILOT/, 'canopy', 0.2], [/^CONVOYS/, 'cargo', 0.22], [/^LELEKA/, 'helo', 0.26], [/^SHERSHEN/, 'hind', 0.26], [/^CARGO SHIP/, 'freighter', 0.28]];
+const STANDING: [RegExp, Kind, number][] = [[/^HOME/, 'gripen', 0.27], [/^LAUNCHERS/, 'launcher', 0.23], [/^WARSHIP/, 'warship', 0.3], [/^LANDING SHIPS/, 'landing', 0.28], [/^COLUMN/, 'tank', 0.22], [/^(TRAIN|RAILWAY)/, 'locomotive', 0.24], [/^OUR TROOPS/, 'apc', 0.21], [/^BRIDGE/, 'bridge', 0.3], [/^PILOT/, 'canopy', 0.2], [/^CONVOYS/, 'cargo', 0.22], [/^LELEKA/, 'helo', 0.26], [/^SHERSHEN/, 'hind', 0.26], [/^CARGO SHIP/, 'freighter', 0.28]];
 export const pieceFor = (name: string, flies: boolean) => (flies ? FLYING : STANDING).find(([r]) => r.test(name)) ?? null;
 
 /** The stand under the board, its rim, and what lies on the rim. In the board's own frame: y is up from it. */

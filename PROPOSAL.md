@@ -777,6 +777,12 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
   One heavy bomb is enough, thrown from low down or dropped. Shells then go off for 24 seconds, hurt anyone too close, and may set off the next full bunker.
 - **The train** (`src/sim/train.ts`): it runs at 54 km/h on one of two real lines and is out of bounds once it reaches the town. Without its engine it stops; a destroyed wagon holds up
   those behind it, while the front rolls on. Then a second engine comes. Pilot and Veteran have wooden tanks among the real ones.
+  In the single mission one or two helicopters fly beside it. They come to meet you, fire heat seekers (one each, two on Veteran) and turn back before they lose the train. They are no part of the job,
+  but every load brings heat seekers of your own. The campaign has no helicopters.
+- **The ghost train** (`src/sim/ghost.ts`): a second train mission, where you have to find the train, and then one wagon on it. Partisans broke the rails, so it cannot leave, but it may be on either of two lines.
+  An old sighting is a circle on the map; it may be an old empty train on the other line. High up you hear the real one on the radio every two minutes or so, but then you are seen as well.
+  One of the covered wagons hides a missile launcher, the others only lorries. The camera tells them apart from 3.5 km (6 km with the sensor pod), your eyes from 1.8 km. Only the launcher counts, and lorries hit by mistake cost points.
+  It creeps and stands in turns, always 500 m or more from any house. The Pantsir on one of its wagons keeps its radar off until somebody is close. Whoever searches for too long is reported, sooner when flying high, and one or two fighters come. Two can search from the other end (J, 8).
 - **The command post** (`src/sim/command.ts`): one of 3 to 5 camps. Its radio narrows a circle on the map, but only if you are high enough to hear it, and from far away the circle stays wide.
   The post needs two heavy bombs, and the job ends only when you have looked at it again after the smoke.
 - **Places**: depots lie more than 1.9 km and camps more than 1.2 km from every mapped house, the stretch of railway and the radars about 500 m. All targets are on the Russian side.
@@ -787,6 +793,9 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 | Depot | 24 won | 24 | 14 | 20 |
 | Train | 24 | 24 | 16 | 22 |
 | Command post | 24 | 21 | 18 | 21 |
+
+The table shows the train as it was before the helicopters. Since they came (12 seeds each, standard load) it is won 12, 11 and 7 times; without the helicopters 12, 12 and 6. The weakest loads on Veteran are won only 1 to 3 times out of 12.
+The ghost train is won 12 times out of 12 on Cadet and Pilot and 11 on Veteran, but a person has to recognise the train and the wagon, which the simulated pilot does at once.
 
 ### The airfield and the glide bombers (built)
 
