@@ -290,6 +290,16 @@ export function drawPosts(canvas: HTMLCanvasElement, posts: { name: string; at: 
   for (const p of posts) { const [x, y] = at(p.at); c.fillStyle = '#7cc4ff'; c.strokeStyle = '#0b1a18'; c.lineWidth = 2; c.fillRect(x - 7, y - 7, 14, 14); c.strokeRect(x - 7, y - 7, 14, 14); label(c, p.name, x, y + 22, '#7cc4ff', 'center', [x, y]); }
 }
 
+/** One of our own aircraft that circles over a place. */
+export function drawPost(canvas: HTMLCanvasElement, o: { name: string; at: Spot; reach: number; what: string }) {
+  const r = o.reach * 1.4, { c, at } = start(canvas, [{ x: 0, z: 0 }, { x: o.at.x - r, z: o.at.z - r }, { x: o.at.x + r, z: o.at.z + r }]), blue = '#7cc4ff';
+  const [x, y] = at(o.at), [edge] = at({ x: o.at.x + o.reach, z: o.at.z }), wide = edge - x;
+  c.fillStyle = `${blue}22`; c.strokeStyle = blue; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.arc(x, y, wide, 0, 7); c.fill(); c.stroke(); c.setLineDash([]);
+  const a = Math.PI / 4, px = x + Math.cos(a) * wide, py = y + Math.sin(a) * wide;
+  arrow(c, px, py, a + Math.PI, blue, 1.3, o.name);
+  label(c, o.name, px, py + 26, blue, 'center', [px, py]); label(c, o.what, x, y - wide - 14, blue, 'center', [x, y - wide]);
+}
+
 /** Where something was heard: it is somewhere inside each circle. */
 export function drawHeard(canvas: HTMLCanvasElement, circles: { name: string; at: Spot; reach: number; /** How far it can shoot. */ range?: number }[], /** Something of ours to protect, in place of the power station. */ ship?: { name: string; at: Spot }) {
   const { c, at } = start(canvas, [{ x: 0, z: 0 }, ship?.at ?? STATION, ...circles.flatMap(o => { const r = o.range ?? o.reach; return [{ x: o.at.x - r, z: o.at.z - r }, { x: o.at.x + r, z: o.at.z + r }]; })]);

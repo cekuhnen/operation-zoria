@@ -29,6 +29,7 @@ import { DEFENCE } from './groundFire';
 import { HORNETS, Hornets, hornetRules } from './hornets';
 import { RESCUE, Rescue, rescueRules } from './rescue';
 import { DEFECTION, Defection } from './defection';
+import { OWL, Owl, UGGLA } from './owl';
 import { DUEL, Duel } from './duel';
 import { BOMBERS, ESCORT, Escort } from './escort';
 import { TRANSPORT } from './transport';
@@ -121,7 +122,7 @@ export class Sortie {
     const arms = task.setup?.arms;
     this.load = withinStock(allowed(task.kind, load), arms);
     useBase(AIRFIELD);
-    this.mission = task.kind === 'rooks' ? new Rooks(task.seed, this.load, task.level) : task.kind === 'hornets' ? new Hornets(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'four' ? new Four(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'road' ? new RoadBase(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'depot' ? new Depot(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'train' ? new Train(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'command' ? new Command(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'airfield' ? new Airfield(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'glide' ? new GlideHunt(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'geese' ? new WildGeese(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'northwester' ? new Northwester(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'night' ? new LongNight(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'advance' ? new Advance(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'bridge' ? new Bridge(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'rescue' ? new Rescue(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'raid' ? new Raid(task.seed, this.load, task.level, task.setup?.drones, task.setup?.surprise) : task.kind === 'low' ? new LowRaid(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud', task.setup) : task.kind === 'bombers' || task.kind === 'transport' ? new Escort(task.seed, this.load, task.level, task.kind === 'transport' ? TRANSPORT : BOMBERS) : task.kind === 'defector' ? new Defection(task.seed, this.load, task.level) : task.kind === 'bear' ? new BearHunt(task.seed, this.load, task.level) : task.kind === 'duel' ? new Duel(task.seed, this.load, task.level, task.setup?.surprise) : task.kind === 'strike' || task.kind === 'ships' ? new Strike(task.seed, this.load, task.level, task.setup, task.kind === 'ships') : task.kind === 'boats' ? new Boats(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'column' ? new Column(task.seed, this.load, task.level) : task.kind === 'radars' ? new RadarHunt(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'corridor' ? new Corridor(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'silent' ? new SilentShip(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'sub' ? new SubHunt(task.seed, this.load, task.level, task.setup?.site) : new Intercept(task.seed, task.kind === 'escorts', this.load.pod, task.level, placeOf(task));
+    this.mission = task.kind === 'rooks' ? new Rooks(task.seed, this.load, task.level) : task.kind === 'hornets' ? new Hornets(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'four' ? new Four(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'road' ? new RoadBase(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'depot' ? new Depot(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'train' ? new Train(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'command' ? new Command(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'airfield' ? new Airfield(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'glide' ? new GlideHunt(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'geese' ? new WildGeese(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'northwester' ? new Northwester(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'night' ? new LongNight(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'advance' ? new Advance(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'bridge' ? new Bridge(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'rescue' ? new Rescue(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'raid' ? new Raid(task.seed, this.load, task.level, task.setup?.drones, task.setup?.surprise) : task.kind === 'low' ? new LowRaid(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud', task.setup) : task.kind === 'bombers' || task.kind === 'transport' ? new Escort(task.seed, this.load, task.level, task.kind === 'transport' ? TRANSPORT : BOMBERS) : task.kind === 'defector' ? new Defection(task.seed, this.load, task.level) : task.kind === 'owl' ? new Owl(task.seed, this.load, task.level) : task.kind === 'bear' ? new BearHunt(task.seed, this.load, task.level) : task.kind === 'duel' ? new Duel(task.seed, this.load, task.level, task.setup?.surprise) : task.kind === 'strike' || task.kind === 'ships' ? new Strike(task.seed, this.load, task.level, task.setup, task.kind === 'ships') : task.kind === 'boats' ? new Boats(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'column' ? new Column(task.seed, this.load, task.level) : task.kind === 'radars' ? new RadarHunt(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'corridor' ? new Corridor(task.seed, this.load, task.level, task.setup?.edge) : task.kind === 'silent' ? new SilentShip(task.seed, this.load, task.level, (task.sky ?? usualSky(task)) === 'cloud') : task.kind === 'sub' ? new SubHunt(task.seed, this.load, task.level, task.setup?.site) : new Intercept(task.seed, task.kind === 'escorts', this.load.pod, task.level, placeOf(task));
     if (arms && !(this.mission instanceof Intercept)) this.mission.weapons.store = afterLoading(this.load, arms);
     // The other side does not wait while the ground crew works.
     this.mission.prepare(Math.max(party?.crew ?? 0, crewTime(task, this.load)));
@@ -194,6 +195,8 @@ export class Sortie {
     if (m instanceof RadarHunt) return m.units.filter(u => u.what === 'radar').map(u => ({ who: 'vehicle', pos: u.pos, gone: u.gone }));
     if (m instanceof SubHunt) return [{ who: 'sub', pos: m.sub.pos, gone: false }];
     if (m instanceof SilentShip) return m.ships.map(v => ({ who: v.guilty ? 'ship' : 'convoy', pos: v.pos, gone: false }));
+    // Afterwards you may see who flew below the cargo flight all the time.
+    if (m instanceof Owl) return [{ who: 'convoy', pos: m.owl.pos, gone: m.owl.state === 'lost' }, { who: 'friend', pos: m.ally.pos, gone: !!m.ally.gone }, ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone || !m.present(b) }))];
     if (m instanceof Escort) return [...m.bombers.map(b => ({ who: 'convoy' as const, pos: b.pos, gone: b.state === 'lost' })), ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone || !m.shows(b) }))];
     // The cruise missiles have a place from the start, and a track only once they fly.
     if (m instanceof BearHunt) return [{ who: 'bomber', pos: m.bear.pos, gone: !!m.bear.gone }, ...m.fighters.map(b => ({ who: 'fighter' as const, pos: b.pos, gone: !!b.gone })), ...Array.from({ length: BEAR.cruise.count }, (_, i) => ({ who: 'cruise' as const, pos: m.cruise[i]?.pos ?? m.bear.pos, gone: !m.cruise[i] || !!m.cruise[i].gone }))];
@@ -231,11 +234,12 @@ export class Sortie {
       add(6, 'join', 'Come back to me', '', both ? 'On both your wings' : `On your ${w.who.side < 0 ? 'left' : 'right'} wing`);
       add(7, 'home', 'Fly home', '', base !== AIRFIELD ? both ? 'They circle over the airfield' : `${name} circles over the airfield` : both ? 'They land and stay there' : `${name} lands and stays there`);
       if (m instanceof Rooks) add(8, 'search', m.circles.length > 1 ? 'Search the other area' : 'Search with me', m.sweep() ? '' : m.called ? 'Nothing to search now' : 'No report yet', m.circles.length > 1 ? `${name} looks where you do not` : `${name} takes the other half of the area`);
+      if (m instanceof Owl && m.cargo) add(8, 'search', 'Look at the cargo flight', m.sweep() ? '' : 'It has been looked at', `${name} flies over to Cargo 71`);
       ask = (m instanceof SubHunt || m instanceof SilentShip) && m.phase === 'search';
       if (ask) add(8, 'ask', m instanceof SubHunt ? 'Suggest a spot for a buoy' : 'Tell me what you see', '', m instanceof SubHunt ? 'A helicopter flies there' : 'Two reads the name of a ship near you');
       if (this.wings.filter(q => !q.down && !q.remote && !q.landed).length > 1) add(9, 'whom', both ? 'Speak to Two only' : w === this.wings[0] ? `Speak to ${this.wings[1].who.name} only` : 'Speak to both', '', both ? 'Now both listen' : `Now only ${name} listens`);
       const can = (o: Bidding) => choices.some(c => c.order === o && c.can);
-      usual = ask ? 'ask' : all.some(q => q.order !== 'join') ? 'join' : can('attack') ? 'attack' : can('search') ? 'search' : !w.armed && can('look') ? 'look' : 'join';
+      usual = ask ? 'ask' : all.some(q => q.order !== 'join') ? 'join' : can('attack') ? 'attack' : m instanceof Rooks && can('search') ? 'search' : !w.armed && can('look') ? 'look' : 'join';
     }
     if (m instanceof Hornets && m.phase === 'strike') add(9, 'helos', m.down ? 'Helicopters: go on' : 'Helicopters: land and wait', '', m.down ? 'They stand on the ground' : 'Hidden from fighters');
     if (m instanceof Northwester && m.korp.sent) add(9, 'korp', m.korp.forward ? 'Korp: back to the coast' : 'Korp: come forward to me', m.onCall ? '' : 'Korp is out of the fight', m.korp.forward ? 'It guards the coast again' : 'Then nobody guards the coast');
@@ -260,7 +264,7 @@ export class Sortie {
   }
   /** Two looks for them in another area than you. */
   private search() {
-    const m = this.mission, w = this.called[0], look = m instanceof Rooks ? m.sweep() : null;
+    const m = this.mission, w = this.called[0], look = m instanceof Rooks || m instanceof Owl ? m.sweep() : null;
     if (w && look) w.tell('look', { hunt: null, mark: -1, look });
   }
   /** Where you were a moment ago. */
@@ -571,6 +575,17 @@ export class Sortie {
       add(m.arrived ? `Power station hit ${m.arrived === 1 ? 'once' : `${m.arrived} times`}` : 'Power station untouched', m.arrived || !success ? 0 : 15);
       add(`${used.missiles} missile${used.missiles === 1 ? '' : 's'} used`, success ? clamp(14 - used.missiles * 2, 0, 10) : 0);
       facts.push(['Shot down', `${m.shot.missile} by missile, ${m.shot.gun} by cannon`], ...(decoys.length ? [['Decoys', `${m.wasted} of ${decoys.length} shot down`] as [string, string]] : []), ['Gun team', m.shot.team ? 'Stopped one drone' : this.task.setup?.guns === false ? 'Kept down by enemy fighters' : m.team.spent ? 'Fired without stopping a drone' : 'Did not have to fire'], ['Cannon rounds fired', String(used.rounds)]);
+    } else if (m instanceof Owl) {
+      const down = m.shot.gun + m.shot.missile + m.shot.wing, n = m.fighters.length, used = m.weapons.used, b = m.owl, hid = m.lurkers.length, who = `${big(count(hid))} fighter${hid > 1 ? 's' : ''} below the cargo flight`;
+      add(!success ? 'The radar plane is not safe' : m.kept ? 'The radar plane is back on its post' : 'The radar plane is safe, but had to leave its post', success ? m.kept ? 35 : 20 : 0);
+      add(m.found ? `${who} found in time` : m.sprungAt ? `${who} not found before they attacked` : 'The attack never came', m.found ? 10 : 0);
+      add(b.state === 'lost' ? 'The radar plane was lost' : b.frame.whole ? 'The radar plane was never hit' : b.hurt ? 'The radar plane was badly damaged' : 'The radar plane was lightly damaged', success ? b.frame.whole ? 10 : b.hurt ? 3 : 7 : 0);
+      add(`${down + m.driven + m.quit} of ${n} fighters shot down or driven off`, (down + m.driven + m.quit) / n * 20);
+      add(m.struck ? `Your jet was hit: ${m.damage.story}` : 'Your jet was never hit', success ? m.damage.kept * 10 : 0);
+      if (m.own) add('You hit the radar plane or the cargo flight', success ? -25 : 0);
+      facts.push(['Uggla', b.state === 'lost' ? 'Shot down, but all seven aboard jumped safely' : m.kept ? 'Watches the sea again' : b.state === 'safe' ? 'Under the cover of your airfield' : 'Still in the air'], ['Cargo 71', m.ally.gone === 'shot' ? 'Shot down, but its pilots got out' : m.begunAt ? 'Flew on to Copenhagen, with a story to tell' : 'Never came into the picture'],
+        ...(m.found ? [['Who found the fighters', { eyes: 'You, by eye', camera: 'You, with the camera', radar: 'You, on your radar', two: 'Your wingman' }[m.found]] as [string, string]] : []),
+        ['Times its radar went dark', String(m.blinded)], ['Missiles fired at the radar plane', String(m.aimed)], ['Shot down', `${m.shot.missile} by missile, ${m.shot.gun} by cannon`], ['Cannon rounds fired', String(used.rounds)], ['Enemy missiles avoided', String(m.dodged)]);
     } else if (m instanceof Defection) {
       const down = m.shot.gun + m.shot.missile + m.shot.wing, n = m.fighters.length, used = m.weapons.used, b = m.bombers[0], whole = b.frame.whole ? 10 : b.hurt ? 3 : 7;
       add(success ? 'The defector is safe' : 'The defector is not safe', success ? 35 : 0);
@@ -1079,6 +1094,16 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     rules: 'This is peacetime. You fly unarmed. Stay at least 60 m away from every ship.',
     expect: 'Ships that send a signal are green on the map, with their names. Those without one are amber, and most are harmless: a fishing boat, or a ship with a broken transmitter. A camera picture needs you below 1,300 feet and within 1,300 m with the sensor pod, or 700 m without it. The ship you want has something to hide on its stern, and something in the water at its bow.',
   };
+  if (kind === 'owl') {
+    const n = UGGLA.early![level];
+    return {
+      title: 'The owl', place,
+      situation: `An invented crisis: one of the first S 106 GlobalEye radar planes circles over the sea ${OWL.out / 1000} km north-east of your airfield. Its call sign is Uggla, the Swedish word for owl. From up there it sees every aircraft from the Gulf of Finland to Kaliningrad, and nobody can prepare an attack without being seen. Somebody would like it to go blind.`,
+      task: ['Take off, follow STEER and climb to Uggla. It waits for you, there is no hurry', 'Stay near it. Whoever wants to stop it has to come close, because decoys and jamming protect it from missiles fired from far away', 'Keep attackers off it. If it has to switch its radar off and dive, stay between it and them until it can climb back to its post', 'Return and land. Landing early rearms, refuels and repairs you'],
+      rules: 'Civil aircraft fly here every day, and Uggla knows all of them. Whoever it calls a fighter is hostile, and you may fire at once.',
+      expect: `Fly on its radar: switch your own off (full stop). While you are in the air and its radar is on, everything it sees is on your displays, marked UGGLA, and it even guides your radar missiles. Nobody hears you, so you can come very near before a fighter notices. ${n > 1 ? `${big(count(n))} fighters` : 'A fighter'} may only want to pull you away: whether you go after ${n > 1 ? 'them' : 'it'} is your decision, but somebody has to stay with Uggla. It knows what flies and where, but not what it looks like. That is what you and Two are for: if something seems odd, fly there and look, or send Two (J, then 8). Without its radar you need your own again.`,
+    };
+  }
   if (kind === 'defector') {
     const first = DEFECTION.early[level], later = DEFECTION.later[level], n = (k: number) => ['no', 'one', 'two', 'three', 'four'][k];
     return {
@@ -1164,6 +1189,7 @@ export function timeLeft(task: Task, load: Loadout): string {
   if (m instanceof Boats) return `The first boat reaches the ${m.ship.name} ${clock(Math.min(...m.boats.map(b => m.timeTo(b))))} after you line up.`;
   if (m instanceof SubHunt) return `The submarine slips away ${clock(m.left)} after you line up.`;
   if (m instanceof SilentShip) return `The silent ship reaches the cable ${clock(m.left)} after you line up.`;
+  if (m instanceof Owl) return 'No hurry: the radar plane is on its post, and begins to look for trouble once you are with it.';
   if (m instanceof Defection) return `The defector needs ${clock(m.toCover)} more to reach the cover of your airfield when you line up. The sooner you are beside him, the further out you meet the MiG-29s.`;
   if (m instanceof Escort && m.job.cargo) return m.passing > 0 ? `The transport passes your airfield ${clock(m.passing)} after you line up.` : 'The transport will already be on its way to the drop zone when you line up.';
   if (m instanceof Escort) return m.passing > 0 ? `The bombers pass over your airfield ${clock(m.passing)} after you line up.` : 'The bombers will already be on their way out to sea when you line up.';

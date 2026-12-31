@@ -375,6 +375,8 @@ export class Wingman implements Fighter {
     }
     const to = sub(t.pos, this.pos), d = len(to);
     if (l.ground) this.go(norm(v3(to.x, clamp(groundHeight(this.pos.x, this.pos.z) + 700 - this.pos.y, -150, 150) * Math.max(d, 1500) / 1500, to.z)), WING.speed, near, dt);
+    // Straight there while it is far away, whichever way it flies, and beside it at the end.
+    else if (d > 9000) { const s = Math.min(d / 600, 20), at = v3(to.x + t.vel.x * s, Math.max(t.pos.y, groundHeight(this.pos.x, this.pos.z) + 600) - this.pos.y, to.z + t.vel.z * s); this.go(norm(at), 290, near, dt); }
     else this.steer(beside(t, -40, 250, 40), t.vel, near, dt);
     this.looked = d < l.near && clearLine(this.pos, t.pos) ? this.looked + dt : 0;
     if (this.looked < l.time) return;

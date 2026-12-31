@@ -123,7 +123,7 @@ proportions in our low-poly style; sensors and weapons are simplified.
 |---|---|---|---|
 | Carpathians, Ukraine | Built, real elevation, roads, railways and buildings | Wooded ridges to 2,000 m | Stop drones and cruise missiles, dogfight, ground strike, radar hunt |
 | Lofoten and northern Norway | Built, real elevation, roads and buildings | Steep fjords, skerries and open sea | Intercept bombers, stop one bomber or a formation with cruise missiles, clear a landing |
-| Gotland and the central Baltic | Built, real elevation, roads and buildings | Low island, open sea, no cover | Stop landing ships, drone boats or an armoured column, hunt a submarine, escort a transport |
+| Gotland and the central Baltic | Built, real elevation, roads and buildings | Low island, open sea, no cover | Stop landing ships, drone boats or an armoured column, hunt a submarine, escort a transport, guard a radar plane |
 | Finnish Lapland | Built, real elevation, roads, forests, lakes and buildings | Snowy forest, frozen lakes, low fells | Intercept, dogfight, protect a defector, road base, the long night |
 | Baltic states (northern Latvia, southern Estonia) | Built, real elevation, roads, railways and buildings | Flat farmland, forest and coast, the city of Riga | Air policing: intercept, with or without escorts; find a silent ship |
 | Sumy and the Russian border | Built, real elevation, roads, railways, buildings and border line | Wide fields, woods and shallow river valleys on both sides of the border | Raids on a depot, a train and a command post |
@@ -872,6 +872,34 @@ A single mission over the Sumy border (`src/sim/rooks.ts`, model in `src/render/
 ### Wild geese and The long night (built)
 
 Step 5 of the plan in `CAMPAIGNS.md`. Both are defences in an invented crisis. Shared rules in `src/sim/heavies.ts` and `src/sim/tu95.ts`.
+
+### The owl (built)
+
+A single mission off Gotland, in an invented crisis (`src/sim/owl.ts`, models in `src/render/globaleye.ts`). It is not in a campaign. **This section gives the surprise away.**
+A Swedish S 106 GlobalEye, call sign Uggla (owl), circles 62 km north-east of the airfield at 8,500 m and sees every aircraft from the Gulf of Finland to Kaliningrad. You and Two guard it.
+Saab gives the radar a range of 650 km. The model's proportions were worked out from two photographs on [Saab's page](https://www.saab.com/products/globaleye).
+
+- *Flying on its eyes*: with your own radar silent, what Uggla sees is on your displays, marked UGGLA, and it guides your radar missiles (`told` in `src/sim/weapons.ts`). Nobody hears you coming. If its radar goes off, you need your own again.
+- *The enemy's problem*: nobody can take off unseen, and jamming and decoys protect Uggla from missiles fired from far away. So somebody has to come close, and hide in plain sight.
+- *The surprise*: Cargo 71, a civil flight that Uggla knows and lets pass, comes through as every day. Two Su-35s (one on Cadet, three on Veteran) fly close below it, in its echo. Two fighters from the south-east (one on Cadet) are only the bait: they come, turn away before you reach them, and return.
+- *Clues*: the cargo flight is early, two extra trails hang below it, and on Cadet and Pilot Uggla mentions an echo larger than yesterday.
+- *Finding them early*: fly there and look (3.5 km by eye, 7 km with the camera, 12 with the pod, 24 km with the narrow radar search), or send Two (J, then 8). Then they break away far from Uggla, and the bait goes home, because without the surprise the plan is worth nothing.
+- *Finding them late*: 14 km from Uggla they break out. After a few seconds it switches its radar off and dives for home. Hold them off until all are 40 km away, and it climbs back to its post.
+- *Ends*: Uggla on its post again is full success. Uggla home safely, but its post lost, is a smaller one. Losing Uggla, never joining it, or shooting down the cargo flight loses the mission. Everybody aboard always gets out.
+- *No clock*: the enemy waits until you have joined Uggla, for seven minutes at most.
+- **Balance**: simulated pilot with Two, 12 seeds each. The first number is Uggla back on its post, the second Uggla saved in any way.
+
+  | | Cadet | Pilot | Veteran |
+  |---|---|---|---|
+  | Looks at the cargo flight | 12, 12 | 12, 12 | 9, 9 |
+  | Sends Two to look | 12, 12 | 11, 12 | 10, 10 |
+  | Stays with Uggla | 12, 12 | 7, 10 | 4, 11 |
+  | Chases the bait | 3, 12 | 5, 8 | 2, 3 |
+  | Stays at home | 0, 0 | 0, 0 | 0, 0 |
+
+  With crude, late key presses: looking 12, 12 and 6 on the post, sending Two 12, 8 and 2, staying with Uggla 7, 2 and 0. Veteran is hard on a keyboard.
+
+A wingman sent to look at something far away used to creep up on it at formation speed and never arrived if it was coming the other way. Beyond 9 km Two now flies straight there (`approach` in `src/sim/wingman.ts`), in every mission.
 
 - *Wild geese* (Lofoten, `src/sim/geese.ts`): four to six Tu-95s in two waves, with three to five Su-35s ahead of them. You have two wingmen: Two stands to your left on the runway and Three to your right. They roll when you roll and climb with you (`PAIRED` in `src/sim/wingman.ts`; Two does this on every mission). You meet two Norwegian F-35s, Falk. They go ahead while STEER holds you at HOLD. When they are near the fighters, Falk calls you closer: HOLD then moves along 14 km behind the dogfight (`stand` in `geese.ts`), so the fight is ahead of you and the bombers behind it. Falk calls when the fighters are gone, or two minutes before the launch, 45 km out, at the latest. Then you, Two and Three take the bombers. Q ends the waiting at any time. Away from the enemy the F-35s turn at about 3 G, building up over two seconds (`cruise` in `src/sim/pair.ts`); hard turns are for the fight.
 - *Between the waves* the radio tells you to land and rearm if you have fewer than four missiles left and at least 150 seconds until the next launch (`rearm` and `advise` in `geese.ts`). It comes once for each later wave, also when you have chosen a target yourself. Whoever chases the second wave with the last missiles is too far out to protect the airfield.

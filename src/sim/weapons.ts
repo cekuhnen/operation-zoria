@@ -377,7 +377,9 @@ export class Weapons {
   /** One of your bombs has just come down without touching anything: metres from the edge of what it was meant for. Cleared when told. */
   astray: number | null = null;
   /** Your radar holds this target. Its heat alone is not enough to guide a radar missile. */
-  held(i: number) { const t = this.tracks[i]; return !!t && !t.ir; }
+  held(i: number) { const t = this.tracks[i]; return !!t && !t.ir || !!this.told?.(i); }
+  /** Somebody else's radar holds this target and sends you the picture, which guides a radar missile as well as your own. */
+  told: ((i: number) => boolean) | null = null;
   /** 0 to 1 while the seeker settles on the selected target. */
   lock = 0;
   firing = false;
@@ -504,7 +506,7 @@ export class Weapons {
     if (range > AIR.max * SWAP.back) { this.near = -1; return false; }
     const near = range <= min * back || !straightOn(t) && range <= this.sureHeat(s, t, i) * back;
     this.near = near ? i : -1;
-    const useless = range >= max * (t.faint ?? 1) || !!this.tracks[i]?.ir || this.unseen.id === i && this.unseen.time > SWAP.blind;
+    const useless = range >= max * (t.faint ?? 1) || !this.held(i) && !!this.tracks[i]?.ir || this.unseen.id === i && this.unseen.time > SWAP.blind;
     return near || useless && range < this.reach(s, t, 'ir')![1];
   }
   /** From how near a heat seeker is sure, worked out five times a second. */

@@ -25,7 +25,7 @@ const LINGER = { water: 14, air: 9, ground: 22 };
 export interface Puff { pos: Vec3; age: number; kind: Trail['kind']; from: string }
 
 /** Aircraft with a crew that leave a wreck. Two and the pilot you escort have their own endings. */
-const MANNED = new Set<Wreck['kind']>(['su35', 'mig31', 'su24', 'su34', 'tp84', 'tu95', 'mig29', 'redmig29', 'f16', 'su25', 'redsu25', 'helo', 'hind']);
+const MANNED = new Set<Wreck['kind']>(['su35', 'mig31', 'su24', 'su34', 'tp84', 'globaleye', 'cargojet', 'tu95', 'mig29', 'redmig29', 'f16', 'su25', 'redsu25', 'helo', 'hind']);
 
 /** Your own side's jets have their own fires. */
 const FRIENDS = new Set<Wreck['kind']>(['gripen', 'f35', 'f16', 'mig29', 'su25', 'hind']);
