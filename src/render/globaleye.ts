@@ -1,70 +1,101 @@
 import * as THREE from 'three';
 import { type P, Shape } from './shape';
 
-const UPPER = 0xa1a4a0, LOWER = 0x9b9e9a, PLANK = 0xa3a6a2, JOINT = 0x858985, GAP = 0x5b605f, DARK = 0x1b1f23, GLASS = 0x222f37, NOSE = 0x959894, METAL = 0xc4c8ca, LIGHT = 0xe9ebe8, BLUE = 0x1f5fa8, YELLOW = 0xf0c93a;
+/** Place along the hull, and height or turn. */
+type P2 = [number, number];
+
+const UPPER = 0xa0a3a2, LOWER = 0x9a9d9c, PLANK = 0xa2a5a4, JOINT = 0x8e9190, GAP = 0x5b605f, DARK = 0x1b1f23, GLASS = 0x222f37, METAL = 0xc4c8ca, EDGE = 0x6d7376, LIGHT = 0xe9ebe8, BLUE = 0x1f5fa8, YELLOW = 0xf0c93a;
 
 /**
  * Saab GlobalEye, S 106 in the Swedish Air Force, modelled by hand on the airframe it is built from, the Bombardier Global 6500: 30.3 m long, 28.7 m span.
- * Places and sizes were worked out from two photographs on Saab's own page, taken from the left front and the right rear, with the span as the scale.
- * What makes it a radar plane: the long box ("ski-box") with the 10 m antenna on open legs above its back, tilted a little nose down, a radome for the sea radar
- * that runs into the wing root, a camera under the front, fins on the tailplane and strakes under the tail. One warm grey all over. No unit markings, only the flag.
+ * Places and sizes were worked out from photographs of the real one, taken from both sides, from below and from above, with the span as the scale.
+ * What makes it a radar plane: the long narrow box ("ski-box") with the 10 m antenna on open legs above its back, tilted a little nose down, a radome for the sea radar
+ * under the wing root, a camera under the front, fins on the tailplane and strakes under the tail. One warm grey all over. No unit markings, only the flag.
  */
 export class GlobalEye {
   readonly group = new THREE.Group();
 
   constructor() {
     const b = new Shape();
-    const hull = b.skin([[-14.6, 0.04, -0.58, -0.68, 2], [-14.2, 0.42, -0.2, -0.98, 2], [-13.2, 0.88, 0.42, -1.24, 2], [-12.1, 1.14, 1, -1.35, 2.1], [-11, 1.29, 1.29, -1.38, 2.1], [-9.6, 1.34, 1.35, -1.38, 2.1], [3, 1.34, 1.35, -1.36, 2.1], [6, 1.2, 1.3, -1.02, 2.1], [8.6, 0.82, 1.06, -0.55, 2], [10.6, 0.42, 0.66, -0.26, 2], [11.5, 0.2, 0.34, -0.12, 2], [11.85, 0.05, 0.14, 0.04, 2]], [UPPER, LOWER], { sides: 36 });
-    for (const z of [-11.2, -8.9, -5.4, -2.2, 1, 3.6, 6.4, 9]) b.patch(hull, z, z + 0.03, 0, 1, JOINT, { nv: 36, lift: 0.006 });
-    b.patch(hull, -14.58, -13.7, 0, 1, NOSE, { nu: 5, nv: 32, lift: 0.01 });
-    // Windscreen: two panes in front and a longer one on each side
-    for (const v of [0.156, 0.256]) b.patch(hull, -13.02, -12.18, v, v + 0.088, GLASS, { nu: 5, nv: 5, lift: 0.02 });
-    for (const v of [0.055, 0.363]) b.patch(hull, -12.42, -11.2, v, v + 0.082, GLASS, { nu: 5, nv: 4, lift: 0.02 });
-    // Cabin windows: three on the left behind the door, nine on the right, one of them in the emergency exit
-    for (const z of [-8.85, -8.03, -7.23]) b.patch(hull, z - 0.14, z + 0.14, 0.45, 0.5, GLASS, { nv: 3, lift: 0.015 });
-    for (const z of [-8.85, -8.03, -7.23, -5.6, -4.79, -3.95, -3.2, -2.32, -1.43]) b.patch(hull, z - 0.14, z + 0.14, 0, 0.05, GLASS, { nv: 3, lift: 0.015 });
-    b.frame(hull, -10.5, -9.6, 0.36, 0.627, 0.045, 0.006, LIGHT, 2, 8); b.frame(hull, -2.68, -1.96, -0.046, 0.082, 0.045, 0.006, LIGHT, 2, 6);
+    // A slim nose that droops, with the windscreen where the top line climbs
+    const hull = b.skin([[-14.6, 0.04, -0.66, -0.76, 2], [-14.45, 0.16, -0.5, -0.88, 2], [-14.15, 0.32, -0.27, -1.01, 2], [-13.75, 0.56, 0.01, -1.15, 2], [-13.3, 0.8, 0.24, -1.25, 2], [-12.9, 0.98, 0.42, -1.31, 2], [-12.6, 1.07, 0.57, -1.34, 2], [-12.3, 1.15, 0.77, -1.36, 2.05], [-11.85, 1.24, 1.06, -1.38, 2.1], [-11.4, 1.3, 1.25, -1.38, 2.1], [-10.9, 1.33, 1.33, -1.38, 2.1], [-10.2, 1.34, 1.35, -1.38, 2.1], [3, 1.34, 1.35, -1.36, 2.1], [6, 1.2, 1.3, -1.02, 2.1], [8.6, 0.82, 1.06, -0.55, 2], [10.6, 0.42, 0.66, -0.26, 2], [11.5, 0.2, 0.34, -0.12, 2], [11.85, 0.05, 0.14, 0.04, 2]], [UPPER, LOWER], { sides: 40, steps: 3 });
+    for (const z of [-13.75, -11.1, -9.2, -5.4, -2.2, 1, 3.6, 6.4, 9]) b.patch(hull, z, z + 0.03, 0, 1, JOINT, { nv: 40, lift: 0.006 });
+    // Windscreen: two panes in front, on each side of a narrow post, and one beside each pilot. Corners as place along the hull and height.
+    const turn = (z: number, y: number) => { let a = -0.1, c = 0.242; for (let k = 0; k < 24; k++) { const m = (a + c) / 2; if (hull(z, m)[1] < y) a = m; else c = m; } return a; };
+    const pane = (corners: P2[], mirror: boolean) => {
+      const at = (s: number, h: number): P => { const [z, y] = [0, 1].map(k => (corners[0][k] * (1 - s) + corners[1][k] * s) * (1 - h) + (corners[3][k] * (1 - s) + corners[2][k] * s) * h), v = turn(z, y); return hull(z, mirror ? 0.5 - v : v, 0.014); };
+      for (let i = 0; i < 8; i++) for (let k = 0; k < 6; k++) b.quad(at(i / 8, k / 6), at(i / 8, (k + 1) / 6), at((i + 1) / 8, (k + 1) / 6), at((i + 1) / 8, k / 6), GLASS);
+    };
+    for (const mirror of [false, true]) {
+      pane([[-12.86, 0.46], [-12.36, 0.36], [-12.06, 0.75], [-12.36, 0.8]], mirror);
+      pane([[-12.28, 0.35], [-11.2, 0.3], [-11.24, 0.69], [-11.98, 0.74]], mirror);
+      b.patch(hull, -11.55, -11.47, mirror ? 0.255 : 0.236, mirror ? 0.264 : 0.245, LIGHT, { lift: 0.02 });
+    }
+    // Cabin windows and doors with round corners: three windows on the left behind the door, nine on the right, one of them in the emergency exit
+    const window = (z: number, v: number) => { for (let k = -4; k < 4; k++) { const w = 0.125 * (1 - Math.abs((k + 0.5) / 4) ** 4) ** 0.25; b.patch(hull, z - w, z + w, v + k * 0.0062, v + (k + 1) * 0.0062, GLASS, { lift: 0.014 }); } };
+    const door = (z0: number, z1: number, v0: number, v1: number) => {
+      const round = 0.16, path: P2[] = [], turnV = round / 8.6;
+      for (const [z, v, a] of [[z1 - round, v1 - turnV, 0], [z0 + round, v1 - turnV, 1], [z0 + round, v0 + turnV, 2], [z1 - round, v0 + turnV, 3]]) for (let k = 0; k < 6; k++) { const w = (a + k / 5) * Math.PI / 2; path.push([z + Math.cos(w) * round, v + Math.sin(w) * turnV]); }
+      const mid = [(z0 + z1) / 2, (v0 + v1) / 2], to = (q: P2, d: number): P => hull(q[0] - Math.sign(q[0] - mid[0]) * Math.min(d, Math.abs(q[0] - mid[0])), q[1] - Math.sign(q[1] - mid[1]) * Math.min(d / 8.6, Math.abs(q[1] - mid[1])), 0.012);
+      path.forEach((q, i) => { const n = path[(i + 1) % path.length], steps = Math.max(1, Math.round(Math.abs(n[1] - q[1]) / 0.03)); for (let k = 0; k < steps; k++) { const m = (f: number): P2 => [q[0] + (n[0] - q[0]) * f, q[1] + (n[1] - q[1]) * f], c = m(k / steps), d = m((k + 1) / steps); b.quad(to(c, 0), to(d, 0), to(d, 0.045), to(c, 0.045), LIGHT); } });
+    };
+    for (const z of [-8.85, -8.03, -7.23]) window(z, 0.476);
+    for (const z of [-8.85, -8.03, -7.23, -5.6, -4.79, -3.95, -3.2, -2.32, -1.43]) window(z, 0.024);
+    door(-10.48, -9.58, 0.366, 0.64); door(-2.7, -1.94, -0.046, 0.084);
     // Exhaust of the small engine in the tail
     b.lathe('x', [0.3, 0.12, 11.15], [[-0.04, 0.12, DARK], [0.045, 0.12, DARK], [0.045, 0]], DARK, 14);
 
-    // The radar: a long box, highest at the back, with a blunt front and a step at the rear end
-    const TILT = 0.072, over = (z: number) => 3.12 + (z + 2.1) * TILT;
-    const row = (z: number, w: number, h: number, e: number): [number, number, number, number, number] => [z, w, over(z) + h, over(z) - h, e];
-    const plank = b.skin([row(-7.3, 0.25, 0.3, 5), row(-7, 0.38, 0.45, 7), row(-6.6, 0.42, 0.47, 9), row(-6, 0.42, 0.47, 9), row(1.9, 0.42, 0.47, 9), row(2.5, 0.42, 0.47, 9), row(2.85, 0.4, 0.44, 7), row(3.1, 0.33, 0.33, 5)], PLANK, { sides: 32, steps: 3 });
-    b.patch(plank, -7.301, -7.3, 0, 1, DARK, { nv: 4 }); b.box(0, -7.3, 0.15, over(-7.3) - 0.06, over(-7.3) + 0.2, 0.02, DARK); b.box(0, 3.11, 0.2, over(3.1) - 0.1, over(3.1) + 0.2, 0.02, DARK);
-    for (const z of [-6.7, 2.45]) b.patch(plank, z, z + 0.03, 0, 1, JOINT, { nv: 32, lift: 0.006 });
-    // Its legs: a pair in front with a brace to the back, and a pair behind the middle. You see through between them.
-    for (const [z, y] of [[-6.64, 1.2], [-0.76, 1.2]]) {
-      const under = over(z) - 0.44;
-      b.skin([[z - 1.05, 0.12, 1.34, 1.1, 2], [z - 0.7, 0.62, 1.37, 0.7, 2], [z, 0.96, 1.4, 0.3, 2], [z + 0.7, 0.62, 1.37, 0.7, 2], [z + 1.05, 0.12, 1.34, 1.1, 2]], UPPER, { sides: 28 });
-      b.skin([[z - 0.75, 0.05, under + 0.1, under - 0.02, 2.4], [z - 0.3, 0.32, under + 0.1, under - 0.1, 3], [z + 0.3, 0.32, under + 0.1, under - 0.1, 3], [z + 0.75, 0.05, under + 0.1, under - 0.02, 2.4]], PLANK, { sides: 16 });
-      for (const s of [-1, 1]) b.foil([[s * 0.64, y, z - 0.17], [s * 0.64, y, z + 0.17]], [[s * 0.26, under, z - 0.14], [s * 0.26, under, z + 0.14]], [0.085, 0.075], PLANK, { up: [0.95, s * 0.3, 0], chord: 8, span: 1 });
+    // The radar: a long box, only 40 cm wide and highest at the back. Its front has a small nose with air slots above it and a raked chin below.
+    const over = (z: number) => 3.16 + (z + 2.1) * 0.075, side: [number, number][] = [[-6.9, 0.48], [-7.2, 0.36], [-7.28, 0.27], [-7.24, 0.09], [-7.06, 0], [-6.86, -0.44], [-6.6, -0.53], [-6.2, -0.53], [-5.75, -0.46], [-1.35, -0.46], [-0.95, -0.55], [-0.35, -0.55], [0.35, -0.46], [2.4, -0.46], [2.72, -0.34], [2.9, -0.12], [2.9, 0.32], [2.72, 0.48]];
+    const loop = side.map(([z, h]) => new THREE.Vector2(z, over(z) + h)), inner = loop.map((q, i) => {
+      const a = loop[(i + loop.length - 1) % loop.length], c = loop[(i + 1) % loop.length], n1 = new THREE.Vector2(q.y - a.y, a.x - q.x).normalize(), n2 = new THREE.Vector2(c.y - q.y, q.x - c.x).normalize(), n = n1.add(n2).normalize();
+      return q.clone().addScaledVector(n, -0.03);
+    });
+    const rims: [number, THREE.Vector2[]][] = [[-0.2, inner], [-0.17, loop], [0.17, loop], [0.2, inner]];
+    for (let r = 1; r < rims.length; r++) for (let i = 0; i < loop.length; i++) { const n = (i + 1) % loop.length, [x0, a] = rims[r - 1], [x1, c] = rims[r]; b.quad([x0, a[i].y, a[i].x], [x0, a[n].y, a[n].x], [x1, c[n].y, c[n].x], [x1, c[i].y, c[i].x], PLANK); }
+    for (const [i, k, l] of THREE.ShapeUtils.triangulateShape(inner, [])) for (const x of [-0.2, 0.2]) { const p = (q: THREE.Vector2): P => [x, q.y, q.x]; if (x > 0) b.tri(p(inner[i]), p(inner[k]), p(inner[l]), PLANK); else b.tri(p(inner[i]), p(inner[l]), p(inner[k]), PLANK); }
+    for (const x of [-0.126, -0.042, 0.042, 0.126]) b.quad([x - 0.027, over(-7.13) + 0.396, -7.13], [x + 0.027, over(-7.13) + 0.396, -7.13], [x + 0.027, over(-6.96) + 0.464, -6.96], [x - 0.027, over(-6.96) + 0.464, -6.96], DARK);
+    b.quad([-0.13, over(-7.28) + 0.25, -7.29], [0.13, over(-7.28) + 0.25, -7.29], [0.13, over(-7.24) + 0.11, -7.255], [-0.13, over(-7.24) + 0.11, -7.255], DARK);
+    b.quad([-0.1, over(2.9) - 0.05, 2.915], [0.1, over(2.9) - 0.05, 2.915], [0.1, over(2.9) + 0.25, 2.915], [-0.1, over(2.9) + 0.25, 2.915], DARK);
+    for (const z of [-5.7, 2.35]) for (const x of [-0.206, 0.206]) b.quad([x, over(z) - 0.42, z], [x, over(z) - 0.42, z + 0.03], [x, over(z) + 0.44, z + 0.03], [x, over(z) + 0.44, z], JOINT);
+    // Its legs: a pair in front with a brace to the back, and a pair behind the middle, each on a long low blister on the shoulder of the hull. You see through between them.
+    for (const z of [-6.42, -0.55]) for (const s of [-1, 1]) {
+      const under = over(z) - 0.5;
+      b.skin([[z - 1.2, 0.1, 1.1, 0.9, 2], [z - 0.75, 0.3, 1.22, 0.78, 2], [z, 0.38, 1.275, 0.7, 2], [z + 0.75, 0.3, 1.22, 0.78, 2], [z + 1.2, 0.1, 1.1, 0.9, 2]], UPPER, { sides: 28, x: s * 0.62 });
+      b.foil([[s * 0.68, 1.15, z - 0.14], [s * 0.68, 1.15, z + 0.16]], [[s * 0.13, under, z - 0.11], [s * 0.13, under, z + 0.13]], [0.07, 0.06], PLANK, { up: [0.94, s * 0.33, 0], chord: 8, span: 1 });
     }
-    b.rod([0, 1.3, -4.95], [0, over(-6.3) - 0.44, -6.3], 0.075, PLANK, 8); b.rod([0, 1.3, -6.75], [0, over(-6.75) - 0.44, -6.75], 0.05, PLANK, 6);
+    b.rod([0, 1.28, -4.86], [0, over(-6.15) - 0.5, -6.15], 0.085, PLANK, 10); b.rod([0, 1.28, -6.75], [0, over(-6.7) - 0.48, -6.7], 0.045, PLANK, 6);
 
-    // Under the belly: the camera in its fairing, then the radome of the sea radar, which runs into the fairing where the low wing goes through
-    b.skin([[-10.75, 0.05, -1.3, -1.4, 2], [-10.3, 0.4, -1.1, -1.78, 2], [-9.6, 0.55, -1, -1.94, 2.1], [-8.9, 0.42, -1.1, -1.78, 2], [-8.3, 0.05, -1.3, -1.4, 2]], [UPPER, LOWER], { sides: 24 });
-    b.lathe('y', [0, -1.62, -10.05], [[0, 0.24, GAP], [-0.2, 0.24, DARK], [-0.36, 0.15], [-0.42, 0]], GAP, 18);
-    b.skin([[-7.3, 0.1, -1.2, -1.42, 2], [-6.6, 0.75, -0.95, -1.98, 2.1], [-5.6, 1.12, -0.7, -2.3, 2.2], [-4.6, 1.3, -0.55, -2.38, 2.3], [-3.4, 1.48, -0.45, -2.2, 2.6], [-2.2, 1.6, -0.42, -1.94, 2.8], [0.5, 1.62, -0.42, -1.82, 3], [2.8, 1.35, -0.5, -1.64, 2.8], [5, 0.2, -0.9, -1.15, 2.4]], [UPPER, LOWER], { sides: 32 });
-    // Aerials: white blades along the back and under the belly, and the flat dome of the satellite link
-    for (const z of [-7.75, -3, 1.1, 2.6, 4.45]) b.foil([[0, 1.3, z - 0.18], [0, 1.3, z + 0.22]], [[0, 1.66, z + 0.14], [0, 1.66, z + 0.34]], [0.035, 0.02], LIGHT, { up: [1, 0, 0], chord: 5, span: 1 });
-    for (const [z, y] of [[-11.7, -1.32], [-11.2, -1.34], [5.2, -1.02]]) b.foil([[0, y, z - 0.14], [0, y, z + 0.18]], [[0, y - 0.36, z + 0.06], [0, y - 0.36, z + 0.26]], [0.035, 0.02], LIGHT, { up: [1, 0, 0], chord: 4, span: 1 });
-    b.skin([[-10.5, 0.1, 1.33, 1.2, 2], [-10.2, 0.4, 1.45, 1.1, 2.4], [-9.3, 0.4, 1.47, 1.1, 2.4], [-9, 0.1, 1.38, 1.2, 2]], [LIGHT, UPPER], { sides: 18 });
+    // Under the belly: the camera ball at the front of its fairing
+    b.skin([[-10.75, 0.08, -1.25, -1.4, 2], [-10.4, 0.4, -1.1, -1.7, 2], [-10.1, 0.46, -1.05, -1.88, 2.1], [-9.65, 0.45, -1.05, -1.96, 2.1], [-9, 0.32, -1.1, -1.8, 2], [-8.2, 0.05, -1.3, -1.4, 2]], [UPPER, LOWER], { sides: 24 });
+    b.lathe('x', [0, -1.76, -10.24], [[-0.21, 0], [-0.205, 0.07, GAP], [-0.19, 0.1, JOINT], [-0.13, 0.17], [0, 0.215], [0.13, 0.17], [0.19, 0.1, GAP], [0.205, 0.07], [0.21, 0]], JOINT, 18); b.drum('z', [0, -1.78, 0], -10.425, -10.3, 0.08, DARK, 14);
+    // Two shapes that meet in a crease: the radome of the sea radar along the middle, and the fairing where the low wing goes through
+    b.skin([[-7.2, 0.1, -1.2, -1.42, 2], [-6.75, 0.62, -1.08, -1.8, 2.1], [-6.2, 0.95, -1, -2.2, 2.2], [-5.4, 1.14, -0.95, -2.42, 2.2], [-4.6, 1.18, -0.95, -2.46, 2.2], [-3.6, 1.12, -0.95, -2.3, 2.2], [-2.4, 0.95, -1, -2.08, 2.2], [-1, 0.65, -1.1, -1.88, 2.1], [0.2, 0.1, -1.4, -1.65, 2]], [UPPER, LOWER], { sides: 32 });
+    b.skin([[-6.9, 0.6, -0.95, -1.25, 2], [-6.2, 1.1, -0.82, -1.45, 2.4], [-5.2, 1.4, -0.62, -1.62, 2.8], [-4.2, 1.54, -0.48, -1.74, 3], [-2.2, 1.6, -0.42, -1.82, 3], [0.5, 1.62, -0.42, -1.82, 3], [2.8, 1.35, -0.5, -1.64, 2.8], [5, 0.2, -0.9, -1.15, 2.4]], [UPPER, LOWER], { sides: 32 });
+    // Aerials: white blades and flat discs along the back, a blade under the nose, and the square white antenna of the satellite link on its base
+    for (const z of [-7, -3, 1.2, 2.75, 4.45]) b.foil([[0, 1.3, z - 0.18], [0, 1.3, z + 0.12]], [[0, 1.68, z + 0.12], [0, 1.68, z + 0.32]], [0.035, 0.02], LIGHT, { up: [1, 0, 0], chord: 5, span: 1 });
+    for (const z of [-7.75, -1.95]) b.drum('y', [0, 1.33, z], 0, 0.045, 0.15, LIGHT, 16);
+    b.foil([[0, -1.34, -11.9], [0, -1.34, -11.56]], [[0, -1.72, -11.62], [0, -1.72, -11.42]], [0.035, 0.02], LIGHT, { up: [1, 0, 0], chord: 4, span: 1 });
+    b.foil([[0, -1.02, 5.06], [0, -1.02, 5.38]], [[0, -1.38, 5.26], [0, -1.38, 5.46]], [0.035, 0.02], LIGHT, { up: [1, 0, 0], chord: 4, span: 1 });
+    b.skin([[-10.45, 0.2, 1.33, 1.1, 4], [-10.25, 0.37, 1.41, 1.05, 5], [-9.25, 0.37, 1.41, 1.05, 5], [-9, 0.24, 1.34, 1.1, 4]], [PLANK, UPPER], { sides: 24 });
+    b.box(0, -9.78, 0.24, 1.38, 1.445, 0.42, LIGHT);
 
     for (const s of [-1, 1]) {
       const p = (x: number, y: number, z: number): P => [s * x, y, z];
       const rise = (x: number) => -1.12 + x * 0.071;
       // Swept wing with a kink where the inner part gets deeper
-      const parts: [number, number, number][] = [[0.9, -4.3, 3.2], [4.9, -1.2, 3.15], [13.7, 5, 6.55]];
+      const parts: [number, number, number][] = [[0.9, -4.6, 3.2], [4.9, -1.2, 3.15], [13.7, 5, 6.55]];
       for (let i = 1; i < 3; i++) {
         const [x0, f0, r0] = parts[i - 1], [x1, f1, r1] = parts[i];
         const w = b.foil([p(x0, rise(x0), f0), p(x0, rise(x0), r0)], [p(x1, rise(x1), f1), p(x1, rise(x1), r1)], [(r0 - f0) * 0.058, (r1 - f1) * 0.05], [UPPER, LOWER], { chord: 12, span: 8 });
         for (const g of [w.top, w.bottom]) {
           b.patch(g, 0.12, 0.126, 0, 1, JOINT, { nv: 8, lift: 0.006 }); b.patch(g, 0.74, 0.748, 0.04, 0.96, GAP, { nv: 8, lift: 0.006 });
           for (const v of [0.32, 0.66]) b.patch(g, 0.03, 1, v, v + 0.004, JOINT, { nu: 10, lift: 0.006 });
-          b.patch(g, 0, 0.06, 0, 1, METAL, { nu: 3, nv: 8, lift: 0.006 });
+          b.patch(g, 0, 0.06, 0, 1, EDGE, { nu: 3, nv: 8, lift: 0.006 });
         }
       }
+      // Landing lights in the front edge at the root
+      for (const x of [1.72, 1.9, 2.08]) b.lathe('z', [s * x, rise(x), -4.6 + (x - 0.9) * 0.85], [[-0.05, 0], [-0.03, 0.05], [0.05, 0.07]], LIGHT, 10);
       // Fairings of the flap rails under the wing
       for (const [x, z, l] of [[3.4, 2.5, 1.3], [6.2, 2.9, 1.15], [8.9, 3.9, 1]]) b.skin([[z - l, 0.02, rise(x) - 0.08, rise(x) - 0.14, 2], [z - l * 0.3, 0.13, rise(x) - 0.02, rise(x) - 0.36, 2.2], [z + l * 0.7, 0.02, rise(x) - 0.03, rise(x) - 0.12, 2]], LOWER, { sides: 10, x: s * x, steps: 3 });
       // Winglet, with a slim pod at its foot

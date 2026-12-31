@@ -877,7 +877,7 @@ Step 5 of the plan in `CAMPAIGNS.md`. Both are defences in an invented crisis. S
 
 A single mission off Gotland, in an invented crisis (`src/sim/owl.ts`, models in `src/render/globaleye.ts`). It is not in a campaign. **This section gives the surprise away.**
 A Swedish S 106 GlobalEye, call sign Uggla (owl), circles 62 km north-east of the airfield at 8,500 m and sees every aircraft from the Gulf of Finland to Kaliningrad. You and Two guard it.
-Saab gives the radar a range of 650 km. The model's proportions were worked out from two photographs on [Saab's page](https://www.saab.com/products/globaleye).
+Saab gives the radar a range of 650 km. The model's proportions were worked out from six photographs, two of them on [Saab's page](https://www.saab.com/products/globaleye).
 
 - *Flying on its eyes*: with your own radar silent, what Uggla sees is on your displays, marked UGGLA, and it guides your radar missiles (`told` in `src/sim/weapons.ts`). Nobody hears you coming. If its radar goes off, you need your own again.
 - *The enemy's problem*: nobody can take off unseen, and jamming and decoys protect Uggla from missiles fired from far away. So somebody has to come close, and hide in plain sight.
