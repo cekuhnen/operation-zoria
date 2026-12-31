@@ -396,7 +396,7 @@ export class Cockpit {
   /** Is this point of the stage on the radar page? */
   onRadar(x: number, y: number) { const at = this.onGlass(x, y); return !!at && (this.shown === 'air' || this.shown === 'ground') && this.windowAt(at.x, at.y) === 'page'; }
   /** A new flight starts with the radar for its targets. */
-  fresh(page: Page) { this.sensor = this.shown = page; this.pages.expand = false; this.pages.reach.reset(); this.pages.ground.clear(); this.alarm = this.peek = this.known = this.stay = 0; this.hush = this.warned = this.called = false; }
+  fresh(page: Page) { this.room.shut(); this.sensor = this.shown = page; this.pages.expand = false; this.pages.reach.reset(); this.pages.ground.clear(); this.alarm = this.peek = this.known = this.stay = 0; this.hush = this.warned = this.called = false; }
 
   /** How dark it is outside, 0 to 1. */
   private dark = 0;
@@ -569,8 +569,8 @@ export class Cockpit {
     bigger = 1;
     // The radar window comes last, because it may have to lie on top.
     if (page) this.pane(c, page, () => {
-      const f = o.fight, pages = this.pages, found = this.contacts.some(q => q.chosen);
-      const state = { s, heading, radar: o.radar, lost: !!damage?.radarLost, contacts: this.contacts, friends: [...this.wings, ...o.sea?.friends ?? [], ...o.coast?.ships ?? []], allies: this.allies, ally: this.ally, arms: o.arms, aim: found ? o.aim : null, selected: o.selected ?? -1,
+      const f = o.fight, pages = this.pages, found = this.contacts.some(q => q.chosen), recalled = found ? null : this.memory?.traces.find(q => q.chosen) ?? null;
+      const state = { s, heading, radar: o.radar, lost: !!damage?.radarLost, contacts: this.contacts, friends: [...this.wings, ...o.sea?.friends ?? [], ...o.coast?.ships ?? []], allies: this.allies, ally: this.ally, arms: o.arms, aim: found || recalled?.live && o.arms?.kind === 'arm' ? o.aim : null, selected: o.selected ?? -1, recalled,
         threats: f?.threats ?? [], watched: f?.watched ?? null, heard: this.memory?.bearings, aimed: f?.aimed ?? 0, flares: f?.flares ?? null, jam: f?.jam ? { text: jamText(f.jam), state: f.jam.state } : null, damage: damage ?? this.whole, mates: (o.wings ?? []).flatMap(w => { const h = w.down ? { text: 'DOWN', bad: true } : w.damage.headline; return h ? [{ ...h, text: `${w.who.voice}: ${h.text}` }] : []; }) };
       pages.spots = [];
       if (shown === 'air' || shown === 'ground') pages.radar(c, page, state, shown);
@@ -1274,7 +1274,7 @@ export class Cockpit {
     if (this.contact && !this.leaving) {
       const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
       const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
-      row(0, t.mark ? 'MEMORY' : sourceWord(t, s), t.name, AMBER);
+      row(0, t.mark ? t.mark.live ? 'HEARD' : 'MEMORY' : sourceWord(t, s), t.name, AMBER);
       row(1, 'DIST', `${t.source === 'IR' || t.mark ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
       row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
       if (len(t.vel) > 1) {

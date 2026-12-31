@@ -2,10 +2,32 @@ import { type Controls, type Flight, running } from './flight';
 
 /** The covered buttons: two above the small engine screen, which each switch their thing on and off, and two above the standby horizon: the fire extinguisher, and all weapons on and off. */
 export type Switch = 'power' | 'engine' | 'fire' | 'weapons';
-/** What the cockpit shows of them: how far each cover is open, 0 to 1, and how each button is lit: green for on, amber while the engine starts or the extinguisher works, red to be pressed now. */
-export interface Switches { power: number; engine: number; powerLit: boolean; engineLit: 'off' | 'starting' | 'on'; fire: number; fireLit: 'off' | 'now' | 'working'; /** The cover stands open and the button is lit as long as you can fire. */ weapons: number }
-/** In flight: power and engine on, nothing burns, the weapons off, every cover shut. */
-export const FLYING: Switches = { power: 0, engine: 0, powerLit: true, engineLit: 'on', fire: 0, fireLit: 'off', weapons: 0 };
+/** How the cockpit shows them. Each name is lit while its thing is on: green, or amber while the engine starts or the extinguisher works. Red is to be pressed now. */
+export interface Switches { powerLit: boolean; engineLit: 'off' | 'starting' | 'on'; /** 1 while the cover of the extinguisher has to stand open. */ fire: number; fireLit: 'off' | 'now' | 'working'; /** 1 as long as you can fire. */ weapons: number }
+/** In flight: power and engine on, nothing burns, the weapons off. */
+export const FLYING: Switches = { powerLit: true, engineLit: 'on', fire: 0, fireLit: 'off', weapons: 0 };
+/** Everything off, in the shelter. */
+export const COLD: Switches = { powerLit: false, engineLit: 'off', fire: 0, fireLit: 'off', weapons: 0 };
+
+/** Seconds a cover stands open after its button was pressed. */
+export const COVER = 2;
+/** The covers: each one flips up when its own thing goes on or off, whichever way that was done, and shuts by itself. Only the extinguisher's stays open for as long as it is needed. */
+export class Covers {
+  private was: Record<Switch, boolean> | null = null;
+  private left: Record<Switch, number> = { power: 0, engine: 0, fire: 0, weapons: 0 };
+  /** Another flight begins: all shut, and nothing has been pressed. */
+  reset() { this.was = null; this.left = { power: 0, engine: 0, fire: 0, weapons: 0 }; }
+  /** Which of them stand open now. */
+  step(w: Switches, dt: number): Record<Switch, boolean> {
+    const on = { power: w.powerLit, engine: w.engineLit !== 'off', fire: w.fire > 0, weapons: w.weapons > 0 }, open = {} as Record<Switch, boolean>;
+    for (const k of Object.keys(on) as Switch[]) {
+      this.left[k] = this.was && this.was[k] !== on[k] ? COVER : Math.max(0, this.left[k] - dt);
+      open[k] = k === 'fire' ? on.fire : this.left[k] > 0;
+    }
+    this.was = on;
+    return open;
+  }
+}
 
 /** Everything that a running engine needs, at once: what Shift+S does. */
 export function ready(c: Controls) { c.off = c.dead = c.rest = false; }
@@ -33,12 +55,11 @@ export function press(which: Exclude<Switch, 'fire'>, c: Controls, s: Flight): s
   return 'Starting the engine';
 }
 
-/** What the buttons look like now. On the ground their covers stand open, so that you see what is on. When one key does everything, they still move one after another. The cover of the extinguisher opens when the engine burns, and stays open once the bottle is used. */
+/** What the buttons look like now. When one key does everything, they still go on one after another. The cover of the extinguisher opens when the engine burns, and stays open once the bottle is used. */
 export function shown(c: Controls, s: Flight, d: { fire: number | null; bottle: boolean; smothered: number } | null = null): Switches {
-  const power = !c.dead, engine = power && (!!c.off || running(s) || s.awake > 0.75);
+  const power = !c.dead, engine = power && !c.off && (running(s) || s.awake > 0.75);
   return {
-    power: s.onGround && (power || s.awake > 0) ? 1 : 0, powerLit: power,
-    engine: engine && (s.onGround || !running(s)) ? 1 : 0, engineLit: c.off || !engine ? 'off' : running(s) ? 'on' : 'starting',
+    powerLit: power, engineLit: !engine ? 'off' : running(s) ? 'on' : 'starting',
     fire: d && (d.fire !== null || !d.bottle) ? 1 : 0,
     fireLit: !d || d.fire === null ? 'off' : d.smothered > 0 ? 'working' : d.bottle && Math.floor(s.time * 4) % 2 === 0 ? 'now' : 'off',
     weapons: power && !c.safe ? 1 : 0,

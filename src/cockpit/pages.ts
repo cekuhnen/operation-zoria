@@ -5,12 +5,13 @@ import { hardest, heft } from '../sim/burden';
 import { lowFuel } from '../sim/fuel';
 import { DEFENCE, type Jam } from '../sim/groundFire';
 import { RAILS, STORES, type Store } from '../sim/loadout';
-import { type Vec3, clamp, len } from '../sim/math';
+import { type Vec3, clamp, len, v3 } from '../sim/math';
 import { homeFuel, steer } from '../sim/nav';
 import type { MissionPlan } from '../sim/plan';
 import { RADAR, type Radar, type Search } from '../sim/radar';
 import { groundHeight } from '../sim/terrain';
-import type { Bearing } from '../sim/listening';
+import { type Bearing, ago } from '../sim/listening';
+import type { Trace } from '../sim/radarHunt';
 import { type Threat, said } from '../sim/underFire';
 import { SEEKERS, type Target, type Weapons } from '../sim/weapons';
 import { OUTLINES } from '../render/forms';
@@ -36,7 +37,7 @@ export const pageHeight = (p: Page, w: number) => p === 'air' || p === 'ground' 
 
 export interface PageState {
   s: Flight; heading: number; radar: Radar; lost: boolean; contacts: Contact[]; friends: { pos: Vec3; vel: Vec3 }[]; /** Your own side, and the one you want to find. */ allies: Ally[]; ally: string | null;
-  arms: Weapons | null; /** What the weapons are pointed at, if it has been found. */ aim: Target | null; selected: number;
+  arms: Weapons | null; /** What the weapons are pointed at, if it has been found. */ aim: Target | null; selected: number; /** The chosen target, while you only hear or remember it and so have no contact. */ recalled?: Trace | null;
   threats: Threat[]; watched: Threat | null; /** Radars on the ground that your receiver hears and can name. */ heard?: Bearing[]; aimed: number; flares: number | null; jam: { text: string; state: Jam['state'] } | null;
   damage: Damage; mates: { text: string; bad: boolean }[];
 }
@@ -211,13 +212,14 @@ export class Pages {
   /** The nose radar from above. In the air it shows how high things are; on the ground it paints the land as well. */
   radar(c: CanvasRenderingContext2D, p: Box, o: PageState, kind: 'air' | 'ground') {
     const { s, heading, radar } = o, here = (q: { pos: Vec3; vel: Vec3 }) => flies(q) === (kind === 'air'), list = o.contacts.filter(here), t = list.find(q => q.chosen) ?? null;
+    const m = !t && o.recalled && here({ pos: o.recalled.pos, vel: v3() }) ? o.recalled : null;
     const see = (q: { pos: Vec3 }) => steer(s.pos, heading, { name: '', x: q.pos.x, z: q.pos.z });
-    const where = t && see(t), rows = p.y + p.h - TABS;
+    const where = t && see(t), about = m && see(m), rows = p.y + p.h - TABS;
     // A group of your own that you look for comes before the target: you chose it by hand.
     const group = o.allies.find(q => q.name === o.ally && here(q) && q.group?.length) ?? null;
     if (this.expand && (group || t)) { this.close(c, p, o, group ?? t!, list, kind, group ? null : t); return; }
     const r = Math.min(p.w * 0.56, p.h - TABS - 104), cx = p.x + p.w / 2, cy = rows - 62;
-    const scale = this.reach.show(kind, o.selected, where && where.distance);
+    const scale = this.reach.show(kind, o.selected, (where ?? about)?.distance ?? null);
     const ray = (a: number, k = 1): [number, number] => [cx + Math.sin(a) * r * k, cy - Math.cos(a) * r * k];
     const quiet = !radar.emits;
     if (kind === 'ground' && quiet) this.ground.clear();
@@ -246,6 +248,16 @@ export class Pages {
       const [x, y] = ray(a, k); this.mark(c, x, y, q, heading, hue, held, size); return [x, y];
     };
     for (const f of o.friends) if (here(f)) put(f, MINT, true, 0.75);
+    // As on the map and the head-up display: hollow in a dashed ring, because your radar does not show it.
+    if (m && about) {
+      const hue = hueOf(m), k = about.distance / 1000 / scale;
+      if (outside(about.turn)) { if (!s.onGround) this.pointer(c, ...ray(Math.sign(about.turn) * (RADAR.halfWidth + 0.24), 0.62), about.turn / DEG, hue); }
+      else if (k <= 1) {
+        const [x, y] = ray(about.turn / DEG, k);
+        c.strokeStyle = hue; c.lineWidth = 2.5; c.strokeRect(x - 6, y - 6, 12, 12); c.setLineDash([6, 5]); c.beginPath(); c.arc(x, y, 18, 0, 7); c.stroke(); c.setLineDash([]);
+        this.spots.push({ x, y, reach: 26, what: { target: m.id }, chosen: true });
+      }
+    }
     // Your missiles and bombs belong to the page with the target.
     if (t || !o.contacts.some(q => q.chosen)) for (const m of o.arms?.flying ?? []) if (!m.spent) { const at = see(m), k = at.distance / 1000 / scale; if (k < 1) { c.fillStyle = '#fff'; c.beginPath(); c.arc(...ray(at.turn / DEG, k), 3.5, 0, 7); c.fill(); } }
     for (const q of [...list].sort((a, b) => +a.chosen - +b.chosen)) {
@@ -283,12 +295,18 @@ export class Pages {
     // Filled while the range fits the target, dark while there is no target on this page that it could fit.
     const auto = this.reach.auto;
     if (auto) { c.fillStyle = MINT; c.fillRect(p.x + p.w - 72, p.y + 36, 62, 20); }
-    c.font = mono(16); c.textAlign = 'center'; c.fillStyle = auto ? GLASS : t ? MINT : FINE; c.fillText('[AUTO]', p.x + p.w - 41, p.y + 47);
+    c.font = mono(16); c.textAlign = 'center'; c.fillStyle = auto ? GLASS : t || m ? MINT : FINE; c.fillText('[AUTO]', p.x + p.w - 41, p.y + 47);
     this.spots.push({ x: p.x + p.w - 41, y: p.y + 46, reach: 32, what: { auto: true }, chosen: false });
     c.font = mono(19);
     if (o.lost) { c.textAlign = 'center'; c.fillStyle = RED; c.fillText('RADAR LOST', cx, cy - r * 0.3); if (!radar.dead) { c.fillStyle = AMBER; c.fillText('INFRARED ONLY', cx, cy - r * 0.3 + 24); } }
     else if (s.onGround) { c.textAlign = 'center'; c.fillStyle = DIM; c.fillText('STANDBY', cx, cy - r * 0.3); }
-    this.about(c, p, o, t, list.filter(q => q.side !== 'friend').length, kind);
+    if (m) this.memory(c, p, o, m); else this.about(c, p, o, t, list.filter(q => q.side !== 'friend').length, kind);
+  }
+  /** The same two lines about a chosen target that you only hear or remember. */
+  private memory(c: CanvasRenderingContext2D, p: Box, o: PageState, m: Trace) {
+    const y = p.y + p.h - TABS - 36, word = o.aim && o.arms?.status(o.s, o.aim, o.selected);
+    this.row(c, p, y, m.name || 'CONTACT', `~${(Math.hypot(m.pos.x - o.s.pos.x, m.pos.y - o.s.pos.y, m.pos.z - o.s.pos.z) / 1000).toFixed(1)} KM`, hueOf(m), AMBER);
+    this.row(c, p, y + 23, m.live ? 'HEARD NOW' : `KNOWN ${ago(m)}`, word ? `${o.arms!.seeker.label} ${word}` : '', m.live ? MINT : AMBER, word === 'LOCK' ? RED : AMBER);
   }
   /** Two lines about the chosen target, and what the selected weapon says to it. */
   private about(c: CanvasRenderingContext2D, p: Box, o: PageState, t: Contact | null, n: number, kind: 'air' | 'ground') {

@@ -17,12 +17,12 @@ export const ROWS = [6, 2, -2, -6, -10];
 type Arc = (t: number) => [number, number];
 const over = ({ wide, high }: Inside): Arc => t => { const a = Math.PI * t; return [-Math.cos(a) * wide, Math.sin(a) ** 0.75 * high]; };
 
-/** An upright wall under an arch, with a square opening for the door, or without one. */
-function gable(b: Shape, arc: Arc, n: number, z: number, door: { wide: number; high: number } | null, hue: (k: number) => number) {
+/** An upright wall under an arch, with a square opening for the door, or without one. `ahead`: you see it from the front. A wall that faces the wrong way gets striped shadows. */
+function gable(b: Shape, arc: Arc, n: number, z: number, door: { wide: number; high: number } | null, hue: (k: number) => number, ahead = false) {
   const wide = door?.wide ?? 0;
   for (let k = 0; k < n; k++) {
     const [x0, y0] = arc(k / n), [x1, y1] = arc((k + 1) / n), y = (x: number) => y0 + (y1 - y0) * (x - x0) / (x1 - x0), stops = [x0, ...[-wide, wide].filter(q => q > x0 && q < x1), x1];
-    for (let i = 1; i < stops.length; i++) { const a = stops[i - 1], c = stops[i], foot = door && Math.abs(a + c) / 2 < wide ? door.high : 0; if (c - a > 1e-6) b.quad([a, foot, z], [c, foot, z], [c, Math.max(foot, y(c)), z], [a, Math.max(foot, y(a)), z], hue(k)); }
+    for (let i = 1; i < stops.length; i++) { const a = stops[i - 1], c = stops[i], foot = door && Math.abs(a + c) / 2 < wide ? door.high : 0; if (c - a > 1e-6) { const q: [P, P, P, P] = [[a, foot, z], [c, foot, z], [c, Math.max(foot, y(c)), z], [a, Math.max(foot, y(a)), z]]; if (ahead) q.reverse(); b.quad(...q, hue(k)); } }
   }
 }
 function stripes(b: Shape, at: (u: number, v: number) => P, long: number) { for (let k = 0; k < Math.round(long / 0.3); k++) { const u = k * 0.3, hue = k % 2 ? DARK : YELLOW; b.quad(at(u, 0), at(u + 0.3, 0), at(u + 0.45, 1), at(u + 0.15, 1), hue); } }
@@ -126,11 +126,11 @@ export function mound(b: Shape, x: number, y: number, z: number, number: number,
   b.through(at, () => {
     // The thick edge of the concrete stands out of the earth
     for (let k = 0; k < n; k++) {
-      const [x0, y0] = face(k / n), [x1, y1] = face((k + 1) / n), g = 1.045; b.quad([x0 * g, y0 * g, f], [x1 * g, y1 * g, f], [x1 * g, y1 * g, f + 0.9], [x0 * g, y0 * g, f + 0.9], 0x7f7d76); b.quad([x0, y0, f], [x1, y1, f], [x1 * g, y1 * g, f], [x0 * g, y0 * g, f], 0x9a978e);
+      const [x0, y0] = face(k / n), [x1, y1] = face((k + 1) / n), g = 1.045; b.quad([x0 * g, y0 * g, f + 0.9], [x1 * g, y1 * g, f + 0.9], [x1 * g, y1 * g, f], [x0 * g, y0 * g, f], 0x7f7d76); b.quad([x0 * g, y0 * g, f], [x1 * g, y1 * g, f], [x1, y1, f], [x0, y0, f], 0x9a978e);
     }
-    gable(b, face, n, f, SHELTER.door, () => CONCRETE);
+    gable(b, face, n, f, SHELTER.door, () => CONCRETE, true);
     for (const s of [-1, 1]) {
-      b.quad([s * wide, 0, f], [s * wide, 0, FRONT], [s * wide, high, FRONT], [s * wide, high, f], 0x7f7d76);
+      { const q: [P, P, P, P] = [[s * wide, 0, f], [s * wide, 0, FRONT], [s * wide, high, FRONT], [s * wide, high, f]]; if (s < 0) q.reverse(); b.quad(...q, 0x7f7d76); }
       for (let k = 0; k < 5; k++) b.box(s * 11.6, f - 0.05, 0.45, k * 0.7, 0.35 + k * 0.7, 0.05, YELLOW, undefined, 0);
       b.box(s * 11.6, f - 0.3, 0.12, 0, high + 0.7, 0.3, FRAME, undefined, 0);
     }
@@ -143,11 +143,11 @@ export function mound(b: Shape, x: number, y: number, z: number, number: number,
   });
 }
 
-/** The paving from the doors down to the taxiway. It belongs to the ground, which throws no shadow on itself. */
+/** The paving from the doors down to the taxiway. It belongs to the ground, and faces up like all of it: from below it would get striped shadows. */
 export function apron(b: Shape, x: number, y: number, z: number, thin: number) {
   const f = FRONT - SHELTER.thick;
   b.through(placed(x, y, z, 0, Math.PI / 2), () => {
-    const h = 0.26 * thin, line = 0.36 * thin, far = f - 41; b.quad([-7, h, far], [7, h, far], [12, h, FRONT], [-12, h, FRONT], 0x565962); b.quad([-0.22, line, far - 11], [0.22, line, far - 11], [0.22, line, FRONT], [-0.22, line, FRONT], 0xc9a33a);
+    const h = 0.26 * thin, line = 0.36 * thin, far = f - 41; b.quad([-12, h, FRONT], [12, h, FRONT], [7, h, far], [-7, h, far], 0x565962); b.quad([-0.22, line, FRONT], [0.22, line, FRONT], [0.22, line, far - 11], [-0.22, line, far - 11], 0xc9a33a);
   });
 }
 
