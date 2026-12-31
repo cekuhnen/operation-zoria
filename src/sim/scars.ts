@@ -6,6 +6,7 @@ export interface Scar {
   id: number; /** On the ground. */ pos: Vec3;
   /** A crater from a bomb, burnt ground under something that blew up, or the place where an aircraft came down. */ what: 'crater' | 'burnt' | 'wreck';
   /** Which aircraft lies there. */ of?: Wreck['kind'];
+  /** Nothing of its hull lies there: it came apart in the air. */ bare?: boolean;
   /** Radius in metres: of the hole, or of the burnt ground. */ size: number;
   /** The way it was going, as a compass heading in radians: pieces lie further that way. */ way: number;
   /** Seconds since the impact. */ age: number;
