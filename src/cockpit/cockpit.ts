@@ -225,6 +225,8 @@ export class Cockpit {
   /** Where the panel is open for the target camera's picture, on the 1920x1080 stage. */
   picture: { x: number; y: number; w: number; h: number } | null = null;
   private lens: CockpitState['lens'] = null;
+  /** Nobody knows yet whose the chosen target is. */
+  private unknown = false;
   private lock = 0;
   private contact: Fix | null = null;
   private circles: { pos: Vec3; reach: number; deadly?: boolean }[] = [];
@@ -471,7 +473,7 @@ export class Cockpit {
     this.circles = o.circles ?? []; this.memory = o.memory ?? null;
     this.lane = o.lane ?? null;
     this.incoming = o.fight?.threats ?? [];
-    this.lens = land ? null : o.lens ?? null;
+    this.lens = land ? null : o.lens ?? null; this.unknown = o.fix?.side === 'unknown';
     this.lock = o.arms?.lock ?? 0; this.held = o.switches?.weapons === 0;
     const onFire = o.fight?.damage.fire != null;
     this.wings = (o.wings ?? []).filter(w => !w.down);
@@ -1339,7 +1341,7 @@ export class Cockpit {
         c.strokeStyle = locked ? AMBER : MINT; c.lineWidth = locked ? 5 : 3; c.beginPath();
         for (const i of [-1, 1]) for (const j of [-1, 1]) { c.moveTo(cx + i * (kx - n), cy + j * ky); c.lineTo(cx + i * kx, cy + j * ky); c.lineTo(cx + i * kx, cy + j * (ky - n)); }
         c.stroke();
-        if (locked) label(this.contact?.side === 'unknown' ? 'UNKNOWN' : 'LOCK', 1, AMBER);
+        if (locked) label(this.unknown ? 'UNKNOWN' : 'LOCK', 1, AMBER);
       }
     }
   }

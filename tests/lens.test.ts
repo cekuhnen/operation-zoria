@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createFlight } from '../src/sim/flight';
-import { LENS, lookThrough } from '../src/sim/lens';
+import { LENS, lookThrough, worthShowing } from '../src/sim/lens';
 import { v3 } from '../src/sim/math';
 import { cloudTop } from '../src/sim/skies';
 import { groundHeight } from '../src/sim/terrain';
@@ -24,6 +24,11 @@ describe('the target camera', () => {
     expect(why(0, 3000, 5000)).toBe('BEHIND YOU');
     expect(why(5000, 3000, 0)).toBeNull();
     expect(why(0, groundHeight(0, -6000) - 300, -6000)).toBe('HIDDEN');
+  });
+  it('also shows a target you do not steer to, but only while it can be seen', () => {
+    const s = jet(), ahead = lookThrough(s, v3(0, 3000, -3000), 10), back = lookThrough(s, v3(0, 3000, 5000), 10);
+    expect([worthShowing(ahead, false), worthShowing(ahead, true)]).toEqual([true, true]);
+    expect([worthShowing(back, false), worthShowing(back, true)]).toEqual([false, true]);
   });
   it('does not see through a closed layer of cloud', () => {
     const s = jet(), y = groundHeight(0, -6000) + 5;
