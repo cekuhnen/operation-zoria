@@ -168,6 +168,8 @@ export class OperationsRoom {
     const fit = (points: THREE.Vector3[]) => frame(new THREE.Vector3(0.9, MAP - 0.1, 5.6), new THREE.Vector3(0.12, MAP - 0.08, WALL), points, free, 0.95, 0.9), alone = fit(this.stays), both = fit([...this.stays, ...this.clocks]);
     return both.k > alone.k * 0.85 ? both : alone;
   }
+  /** Come in from outside, straight to the map or the table. */
+  enter(at: 'map' | 'table') { this.walk = +(at === 'table'); }
   /** Draw the map or the table. `free` is what the paper beside it leaves uncovered. */
   draw(r: THREE.WebGLRenderer, dt: number, at: 'map' | 'table', free: Free, sizes: { w: number; h: number }[]) {
     this.time += dt; this.tick(); for (const j of this.jets) j.model.wear(home());

@@ -2,10 +2,11 @@ import { GEAR_TIME, createFlight, running, spool } from '../sim/flight';
 import { fromHeadingPitch, v3 } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { Sound } from './engine';
+import { Speaker } from './speaker';
 
 /** /sounds.html: every sound of the jet at the press of a button, through the mix of the game. Not part of the built game. */
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const sound = new Sound(), on = new Set<string>();
+const sound = new Sound(), speaker = new Speaker(), on = new Set<string>();
 let flight = createFlight('air'), firing = false, passing: number | null = null, sink = 0, down = 0, last = performance.now();
 
 const press = (id: string, act: () => void) => { $(id).onclick = () => { sound.start(); act(); }; };
@@ -25,9 +26,9 @@ const land = (hard: number) => () => { down = 0; setTimeout(() => { sink = hard;
 press('soft', land(0.8)); press('hard', land(4.5));
 press('gear', () => { flight.gear = !flight.gear; });
 /** As on the screen in flight: the words, and the radio around them. */
-const say = (from: Voice, text: string) => { $('call').textContent = `${from}: ${text}`; sound.radio(from, text); };
+const say = (from: Voice, text: string) => { $('call').textContent = `${from}: ${text}`; const voice = speaker.say(from, text, () => sound.over()); sound.radio(from, text, voice); };
 let later: number[] = [];
-const calls = (...all: [Voice, string][]) => () => { later.forEach(clearTimeout); later = all.map(([from, text], i) => window.setTimeout(() => say(from, text), i * 2200)); };
+const calls = (...all: [Voice, string][]) => () => { later.forEach(clearTimeout); later = all.map(([from, text], i) => window.setTimeout(() => say(from, text), i * (speaker.ready ? 4500 : 2200))); };
 press('call-you', calls(['YOU', 'Coming home, asking to land']));
 press('call-falk', calls(['FALK', 'We see you. We take their fighters, the bombers are yours']));
 press('call-two', calls(['TWO', 'Missile away']));

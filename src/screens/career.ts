@@ -6,7 +6,7 @@ import { DRILLS, DRILL_IDS, type DrillId } from '../sim/range';
 import { PilotLog, best, totals } from '../sim/pilots';
 import { type Sky, SKY_NAMES, nextSky } from '../sim/skies';
 import { briefing, clock } from '../sim/sortie';
-import { campaignLabel, forgetCampaign } from './campaign';
+import { forgetCampaign } from './campaign';
 import { PLACES, type Place } from './europe';
 import { Signs } from './signs';
 
@@ -33,7 +33,6 @@ export const regionPins = new Signs($('europe'), $('europe-pins'), $('europe-pap
 /** The map of Europe on the wall of the operations room: choose a region there, and a flight on the paper. */
 export function showEurope(status = '') {
   $('europe-status').textContent = status || log.problem;
-  $('to-campaign').textContent = campaignLabel();
   paintPlace();
 }
 /** The labels in the ready room. New players are sent to the simulator first. */
@@ -104,7 +103,7 @@ function paintPlace() {
     b.id = 'free-sky';
     $('place-free').append(b);
   }
-  $('place-free-title').hidden = !place.built;
+  $('place-missions-title').hidden = $('place-free-title').hidden = !place.built;
   $('place-later').hidden = place.built;
 }
 

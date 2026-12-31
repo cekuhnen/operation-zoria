@@ -172,7 +172,8 @@ export class Talkdown {
   private give(key: string, value: string) { const t = this.told.get(key); this.told.set(key, { value, at: this.radio.time, times: t?.value === value ? t.times + 1 : 0 }); }
 
   private lead(s: Flight, say: (t: string, urgent?: boolean) => void) {
-    if (this.radio.time - this.last < T.gap) return;
+    // While somebody is being heard an order would only wait, and be wrong by the time it is said.
+    if (this.radio.time - this.last < T.gap || this.radio.busy?.()) return;
     const o = this.orders, kt = len(s.vel) * KT, ft = s.pos.y * FT, turn = wrap180(o.heading - this.course(s)), up = o.height! - ft, words: string[] = [];
     // Already on the way there counts as following.
     const turning = Math.sign(-axes(s.att).right.y) === Math.sign(turn) && Math.abs(axes(s.att).right.y) > 0.15, climbing = s.vel.y * Math.sign(up) > 2;
@@ -220,7 +221,7 @@ export class Talkdown {
     const faults = this.faults(s), first = faults[0];
     for (const [key, t] of this.told) if (key !== 'line' && !faults.some(f => f.key === key) && now - t.at > 6) this.told.delete(key);
     if (first?.urgent && now - this.last > 3 && this.due(first.key, '', true)) { this.give(first.key, ''); say(first.text, true); return; }
-    if (now - this.last < T.gap) return;
+    if (now - this.last < T.gap || this.radio.busy?.()) return;
     if (!this.told.has('line')) { this.give('line', ''); if (Math.abs(across) > 1 || Math.abs(wrap180(this.course(s) - this.runway)) > 8) { say(`Turn ${wrap180(this.orders.heading - this.course(s)) < 0 ? 'left' : 'right'} onto the runway, heading ${three(this.runway)}`); return; } }
     if (!this.down && above > -0.25) { this.down = true; say(`Start down now, ${feet(this.fall(len(s.vel)))} feet a minute`); return; }
     const f = faults.find(q => this.due(q.key, '', true));

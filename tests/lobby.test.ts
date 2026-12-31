@@ -6,9 +6,15 @@ const page = readFileSync('index.html', 'utf8');
 
 describe('the ready room', () => {
   it('has a labelled button for everything you can choose, in the order in which they are placed', () => {
-    const ids = [...page.matchAll(/<button id="([^"]+)" class="spot">/g)].map(m => m[1]);
-    const leads: Record<string, string> = { 'to-pilots': 'pilots', 'to-europe': 'europe', 'to-training': 'school', 'to-intro': 'film', 'to-help': 'help', 'to-manual': 'manual', 'to-window': 'window' };
+    const ids = [...page.matchAll(/<(?:button|div) id="([^"]+)" class="spot"/g)].map(m => m[1]);
+    const leads: Record<string, string> = { 'to-pilots': 'pilots', 'ops-door': 'europe', 'to-training': 'school', 'to-intro': 'film', 'to-help': 'help', 'to-manual': 'manual', 'to-window': 'window' };
     expect(ids.map(id => leads[id])).toEqual(SPOTS);
+  });
+  it('offers the missions and the campaigns at the door to operations, and each paper leads to the other', () => {
+    const door = page.slice(page.indexOf('id="ops-door"'), page.indexOf('id="to-training"')), part = (id: string) => page.slice(page.indexOf(`<section id="${id}"`)).split('</section>')[0];
+    for (const id of ['to-europe', 'to-table']) expect(door).toContain(`id="${id}"`);
+    expect(part('europe')).toContain('id="to-campaign"');
+    expect(part('campaign')).toContain('id="campaign-back"');
   });
   it('is reached from the lockers, the map and the simulator, and nothing on the page exists twice', () => {
     for (const id of ['to-lobby', 'pilots-back', 'school-back', 'manual-back', 'lookout-back']) expect(page).toContain(`id="${id}"`);

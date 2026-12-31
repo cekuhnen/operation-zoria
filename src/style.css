@@ -117,6 +117,8 @@ button.plain span { color: #8ff0c4; }
 #fade { position: absolute; inset: 0; background: #0c1114; pointer-events: none; }
 #boarding { position: absolute; inset: 0; cursor: pointer; } #boarding p { position: absolute; right: 16px; bottom: 12px; color: #e9e4d4; font-size: 13px; text-shadow: 0 2px 0 #10201c, 0 0 6px #10201c; }
 #intro { position: absolute; inset: 0; text-align: center; cursor: default; text-shadow: 0 0 14px #0c1114b0; }
+/* On a phone held upright the picture is only a strip. A tap beside it counts too. */
+#intro::after, #boarding::after { content: ''; position: fixed; inset: 0; }
 #intro h1 { position: absolute; left: 0; right: 0; top: 13%; font-size: clamp(30px, 6.4vw, 104px); font-weight: normal; letter-spacing: 0.2em; text-indent: 0.2em; text-transform: uppercase; color: #fff0d6; opacity: 0; }
 #intro-scope { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #intro.titled #intro-line { top: 32%; }
@@ -142,8 +144,12 @@ button.plain span { color: #8ff0c4; }
 .spot:hover, .spot:focus-visible { background: none; outline: none; } .spot:hover, #lobby.keys .spot:focus-visible { border-color: #ffb84d; } .spot:hover span, #lobby.keys .spot:focus-visible span { background: #ffb84d; color: #10201c; } .spot:hover small, #lobby.keys .spot:focus-visible small { color: #10201c; }
 #to-help span, #to-manual span { top: 100%; transform: translate(-50%, 0); } /* Below the edge of the table */ #to-manual span { top: 175%; } #to-intro span { top: -9px; } #to-training span { left: auto; right: 0; transform: translate(0, -100%); }
 /* The door and all names lie above the wide frame of the simulator. */
-.spot span { z-index: 2; } #to-europe { z-index: 1; }
-@media (max-width: 480px) { #to-europe span { left: 0; } }
+.spot span { z-index: 2; } #ops-door { z-index: 1; cursor: pointer; }
+/* The door to operations carries a sign with two buttons, one for each station. */
+.ways { position: absolute; left: 50%; top: 0; z-index: 2; transform: translate(-50%, -100%); padding: 3px 6px 6px; white-space: nowrap; background: #14211de6; border-bottom: 2px solid #ffb84d; cursor: default; } .ways button { padding: 4px 9px; font-size: 12px; color: #e9e4d4; background: #28483e; border: 2px solid transparent; } .ways button:hover, #lobby.keys .ways button:focus-visible { background: #ffb84d; color: #10201c; } .ways button:focus-visible { outline: none; }
+/* In a small window the two stand one above the other, clear of the simulator's sign. */
+@media (max-width: 820px), (max-height: 600px) { .ways { padding: 2px 3px 4px; } .ways button { display: block; width: 100%; margin-top: 3px; padding: 6px 7px; font-size: 11px; line-height: 1.2; } }
+@media (max-width: 480px) { .ways { left: 0; } }
 #lobby.walking .spot { visibility: hidden; }
 /* The coffee maker keeps its secret: no label and no frame for the mouse. With the keys the frame shows where you are, and a screen reader hears its name. */
 #to-window span { clip-path: inset(50%); } #to-window:hover { border-color: transparent; }
@@ -175,6 +181,10 @@ body.touch #manual-chapters button { min-height: 44px; }
 #pair-room { display: flex; align-items: center; gap: 14px; margin: 8px 0; } #pair-room[hidden] { display: none; } #pair-code { font-size: 26px; color: #9a3412; user-select: all; } #brief-pair .buttons { margin: 8px 0; } #pair-code:empty + button { display: none; } #arm-friend { font-size: 13px; }
 #europe-status, #campaign-status { margin: 6px 14px 0 0; } #europe-status:empty, #campaign-status:empty { display: none; }
 #europe #place-missions { gap: 6px; margin: 9px 0; } #europe #place-missions li { grid-template-columns: 1fr 38%; align-items: center; gap: 10px; } #europe #place-missions button { text-align: left; } #europe #place-missions span { color: #5c5a4c; } #place-free { margin: 6px 0; gap: 7px; }
+/* The two stations of the operations room */
+.tabs { display: flex; margin: 0 14px 10px 0; border-bottom: 3px solid #ffb84d; } .tabs > * { flex: 1; border: 0; padding: 7px 12px; font-size: 14px; font-weight: bold; line-height: 1.4; text-align: center; } .tabs [aria-current] { background: #ffb84d; color: #10201c; } .tabs button { background: #d9cfae; color: #4b3a1c; } .tabs button:hover { background: #c9bd96; }
+body.touch .tabs > * { padding-top: 12px; padding-bottom: 12px; }
+@media (max-width: 820px), (max-height: 600px) { .tabs { margin: 0 8px 6px 0; } .paper .tabs > * { padding: 5px 7px; font-size: 12px; } }
 #pilot-list { grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); margin: 8px 0; } #pilot-list .sub { grid-column: 1 / -1; } #pilot-list button { width: 100%; text-align: left; overflow-wrap: anywhere; } #pilot-list small { display: block; font-weight: normal; color: #c3cec6; }
 #pilots #pilot-name { font-size: 17px; } #pilots select, #pilots input { font: inherit; min-width: 0; padding: 5px; color: #1d2a26; background: #f8f4e6; border: 1px solid #a2926a; } #pilots select:focus-visible, #pilots input:focus-visible { outline: 3px solid #b3431f; }
 #pilots label { color: #6b4a1c; } #pilot-new { display: grid; gap: 7px; } #pilot-new label { display: grid; grid-template-columns: 4em 1fr; align-items: center; } #pilot-new button { justify-self: start; } #pilots .sheet .buttons { margin: 8px 0 0; }
@@ -193,7 +203,7 @@ body.touch #manual-chapters button { min-height: 44px; }
 
 /* Campaign: a list of missions on the left, the story on the right. */
 .notes { padding-left: 20px; margin-top: 10px; color: #ffd9a0; } .notes:empty { display: none; } 
-#campaign-stories { display: flex; gap: 8px; margin: 0 14px 10px 0; }
+#campaign-all p { margin-top: 6px; } #campaign-stories { display: grid; gap: 8px; margin: 12px 0; } #campaign-stories button { text-align: left; padding: 9px 12px; } #campaign-stories b, #campaign-stories small { display: block; } #campaign-stories b { font-size: 15px; } #campaign-stories small { font-weight: normal; color: #c3cfc6; } #campaign-stories .far { margin-top: 3px; color: #ffcf7f; }
 #campaign-steps { padding-left: 28px; padding-left: 38px; }
 #campaign-steps li { padding: 4px 0 4px 6px; border-bottom: 1px solid #c4b996; } #campaign-steps li::marker { color: #6b4a1c; }
 #campaign-steps span { display: block; font-size: 12px; color: #5c5a4c; }

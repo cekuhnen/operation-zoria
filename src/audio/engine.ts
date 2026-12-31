@@ -244,24 +244,36 @@ export class Sound {
   private call: GainNode | null = null;
   private calledAt = -Infinity;
   private turn = 0;
-  /** A radio call, as text on the screen: the button, a faint hiss while they talk, and the burst as they let go. There is no voice. */
-  radio(from: Voice, text: string) {
+  /** Ends the call of a voice that has finished. */
+  private release: (() => void) | null = null;
+  /** The voice has finished: the hiss ends, and the button is let go. */
+  over() { this.release?.(); this.release = null; }
+  /** A radio call: the button, a faint hiss while they talk, and the burst as they let go. `spoken`: a voice reads it, and `over` tells when it has finished. */
+  radio(from: Voice, text: string, spoken = false) {
+    this.release = null;
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime, how = SPEAKS[from], long = talking(text), line = ctx.createGain(), n = this.turn = 1 - this.turn;
+    const ctx = this.ctx, t = ctx.currentTime, how = SPEAKS[from], long = spoken ? 30 : talking(text), line = ctx.createGain(), n = this.turn = 1 - this.turn;
     this.call?.gain.setTargetAtTime(0, t, 0.006);
     this.call = line; line.connect(this.nodes.events);
-    if (how === 'own') { this.play('own0', { gain: OWN, into: line }); this.play('own1', { gain: OWN * 0.8, wait: long, into: line }); return; }
+    if (how === 'own') { 
+      this.play('own0', { gain: OWN, into: line });
+      const end = (wait: number) => this.play('own1', { gain: OWN * 0.8, wait, into: line });
+      if (spoken) this.release = () => end(0); else end(long);
+      return;
+    }
     const loud = LOUD[how], crowded = t - this.calledAt < CROWD;
     this.calledAt = t;
     this.play(n ? `${how}Open1` : `${how}Open0`, { gain: loud.open, into: line });
-    if (crowded) return;
-    this.play(n ? `${how}Close1` : `${how}Close0`, { gain: loud.close * (0.85 + Math.random() * 0.3), wait: long, into: line });
+    const close = (wait: number) => this.play(n ? `${how}Close1` : `${how}Close0`, { gain: loud.close * (0.85 + Math.random() * 0.3), wait, into: line });
+    // Voices never talk over each other, so each one may have its whole radio.
+    if (spoken) this.release = () => close(0); else if (crowded) return; else close(long);
     const buffer = this.kit.get(`${how}Hiss`);
     if (!buffer) return;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buffer; src.loop = true;
     g.gain.setValueAtTime(0, t); g.gain.setValueAtTime(0, t + 0.03); g.gain.linearRampToValueAtTime(loud.hiss, t + 0.08); g.gain.setValueAtTime(loud.hiss, t + long); g.gain.linearRampToValueAtTime(0, t + long + 0.02);
     src.connect(g); g.connect(line); src.start(t, Math.random() * buffer.duration); src.stop(t + long + 0.03);
+    if (spoken) this.release = () => { const now = ctx.currentTime; g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.008); src.stop(now + 0.05); close(0); };
   }
   /** The camera takes a picture. */
   shutter() { this.play('own0', { gain: OWN }); this.play('own1', { gain: OWN, wait: 0.09 }); }
