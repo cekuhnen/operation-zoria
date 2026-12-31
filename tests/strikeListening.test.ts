@@ -23,13 +23,13 @@ describe('hearing radars early in the ground strike', () => {
   it('knows nothing of the defences at first, and of launchers and depot only where to look', () => {
     const { m, s } = make();
     expect([m.traces, m.bearings, m.pick(id(m, 'radar')), m.pick(id(m, 'gun')), m.pick(id(m, 'depot'))]).toEqual([[], [], false, false, false]);
-    expect(m.others(s).some(o => o.name === 'SAM' || o.name === 'GUN')).toBe(false);
+    expect(m.others(s).some(o => o.name === 'SAM RADAR' || o.name === 'GUN')).toBe(false);
   });
   it('hears the SAM long before it sees you: first a direction, then a place that always holds it', () => {
     const { m, s } = make(), r = id(m, 'radar'), pos = m.sites[r].pos;
     stay(m, s, 25000, 0, 3000);
     expect(m.sees).toBe(false); expect(m.watched(s)).toBeNull();
-    expect(m.bearings.map(b => [b.name, b.mode, b.placed])).toEqual([['SAM', 'SEARCH', false]]);
+    expect(m.bearings.map(b => [b.name, b.mode, b.placed])).toEqual([['SAM RADAR', 'SEARCH', false]]);
     expect(Math.abs(m.bearings[0].angle)).toBeLessThanOrEqual(EARS.error + 1e-6);
     const wide = m.trace(r)!; expect(wide.reach).toBeGreaterThan(1000); expect(m.found(r)).toBe(false);
     let last = wide.reach;
@@ -82,6 +82,24 @@ describe('hearing radars early in the ground strike', () => {
   });
 });
 
+describe('the ground page', () => {
+  const words = (m: Strike, s: Flight, o: Partial<PageState> = {}) => {
+    const out: string[] = [], pages = new Pages(), radar = new Radar(), c = new Proxy({} as Record<string, unknown>, { get: (q, k) => k in q ? q[k as string] : k === 'fillText' ? (t: string) => { out.push(t); } : k === 'measureText' ? (t: string) => ({ width: t.length * 10 }) : () => undefined, set: (q, k, v) => { q[k as string] = v; return true; } });
+    radar.search = 'silent'; // Without the painted ground, which needs a real canvas.
+    pages.radar(c as unknown as CanvasRenderingContext2D, { x: 0, y: 0, w: 480, h: 480 }, { s, heading: 0, radar, lost: false, contacts: [], friends: [], allies: [], ally: null, arms: m.weapons, aim: m.aim, selected: m.selected, recalled: m.traces.find(t => t.chosen), threats: [], watched: null, aimed: 0, flares: 20, jam: null, damage: new Damage(), mates: [], ...o }, 'ground');
+    return { out, targets: pages.spots.flatMap(q => (q.what as { target?: number }).target ?? []) };
+  };
+  it('shows the chosen radar while you only hear it, and that the radar hunter has it', () => {
+    const { m, s } = make(loadout(4, false, 'arm')), r = id(m, 'radar');
+    stay(m, s, 9000, 0, 2500); m.pick(r); s.att = createFlight('air').att; stay(m, s, 9000, 0, 2500, 5);
+    expect([m.found(r), m.weapons.locked]).toEqual([false, true]);
+    const { out, targets } = words(m, s);
+    expect(out).toContain('SAM RADAR'); expect(out).toContain('HEARD NOW'); expect(out).toContain('ARM LOCK'); expect(targets).toEqual([r]);
+    expect(out.some(t => /NONE CHOSEN|NO CONTACT/.test(t))).toBe(false);
+    expect(words(m, s, { recalled: null }).out).toContain('NO CONTACT');
+  });
+});
+
 describe('the threats page', () => {
   const words = (o: Partial<PageState>) => {
     const out: string[] = [], c = new Proxy({} as Record<string, unknown>, { get: (q, k) => k in q ? q[k as string] : k === 'fillText' ? (t: string) => { out.push(t); } : k === 'measureText' ? (t: string) => ({ width: t.length * 10 }) : () => undefined, set: (q, k, v) => { q[k as string] = v; return true; } });
@@ -90,8 +108,8 @@ describe('the threats page', () => {
   };
   const b = { id: 1, half: EARS.half };
   it('names each radar it hears, the most urgent first, and gives its direction', () => {
-    const w = words({ heard: [{ ...b, name: 'GUN', angle: 0, mode: 'SEARCH' }, { ...b, name: 'SAM', angle: Math.PI / 2, mode: 'TRACK' }] });
-    expect(w.filter(t => t === 'GUN SEARCH')).toHaveLength(1); expect(w.filter(t => t === 'SAM TRACK')).toHaveLength(2);
+    const w = words({ heard: [{ ...b, name: 'GUN', angle: 0, mode: 'SEARCH' }, { ...b, name: 'SAM RADAR', angle: Math.PI / 2, mode: 'TRACK' }] });
+    expect(w.filter(t => t === 'GUN SEARCH')).toHaveLength(1); expect(w.filter(t => t === 'SAM RADAR TRACK')).toHaveLength(2);
     expect(w).toContain("3 O'CLOCK"); expect(w).toContain('2 HEARD');
   });
   it('stays as it was where radars have no such names', () => {

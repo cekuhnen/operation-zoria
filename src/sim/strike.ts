@@ -73,8 +73,8 @@ interface Known { shape: Shape; time: number; heard: number; bearing: number }
 export interface Site extends Post { what: What; vel: Vec3; reach: number; heading: number; /** A landing ship without its engine never gets there. */ adrift: boolean; /** When it was destroyed. */ goneAt: number; /** The surprise truck: not there yet, on its way, or at the launchers. */ trip?: 'later' | 'moving' | 'over' }
 const there = (t: Site | undefined): t is Site => !!t && !t.gone && (!t.trip || t.trip === 'moving');
 
-/** What the displays call it: the radar guides the missiles. */
-const NAME = (t: Site) => t.what === 'radar' ? 'SAM' : KINDS[t.what].name;
+/** What the displays call it. The radar guides the missiles, and SAM alone reads like a launcher. */
+const NAME = (t: Site) => t.what === 'radar' ? 'SAM RADAR' : KINDS[t.what].name;
 
 /** Destroy drone launchers on Ukrainian ground, past an air defence radar and guns. The situation is invented. */
 export class Strike extends GroundFire {
