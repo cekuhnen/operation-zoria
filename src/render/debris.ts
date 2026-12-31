@@ -68,34 +68,38 @@ export class Debris {
     }
   }
 
-  /** A drone comes apart: its own pieces fly on from here. */
+  /** A drone comes apart: its own pieces fly on from here. Some wings sail down in circles, others tumble and fall faster. */
   crumble(b: Breakup, time: number, eye: THREE.Vector3) {
     if (this.known.has(b)) return;
     this.known.add(b);
+    // Where it happened is part of the draw: the first hit of a flight does not look like the first hit of the last one.
+    const own = b.id * 31 + Math.round(b.pos.x * 8 + b.pos.z * 3);
     const att = new THREE.Quaternion(b.att.x, b.att.y, b.att.z, b.att.w), g = this.grow(b.kind, Math.hypot(b.pos.x - eye.x, b.pos.y - eye.y, b.pos.z - eye.z)), cuts = piecesOf(b.kind), foam = b.kind === 'decoy' ? 2 : b.kind === 'cruise' ? 0.65 : 1, lazy = b.kind === 'cruise' ? 0.65 : 1;
     const fast = Math.hypot(b.vel.x, b.vel.y, b.vel.z) || 1, flat = Math.hypot(b.vel.x, b.vel.z) / fast, floor = b.how === 'ground' ? b.pos.y + 0.4 : -Infinity;
+    /** How far everything flies onwards out of this impact: it stays in a heap, or is strewn along the way. */
+    const onwards = 0.4 + 1.4 * hash2(own, 77);
     /** Where it starts and how fast. Out of the ground it jumps onwards, further after a shallow impact; out of a fireball in all directions. */
     const start = (odd: (k: number) => number, at: THREE.Vector3, light: number) => {
       const a = odd(1) * Math.PI * 2, from = at.clone().multiplyScalar(g).applyQuaternion(att), out = new THREE.Vector3();
       let keep = 1;
-      if (b.how === 'air') out.copy(at).setZ(0).normalize().multiplyScalar(3 + 5 * odd(2)).add(new THREE.Vector3(odd(3) - 0.5, 1.5 + 3 * odd(4), 2 + 5 * odd(5))).applyQuaternion(att);
-      else if (b.how === 'blast') { const h = odd(2) * 2 - 0.8, r = Math.sqrt(Math.max(0, 1 - h * h)); out.set(Math.cos(a) * r, h, Math.sin(a) * r).multiplyScalar((10 + 18 * odd(3)) * light); keep = 0.75 + 0.25 * odd(4); }
-      else { out.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar((2 + 6 * odd(2)) * light); out.y = (5 + 8 * odd(3)) * light; keep = (0.12 + 0.4 * odd(4)) * flat; }
+      if (b.how === 'air') out.copy(at).setZ(0).normalize().multiplyScalar((2 + 7 * odd(2)) * b.force).add(new THREE.Vector3((odd(3) - 0.5) * 4, -1 + 6 * odd(4), 1 + 7 * odd(5))).applyQuaternion(att);
+      else if (b.how === 'blast') { const h = odd(2) * 2 - 0.8, r = Math.sqrt(Math.max(0, 1 - h * h)); out.set(Math.cos(a) * r, h, Math.sin(a) * r).multiplyScalar((8 + 20 * odd(3)) * light * b.force); keep = 0.7 + 0.3 * odd(4); }
+      else { out.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar((1.5 + 7 * odd(2)) * light * b.force); out.y = (4 + 10 * odd(3)) * light * b.force; keep = (0.12 + 0.4 * odd(4)) * flat * onwards; }
       return { pos: { x: b.pos.x + from.x, y: Math.max(floor, b.pos.y + from.y), z: b.pos.z + from.z }, vel: { x: b.vel.x * keep + out.x, y: (b.how === 'ground' ? 0 : b.vel.y * keep) + out.y, z: b.vel.z * keep + out.z } };
     };
     for (const chunk of b.chunks) {
       const cut = cuts.get(chunk); if (!cut) continue;
-      const seed = this.n++, odd = (k: number) => hash2(b.id * 31 + seed * 7 + 500, k * 13 + 70), f = FALLS[chunk], sails = f.swirl > 0;
+      const seed = this.n++, odd = (k: number) => hash2(own + seed * 7 + 500, k * 13 + 70), f = FALLS[chunk], sails = f.swirl > 0 && odd(25) < 0.7;
       const mesh = new THREE.Mesh(cut.geometry, b.how === 'air' ? SKINS.clean : SKINS.burnt), burns = b.hot && (chunk === 'engine' || chunk === 'body' || chunk === 'tail' || odd(9) < 0.45);
       this.list.push({
         born: time, ...start(odd, cut.mid, sails ? 1.25 : 0.85), turn: att.clone(), axis: sails ? new THREE.Vector3((odd(5) - 0.5) * 0.9, 1, (odd(6) - 0.5) * 0.9).normalize() : new THREE.Vector3(1, (odd(5) - 0.5) * 0.8, (odd(6) - 0.5) * 0.8).normalize(),
-        spin: f.spin * lazy * (0.7 + 0.6 * odd(7)) * (odd(8) < 0.5 ? -1 : 1), slow: f.slow * foam * (0.85 + 0.3 * odd(10)), size: cut.size, thin: 1, tone: 0, mesh,
-        part: { kind: b.kind, chunk, bounce: f.bounce, swirl: f.swirl, thin: cut.thin, burns: burns ? time + 5 + 9 * odd(11) : 0, hops: 0, seed, trail: [], rest: null, grown: g },
+        spin: f.spin * lazy * (0.35 + 1.4 * odd(7)) * (odd(8) < 0.5 ? -1 : 1), slow: f.slow * foam * (sails || !f.swirl ? 0.75 + 0.5 * odd(10) : 0.6 + 0.2 * odd(10)), size: cut.size, thin: 1, tone: 0, mesh,
+        part: { kind: b.kind, chunk, bounce: f.bounce * (0.5 + odd(26)), swirl: sails ? f.swirl * (0.4 + 1.5 * odd(27)) : 0, thin: cut.thin, burns: burns ? time + 5 + 9 * odd(11) : 0, hops: 0, seed, trail: [], rest: null, grown: g },
       });
       this.group.add(solid(mesh, true, false));
     }
     for (let i = 0; i < b.scraps; i++) {
-      const seed = this.n++, odd = (k: number) => hash2(b.id * 17 + seed * 5 + 900, k * 13 + 90);
+      const seed = this.n++, odd = (k: number) => hash2(own + seed * 5 + 900, k * 13 + 90);
       this.list.push({
         born: time, ...start(odd, new THREE.Vector3((odd(20) - 0.5) * 1.6, 0, (odd(21) - 0.5) * 2), 1.5), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(odd(12) * 6, odd(13) * 6, odd(14) * 6)), axis: new THREE.Vector3(odd(15) - 0.5, odd(16) - 0.5, odd(17) - 0.5).normalize(),
         spin: 9 + 14 * odd(18), slow: 0.8 + 0.7 * odd(19), size: (0.08 + 0.26 * odd(22) ** 2) * Math.min(4, g), thin: 0.35 + 0.75 * odd(23), tone: Math.floor(odd(24) * TONES.length),

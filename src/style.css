@@ -311,7 +311,7 @@ body.touch summary { padding: 8px 0; }
 #arr-note { min-height: 2.9em; margin-top: 8px; color: #ffd9a0; }
 .arr-row { display: grid; grid-template-columns: 6em 1fr; align-items: center; margin-top: 8px; } .arr-row h3, .screen .arr-row .buttons, .screen #arr-more { margin: 0; } #arr-more + *, #arrange > .sub:last-child, #arrange > .sub:nth-last-child(2) { margin-top: 10px; }
 
-/* Head tracking: its speed, for the trial, and the camera's video, which only has to be on the page. */
+/* The statistics, when they are switched on in the preferences, and the camera's video, which only has to be on the page. */
 #check { margin-top: 12px; white-space: pre-line; }
 #tracking { position: absolute; top: 1.5%; left: 50%; transform: translateX(-50%); white-space: pre; text-align: center; color: #8ff0c4; background: #10201ccc; padding: 4px 10px; font-size: clamp(11px, 1vw, 14px); font-variant-numeric: tabular-nums; pointer-events: none; }
 #calibration { width: min(460px, 92%); max-height: 96%; margin: auto; padding: 22px 26px; color: #e9e4d4; background: #10201c; border: 0; border-left: 6px solid #f0785a; } #calibration::backdrop { background: #0009; }

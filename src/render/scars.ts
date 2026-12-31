@@ -14,11 +14,13 @@ const FRAMES: Record<NonNullable<Scar['of']>, [long: number, span: number, chord
   su35: [22, 15.3, 6, 4, 1.1, 0x71828f], f35: [15.7, 10.7, 5.5, 3, 1.2, 0x6e767c], f16: [15, 10, 4.6, 3.2, 0.95, 0x8d979d], mig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], redmig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], su34: [23.3, 14.7, 6, 4, 1.4, 0x5d7f92], su25: [14.4, 14.4, 3, 2.6, 0.95, 0x8a9698], redsu25: [14.4, 14.4, 3, 2.6, 0.95, 0x6f6a4c], mig31: [22.7, 13.5, 6, 4, 1.3, 0x7f878c], su24: [22.5, 17.6, 4.5, 4, 1.2, 0x8f979a], gripen: [15.2, 8.6, 4.6, 3, 0.75, 0x87929b], tp84: [29.8, 40.4, 4.6, 9, 2, 0x6f7a70], globaleye: [30.3, 28.7, 5, 4.6, 1.35, 0xa3adb2], cargojet: [54.9, 47.6, 9, 8.5, 2.55, 0xe3e5e4], tu95: [46, 50, 8, 7, 1.45, 0xa7afb5],
 };
 const NEAR = 6000, FAR = 16000;
+/** What makes this one differ from the next: its number and where it is, so that the first of each flight is another one too. */
+const own = (s: Scar) => s.id + Math.round(Math.abs(s.pos.x) * 3 + Math.abs(s.pos.z));
 
 /** The mark on the ground, as a skin laid over it. The hole is drawn with the light and shade of a real bowl, because the ground itself cannot be dug up. */
 function mark(s: Scar, on: Exclude<Surface, 'water' | 'metal' | 'wall'>, lift: number) {
   const hole = s.what === 'crater' ? s.size : s.what === 'wreck' ? s.size * 0.28 : 0, wide = s.what === 'crater' ? s.size * 3.4 : s.size * 1.7;
-  const [thrown, inside, burnt] = SOIL[on].map(h => new THREE.Color(h)), rnd = (a: number, b: number) => hash2(s.id * 71 + a, b * 17 + 3);
+  const [thrown, inside, burnt] = SOIL[on].map(h => new THREE.Color(h)), rnd = (a: number, b: number) => hash2(own(s) * 71 + a, b * 17 + 3);
   const sides = 40, rows = hole ? [0, 0.3, 0.6, 0.85, 1, 1.12, 1.35].map(f => f * hole) : [0], from = rows.at(-1)!;
   for (let k = 1; k <= 6; k++) rows.push(from + (wide - from) * k / 6);
   const pos: number[] = [], col: number[] = [], nor: number[] = [], index: number[] = [], c = new THREE.Color();
@@ -53,10 +55,10 @@ function mark(s: Scar, on: Exclude<Surface, 'water' | 'metal' | 'wall'>, lift: n
 
 /** What is left of an aircraft: a broken body, wings torn off, the tail that often survives, engines, and torn sheets strewn onwards. */
 function wreckage(s: Scar) {
-  const [long, span, chord, fin, body, hue] = FRAMES[s.of!], b = new Shape(), rnd = (a: number, k: number) => hash2(s.id * 53 + a * 7, k * 29 + 11);
+  const [long, span, chord, fin, body, hue] = FRAMES[s.of!], b = new Shape(), rnd = (a: number, k: number) => hash2(own(s) * 53 + a * 7, k * 29 + 11);
   const soot = [0x16140f, 0x24211e, 0x35322e], bare = new THREE.Color(hue).lerp(new THREE.Color(0x1c1a18), 0.6).getHex();
   // Burnt in patches; some of the paint is still there.
-  const paint: Paint = ([x, y, z]) => { const v = 0.5 + 0.28 * Math.sin(x / body * 0.9 + s.id + Math.sin(z / body * 0.7) * 1.4) + 0.22 * Math.sin(z / body * 1.1 + y / body + s.id * 2); return v < 0.72 ? soot[Math.floor(v * 4)] : bare; };
+  const paint: Paint = ([x, y, z]) => { const v = 0.5 + 0.28 * Math.sin(x / body * 0.9 + own(s) % 97 + Math.sin(z / body * 0.7) * 1.4) + 0.22 * Math.sin(z / body * 1.1 + y / body + own(s) % 97 * 2); return v < 0.72 ? soot[Math.floor(v * 4)] : bare; };
   const sin = Math.sin(s.way), cos = Math.cos(s.way);
   /** Put a piece so far on, so far to the right, turned and tilted, resting on the ground there. */
   const lay = (ahead: number, right: number, high: number, turn: number, pitch: number, roll: number, draw: () => void) => {
@@ -64,9 +66,13 @@ function wreckage(s: Scar) {
     b.through(placed(x, groundHeight(s.pos.x + x, s.pos.z + z) - s.pos.y + high, z, pitch, -s.way + turn, roll), draw);
   };
   const tube = (l: number, r: number) => b.skin([[-l / 2, r * 0.75, r * 0.6, -r * 0.8, 2.3], [-l * 0.1, r, r, -r, 2.1], [l * 0.3, r * 0.95, r * 0.8, -r, 2.2], [l / 2, r * 0.7, r * 0.9, -r * 0.5, 2.4]], paint, { sides: 18, steps: 6 });
-  lay(long * 0.12, long * 0.05, body * 0.45, 0.35 + rnd(1, 1) * 0.4, -0.08, 0.5, () => tube(long * 0.34, body));
-  // The wings, fins and engine of a drone lie where they fell (debris.ts).
-  const loose = fragile(s.of!);
+  // The wings, fins and engine of a drone lie where they fell (debris.ts). Its hull lies on its side, stands in the ground, or has burst in two.
+  const loose = fragile(s.of!), end = loose ? rnd(9, 9) : 1, any = (k: number, most: number) => (rnd(k, 10) - 0.5) * 2 * most;
+  if (!loose) lay(long * 0.12, long * 0.05, body * 0.45, 0.35 + rnd(1, 1) * 0.4, -0.08, 0.5, () => tube(long * 0.34, body));
+  else if (s.bare) { /* It fell in pieces, and its nose is in the hole. */ }
+  else if (end < 0.3) lay(any(1, 0.5), any(2, 0.5), long * 0.1, any(3, 0.7), -0.5 - rnd(4, 10) * 0.7, any(5, 1.5), () => tube(long * (0.28 + rnd(6, 10) * 0.12), body));
+  else if (end < 0.6) { lay(long * 0.05, any(1, long * 0.2), body * 0.45, any(2, 1.5), -0.06, any(3, 1), () => tube(long * 0.22, body)); lay(long * (0.35 + rnd(4, 10) * 0.7), any(5, long * 0.4), body * 0.35, any(6, 3), 0.05, any(7, 2), () => tube(long * 0.18, body * 0.9)); }
+  else lay(long * rnd(1, 10) * 0.4, any(2, long * 0.15), body * 0.45, any(3, 1.3), -0.08, any(4, 1), () => tube(long * (0.28 + rnd(5, 10) * 0.16), body));
   if (!loose) lay(long * 0.75, -long * 0.14, body * 0.3, -0.9 + rnd(2, 1), 0.05, 1.2, () => tube(long * 0.2, body * 0.85));
   // The tail, with its fin still up
   if (!loose) lay(-long * 0.28, -long * 0.06, body * 0.55, -0.25 + rnd(3, 1) * 0.5, 0.14, 0.22, () => {

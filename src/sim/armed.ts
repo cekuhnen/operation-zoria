@@ -1,10 +1,10 @@
 import type { Airframe, Trail } from './airframe';
 import { heft } from './burden';
-import { type Breakup, type Chunk, fragile, lean, strewn, thrown as flung, tornOff } from './breakup';
+import { type Breakup, type Chunk, beheaded, between, dice, fragile, lean, scattered, shaken, strewn, tornOff } from './breakup';
 import type { Flight } from './flight';
 import { LOAD_TIME, type Carry, type Loadout, STORES, type Store } from './loadout';
 import { fighterAttitude } from './fighter';
-import { groundHeight, hash2, onWater } from './terrain';
+import { groundHeight, onWater } from './terrain';
 import { bearingOff } from './lens';
 import { type Quat, type Vec3, dot, len, scale, v3 } from './math';
 import { bent } from './trail';
@@ -17,7 +17,7 @@ import { CRASH, HOLE, type Scar, thin } from './scars';
 import { OVER_COST, Structures } from './structures';
 import { TOSS } from './toss';
 import { Unit } from './unmanned';
-import { type Loss, type Wreck, fall, wreckOf } from './wreck';
+import { type Loss, type Wreck, fall, mannerOf, wreckOf } from './wreck';
 
 export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean }
 /** Seconds until the last smoke of an explosion has gone. */
@@ -30,6 +30,9 @@ const MANNED = new Set<Wreck['kind']>(['su35', 'mig31', 'su24', 'su34', 'tp84', 
 
 /** Your own side's jets have their own fires. */
 const FRIENDS = new Set<Wreck['kind']>(['gripen', 'f35', 'f16', 'mig29', 'su25', 'hind']);
+
+/** How a drone or cruise missile meets the ground: the share whose warhead does not go off, and how large that burst is. How often a wreck burns, and how often its warhead goes off on the way down. */
+const CRASHES = { dud: 0.2, small: 0.5, burns: 0.8, pops: 0.12 };
 
 /** Seconds that smoke hangs behind a damaged aircraft. */
 export const PLUME = 6;
@@ -211,31 +214,35 @@ export abstract class Armed {
   goOff(pos: Vec3, size: number) { this.blast(pos, size); }
   /** A hole in the ground that nothing of yours made. */
   protected crater(pos: Vec3, size: number) { this.explode({ pos, size }, 'gbu'); }
-  private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water'>, by?: Store, of?: Wreck['kind']) {
+  private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water'>, by?: Store, of?: Wreck) {
     const land = groundHeight(b.pos.x, b.pos.z), ground = !b.water && b.pos.y - land < 4, id = this.blastId++;
     this.blasts.push({ ...b, id, age: 0, ground });
     // Water closes over everything.
     if (!ground || land <= 0) return;
     const hole = by && by in HOLE ? HOLE[by as keyof typeof HOLE] : 0;
-    this.scars.push({ id, pos: v3(b.pos.x, land, b.pos.z), what: of ? 'wreck' : hole ? 'crater' : 'burnt', ...(of ? { of } : {}), size: of ? CRASH[of].burnt : hole || b.size * 0.3, way: b.vel ? Math.atan2(b.vel.x, -b.vel.z) : id * 2.4, age: 0 });
+    this.scars.push({ id, pos: v3(b.pos.x, land, b.pos.z), what: of ? 'wreck' : hole ? 'crater' : 'burnt', ...(of ? { of: of.kind } : {}), ...(of?.torn && beheaded(of.torn) ? { bare: true } : {}), size: of ? CRASH[of.kind].burnt * (0.4 + 0.6 * (of.burst ?? 1)) : hole || b.size * 0.3, way: b.vel ? Math.atan2(b.vel.x, -b.vel.z) : id * 2.4, age: 0 });
     thin(this.scars);
   }
   /** Pieces come off a drone. */
-  private breakUp(kind: Breakup['kind'], f: { pos: Vec3; vel: Vec3 }, att: Quat, how: Breakup['how'], chunks: Chunk[], hot: boolean, scraps: number) {
-    this.breakups.push({ id: this.blastId * 8 + this.breakups.length, kind, pos: { ...f.pos }, vel: { ...f.vel }, att: { ...att }, age: 0, how, chunks, hot, scraps });
+  private breakUp(kind: Breakup['kind'], f: { pos: Vec3; vel: Vec3 }, att: Quat, how: Breakup['how'], chunks: Chunk[], hot: boolean, scraps: number, force: number) {
+    this.breakups.push({ id: this.blastId * 8 + this.breakups.length, kind, pos: { ...f.pos }, vel: { ...f.vel }, att: { ...att }, age: 0, how, chunks, hot, scraps: Math.round(scraps), force });
   }
   /** Something is shot down: it blows up at once, or falls and burns where it lands. */
   protected wreck(key: string, kind: Wreck['kind'], frame: Airframe, f: { pos: Vec3; vel: Vec3; bank?: number; att?: Quat }, how: 'blast' | Loss, size: number, /** Where something large gives way, and how large the burst is there. Without it the burst is in its middle. */ at?: { pos: Vec3; size: number }) {
     const whole = size;
-    let torn: Chunk[] | undefined;
+    let torn: Chunk[] | undefined, own: Pick<Wreck, 'sheds' | 'pops' | 'burst' | 'manner'> = {}, burns = true;
     if (fragile(kind)) {
-      const n = this.blastId, odd = hash2(n * 13 + 7, Math.round(f.pos.x)), att = f.att ?? fighterAttitude({ ...f, bank: f.bank ?? 0 }), hot = kind !== 'decoy', gun = !(frame instanceof Unit) || frame.credit === 'gun';
-      if (how === 'blast') this.breakUp(kind, f, att, 'blast', flung(kind), hot, 22);
+      // No two of them come apart, fall and crash in the same way.
+      const roll = dice(this.blastId, f.pos.x * 8 + f.pos.z), att = f.att ?? fighterAttitude({ ...f, bank: f.bank ?? 0 }), hot = kind !== 'decoy', gun = !(frame instanceof Unit) || frame.credit === 'gun';
+      if (how === 'blast') { const force = between(roll, 0.7, 1.4); this.breakUp(kind, f, att, 'blast', scattered(kind, roll), hot, between(roll, 14, 34), force); size *= 0.4 + 0.6 * force; }
       else {
-        torn = tornOff(kind, frame, how, gun ? 'gun' : 'missile', odd);
-        this.breakUp(kind, f, att, 'air', torn, hot && how === 'break', how === 'break' ? gun ? 12 : 20 : 5);
+        torn = tornOff(kind, frame, how, gun ? 'gun' : 'missile', roll); burns = frame.fire !== null || roll() < CRASHES.burns;
+        this.breakUp(kind, f, att, 'air', torn, hot && burns && how === 'break', how === 'break' ? between(roll, 0.6, 1.5) * (gun ? 12 : 20) : between(roll, 2, 8), between(roll, 0.6, 1.6));
+        own = { manner: mannerOf(how, roll), sheds: shaken(kind, torn, how, roll), burst: !hot ? between(roll, 0.7, 1.3) : roll() < CRASHES.dud ? CRASHES.small : between(roll, 0.85, 1.35) };
+        if (hot && burns && how === 'break' && roll() < CRASHES.pops) own.pops = between(roll, 0.8, 3.5);
         // Rounds cut it apart without much fire, so that you see it happen.
         if (gun && how === 'break') size *= 0.5;
+        size *= between(roll, 0.7, 1.4);
       }
     }
     // A warhead leaves only pieces of a drone. Of an aircraft that blows up, a burning wreck still comes down.
@@ -245,8 +252,8 @@ export abstract class Armed {
     const bank = f.bank ?? 0;
     const side = (torn && lean(torn)) || (this.wrecks.length % 2 ? -1 : 1);
     // Torn tanks and hot engines mostly burn. Foam decoys have next to nothing in them that could, and Two's jet has its own fire.
-    if (how !== 'guidance' && kind !== 'decoy' && !FRIENDS.has(kind)) frame.fire ??= 0;
-    this.wrecks.push(wreckOf({ key, kind, frame, pos: f.pos, vel: f.vel, bank, att: f.att ?? fighterAttitude({ ...f, bank }), how, side, size: whole, torn }));
+    if (burns && how !== 'guidance' && kind !== 'decoy' && !FRIENDS.has(kind)) frame.fire ??= 0;
+    this.wrecks.push(wreckOf({ key, kind, frame, pos: f.pos, vel: f.vel, bank, att: f.att ?? fighterAttitude({ ...f, bank }), how, side, size: whole, torn, ...own }));
   }
   /** How often you shot something down over people's homes. */
   overHomes = 0;
@@ -286,20 +293,37 @@ export abstract class Armed {
     for (const b of this.breakups) b.age += dt;
     keep(this.breakups, b => b.age < 1);
     for (const w of this.wrecks) {
-      this.stream(`wreck ${w.key}`, w.frame, w.pos, w.att, dt);
+      // The tank and the engine are gone with the rest once only the nose is left.
+      if (!w.torn || !beheaded(w.torn)) this.stream(`wreck ${w.key}`, w.frame, w.pos, w.att, dt);
       const was = w.pos;
       let down = fall(w, dt);
+      if (fragile(w.kind) && !down) { this.crumble(w, w.kind); if (w.down) continue; }
       if (w.falls) {
         const hit = this.structures.crash(was, w.pos, w.kind !== 'decoy', w.falls);
-        if (hit) { w.pos = hit; w.down = down = true; }
-        if (down) this.structures.blast(w.pos, w.size * 1.4, w.falls);
+        if (hit) { w.pos = hit; w.down = down = true; if (w.burst) w.burst = Math.max(1, w.burst); }
+        if (down) this.structures.blast(w.pos, w.size * 1.4 * (w.burst ?? 1), w.falls);
       }
       if (!down) continue;
-      const wet = groundHeight(w.pos.x, w.pos.z) <= 0;
-      if (fragile(w.kind) && !wet) this.breakUp(w.kind, w, w.att, 'ground', strewn(w.kind, w.torn ?? []), w.kind !== 'decoy', 16);
-      this.explode({ pos: { ...w.pos }, size: w.size * 1.4, vel: w.vel, water: wet }, undefined, w.kind);
+      const wet = groundHeight(w.pos.x, w.pos.z) <= 0, burst = w.burst ?? 1;
+      if (fragile(w.kind) && !wet) this.breakUp(w.kind, w, w.att, 'ground', strewn(w.kind, w.torn ?? []), w.kind !== 'decoy', 6 + 13 * burst * burst, 0.35 + 0.7 * burst);
+      this.explode({ pos: { ...w.pos }, size: w.size * 1.4 * burst, vel: w.vel, water: wet }, undefined, w);
     }
     keep(this.wrecks, w => !w.down);
+  }
+
+  /** On the way down more comes off a drone, or its warhead goes off after all. */
+  private crumble(w: Wreck, kind: Breakup['kind']) {
+    const torn = w.torn ?? [], hot = w.frame.fire !== null && kind !== 'decoy';
+    if (w.pops !== undefined && w.time >= w.pops) {
+      this.breakUp(kind, w, w.att, 'blast', strewn(kind, torn).concat(beheaded(torn) ? [] : 'body'), true, 18, 1);
+      this.blast(w.pos, w.size * 1.6, w.vel);
+      w.down = true; return;
+    }
+    while (w.sheds?.length && w.time >= w.sheds[0].at) {
+      const s = w.sheds.shift()!;
+      this.breakUp(kind, w, w.att, 'air', s.chunks, hot, 4, 0.8);
+      w.torn = [...w.torn ?? [], ...s.chunks]; w.side = lean(w.torn) || w.side;
+    }
   }
 
   /** Buildings that were hit, and those that did not stand it. */

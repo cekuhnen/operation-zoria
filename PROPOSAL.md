@@ -338,7 +338,7 @@ head is turned and where it is; eyes are not followed, because they jump about. 
 the player keeps seeing the screen, and the first 2.5 degrees do nothing (`src/cockpit/away.ts`). Going on after a pause sets the middle again. Without a face
 the head glides back. MediaPipe's Face Landmarker does the finding in a worker (`src/input/face.ts`), and its model is in `public/face`.
 Camera pictures stay on the device. The library would also report its use to Google; `src/input/faceGuard.ts` lets it fetch only the game's own files.
-A readout shows the speed while the trial lasts. Safari gives the camera to an https page only: `npm run ipad` builds the game and serves it that way.
+*Statistics* in the preferences shows its speed and the speed of the picture; off is standard. Safari gives the camera to an https page only: `npm run ipad` builds the game and serves it that way.
 
 **Looking around with a gamepad.** Every button is taken, so the direction pad does it while held: left, right, down at your hands and legs,
 up to switch eyes on the target on and off. Down together with left or right looks over that shoulder (`src/input/pad.ts`). In the painted cockpit, which has

@@ -167,7 +167,7 @@ let mode: 'loading' | 'intro' | 'lobby' | 'school' | 'europe' | 'campaign' | 'pi
 /** The chunky retro picture is a choice; the smooth one is standard. */
 let pixels = kept('pixels', ['on', 'off'], 'off') === 'on';
 /** What the player has chosen on the notice board and what is not kept anywhere else. */
-const prefs = { detail: kept('detail', DETAILS, 'auto'), aim: kept('aim', ['on', 'off'], 'on'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
+const prefs = { detail: kept('detail', DETAILS, 'auto'), aim: kept('aim', ['on', 'off'], 'on'), statistics: kept('statistics', ['on', 'off'], 'off'), eyes: kept('eyes', ['key', 'start'], 'key'), head: kept('head', ['on', 'off'], 'off'), camera: null as Camera | null };
 try { prefs.camera = readCamera(localStorage.getItem('camera')); } catch { /* storage is optional */ }
 /** How far this player turns the head, once calibrated. */
 let reach: Reach | null = null;
@@ -1467,7 +1467,7 @@ function keepUp(took: number) {
   if (slow > 2.5) { slow = 0; world.finest -= 180; layout(); }
 }
 
-/** Counts pictures while you fly, for the readout of the head tracking. `worst` is the longest wait for one, in milliseconds. */
+/** Counts pictures while you fly, for the statistics at the top of the picture. `worst` is the longest wait for one, in milliseconds. */
 const pictures = { from: 0, n: 0, slowest: 0, rate: 0, worst: 0 };
 /** Pictures per second before head tracking was switched on, to compare with. 0 when not known. */
 let paceBefore = 0;
@@ -1479,11 +1479,10 @@ function countPictures(now: number, took: number) {
   if (now - p.from < 1000) return;
   p.rate = p.n * 1000 / (now - p.from); p.worst = p.slowest;
   Object.assign(p, { from: now, n: 0, slowest: 0 });
-  const on = $('tracking').hidden = face.state !== 'on';
-  if (on) return;
-  const { faces, took: each, delay } = face.pace;
-  $('tracking').textContent = [`Picture ${p.rate.toFixed(0)}/s${paceBefore ? `, was ${paceBefore.toFixed(0)}` : ''}, slowest ${p.worst.toFixed(0)} ms, ${$<HTMLCanvasElement>('world').height} lines`,
-    !cockpit.seated || !isCockpit(view) ? 'Head tracking waits for the 3D cockpit' : face.seen ? `Face ${faces.toFixed(0)}/s, ${each.toFixed(0)} ms each, ${delay.toFixed(0)} ms behind` : 'No face in the camera'].join('\n');
+  if ($('tracking').hidden = prefs.statistics === 'off') return;
+  const { faces, took: each, delay } = face.pace, tracked = face.state === 'on';
+  $('tracking').textContent = [`Picture ${p.rate.toFixed(0)}/s${tracked && paceBefore ? `, was ${paceBefore.toFixed(0)}` : ''}, slowest ${p.worst.toFixed(0)} ms, ${$<HTMLCanvasElement>('world').height} lines`,
+    !tracked ? '' : !cockpit.seated || !isCockpit(view) ? 'Head tracking waits for the 3D cockpit' : face.seen ? `Face ${faces.toFixed(0)}/s, ${each.toFixed(0)} ms each, ${delay.toFixed(0)} ms behind` : 'No face in the camera'].filter(Boolean).join('\n');
 }
 
 /** For a tablet, on the pause card: what to pass on when something looked wrong. The last fault is kept until the next one. */
@@ -1822,6 +1821,7 @@ setUpPreferences([
       note: () => `${{ auto: handheld ? 'Comes down by itself when the picture is slow.' : 'As fine as your screen, up to 1440 lines.', sharp: 'Up to 1440 lines. For fast devices.', medium: 'At most 1080 lines.', light: '720 lines. Try this first when a tablet is slow or gets hot.' }[prefs.detail]}${pictures.rate ? ` ${mode === 'paused' ? 'This flight runs' : 'Your last flight ran'} at ${pictures.rate.toFixed(0)} pictures a second.` : ''}` },
     { id: 'shadows', name: 'Shadows', options: [['on', 'On'], ['off', 'Off']], now: () => world.shadowed ? 'on' : 'off', set: v => { world.shadowed = v === 'on'; keep('shadows', v); }, note: () => 'Shadows of trees, houses and aircraft on the ground. Off makes the picture faster.' },
     { id: 'pixels', name: 'Style', options: [['off', 'Smooth'], ['on', 'Retro']], now: () => pixels ? 'on' : 'off', set: v => setPixels(v === 'on'), note: () => pixels ? 'Large pixels and the painted cockpit, as around 1990. The fastest picture of all.' : 'The full picture.' },
+    { id: 'statistics', name: 'Statistics', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.statistics, set: v => { prefs.statistics = v as typeof prefs.statistics; keep('statistics', v); }, note: () => prefs.statistics === 'on' ? 'Pictures a second, the longest wait and the sharpness, at the top while you fly. With head tracking, its speed too.' : 'Shows how fast the picture is while you fly.' },
   ] },
   { name: 'Looking and flying', choices: [
     { id: 'head', name: 'Head tracking', options: [['off', 'Off'], ['on', 'On']], now: () => prefs.head, set: v => void trackHead(v === 'on'), note: () => trackingNote ? `${trackingNote}.` : prefs.head === 'on' ? 'The camera starts with your next flight. Press On to see its picture now.' : 'A camera turns the pilot\'s head with yours. Switch it on to choose the camera.', more: cameraChoice },
