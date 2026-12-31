@@ -22,6 +22,12 @@ export const MANNER: Record<Voice, { pitch: number; rate: number }> = {
   BOMBER: { pitch: 0.72, rate: 0.95 }, TRANSPORT: { pitch: 0.9, rate: 1 }, TROOPS: { pitch: 0.82, rate: 1.12 }, PILOT: { pitch: 1.1, rate: 1 }, GUEST: { pitch: 0.9, rate: 1.02 },
   LELEKA: { pitch: 1.02, rate: 1.06 }, SHERSHEN: { pitch: 0.86, rate: 1.08 },
 };
+/** The name each one gives before the message. You know your own voice. */
+export const CALLED: Record<Voice, string> = {
+  TOWER: 'Tower', GROUND: 'Ground', SHIP: 'Ship', YOU: '', TWO: 'Two', THREE: 'Three', LEAD: 'Lead',
+  FALK: 'Falk', HAUKKA: 'Haukka', KORP: 'Korp', KALYNA: 'Kalyna', YAVIR: 'Yavir', LELEKA: 'Leleka', SHERSHEN: 'Shershen',
+  BOMBER: 'Bomber', TRANSPORT: 'Transport', TROOPS: 'Troops', PILOT: 'Pilot', GUEST: 'Guest',
+};
 /** Clear above the engine. */
 const LOUD = 0.95;
 
@@ -37,6 +43,11 @@ export function aloud(text: string): string {
     .replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/(\d) km\/h/g, '$1 kilometres an hour').replace(/(\d) m\/s/g, '$1 metres a second').replace(/(\d) km\b/g, '$1 kilometres').replace(/(\d) m\b/g, '$1 metres')
     .replace(/\b(MiG|Su|Tu|F)-(?=\d)/g, '$1 ')
     .replace(/[\s.]+$/, '').trim();
+}
+/** The whole call: first who speaks, then a short stop, then the message. */
+export function called(from: Voice, text: string): string {
+  const words = aloud(text), name = CALLED[from];
+  return words && name ? `${name}. ${words}` : words;
 }
 /** About how long he talks, in seconds. */
 export const lasts = (words: string) => 0.6 + words.length * 0.07;
@@ -72,7 +83,7 @@ export class Speaker {
   }
   /** Says it, and cuts off whatever is still being said. False if he cannot; `over` comes once in any case where he can. */
   say(from: Voice, text: string, over: () => void, hearing = 1): boolean {
-    const words = aloud(text);
+    const words = called(from, text);
     this.stop();
     if (!this.ready || !words) return false;
     const u = new SpeechSynthesisUtterance(words), { pitch, rate } = MANNER[from];

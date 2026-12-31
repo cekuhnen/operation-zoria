@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPEAKS, talking } from '../src/audio/radio';
-import { MANNER, Speaker, aloud, daniel, lasts } from '../src/audio/speaker';
+import { CALLED, MANNER, Speaker, aloud, called, daniel, lasts } from '../src/audio/speaker';
 import { Radio } from '../src/sim/radio';
 
 const voice = (name: string, voiceURI = name, lang = 'en-GB', localService = true) => ({ name, voiceURI, lang, localService, default: false });
@@ -34,13 +34,24 @@ describe('the voice', () => {
   });
 });
 
+describe('the name first', () => {
+  it('is said by everybody but you', () => {
+    expect(called('TOWER', 'Runway 36, cleared to land')).toBe('Tower. Runway three six, cleared to land');
+    expect(called('TWO', 'On your left wing. Press J for my orders')).toBe('Two. On your left wing');
+    expect(called('TROOPS', 'We are moving on')).toBe('Troops. We are moving on');
+    expect(called('YOU', 'Ready for take-off')).toBe('Ready for take-off');
+    expect(Object.entries(CALLED).filter(([, name]) => !name).map(([who]) => who)).toEqual(['YOU']);
+  });
+  it('is not said alone, when nothing is left to say', () => { expect(called('TWO', 'Press J for my orders')).toBe(''); });
+});
+
 describe('speaking', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('SpeechSynthesisUtterance', Utterance); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   it('tells once when it is over', () => {
     const d = device(), s = speaker(d), over = vi.fn();
     expect(s.say('TWO', 'Missile away', over)).toBe(true);
-    expect(s.talking).toBe(true); expect(over).not.toHaveBeenCalled();
+    expect(d.said[0].text).toBe('Two. Missile away'); expect(s.talking).toBe(true); expect(over).not.toHaveBeenCalled();
     d.said[0].onstart!(); d.said[0].onend!(); d.said[0].onend!(); vi.runAllTimers();
     expect(s.talking).toBe(false); expect(over).toHaveBeenCalledTimes(1);
   });

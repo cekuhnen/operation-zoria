@@ -14,6 +14,7 @@ import { SITES, STRIKE, Strike } from '../src/sim/strike';
 import { groundHeight } from '../src/sim/terrain';
 import { VALLEY, stepFor, valleyState } from '../src/sim/valley';
 import { useRegion } from './heights';
+import { scouted } from './scouted';
 
 beforeAll(() => useRegion('carpathians'));
 const parked = () => createFlight('runway');
@@ -84,7 +85,7 @@ describe('the truck with a new launcher', () => {
   });
   it('sets off with the first loss, drives on the ground, and arrives after about four minutes', () => {
     for (let place = 0; place < 5; place++) {
-      const { q, m, s } = strike(place), t = m.sites.at(-1)!;
+      const { q, m, s } = strike(place), t = scouted(m).sites.at(-1)!;
       run(q, s, 3);
       expect([m.twist, t.trip, m.others(s).length]).toEqual(['waiting', 'later', m.others(s).length]);
       m.next(); for (let i = 0; i < 12; i++) { expect(m.selected).not.toBe(t.id); m.next(); }
@@ -94,14 +95,14 @@ describe('the truck with a new launcher', () => {
       expect(Math.hypot(t.pos.x - SITES[place].main[0], t.pos.z - SITES[place].main[1])).toBeLessThan(STRIKE.truck.stop + 5);
       expect([m.phase, m.launchers]).toEqual(['home', 0]);
       // Once it is there it is no target any more.
-      expect(m.sites[m.selected].what).not.toBe('truck');
+      expect(m.sites[m.selected]?.what).not.toBe('truck');
     }
   });
   it('can be stopped, and steering points to it once the launchers are gone', () => {
     const { q, m, s } = strike(), t = m.sites.at(-1)!;
     m.sites.forEach(x => { if (x.what === 'launcher' || x.what === 'depot') x.gone = true; });
     run(q, s, 1);
-    expect([m.twist, m.more, m.sites[m.selected].what]).toEqual(['open', true, 'truck']);
+    expect([m.twist, m.more, m.selected, m.fix(s)]).toMatchObject(['open', true, -1, { source: 'FLY TO', name: 'TRUCK', pos: t.pos }]);
     expect(m.objective(s)).toMatch(/truck.*4:0/i);
     t.gone = true;
     run(q, s, 0.1);

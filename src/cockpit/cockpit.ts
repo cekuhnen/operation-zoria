@@ -306,6 +306,8 @@ export class Cockpit {
   /** What the main display shows, for the training. */
   get screen() { return { page: this.shown as string, map: this.mapScale, layout: this.displays.at }; }
   nextMapScale() { if (this.field === 'on') { this.field = 'away'; return; } this.mapScale = (this.mapScale + 1) % MAP_SCALES.length; }
+  /** One step wider. The widest scale is the end: unlike the next scale, it does not start again. */
+  widerMap() { if (this.field === 'on') this.field = 'away'; else this.mapScale = Math.max(0, this.mapScale - 1); }
   /** The closest scale, for reading buoys. */
   zoomIn(scale = MAP_SCALES.length - 1) { this.mapScale = scale; }
 
@@ -1027,7 +1029,7 @@ export class Cockpit {
       c.beginPath(); c.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + arms.lock * Math.PI * 2); c.stroke();
       if (arms.locked) { c.textAlign = 'center'; c.fillText(word, x, y - 62); }
     }
-    if (range > GUN.range * 1.8 || target.source === 'GROUND' || target.source === 'SEARCH' || !arms.rounds) return;
+    if (range > GUN.range * 1.8 || target.source === 'GROUND' || target.source === 'SEARCH' || target.source === 'FLY TO' || !arms.rounds) return;
     const mark = arms.aimed(target), path = leadPath(s, arms.led(mark)), lead = path[path.length - 1], ready = arms.onTarget(s, target);
     if (path.some(p => dot(p, fwd) < 0.5)) return;
     const [lx, ly] = view(lead), size = clamp(FOCAL * Math.tan(arms.cone(range, mark.reach)), 14, 60);

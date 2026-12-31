@@ -5,6 +5,7 @@ import { Strike } from '../src/sim/strike';
 import { groundHeight } from '../src/sim/terrain';
 import { cue } from '../src/sim/toss';
 import { load } from './arms';
+import { scouted } from './scouted';
 
 /** `react` seconds after the cue, how hard the pull is, metres the approach starts beside the line, climb that is held if the bomb has not left yet. */
 export interface Hand { speed?: number; react?: number; pull?: number; beside?: number; level?: Level; seed?: number; height?: number; letGo?: boolean; /** Flies straight on past the target instead of steering at it. */ blind?: boolean; what?: string; /** Which launch site, and whether to come up its hidden valley with the air defence alive. */ site?: number; lane?: boolean }
@@ -13,7 +14,7 @@ export function toss(o: Hand = {}) {
   const { speed = 250, react = 0.4, pull = 0.7, beside = 0, height = 90 } = o;
   const m = new Strike(o.seed ?? 3, load('strike', 'Plain bombs'), o.level ?? 'pilot', { site: o.site ?? 0 }), t = m.sites.find(x => x.what === (o.what ?? 'launcher'))!, s: Flight = createFlight('air');
   if (!o.lane) m.sites.forEach(x => { if (x !== t) x.gone = true; });
-  m.selected = t.id;
+  scouted(m).selected = t.id;
   s.pos = v3(t.pos.x + beside, 0, t.pos.z + 9000); s.pos.y = groundHeight(s.pos.x, s.pos.z) + height;
   s.att = fromHeadingPitch(0, 0); s.vel = v3(0, 0, -speed); s.gear = false;
   const lane = o.lane ? m.lane! : null, gate = lane?.at(-1), start = lane?.at(-2);

@@ -24,7 +24,7 @@ time you fly there, between about 5 and 30 MB. The tablet in the ready room hold
 Somebody has just made coffee.
 The notice board there holds the preferences: 3D or painted cockpit, sharpness and shadows for slower devices, head tracking, eyes on the target, the stick, the sound and the radio voice.
 
-On devices that have the voice Daniel (Macs and iPads), he reads the radio calls aloud. The text always stays on the screen, and elsewhere the calls are text only.
+On devices that have the voice Daniel (Macs and iPads), he reads the radio calls aloud, each with the name of the speaker first. If you hear another voice, quit the browser completely and open it again. The text always stays on the screen, and elsewhere the calls are text only.
 
 Pilots, logs and campaigns are saved in your own browser only. On the notice board you can save them to a file and load it on another device.
 In Chrome or Edge on a computer, the game can also save them after every flight to a folder you choose, for example one that Google Drive keeps in step.

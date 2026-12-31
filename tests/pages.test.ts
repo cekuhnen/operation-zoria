@@ -10,6 +10,7 @@ import { Strike } from '../src/sim/strike';
 import { arrival } from '../src/sim/underFire';
 import { Weapons } from '../src/sim/weapons';
 import { loadout } from '../src/sim/loadout';
+import { scouted } from './scouted';
 import { useRegion } from './heights';
 
 const still = v3(), fix = (x: number, source: 'RADAR' | 'SEARCH' | 'VISUAL' = 'VISUAL') => ({ source, name: 'T', pos: v3(x, 0, -5000), vel: still });
@@ -80,7 +81,7 @@ describe('choosing directly', () => {
     expect(m.selected).toBe(1);
   });
   it('keeps the choice, as Q does', () => {
-    const m = new Strike(1), s = createFlight('air');
+    const m = scouted(new Strike(1)), s = createFlight('air');
     const depot = m.sites.findIndex(t => t.what === 'depot');
     m.pick(depot);
     for (let i = 0; i < 120; i++) m.step(s, 1 / 60);

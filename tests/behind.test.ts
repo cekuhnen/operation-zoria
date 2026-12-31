@@ -8,6 +8,7 @@ import { fromHeadingPitch, v3 } from '../src/sim/math';
 import { Raid } from '../src/sim/raid';
 import { Strike } from '../src/sim/strike';
 import { Weapons } from '../src/sim/weapons';
+import { scouted } from './scouted';
 import { useRegion } from './heights';
 
 const still = v3();
@@ -44,7 +45,7 @@ describe('targets behind the jet', () => {
 
   /** Launchers 0 and 1 the same way off, ahead and behind. */
   const field = () => {
-    const m = new Strike(1), s = jet(), main = m.sites.filter(t => t.what === 'launcher');
+    const m = scouted(new Strike(1)), s = jet(), main = m.sites.filter(t => t.what === 'launcher');
     for (const t of m.sites) if (!main.includes(t)) t.pos = v3(40000, 0, 40000);
     main.forEach((t, i) => { const z = [6000, -7000][i] ?? 60000; t.pos = v3(0, groundHeight(0, z), z); });
     return { m, s, main };

@@ -17,7 +17,7 @@ export function strikeWith(seed: number, level: Level, name: string, height: num
   let i = 0, fired = -999, out = false, last = Infinity;
   for (; i < 3600 * minutes && !s.crashed && m.phase === 'strike'; i++) {
     const w = m.weapons, hunter = w.count('arm') > 0 && m.sites.some(t => t.radar && !t.gone) && !w.flying.some(q => q.kind === 'arm' && !q.spent);
-    if (hunter && !m.sites[m.selected].radar && i % 20 === 0) m.next();
+    if (hunter && !m.sites[m.selected]?.radar && i % 20 === 0) m.next();
     const { right, up, fwd } = axes(s.att), f = m.fix(s)!, dx = f.pos.x - s.pos.x, dz = f.pos.z - s.pos.z, d = Math.hypot(dx, dz), missile = m.threat(s);
     // Wait far away until the radar is silent, if a hunter is on board.
     const near = hunter ? 9500 : w.seeker.free ? 600 : 1500;
