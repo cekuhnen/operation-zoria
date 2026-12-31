@@ -174,7 +174,7 @@ export class SilentShip extends Armed {
     if (end === 'side') { this.news = this.phase === 'search' ? 'Picture of its side. The name is on the stern: come from behind' : 'Picture of its side. That proves nothing'; return; }
     const first = this.phase === 'search', again = this.shots[end];
     this.shots[end] = true;
-    if (first) { this.phase = 'identify'; this.foundAt = this.time; this.selected = this.target.id; }
+    if (first) { this.phase = 'identify'; this.foundAt = this.time; this.deselected = false; this.selected = this.target.id; }
     if (again) { this.news = `You have the ${end} already. Now the ${end === 'stern' ? 'bow' : 'stern'}`; return; }
     this.notes.push(end === 'stern' ? 'Photographed the painted-over name' : 'Photographed the anchor in the water');
     if (this.shots.stern && this.shots.bow) { this.phase = 'home'; this.news = 'Both pictures are clear. The coastguard has them, and the ship is stopping'; return; }
@@ -218,7 +218,7 @@ export class SilentShip extends Armed {
       if (v.by && !v.told && this.phase === 'search') this.tell(v);
       else if (!was && v.known) this.news = 'Contact: a ship without a signal';
     }
-    if (this.phase === 'search' && this.selected < 0) { this.selected = this.best(s); }
+    if (this.phase === 'search' && this.selected < 0 && !this.deselected) { this.selected = this.best(s); }
   }
 
   /** What the map shows: everyone who sends a signal, and the honest ones you have checked. */

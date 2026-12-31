@@ -1,5 +1,6 @@
 import type { Flight } from './flight';
 import { type Edge, BorderRaid, type Mark, PARTS, type Spot, type What, clock, count, sub, radarsLeft } from './border';
+import type { Fix } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, len, v3 } from './math';
@@ -98,6 +99,8 @@ export class Train extends BorderRaid {
     });
   }
 
+  /** Where the timetable has it. */
+  protected get destination(): Fix { const c = this.cars.find(c => this.there(c)) ?? this.engine; return { source: 'FLY TO', name: 'TRAIN', pos: { ...c.pos }, vel: { ...c.vel } }; }
   protected there(t: Mark) { return !t.gone && !this.escaped.has(t.id); }
   protected wanted(t: Mark) { return this.there(t) && (LOADED.has(t.what) || t.what === 'engine' && this.rolling); }
   protected maybe(t: Mark) { return this.there(t) && !t.known; }
@@ -118,7 +121,7 @@ export class Train extends BorderRaid {
   /** The engine first, then what burns best, near the front of what is left. */
   protected best(s: Flight) {
     const cost = (t: Mark) => (t.what === 'engine' && this.rolling ? 0 : LOADED.has(t.what) ? t.what === 'flatcar' ? t.known ? 2 : 3 : 1 : t.what === 'dummy' ? t.known ? 90 : 3 : t.radar ? 5 : 8) + len(sub(t.pos, s.pos)) / 1e6 + t.id / 1000 + (this.enough(t) ? 100 : 0);
-    return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
 
   protected events(s: Flight, dt: number) {

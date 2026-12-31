@@ -349,7 +349,7 @@ export class RadarHunt extends GroundFire {
   protected shown(i: number) { const u = this.units[i]; return u ? this.trace(u)?.pos ?? null : null; }
   next(s?: Flight) {
     if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Fly to the area, climb and listen'; return; }
-    if (this.selected < 0 && this.at) this.select(this.best(this.at)); else super.next(s);
+    if (this.selected < 0 && this.at) { this.deselected = false; this.select(this.best(this.at)); } else super.next(s);
   }
   launch(s: Flight) {
     const u = this.units[this.selected], w = this.weapons;

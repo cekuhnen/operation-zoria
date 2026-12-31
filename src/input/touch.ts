@@ -47,7 +47,10 @@ export class Touch {
     this.button(side, 'KeyH', 'FLARES CHAFF'); this.button(side, 'KeyX', 'LAUNCH', on => { input.touch.launch = on; if (on) input.onKey('KeyX'); });
     this.button(side, 'KeyC', 'GUN', on => { input.touch.trigger = on; if (on) input.onKey('KeyC'); });
     this.button(side, 'Space', 'BRAKE', on => { input.touch.brake = on; });
-    this.button(far, 'KeyQ', 'TARGET'); this.button(far, 'KeyU', 'WEAPON'); this.button(far, 'KeyJ', 'TWO', on => { input.touch.order = on; if (on) input.onKey('KeyJ'); }); this.button(far, 'KeyG', 'GEAR');
+    // A tap goes to the next target. Held on, it lets go of the target altogether.
+    let held = 0;
+    this.button(far, 'KeyQ', 'TARGET', on => { clearTimeout(held); if (on) { input.onKey('KeyQ'); held = window.setTimeout(() => input.onKey('Deselect'), 600); } });
+    this.button(far, 'KeyU', 'WEAPON'); this.button(far, 'KeyJ', 'TWO', on => { input.touch.order = on; if (on) input.onKey('KeyJ'); }); this.button(far, 'KeyG', 'GEAR');
     this.button(extra, 'Engine', 'START ENGINE'); this.button(extra, 'KeyL', 'TOWER'); this.button(extra, 'Runway', 'TO RUNWAY'); this.button(extra, 'KeyO', 'JAM'); this.button(extra, 'Backspace', 'FIRE BOTTLE'); this.button(extra, 'Eject', 'EJECT'); this.button(extra, 'Weapons', 'WEAPONS');
     this.button(tl, 'KeyP', 'PAUSE'); this.button(tl, 'Tab', 'x1');
     this.button(tr, 'Digit5', 'EYES'); this.button(tr, 'Comma', 'LOOK DOWN'); this.button(tr, 'KeyV', 'VIEW');

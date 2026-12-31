@@ -332,7 +332,7 @@ export class LowRaid extends Armed {
   /** Keep a sensible target chosen, without taking one away that you can see. */
   private choose(s: Flight) {
     const f = this.flyers[this.selected];
-    if (this.found(this.selected) || f && !f.gone && !f.known && this.chasing) return;
+    if (!f || this.found(this.selected) || !f.gone && !f.known && this.chasing) return;
     const mate = this.up.find(q => q.group === f.group && this.found(q.id));
     if (mate) this.select(mate.id);
     else if (f.gone || f.known) this.select(this.best(s));
@@ -436,6 +436,6 @@ export class LowRaid extends Armed {
     const count = (what: What) => this.up.filter(f => this.as(f) === what).length, drones = count('drone'), jets = count('jet'), cruise = count('cruise');
     if (s.onGround) return `${drones === 1 ? 'One drone is' : `${drones} drones are`} hiding low on ${drones === 1 ? 'its' : 'their'} way to the power station. Take off and follow STEER to the circle`;
     const left = [drones && `Drones left: ${drones}`, jets && `Jet drones left: ${jets}`, cruise && `Cruise missiles left: ${cruise}`].filter(Boolean).join('. ');
-    return `${left}\n${this.flyers[this.selected].known ? 'A decoy. Leave it: Q for the next' : this.found(this.selected) ? 'Contact. Shoot it down' : 'Search the circle on the map with radar, camera and eyes'}`;
+    return `${left}\n${this.flyers[this.selected]?.known ? 'A decoy. Leave it: Q for the next' : this.found(this.selected) ? 'Contact. Shoot it down' : 'Search the circle on the map with radar, camera and eyes'}`;
   }
 }

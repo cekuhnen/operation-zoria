@@ -82,7 +82,7 @@ export function showBriefing(task: Task) {
     return;
   }
   if (m instanceof BorderRaid) {
-    const map = $<HTMLCanvasElement>('brief-map'), radars = m.up.map(t => t.pos), range = STRIKE.range;
+    const map = $<HTMLCanvasElement>('brief-map'), /** Only the helicopters' plan is built on known radars. Elsewhere you find them yourself. */ radars = m instanceof Hornets ? m.up.map(t => t.pos) : [], range = STRIKE.range;
     if (m instanceof Depot) drawRaid(map, { target: { name: 'DEPOT', at: m.site }, radars, range });
     else if (m instanceof Airfield) drawJoint(map, { from: { x: m.pair.meet.x - 0.62 * 30000, z: m.pair.meet.z + 0.78 * 30000 }, meet: m.pair.meet, site: m.site, radars, range, names: ['MiG-29s', 'AIRFIELD'] });
     else if (m instanceof Advance) drawAdvance(map, { from: spot(m.on(0, 0)), to: m.goal, lines: ADVANCE.lines.map(l => ({ a: spot(m.on(l, -420)), b: spot(m.on(l, 420)) })), radars, range });

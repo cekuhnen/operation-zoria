@@ -99,6 +99,7 @@ export class Airfield extends BorderRaid {
   get alerts() { return this.targets.filter(t => t.what === 'alert'); }
   protected label(t: Mark) { return t.known ? t.what === 'mock' ? 'WOOD' : super.label(t) : 'JET'; }
   protected long(t: Mark) { return t.known ? super.long(t) : 'Parked jet'; }
+  protected get destination(): Fix { return { source: 'FLY TO', name: 'AIRFIELD', pos: { ...this.site }, vel: v3() }; }
   protected get idle() { return 'Some of those jets are made of wood. Look at them first. Staying with you'; }
   protected recognise(t: Mark) {
     t.known = true;
@@ -202,6 +203,6 @@ export class Airfield extends BorderRaid {
     const first = `Bombers to destroy: ${this.toGo}`;
     if (waits) return `${first}\nMeet ${g.called} at MEET. ${g.stage === 'wait' ? `${g.sent > 1 ? 'They are' : 'It is'} waiting for you` : `${g.sent > 1 ? 'They are' : 'It is'} there in ${clock(g.due)}`}`;
     if (g.working && this.up.length) return `${first}\n${big(g.called)} ${g.sent > 1 ? 'are' : 'is'} after the radars. Stay low until they are down`;
-    return `${first}\n${this.targets.some(t => t.known && this.wanted(t)) ? 'Attack a jet marked SU-34' : 'Look at the parked jets through the camera'}${!this.cut && this.alerts.some(t => this.there(t)) ? '. A guided bomb on RUNWAY keeps their fighters down' : ''}`;
+    return `${first}\n${this.targets.some(t => t.known && this.wanted(t)) ? 'Attack a jet marked SU-34' : this.targets.some(t => this.maybe(t) && this.located(t)) ? 'Look at the parked jets through the camera' : 'Follow STEER to the airfield'}${!this.cut && this.alerts.some(t => this.there(t)) ? '. A guided bomb on RUNWAY keeps their fighters down' : ''}`;
   }
 }

@@ -258,7 +258,7 @@ export class Boats extends UnderFire {
   /** Keep a sensible target chosen, without taking one away that you can see. */
   private choose(s: Flight) {
     const b = this.boats[this.selected];
-    if (this.found(this.selected) || b && !b.gone && this.chasing) return;
+    if (!b || this.found(this.selected) || !b.gone && this.chasing) return;
     const mate = this.up.filter(q => q.group === b.group && this.found(q.id));
     if (mate.length || b.gone) this.select(this.best(s));
   }

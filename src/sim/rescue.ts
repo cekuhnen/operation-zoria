@@ -250,10 +250,14 @@ export class Rescue extends Flown {
   private reveal(t: Mark) { t.known = true; }
   protected wanted(t: Mark) { return !t.gone && t.known && (this.party.has(t.id) ? !this.aboard : t.what === 'gun' && this.state !== 'safe'); }
   protected maybe(t: Mark) { return this.secret.has(t.id) && !t.gone && !t.known; }
+  /** Leleka knows of these guns and has told you. */
+  protected mapped(t: Mark) { return t.what === 'gun' && t.known; }
+  protected covert(t: Mark) { return this.maybe(t); }
+  protected get destination(): Fix | null { return this.aboard ? null : { source: 'FLY TO', name: 'PILOT', pos: { ...this.pilot }, vel: v3() }; }
   protected recognise(t: Mark) { this.reveal(t); this.found++; this.news = 'A gun under a net, close to the helicopter\'s way. It is on your displays now'; this.log.push('You found a hidden gun'); if (this.state !== 'wait') this.calls.push({ from: 'LELEKA', text: 'Thank you. We had not seen that gun', urgent: false }); }
   protected get idle() { return 'Nothing to attack here. Staying with you'; }
   /** Nobody can choose what nobody has found. */
-  protected flying() { return [...this.targets.map(t => this.there(t) && !this.maybe(t)), ...this.flyers.map(f => !f.gone)]; }
+  protected flying() { return [...super.flying().slice(0, this.targets.length), ...this.flyers.map(f => !f.gone)]; }
   /** The helicopters are yours. Two goes for one only if you say so, or if it attacks you. */
   get hunt(): Hunt { const h = super.hunt; return { ...h, targets: h.targets.map((t, i) => !this.targets[i] || this.maybe(this.targets[i]) ? null : t) }; }
   protected worth(i: number) { const t = this.targets[i]; return !t ? 9 : t.what === 'gun' ? 0.15 : this.party.has(t.id) ? 0.3 : 1; }
@@ -262,7 +266,7 @@ export class Rescue extends Flown {
     const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => this.effort(s, a.pos, n + a.id) - this.effort(s, b.pos, n + b.id))[0];
     if (foe && this.airArms) return n + foe.id;
     const cost = (t: Mark) => (this.wanted(t) ? t.what === 'gun' ? 0 : 100 + this.targets.indexOf(t) : t.radar ? 1000 : 2000) + (this.enough(t) ? 5000 : 0) + this.effort(s, t.pos, t.id) / 1e3;
-    return this.targets.filter(t => this.there(t) && !this.maybe(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t) && !this.maybe(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   fix(s: Flight): Fix | null {
     // Until you have met, STEER leads to the rescue helicopter.
@@ -271,7 +275,7 @@ export class Rescue extends Flown {
   }
   others(s: Flight): Other[] {
     const h = this.helo;
-    return [...this.targets.filter(t => this.there(t) && !this.maybe(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
+    return [...this.targets.filter(t => this.there(t) && this.located(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
       ...this.sighted(s),
       ...(h.lost ? [] : [{ name: 'LELEKA', side: 'friend' as const, pos: h.pos, vel: h.vel }]), ...(this.aboard ? [] : [{ name: 'PILOT', side: 'friend' as const, pos: this.pilot, vel: v3() }])];
   }

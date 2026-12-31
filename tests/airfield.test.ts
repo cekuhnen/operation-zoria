@@ -64,6 +64,9 @@ describe('the parked jets', () => {
     m.pair.stage = 'home';
     expect(m.hunt.targets.every((t, i) => !t || m.targets[i].radar)).toBe(true);
     for (const t of all(m, 'bomber')) t.known = true;
+    // Nobody attacks what nobody has found.
+    expect(m.hunt.targets.some(Boolean)).toBe(false);
+    for (const t of all(m, 'bomber')) m['spotted'].add(t.id);
     expect(m.hunt.targets.filter((t, i) => t && m.targets[i].what === 'bomber').length).toBe(all(m, 'bomber').length);
   });
   it('count when they are real, and a bomb on wood is wasted', () => {

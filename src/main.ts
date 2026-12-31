@@ -1013,6 +1013,7 @@ input.onKey = code => {
   if (code === 'Period') { search(); return; }
   if (input.shift && RANGE_KEYS[code] === 1) { say(cockpit.autoRange(), 2); return; }
   if (code in RANGE_KEYS) { radarRange(RANGE_KEYS[code]); return; }
+  if (code === 'Deselect' || code === 'KeyY' && input.shift) { deselect(); return; }
   if (code === 'KeyY') {
     const seen = underCross(), t = seen === null ? ahead(flight, cockpit.contacts) : null;
     if (seen !== null) choose(seen); else if (!t) say(mission instanceof Armed ? 'Nothing to choose ahead of the nose' : 'There is no target to choose', 2); else choose(t.id!);
@@ -1279,6 +1280,12 @@ function choose(id: number) {
   const name = mission.fix(flight)?.name;
   if (name) say(`Target: ${name.toLowerCase().replace(/^su-/, 'Su-')}`, 2);
 }
+/** Have no target at all, until the next choice by hand. */
+function deselect() {
+  if (!(mission instanceof Armed) || !mission.deselect()) { say('No target is selected', 2); return; }
+  impact.clear();
+  say('Target deselected', 2);
+}
 function tapped(x: number, y: number) {
   if (mode === 'flying' && exit) { input.onKey('Tap'); return; }
   if (mode !== 'flying' || !isCockpit(view)) return;
@@ -1291,7 +1298,8 @@ function tapped(x: number, y: number) {
   const tap = cockpit.touchAt(x, y);
   if (tap) {
     if ('page' in tap) showPage(tap.page);
-    else if ('target' in tap) choose(tap.target);
+    // The selected one again: let go of it.
+    else if ('target' in tap) { if (mission instanceof Armed && mission.selected === tap.target) deselect(); else choose(tap.target); }
     else if ('ally' in tap) sayAlly(cockpit.findAlly(tap.ally));
     else if ('search' in tap) search();
     else if ('range' in tap) radarRange(tap.range);

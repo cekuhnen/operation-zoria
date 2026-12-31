@@ -390,7 +390,9 @@ export abstract class Shershen extends BorderRaid {
   protected worth(i: number) { return i >= this.targets.length ? 0.2 : super.worth(i); }
   protected jet(i: number) { return this.hunters.fighters[i - this.targets.length]; }
   /** On the displays. */
-  protected seen(t: Mark) { return this.there(t) && t.known; }
+  protected seen(t: Mark) { return this.there(t) && t.known && this.located(t); }
+  /** What nobody knows of yet. */
+  protected covert(t: Mark) { return !t.known; }
   protected alive(): (Target | null)[] { return [...super.alive(), ...this.hunters.fighters.map(b => b.gone ? null : b)]; }
   protected flying() { return [...this.targets.map(t => this.seen(t)), ...this.hunters.fighters.map(b => !b.gone)]; }
   protected best(s: Flight) { const foe = this.foe(s); return foe ? this.targets.length + foe.id : -1; }

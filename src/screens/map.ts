@@ -145,7 +145,7 @@ export function drawTargets(canvas: HTMLCanvasElement, targets: { name: string; 
 
 /** A raid across the border: each radar with its reach, and what is known of the target. */
 export function drawRaid(canvas: HTMLCanvasElement, o: { target: { name: string; at: Spot; /** It is somewhere in a circle this wide. */ reach?: number; ours?: boolean }; radars: Spot[]; range: number; /** A line it moves along, and where that ends. */ road?: { way: Spot[]; end: string; /** It is a way of our own. */ ours?: boolean } }) {
-  const r = o.range, { c, at } = start(canvas, [{ x: 0, z: 0 }, o.target.at, ...o.road?.way ?? [], ...o.radars.flatMap(p => [{ x: p.x - r, z: p.z - r }, { x: p.x + r, z: p.z + r }])]);
+  const r = o.range, { c, at } = start(canvas, [{ x: 0, z: 0 }, o.target.at, ...(o.target.reach ? [-1, 1].map(q => ({ x: o.target.at.x + q * o.target.reach!, z: o.target.at.z + q * o.target.reach! })) : []), ...o.road?.way ?? [], ...o.radars.flatMap(p => [{ x: p.x - r, z: p.z - r }, { x: p.x + r, z: p.z + r }])]);
   for (const p of o.radars) {
     const [x, y] = at(p), [edge] = at({ x: p.x + r, z: p.z }); dome(x, y, edge - x);
     c.fillStyle = '#ff6a4d18'; c.strokeStyle = '#ff6a4d'; c.lineWidth = 2; c.setLineDash([8, 7]); c.beginPath(); c.arc(x, y, edge - x, 0, 7); c.fill(); c.stroke(); c.setLineDash([]);
@@ -153,7 +153,7 @@ export function drawRaid(canvas: HTMLCanvasElement, o: { target: { name: string;
   }
   // Names stand outside the rings, where nothing covers them.
   const low = o.radars.map(p => at({ x: p.x, z: p.z + r })).sort((a, b) => b[1] - a[1])[0];
-  label(c, 'MISSILE RANGE', low[0], low[1] + 16, '#ff9a84', 'center', low);
+  if (low) label(c, 'MISSILE RANGE', low[0], low[1] + 16, '#ff9a84', 'center', low);
   if (o.road) {
     const hue = o.road.ours ? '#7cc4ff' : '#ffb84d'; c.strokeStyle = hue; c.lineWidth = 4; c.beginPath(); o.road.way.forEach((p, i) => { if (i) c.lineTo(...at(p)); else c.moveTo(...at(p)); }); c.stroke();
     const [x, y] = at(o.road.way[o.road.way.length - 1]); c.fillStyle = hue; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); if (o.road.end) label(c, o.road.end, x - 14 - c.measureText(o.road.end).width / 2 - 8, y, hue, 'center', [x, y]);
@@ -203,7 +203,7 @@ export function drawAdvance(canvas: HTMLCanvasElement, o: { from: Spot; to: Spot
     c.fillStyle = '#ff6a4d'; c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x + 8, y + 7); c.lineTo(x - 8, y + 7); c.fill();
   }
   const low = o.radars.map(p => at({ x: p.x, z: p.z - r })).sort((a, b) => a[1] - b[1])[0];
-  label(c, 'MISSILE RANGE', low[0], Math.max(14, low[1] - 14), '#ff9a84', 'center', low);
+  if (low) label(c, 'MISSILE RANGE', low[0], Math.max(14, low[1] - 14), '#ff9a84', 'center', low);
   const [fx, fy] = at(o.from), [tx, ty] = at(o.to), a = Math.atan2(tx - fx, -(ty - fy));
   c.strokeStyle = blue; c.lineWidth = 4; c.beginPath(); c.moveTo(fx, fy); c.lineTo(tx, ty); c.stroke(); arrow(c, tx, ty, a, blue, 1.1);
   c.strokeStyle = '#ff6a4d'; c.lineWidth = 4;
