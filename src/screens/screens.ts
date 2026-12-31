@@ -302,7 +302,7 @@ export function replay(dt: number) {
   if (running && report) { const next = moment + dt * Math.max(8, report.duration / 30); scrub(next, next < report.duration); }
   return moment;
 }
-function facts(list: HTMLElement, rows: [string, string][]) { list.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)])); }
+function facts(list: HTMLElement, rows: [string, string][]) { list.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', said(v))])); }
 
 /** Build the parts that never change and connect the controls. */
 export function setUpScreens() {

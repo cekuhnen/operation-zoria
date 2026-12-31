@@ -1,3 +1,4 @@
+import { inUnits, withUnits } from '../input/units';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { type Vec3, clamp, v3 } from '../sim/math';
@@ -109,20 +110,24 @@ function flightCard(finish: (m: THREE.MeshStandardMaterial) => THREE.Material) {
   part(0x8d949a, 0.4, 0.4, new RoundedBoxGeometry(0.046, 0.013, 0.006, 3, 0.002).translate(0, h / 2 - 0.009, 0.0098));
   part(0x15171a, 0.6, 0, new THREE.CylinderGeometry(0.0036, 0.0036, 0.105, 12).translate(w / 2 + 0.003, -0.012, 0.006));
   const c = Object.assign(document.createElement('canvas'), { width: 480, height: 680 }).getContext('2d')!, line = (y: number, x = 24, to = 456) => { c.beginPath(); c.moveTo(x, y); c.lineTo(to, y); c.stroke(); };
-  c.fillStyle = '#d8d3bf'; c.fillRect(0, 0, 480, 680);
-  c.fillStyle = c.strokeStyle = '#23282b'; c.lineWidth = 2.5;
-  const text = (s: string, x: number, y: number, size = 25, bold = false) => { c.font = `${bold ? 'bold ' : ''}${size}px Menlo, Consolas, monospace`; c.fillText(s, x, y); };
-  text('ZORIA 1', 24, 78, 40, true); text('GRIPEN E', 312, 74, 26); line(98);
-  [['TAKE-OFF', 'Tower: ask', 'Full power', '140 kt: pull'], ['LANDING', 'Tower: ask', 'Gear down', 'Arrow in block']].forEach(([title, ...rows], i) => {
-    const x = 24 + i * 226;
-    text(title, x, 138, 26, true); rows.forEach((r, k) => { c.strokeRect(x, 160 + k * 40, 17, 17); text(r, x + 27, 177 + k * 40, 21); });
-  });
-  line(290); text('ENGINE FIRE', 24, 328, 26, true); text('Throttle back, then bottle', 24, 362, 23); line(388);
-  text('NOTES', 24, 424, 26, true); c.lineWidth = 1; for (let y = 470; y < 660; y += 42) line(y);
-  // A few words in pencil
-  c.strokeStyle = '#4a5058'; c.lineWidth = 3; c.lineJoin = c.lineCap = 'round';
-  for (const [y, from, to] of [[462, 34, 250], [504, 34, 330], [546, 34, 190]]) { c.beginPath(); for (let x = from, i = 0; x < to; x += 7, i++) { const up = i % 9 === 8 ? null : Math.sin(i * 2.3 + y) * 7 + Math.sin(i * 1.1) * 5; if (up === null) c.moveTo(x + 7, y - 6); else c.lineTo(x, y - 8 + up); } c.stroke(); }
   const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const write = () => {
+    c.fillStyle = '#d8d3bf'; c.fillRect(0, 0, 480, 680);
+    c.fillStyle = c.strokeStyle = '#23282b'; c.lineWidth = 2.5;
+    const text = (s: string, x: number, y: number, size = 25, bold = false) => { c.font = `${bold ? 'bold ' : ''}${size}px Menlo, Consolas, monospace`; c.fillText(inUnits(s), x, y); };
+    text('ZORIA 1', 24, 78, 40, true); text('GRIPEN E', 312, 74, 26); line(98);
+    [['TAKE-OFF', 'Tower: ask', 'Full power', '140 kt: pull'], ['LANDING', 'Tower: ask', 'Gear down', 'Arrow in block']].forEach(([title, ...rows], i) => {
+      const x = 24 + i * 226;
+      text(title, x, 138, 26, true); rows.forEach((r, k) => { c.strokeRect(x, 160 + k * 40, 17, 17); text(r, x + 27, 177 + k * 40, 21); });
+    });
+    line(290); text('ENGINE FIRE', 24, 328, 26, true); text('Throttle back, then bottle', 24, 362, 23); line(388);
+    text('NOTES', 24, 424, 26, true); c.lineWidth = 1; for (let y = 470; y < 660; y += 42) line(y);
+    // A few words in pencil
+    c.strokeStyle = '#4a5058'; c.lineWidth = 3; c.lineJoin = c.lineCap = 'round';
+    for (const [y, from, to] of [[462, 34, 250], [504, 34, 330], [546, 34, 190]]) { c.beginPath(); for (let x = from, i = 0; x < to; x += 7, i++) { const up = i % 9 === 8 ? null : Math.sin(i * 2.3 + y) * 7 + Math.sin(i * 1.1) * 5; if (up === null) c.moveTo(x + 7, y - 6); else c.lineTo(x, y - 8 + up); } c.stroke(); }
+    map.needsUpdate = true;
+  };
+  withUnits(write);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.096, 0.136).translate(0, -0.004, 0.0074), finish(new THREE.MeshStandardMaterial({ map, roughness: 0.9 })));
   paper.receiveShadow = true; g.add(paper);
   return g;

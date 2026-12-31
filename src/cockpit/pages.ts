@@ -1,3 +1,4 @@
+import { aboveText, speedOf, speedText } from '../input/units';
 import type { Damage } from '../sim/damage';
 import { type Flight, fuelFlow, running } from '../sim/flight';
 import { hardest, heft } from '../sim/burden';
@@ -247,8 +248,8 @@ export class Pages {
       if (q.trouble) { c.strokeStyle = hueOf(q); c.lineWidth = 2.5; c.beginPath(); c.arc(...at, 16, 0, 7); c.stroke(); }
       if (q.id !== null && q.side !== 'friend') this.spots.push({ x: at[0], y: at[1], reach: 26, what: { target: q.id }, chosen: q.chosen });
       if (kind === 'air' && q.chosen) {
-        const up = Math.round((q.pos.y - s.pos.y) * 3.281 / 1000), left = at[0] > cx;
-        c.font = mono(15); c.textAlign = left ? 'right' : 'left'; c.fillStyle = hueOf(q); c.fillText(up ? `${up > 0 ? '+' : ''}${up}` : '=', at[0] + (left ? -20 : 20), at[1]);
+        const left = at[0] > cx;
+        c.font = mono(15); c.textAlign = left ? 'right' : 'left'; c.fillStyle = hueOf(q); c.fillText(aboveText(q.pos.y - s.pos.y), at[0] + (left ? -20 : 20), at[1]);
       }
     }
     // Your own can be tapped too. That finds them and leaves the target alone.
@@ -296,10 +297,10 @@ export class Pages {
       this.row(c, p, y + 10, n ? `${n} CONTACT${n > 1 ? 'S' : ''}, NONE CHOSEN` : 'NO CONTACT', '', DIM);
       return;
     }
-    const d = Math.hypot(t.pos.x - o.s.pos.x, t.pos.y - o.s.pos.y, t.pos.z - o.s.pos.z) / 1000, speed = Math.round(len(t.vel) * 1.944);
+    const d = Math.hypot(t.pos.x - o.s.pos.x, t.pos.y - o.s.pos.y, t.pos.z - o.s.pos.z) / 1000, speed = len(t.vel);
     this.row(c, p, y, t.name || 'CONTACT', t.source === 'IR' ? `IR ABOUT ${Math.round(d)} KM` : `${t.held ? 'RADAR' : sourceWord(t, o.s)} ${d.toFixed(1)} KM`, hueOf(t), t.held ? MINT : AMBER);
     const away = !o.s.onGround && outside(steer(o.s.pos, o.heading, { name: '', x: t.pos.x, z: t.pos.z }).turn);
-    const what = away ? 'OUTSIDE RADAR' : t.source === 'IR' ? 'HEAT ONLY' : kind === 'air' ? `${aspect(o.s, t)} ${speed}` : speed > 2 ? `${speed} KT` : 'STILL';
+    const what = away ? 'OUTSIDE RADAR' : t.source === 'IR' ? 'HEAT ONLY' : kind === 'air' ? `${aspect(o.s, t)} ${speedOf(speed).toFixed(0)}` : speed > 1 ? speedText(speed) : 'STILL';
     const word = o.arms?.status(o.s, o.aim, o.selected);
     this.row(c, p, y + 23, what, word ? word === 'NO WEAPON' ? word : `${o.arms!.seeker.label} ${word}` : '', MINT, word === 'LOCK' || word === 'DROP' ? RED : AMBER);
   }

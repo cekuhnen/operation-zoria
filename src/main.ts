@@ -14,6 +14,7 @@ import { Input } from './input/input';
 import { MouseStick } from './input/mouse';
 import { Touch } from './input/touch';
 import { said, ways } from './input/wording';
+import { type Units, inUnits, setUnits, units, withUnits } from './input/units';
 import { type MapData, ROAD_LIFT } from './render/realMap';
 import type { WaterData } from './render/waters';
 import { showWaters, showFrontier } from './screens/map';
@@ -41,7 +42,7 @@ import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
 import { planCard } from './screens/planCard';
-import { setUpManual, showManual } from './screens/manual';
+import { rewriteManual, setUpManual, showManual } from './screens/manual';
 import { Keeper, handOver } from './screens/backup';
 import { CameraChoice } from './screens/camera';
 import { DETAILS, keep, kept, linesOf, openPreferences, setUpPreferences, showPreferences } from './screens/preferences';
@@ -132,7 +133,7 @@ const touch = new Touch($('touch'), input);
 const sound = new Sound();
 /** Reads the radio calls aloud, on devices that have his voice. */
 const speaker = new Speaker();
-const hear = (from: Voice, text: string) => { const voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
+const hear = (from: Voice, words: string) => { const text = inUnits(words), voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
 /** Turns the pilot's head with the player's own. Off at every start, because it needs the camera. */
 const face = new FaceTracker(why => { showTracking(why); if (mode === 'flying') say(why, 5); }, () => showPreferences());
 const tuning = { ...defaultTuning };
@@ -175,6 +176,10 @@ world.shadowed = kept('shadows', ['on', 'off'], 'on') === 'on';
 input.invertPitch = kept('stick', ['pull', 'push'], 'pull') === 'push';
 sound.muted = speaker.muted = kept('sound', ['on', 'off'], 'on') === 'off';
 speaker.on = kept('voice', ['on', 'off'], 'on') === 'on';
+setUnits(kept<Units>('units', ['metric', 'air'], 'metric'));
+/** The controls and tips on the pause card stand in the page, written in knots and feet. */
+const written = (() => { const all: [Node, string][] = [], walk = document.createTreeWalker($('controls'), NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const text = walk.currentNode.textContent ?? ''; if (/\d (knots|feet)\b/.test(text)) all.push([walk.currentNode, text]); } return all; })();
+withUnits(() => { for (const [node, text] of written) node.textContent = inUnits(text); rewriteManual(); });
 /** The 3D cockpit is standard; the painted one is a choice. */
 try { cockpit.deep = localStorage.getItem('cockpit') !== 'painted'; } catch { /* storage is optional */ }
 /** Sitting back is standard; leaning forward to the head-up display is a choice. */
@@ -1779,6 +1784,9 @@ setUpPreferences([
     { id: 'eyes', name: 'Eyes on the target', options: [['key', 'When I ask'], ['start', 'By themselves']], now: () => prefs.eyes, set: v => { prefs.eyes = v as typeof prefs.eyes; keep('eyes', v); }, note: () => prefs.eyes === 'start' ? 'Once the wheels are in, the view follows a target that is near. You can still switch it off in flight.' : ways.touch ? 'EYES switches it on and off in flight.' : 'The key 5 switches it on and off in flight.' },
     { id: 'seat', name: 'Seat', options: [['back', 'Sit back'], ['forward', 'Lean forward']], now: () => world.head3d.back ? 'back' : 'forward', set: v => setSeat(v === 'back'), note: () => world.head3d.back ? 'You see the whole panel.' : 'Closer to the head-up display.' },
     { id: 'stick', name: 'Stick', options: [['pull', 'Back climbs'], ['push', 'Forward climbs']], now: () => input.invertPitch ? 'push' : 'pull', set: v => { input.invertPitch = v === 'push'; keep('stick', v); }, note: () => input.invertPitch ? 'The other way round from a real jet.' : 'As in a real jet: pull back or down to climb.' },
+  ] },
+  { name: 'Speed and height', choices: [
+    { id: 'units', name: 'Units', options: [['metric', 'Metric'], ['air', 'Knots and feet']], now: units, set: v => { setUnits(v as Units); keep('units', v); }, note: () => units() === 'metric' ? 'Speed in km/h, height in metres, climb rate in metres a second, on the displays and on the radio.' : 'Speed in knots, height in feet, climb rate in feet a minute, as most pilots fly today. Distances stay in kilometres.' },
   ] },
   { name: 'Sound', choices: [{ id: 'sound', name: 'Sound', options: [['on', 'On'], ['off', 'Off']], now: () => sound.muted ? 'off' : 'on', set: v => setSound(v === 'on'), note: () => 'Everything, with music and radio.' },
     { id: 'voice', name: 'Radio voice', options: [['on', 'On'], ['off', 'Off']], now: () => speaker.on ? 'on' : 'off', set: v => setVoice(v === 'on'), under: () => !sound.muted, note: () => !speaker.here ? 'This device does not have the voice Daniel, so the calls stay text only.' : speaker.on ? 'Daniel, a voice of your device, reads every call aloud. The text stays on the screen.' : 'The calls are text only, with the click and hiss of the radio.' }] },

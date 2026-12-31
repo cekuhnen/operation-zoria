@@ -17,6 +17,7 @@ import type { MissionPlan } from '../sim/plan';
 import { GUN, SPLASH, type Target, type Weapons, leadPath } from '../sim/weapons';
 import type { Radar } from '../sim/radar';
 import { FIELD, groundHeight, heightSample, region, waypoints } from '../sim/terrain';
+import { climbText, heightOf, heightText, letters, speedOf, speedText, stepped } from '../input/units';
 import { Art } from './art';
 import { Room } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
@@ -656,12 +657,12 @@ export class Cockpit {
     };
     arc(true, speed / 800); arc(false, alt / 40000);
     c.font = mono(34);
-    c.textAlign = 'left'; g.text(speed.toFixed(0), cx - NUMBERS, cy - 62);
-    c.textAlign = 'right'; g.text(alt.toFixed(0), cx + NUMBERS, cy - 62);
+    c.textAlign = 'left'; g.text(speedOf(len(s.vel)).toFixed(0), cx - NUMBERS, cy - 62);
+    c.textAlign = 'right'; g.text(heightOf(s.pos.y).toFixed(0), cx + NUMBERS, cy - 62);
     c.font = mono(20);
-    g.text('FT', cx + NUMBERS, cy - 32); c.textAlign = 'left'; g.text('KT', cx - NUMBERS, cy - 32);
+    g.text(letters().height, cx + NUMBERS, cy - 32); c.textAlign = 'left'; g.text(letters().speed, cx - NUMBERS, cy - 32);
     g.text(`${s.g.toFixed(1)} G`, cx - LINES, cy + 104);
-    c.textAlign = 'right'; g.text(`${(s.vel.y * 196.85 / 100 | 0) * 100} FPM`, cx + LINES, cy + 104);
+    c.textAlign = 'right'; g.text(climbText(s.vel.y), cx + LINES, cy + 104);
 
     // Heading arc along the top.
     const heading = headingOf(fwd) * DEG, hy = cy + DIAL.down, r = DIAL.r;
@@ -1088,8 +1089,8 @@ export class Cockpit {
     if (on) { const down = 102, beside = cx + (x - cx) * clamp(down / Math.max(y - 14 - cy, 1), 0, 1); c.textAlign = 'right'; c.fillText(word, beside - 14, cy + down); }
   }
 
-  /** Height above the ground in feet, rounded so it can be read at a glance. */
-  private height(s: Flight) { return Math.max(0, Math.round((s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281 / 10) * 10); }
+  /** Height above the ground, rounded so it can be read at a glance. */
+  private height(s: Flight) { return Math.max(0, stepped(s.pos.y - groundHeight(s.pos.x, s.pos.z), 5, 10)); }
 
   /** What the pilot's helmet shows when looking away from the front: the essentials, and where everything is. */
   private helmet(c: CanvasRenderingContext2D, s: Flight, o: CockpitState, gaze: Quat, cy = 540, focal = FOCAL) {
@@ -1106,8 +1107,8 @@ export class Cockpit {
     };
     const to = (p: Vec3) => v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z);
     c.font = mono(24); c.textBaseline = 'middle'; c.fillStyle = MINT;
-    c.textAlign = 'left'; c.fillText(`${(len(s.vel) * 1.944).toFixed(0)} KT`, 700, 130);
-    c.textAlign = 'right'; c.fillText(`${(s.pos.y * 3.281).toFixed(0)} FT`, 1220, 130);
+    c.textAlign = 'left'; c.fillText(speedText(len(s.vel)), 700, 130);
+    c.textAlign = 'right'; c.fillText(heightText(s.pos.y), 1220, 130);
     c.textAlign = 'center'; c.fillText(`${s.g.toFixed(1)} G`, cx, 130);
     c.font = mono(20);
     const items = [...(o.eyes ? ['EYES'] : []), `HGT ${this.height(s)}`, ...(o.arms ? [this.held ? 'WPN OFF' : `GUN ${o.arms.rounds}`, o.arms.away ? 'NO WEAPON' : `${o.arms.seeker.label} ${o.arms.missiles}`] : []), ...(o.sea ? [`BUOY ${o.sea.left.buoy}`, `CHG ${o.sea.left.charge}`] : []), ...(o.fight ? [`FLR+CHF ${o.fight.flares}`, ...(o.fight.jam ? [jamText(o.fight.jam)] : [])] : []), ...(o.fight?.damage.headline ? [o.fight.damage.headline.text] : [])];
@@ -1206,13 +1207,13 @@ export class Cockpit {
     c.fillStyle = GLASS; c.fillRect(x0, p.y, w, TITLE + 14);
     c.font = mono(20); c.textAlign = 'left'; c.fillStyle = MINT; c.fillText(`AHEAD ${Math.round(range / 1000)} KM`, x0 + 12, ty);
     c.textAlign = 'right'; c.fillStyle = s.pos.y < safe ? AMBER : MINT;
-    c.fillText(`SAFE ${Math.ceil(safe * 3.281 / 100) * 100}`, x0 + w - 12, ty);
+    c.fillText(`SAFE ${stepped(safe, 50, 100, Math.ceil)}`, x0 + w - 12, ty);
   }
 
   private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number) {
     const { x: x0, w } = p;
     // Six lines fill the window, so a larger window has larger letters.
-    const radar = (s.pos.y - groundHeight(s.pos.x, s.pos.z)) * 3.281, gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
+    const gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
     c.font = mono(size); c.textAlign = 'left';
     const row = (i: number, name: string, value: string, color = MINT) => {
       c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
@@ -1228,11 +1229,11 @@ export class Cockpit {
       if (len(t.vel) > 1) {
         // Heat alone tells neither speed nor exact height.
         const warm = t.source === 'IR';
-        row(3, 'LEVEL', `${warm ? '~' : ''}${(t.pos.y * 3.281 / (warm ? 1000 : 1)).toFixed(0)}${warm ? '000' : ''} FT`);
-        row(4, 'SPEED', warm ? '--' : `${(len(t.vel) * 1.944).toFixed(0)} KT`);
-        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${(closing * 1.944).toFixed(0)} KT`);
+        row(3, 'LEVEL', warm ? `~${stepped(t.pos.y, 500, 1000)} ${letters().height}` : heightText(t.pos.y));
+        row(4, 'SPEED', warm ? '--' : speedText(len(t.vel)));
+        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${speedText(closing)}`);
       } else {
-        row(3, 'HEIGHT', `${this.height(s)} FT`);
+        row(3, 'HEIGHT', `${this.height(s)} ${letters().height}`);
         if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
         row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
       }
@@ -1240,7 +1241,7 @@ export class Cockpit {
     if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', this.led ? 'TOWER' : (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
     row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
     row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
-    row(3, 'HEIGHT', `${radar.toFixed(0)} FT`);
+    row(3, 'HEIGHT', heightText(s.pos.y - groundHeight(s.pos.x, s.pos.z)));
     const wheels = gearState(s);
     row(4, 'GEAR', wheels, wheels === 'MOVING' ? AMBER : MINT);
     const speed = len(s.vel);

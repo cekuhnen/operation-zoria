@@ -53,11 +53,11 @@ describe('which radar page shows what', () => {
   });
   it('says what the friend you look for flies and how fast, as for a target', () => {
     const typed = { ...jet, type: 'F-35' }, list = allies([{ who: { voice: 'TWO' }, pos: v3(300, 3000, -1400), vel: v3(0, 0, -140) }], [typed], [{ name: 'FALK', pos: jet.pos, side: 'friend' }, { name: 'TROOPS', pos: v3(5), side: 'friend' }]);
-    expect(list.map(aboutAlly)).toEqual(['GRIPEN 272 KT', 'F-35 447 KT', '']);
+    expect(list.map(aboutAlly)).toEqual(['GRIPEN 504 KM/H', 'F-35 828 KM/H', '']);
     const ahead = page('air', { s, contacts: [], allies: list, ally: 'FALK' });
-    expect(ahead.words).toContain('F-35 447 KT'); expect(ahead.words).toContain('COLD');
+    expect(ahead.words).toContain('F-35 828 KM/H'); expect(ahead.words).toContain('COLD');
     const behind = allies([{ who: { voice: 'TWO' }, pos: v3(0, 3000, 1400), vel: v3(0, 0, -140) }], [], []), away = page('air', { s, contacts: [], allies: behind, ally: 'TWO' });
-    expect(away.words).toContain('GRIPEN 272 KT'); expect(away.words).toContain('OUTSIDE RADAR');
+    expect(away.words).toContain('GRIPEN 504 KM/H'); expect(away.words).toContain('OUTSIDE RADAR');
   });
   it('takes a drone just above the ground for an aircraft, and a lorry or a boat not', () => {
     expect([flies({ pos: v3(0, 5, 0), vel: v3(50) }), flies({ pos: v3(0, 0, 0), vel: v3(22) })]).toEqual([true, false]);
