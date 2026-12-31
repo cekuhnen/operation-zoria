@@ -1,7 +1,7 @@
 import type { Keeper } from './backup';
 import { canKeepFolder } from './backup';
 
-/** The notice board in the ready room: how the game looks and behaves on this device, and a copy of the pilots. */
+/** The notice board in the ready room: how the game looks and behaves on this device, and a copy of the pilots. The pause screen shows the same choices. */
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** One thing to choose. What is chosen lives in the game itself, so a key pressed in flight and the board never disagree. */
@@ -26,7 +26,7 @@ export function setUpPreferences(all: Group[], keeper: Keeper, act: { handOver()
     const h = document.createElement('h3'); h.textContent = g.name;
     return [h, ...g.choices.map(c => {
       const row = document.createElement('div'), name = document.createElement('span'), set = document.createElement('div'), note = document.createElement('p');
-      row.className = c.under ? 'choice under' : 'choice'; row.id = `pref-${c.id}`; name.id = `pref-${c.id}-name`; name.textContent = c.name; note.id = `pref-${c.id}-note`; note.className = 'sub';
+      row.className = c.under ? 'choice under' : 'choice'; row.id = `pref-${c.id}`; name.id = `pref-${c.id}-name`; name.textContent = c.name; note.id = `pref-${c.id}-note`; note.className = 'sub'; note.setAttribute('aria-live', 'polite');
       set.className = 'options'; set.setAttribute('role', 'group'); set.setAttribute('aria-labelledby', name.id); set.setAttribute('aria-describedby', note.id);
       set.append(...c.options.map(([value, label]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'quiet'; b.id = `pref-${c.id}-${value}`; b.textContent = label; b.onclick = () => { c.set(value); showPreferences(); }; return b; }));
       row.append(name, set, note); if (c.more) row.append(c.more.box); return row;
@@ -54,11 +54,13 @@ export function showPreferences() {
   for (const c of groups.flatMap(g => g.choices)) {
     const now = c.now();
     for (const [value] of c.options) $(`pref-${c.id}-${value}`).setAttribute('aria-pressed', String(value === now));
-    $(`pref-${c.id}-note`).textContent = c.note();
+    const note = $(`pref-${c.id}-note`), text = c.note(); if (note.textContent !== text) note.textContent = text;
     if (c.under) $(`pref-${c.id}`).hidden = !c.under();
     c.more?.show();
   }
   showBackup();
 }
+/** There is one list of choices, and it stands on the screen that is open: the notice board or the pause screen. */
+export function placePreferences(where: 'board-place' | 'menu-choices') { $(where).append($('board-choices')); showPreferences(); }
 /** An old message about a backup should not stand there on the next visit. */
-export function openPreferences() { $('backup-status').textContent = ''; $('board-sheet').scrollTop = 0; showPreferences(); }
+export function openPreferences() { $('backup-status').textContent = ''; $('board-sheet').scrollTop = 0; placePreferences('board-place'); }

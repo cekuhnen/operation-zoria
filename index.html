@@ -66,7 +66,7 @@
       <div id="board-paper" class="paper">
         <div id="board-sheet" class="sheet" tabindex="0" role="region" aria-labelledby="board-title">
           <h2 id="board-title">Preferences</h2><p class="sub">They apply at once and are kept on this device.</p>
-          <div id="board-choices"></div>
+          <div id="board-place"><div id="board-choices"></div></div>
           <h3>Backup of your pilots</h3><p id="backup-text"></p><p id="backup-note" role="status"></p>
           <div class="buttons"><button id="backup-folder" class="quiet"></button><button id="backup-file" class="quiet">Save a backup file</button><button id="backup-load" class="quiet">Load a backup file</button><button id="backup-forget" class="quiet">Stop using the folder</button></div>
           <input id="backup-pick" type="file" accept=".json,application/json" aria-label="Backup file" hidden>
@@ -245,14 +245,9 @@
       <div id="menu-page" tabindex="0" role="region">
       <section id="plan-card" aria-label="Mission report" hidden></section>
       <section id="menu-settings" aria-label="Settings" hidden>
-        <h4>Display</h4>
-        <div class="buttons"><button id="to-arrange" class="quiet">Arrange the display</button><button id="cockpit-style" class="quiet"></button></div>
-        <p class="sub">Move, resize or hide the windows on the large screen, or change between the 3D and the painted cockpit.</p>
-        <h4>Head tracking</h4>
-        <div class="buttons"><button id="head-tracking" class="quiet"></button><button id="head-fine" class="quiet" hidden></button><button id="head-calibrate" class="quiet" hidden>Calibrate head tracking</button></div>
-        <p id="tracking-note" class="sub" role="status"></p>
-        <h4>More</h4>
-        <p class="sub">Sharpness, units, sound and all other preferences are on the notice board in the ready room.</p>
+        <div id="menu-windows"><h3>Windows on the large screen</h3><div class="buttons"><button id="to-arrange" class="quiet">Arrange the display</button></div></div>
+        <!-- The preferences of the notice board are shown here too while the game is paused. -->
+        <div id="menu-choices"></div>
         <p id="check" class="sub by-touch"></p>
       </section>
       <div id="controls" hidden>
