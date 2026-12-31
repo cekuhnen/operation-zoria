@@ -699,13 +699,15 @@ function prepareFilm() {
 function endFilm() { filmed = null; soon = false; filmHeard = ''; $('intro-scope').hidden = true; bay?.strike(); cockpit.room.shine(1, 1, 1, 1); }
 function leaveIntro() {
   endFilm();
+  // A phone has little memory for the film's shelter and the ready room together. When Safari runs out, it loads the page again, and you are back at the intro.
+  if (handheld) { bay?.dispose(); bay = null; }
   sound.start(); speaker.wake();
   park();
   toLobby();
 }
 /** The ready room: doors to the lockers and to operations, the simulator, the television and the notice board. */
 let lounge: ReadyRoom | null = null;
-const lobby = () => { lounge ??= new ReadyRoom(); lounge.still = still.matches; lounge.calling = untrained(); return lounge; };
+const lobby = () => { lounge ??= new ReadyRoom(handheld); lounge.still = still.matches; lounge.calling = untrained(); return lounge; };
 /** What happens when you get to where you are walking. */
 let bound: (() => void) | null = null;
 function arrive() { const then = bound; bound = null; then?.(); }

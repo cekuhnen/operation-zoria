@@ -352,7 +352,8 @@ export class ReadyRoom {
 
   /** Give back all memory. The room is built anew for the next visit. */
   dispose() { release(this.scene, this.yard); }
-  constructor() {
+  /** `light`: for phones and tablets. The shadows of the four lamps then take 32 MB instead of 128. */
+  constructor(light = false) {
     this.sim.position.set(SIM.x, 0, SIM.z); this.sim.rotation.y = SIM.turn; this.tube.m.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.012);
     this.halo.position.set(0, (TUBE.low + TUBE.high) / 2, TUBE.z + 0.5); this.sim.add(trainer(), this.tube.m, this.halo);
     this.set.m.position.set(SET.x, SET.y, SET.z + 0.0005);
@@ -367,7 +368,7 @@ export class ReadyRoom {
     const puff = document.createElement('canvas'); puff.width = puff.height = 64; const c = puff.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#ffffff50'); g.addColorStop(1, '#ffffff00'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(puff);
     for (let k = 0; k < 5; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); this.steam.push(s); this.scene.add(s); }
     for (const [x, z] of LAMPS) {
-      const l = new THREE.SpotLight(0xfff9f2, z < 0 ? 9.5 : 8.5, 0, 1.42, 0.4, 1); l.position.set(x, 2.68, z); l.target.position.set(x, 0, z - 0.25); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.camera.near = 0.15; l.shadow.camera.far = 11; l.shadow.radius = 5; l.shadow.normalBias = 0.012; l.shadow.bias = -0.0006; this.scene.add(l, l.target);
+      const l = new THREE.SpotLight(0xfff9f2, z < 0 ? 9.5 : 8.5, 0, 1.42, 0.4, 1); l.position.set(x, 2.68, z); l.target.position.set(x, 0, z - 0.25); l.castShadow = true; l.shadow.mapSize.setScalar(light ? 1024 : 2048); l.shadow.camera.near = 0.15; l.shadow.camera.far = 11; l.shadow.radius = 5; l.shadow.normalBias = 0.012; l.shadow.bias = -0.0006; this.scene.add(l, l.target);
     }
     const kit = gear(); kit.position.set(2.92, -0.0, WALL + 0.03 + BOX.deep); const lid = new Stuff(); lid.through(placed(-3.06, 0.455 + 0.135, WALL + 0.25, 0, 0.3), () => lid.of('gloss', () => helmet(lid, lid)));
     const stuff = matter({ low: [-SIDE, 0, WALL], high: [SIDE, ROOF, NEAR], eye: EYE });
