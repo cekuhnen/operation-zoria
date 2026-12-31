@@ -432,7 +432,7 @@ export class Sortie {
     this.note(s, EJECTED);
     this.record(s);
     const w = this.mission instanceof Intercept ? null : this.mission.weapons;
-    if (w) w.trigger = w.salvo = false;
+    w?.cease();
     // On the runway they simply stay beside the empty jet.
     const up = s.onGround ? [] : this.wings.filter(q => !q.down && !q.landed), eyes = up[0];
     for (const q of up) q.wait();

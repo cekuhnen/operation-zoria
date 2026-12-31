@@ -473,6 +473,8 @@ Built. The game uses generic names; the third column is the kind of real weapon 
   missiles a broad cloud with a long flame. Once the motor is out only a thin haze is left, so that you can still find the missile.
 - Toss bombing: hold X with a plain bomb, fly low at the target and pull up on the cue. The jet lets go when
   the bomb would reach the target, up to about 4 km away, so you can turn round before the guns.
+  X (or the middle mouse button) only has to be held for 3 seconds (`TOSS.keep` in `src/sim/toss.ts`). Then the head-up display says BOMB SET
+  and the hand is free to fly. Letting go sooner, pressing again, choosing another target or switching the weapons off cancels it.
 - Left out: the long-range cruise missile, because no mission suits it.
 - Threats: patrol fighters, interceptors, radar sites, mobile launchers, gun
   batteries, patrol boats.

@@ -13,7 +13,8 @@ export const TOSS = { g: 7, late: 0.7, climb: 25 / DEG,
   /** Below this height over the target the bomb has to be thrown. From higher up it simply falls. */ low: 600,
   /** Metres that the cross must be short of the target. Closer than that, the bomb drops at once. */ short: 60,
   /** The target must be this near to the nose. */ side: 45 / DEG,
-  /** Metres beside the target that are still worth a bomb. */ miss: 38, limit: 60 };
+  /** Metres beside the target that are still worth a bomb. */ miss: 38, limit: 60,
+  /** Seconds to hold the launch key. After that the bomb is set, and leaves by itself with the key let go. */ keep: 3 };
 
 /** What the display shows while a throw is being prepared. */
 export interface Throw {

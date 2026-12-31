@@ -61,7 +61,7 @@ export function door(seed: number, level: Level, o: How = {}) {
       if (plain && !away && l < 9000 && Math.abs(turnTo(to.x, to.z)) < 0.05 && Math.abs(right.y) < 0.35 && (s.pos.y - t.pos.y < 420 || l < 3500) && !w.toss && i - fired > 60) { w.salvo = true; fired = i; const k = w.missiles; m.launch(s); if (w.missiles < k) { away = 60 * 40; w.salvo = false; } pull = false; }
       const say = w.toss && cue(w.toss);
       if (say === 'PULL UP' && Math.abs(w.toss!.beside) < 55) pull = true;
-      if (w.toss && (w.toss.gap !== null && w.toss.gap < -150 || say === 'PULL UP' && !pull) || missile && w.toss) { w.salvo = false; pull = false; away = 60 * 40; }
+      if (w.toss && (w.toss.gap !== null && w.toss.gap < -150 || say === 'PULL UP' && !pull) || missile && w.toss) { w.salvo = false; w.cancel(); pull = false; away = 60 * 40; }
       if (w.salvo && !w.toss && i - fired > 5) { w.salvo = false; if (pull) away = 60 * 40; pull = false; }
       let want = away ? v3(-to.x / l, 0, -to.z / l) : v3(to.x / l, 0, to.z / l);
       if (missile) { const q = norm(v3(s.pos.x - missile.pos.x, 0, s.pos.z - missile.pos.z)); want = v3(q.x * 0.3 - q.z, 0, q.z * 0.3 + q.x); }
@@ -82,7 +82,7 @@ export function door(seed: number, level: Level, o: How = {}) {
       if (two && two.order !== 'attack' && two.missiles && !two.hurt && l < 16000 && i % 120 === 0 && m.hunt.targets.some(Boolean)) order();
       if (missile && i % 45 === 0 && missile.range < 1700) m.drop(s);
     } else {
-      pull = false; w.salvo = false;
+      pull = false; w.salvo = false; w.cancel();
       c.throttle = 1; c.burner = v < 230;
       let want = level_(v3(Math.cos(i / 1300), 0, Math.sin(i / 1300)), 900), floor = 200;
       if (!o.home) {

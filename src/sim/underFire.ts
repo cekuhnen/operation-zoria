@@ -141,7 +141,7 @@ export abstract class UnderFire extends Armed {
   protected upkeep(s: Flight, dt: number) {
     this.time += dt;
     this.flareWait -= dt;
-    if (this.doom) this.weapons.trigger = this.weapons.salvo = false;
+    if (this.doom) this.weapons.cease();
     this.ageBlasts(dt);
     for (const f of this.flares) fall(f, dt);
     keep(this.flares, f => f.age < FLARES.life);

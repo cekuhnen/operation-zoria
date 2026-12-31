@@ -1546,6 +1546,7 @@ function frame(now: number) {
           const blasts = mission.blasts.at(-1)?.id ?? -1;
           mission.weapons.trigger = input.trigger && !(mission instanceof SubHunt || mission instanceof SilentShip);
           mission.weapons.salvo = input.launching;
+          if (input.controls.safe) mission.weapons.cancel();
           // Without your senses you look at nothing.
           mission.weapons.sight = awake ? cockpit.sight : null;
           const { rockets, missiles } = mission.weapons.used;

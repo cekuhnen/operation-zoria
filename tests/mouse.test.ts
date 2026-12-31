@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { REACH, moved } from '../src/input/mouse';
-import { createFlight } from '../src/sim/flight';
+import { STEP, createFlight } from '../src/sim/flight';
+import { v3 } from '../src/sim/math';
+import { Strike } from '../src/sim/strike';
+import { groundHeight } from '../src/sim/terrain';
+import { load } from './arms';
+import { useRegion } from './heights';
+import { scouted } from './scouted';
 
 describe('the mouse as the stick', () => {
   it('stays where it was left and stops at the end', () => {
@@ -59,6 +65,21 @@ describe('mouse and keys together', () => {
     click(2); expect(stick.on).toBe(true); click(1); expect(keys).toHaveLength(2); expect(launching()).toBe(true);
     stick.modeChanged(); expect(launching()).toBe(false);
     at.flying = false; click(1); expect(keys).toHaveLength(2); expect(launching()).toBe(false);
+  });
+  it('lets go of the middle button after three seconds, and the bomb is set all the same', async () => {
+    const { Input } = await import('../src/input/input'), { MouseStick } = await import('../src/input/mouse'), input = new Input(), stage: typeof on = {};
+    vi.stubGlobal('document', { addEventListener() {}, pointerLockElement: null, exitPointerLock() {} });
+    new MouseStick({ addEventListener: (name: string, f: (e: unknown) => void) => { stage[name] = f; }, classList: { toggle() {} } } as unknown as HTMLElement,
+      { querySelector: () => ({ style: {} }) } as unknown as HTMLElement, input, () => true, () => false, () => false, () => {});
+    useRegion('carpathians');
+    const m = new Strike(3, load('strike', 'Plain bombs'), 'cadet'), t = m.sites.find(x => x.what === 'launcher')!, s = createFlight('air'), w = m.weapons;
+    m.sites.forEach(x => { if (x !== t) x.gone = true; }); scouted(m).selected = t.id;
+    s.pos = v3(t.pos.x, groundHeight(t.pos.x, t.pos.z) + 300, t.pos.z + 8000); s.vel = v3(0, 0, -220); m.step(s, STEP);
+    input.reset(true); input.onKey = code => { if (code === 'KeyX') m.launch(s); };
+    const fly = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { input.update(STEP); w.salvo = input.launching; m.step(s, STEP); } }, press = () => stage.mousedown({ button: 1, preventDefault() {} }), release = () => on.mouseup({ button: 1 });
+    press(); fly(1); release(); fly(0.1); expect(w.toss).toBeNull();
+    press(); fly(3.1); release(); fly(1); expect(w.set).toBe(true);
+    press(); expect(w.toss).toBeNull(); release();
   });
   it('turns the pull round with the same setting as the keys', async () => {
     const { Input } = await import('../src/input/input'), input = new Input();
