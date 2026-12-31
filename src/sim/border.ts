@@ -4,6 +4,7 @@ import { axes } from './flight';
 import { Allied } from './allies';
 import { DEFENCE, type Post } from './groundFire';
 import type { Fix, Other } from './intercept';
+import { wind } from './listening';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
 import { type Loadout, STORES, type Store } from './loadout';
@@ -57,6 +58,8 @@ export const tallOf = (w: What) => PARTS[w].tall;
 
 /** How close you must be to tell what something is: through the target camera, without and with the sensor pod, or with your own eyes; and for how many seconds. */
 export const TELL = { camera: 6000, pod: 10000, eyes: 2300, cone: Math.cos(75 * Math.PI / 180), time: 1.5 };
+/** How you find things: from how far something on the ground shows in front of you, with the sensor pod too, how large it must look, and from how far your receiver hears a radar. */
+export const SPOT = { eyes: 9000, pod: 12000, size: 40, cone: Math.cos(60 * Math.PI / 180), radar: 20000 };
 
 export interface Mark extends Post {
   what: What; vel: Vec3; heading: number; goneAt: number; /** It has taken off, and is no longer a target on the ground. */ away?: boolean;
@@ -96,6 +99,8 @@ export abstract class BorderRaid extends Allied {
   constructor(seed: number, load: Loadout, readonly level: Level, arm: Store, edge: Edge = {}) {
     super(seed, load, level, 'target', { turn: 260, hurt: 42, gun: 'anti-aircraft fire' }, arm);
     this.shots = Math.ceil(this.skill.stock * (edge.stock ?? 1));
+    // Nothing is found yet.
+    this.selected = -1;
   }
   protected put(what: What, [x, z]: Spot, heading = this.roll() * Math.PI * 2, known = true): Mark {
     const k = PARTS[what], t: Mark = { id: this.targets.length, what, pos: v3(x, groundHeight(x, z) + k.tall, z), vel: v3(), heading, frame: new Airframe(k.plan), gone: false, goneAt: 0, radar: what === 'radar', armed: what === 'gun' || what === 'flakcar' || what === 'flak', ready: 0, burst: 0, owed: 0, off: v3(), known, looked: 0 };
@@ -117,16 +122,50 @@ export abstract class BorderRaid extends Allied {
   /** What Two may attack without asking you first. */
   protected free(t: Mark) { return t.known && this.wanted(t) || t.what === 'radar' || t.armed; }
   protected there(t: Mark) { return !t.gone && !t.away; }
+  /** Do you know where it is? Nothing shows a target to you before you have found it, or somebody has told you. */
+  located(t: Mark) { return this.spotted.has(t.id) || this.mapped(t); }
+  private readonly spotted = new Set<number>();
+  private glance = 0;
+  private reached = false;
+  /** Known without looking: from pictures taken before, or because somebody else has marked it. */
+  protected mapped(_t: Mark) { return false; }
+  /** Hidden so well that only a close look finds it. */
+  protected covert(_t: Mark) { return false; }
+  /** Where STEER leads while you have no target. */
+  protected get destination(): Fix | null { return null; }
+  /** What the news calls something new, or nothing if it is only one more thing at the place you fly to. */
+  protected newName(t: Mark) {
+    if (t.radar || t.what === 'gun') return this.long(t);
+    if (this.reached || !this.destination) return '';
+    this.reached = true;
+    return big(this.destination.name.toLowerCase());
+  }
+  /** Five times a second: what your eyes, the camera and the warning receiver find. It stays found. */
+  private discover(s: Flight) {
+    const fwd = axes(s.att).fwd;
+    for (const t of this.targets) {
+      if (!this.there(t) || this.covert(t) || this.located(t)) continue;
+      const d = sub(t.pos, s.pos), range = len(d);
+      const heard = t.radar && range < SPOT.radar && clearLine(s.pos, v3(t.pos.x, t.pos.y + 4, t.pos.z));
+      const seen = range < this.sight && dot(d, fwd) / range > SPOT.cone && !lookThrough(s, t.pos, SPOT.size, this.radar.overcast).blind;
+      if (!heard && !seen) continue;
+      this.spotted.add(t.id);
+      const name = this.newName(t);
+      if (name && !this.news) this.news = seen ? `${name} in sight` : `${name} heard, ${wind(s.pos, t.pos)} of you`;
+    }
+  }
+  /** What may be chosen for you. Radars and guns are for the pilot to choose; while nothing else is found, STEER leads on to the place. */
+  protected eligible(t: Mark) { return this.there(t) && this.located(t) && (this.phase !== 'strike' || this.wanted(t) || this.maybe(t)); }
   get up() { return this.targets.filter(t => t.radar && !t.gone); }
   get destroyed() { return this.targets.filter(t => t.gone && t.what !== 'dummy' && t.what !== 'camp').length; }
   protected alive(): (Target | null)[] { return this.targets.map(t => this.there(t) ? { pos: t.pos, vel: t.vel, reach: PARTS[t.what].reach, is: 'ground' as const, emits: t.radar, ...(t.what === 'tower' ? { solid: watchtower(t.heading) } : {}) } : null); }
-  protected flying(): boolean[] { return this.targets.map(t => this.there(t)); }
+  protected flying(): boolean[] { return this.targets.map(t => this.there(t) && this.located(t)); }
   protected worth(i: number): number { const t = this.targets[i]; return !t ? 0.3 : this.wanted(t) ? 0.2 : t.what === 'radar' ? 0.8 : 3; }
   protected get idle() { return 'Nothing certain to attack yet. Staying with you'; }
   get hunt(): Hunt {
     const h = super.hunt;
     // After everything on the ground come those in the air.
-    return { ...h, none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && (!this.targets[i] || this.free(this.targets[i]) && !this.enough(this.targets[i])) ? t : null) };
+    return { ...h, none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && (!this.targets[i] || this.located(this.targets[i]) && this.free(this.targets[i]) && !this.enough(this.targets[i])) ? t : null) };
   }
   /** What is on its way will finish it. */
   enough(t: Mark) {
@@ -135,22 +174,34 @@ export abstract class BorderRaid extends Allied {
   }
   protected best(s: Flight) {
     const cost = (t: Mark) => (this.effort(s, t.pos, t.id) + 500) * (this.wanted(t) && t.known ? 0.05 : this.maybe(t) ? 0.3 : t.radar ? 1.5 : 3) * (this.enough(t) ? 100 : 1);
-    return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
-  next(s?: Flight) { super.next(s); this.picked = true; }
+  next(s?: Flight) {
+    if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Follow STEER'; return; }
+    super.next(s); this.picked = true;
+  }
   pick(i: number) { const ok = super.pick(i); if (ok) this.picked = true; return ok; }
-  launch(s: Flight) { const text = super.launch(s); if (!text) this.picked = true; return text; }
-  protected inSight(s: Flight, t: Mark) { return len(sub(t.pos, s.pos)) < 8000 && clearLine(s.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z)); }
+  launch(s: Flight) {
+    const w = this.weapons;
+    if (this.selected < 0 && !s.onGround && !w.away && !w.seeker.free && w.missiles > 0) return this.flying().some(Boolean) ? 'No target chosen. Q chooses one' : 'Nothing found yet. Follow STEER';
+    const text = super.launch(s); if (!text) this.picked = true;
+    return text;
+  }
+  /** How far you make out something on the ground. */
+  protected get sight() { return this.weapons.load.pod ? SPOT.pod : SPOT.eyes; }
+  protected inSight(s: Flight, t: Mark) { return len(sub(t.pos, s.pos)) < this.sight && clearLine(s.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z)); }
   fix(s: Flight): Fix | null {
     const t = this.targets[this.selected];
-    return !t || !this.there(t) ? null : { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', name: this.label(t), pos: { ...t.pos }, vel: { ...t.vel } };
+    return !t || !this.there(t) || !this.located(t) ? this.phase === 'strike' ? this.destination : null : { source: this.inSight(s, t) ? 'VISUAL' : 'GROUND', name: this.label(t), pos: { ...t.pos }, vel: { ...t.vel } };
   }
-  /** Radars are known from the start; the rest once you see it. */
-  others(s: Flight): Other[] { return this.targets.filter(t => this.there(t) && t.id !== this.selected && (t.radar || this.inSight(s, t))).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })); }
+  /** Radars you have found, and the rest while you see it. */
+  others(s: Flight): Other[] { return this.targets.filter(t => this.there(t) && this.located(t) && t.id !== this.selected && (t.radar || this.inSight(s, t))).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })); }
 
   /** Eyes and camera: the camera looks at the chosen target, your eyes at whatever is near and not behind you. */
   protected watch(s: Flight, dt: number) {
     if (s.onGround) return;
+    this.glance -= dt;
+    if (this.glance <= 0) { this.glance = 0.2; this.discover(s); }
     const fwd = axes(s.att).fwd, cam = this.weapons.load.pod ? TELL.pod : TELL.camera;
     for (const t of this.targets) {
       if (!this.unsure(t)) continue;
@@ -189,7 +240,7 @@ export abstract class BorderRaid extends Allied {
     this.watch(s, dt);
     const alive = this.alive();
     this.radar.primary = this.selected;
-    this.radar.step(s, alive.map(t => !t ? null : t.is ? { pos: t.pos, vel: t.vel, range: 20000, heat: 0.35 } : { pos: t.pos, vel: t.vel }), dt);
+    this.radar.step(s, alive.map((t, i) => !t || this.targets[i] && !this.located(this.targets[i]) ? null : t.is ? { pos: t.pos, vel: t.vel, range: 20000, heat: 0.35 } : { pos: t.pos, vel: t.vel }), dt);
     for (const h of this.weapons.step(s, alive, this.selected, dt)) this.wound(h);
     this.intercept();
     this.incoming(s, dt);
@@ -200,7 +251,7 @@ export abstract class BorderRaid extends Allied {
     // Aircraft come after the ground targets in the numbering.
     const up = this.flying()[this.selected];
     if (!up) this.picked = false;
-    if (!up || now && !this.picked && !(now.known && this.wanted(now)) && !this.maybe(now)) this.select(this.best(s));
+    if (!up || now && !this.picked && !(now.known && this.wanted(now)) && !this.maybe(now)) { const i = this.best(s); if (i < 0 && this.selected >= 0) { this.selected = -1; this.weapons.lock = 0; } else this.select(i); }
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase === 'strike') this.judge(s);
   }

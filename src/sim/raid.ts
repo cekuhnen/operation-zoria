@@ -144,7 +144,7 @@ export class Raid extends Armed {
 
   fix(s: Flight): Fix | null {
     const d = this.drones[this.selected];
-    if (d.gone) return null;
+    if (!d || d.gone) return null;
     if (eyesOn(s, d.pos)) return { source: 'VISUAL', name: 'DRONE', pos: { ...d.pos }, vel: { ...d.vel } };
     const t = this.radar.tracks[d.id];
     return t ? { source: sourceOf(t), name: 'DRONE', pos: t.pos, vel: t.vel } : { source: 'GROUND', name: 'DRONE', ...this.report[d.id] };
@@ -182,7 +182,7 @@ export class Raid extends Armed {
     for (const d of this.drones) this.memory.note(d.id, d.gone ? 'gone' : eyesOn(s, d.pos) ? d.pos : this.radar.tracks[d.id]?.pos ?? null, this.time);
     for (const h of this.weapons.step(s, alive, this.selected, dt)) this.damage(h);
     this.surprise();
-    if (this.drones[this.selected].gone && this.left) this.select(this.best(s));
+    if (this.drones[this.selected]?.gone && this.left) this.select(this.best(s));
     // Landing back at base refills everything.
     if (this.rearm(s, dt, this.phase === 'home')) this.phase = 'done';
     if (this.phase === 'defend' && !this.left) this.phase = 'home';

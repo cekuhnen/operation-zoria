@@ -30,13 +30,13 @@ export function bring(seed: number, level: Level, o: How = {}) {
     if (!o.home) {
       const d = (p: Vec3) => Math.hypot(p.x - s.pos.x, p.z - s.pos.z), busy = (id: number) => w.flying.some(q => !q.spent && q.target === id && !q.wing);
       const foe = o.ground ? undefined : m.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => d(a.pos) - d(b.pos))[0];
-      const mark = o.air ? undefined : m.targets.filter(t => m['wanted'](t) && t.known && !m.enough(t) && m.met && (!w.empty || t.what !== 'gun')).sort((a, b) => Number(b.what === 'gun') - Number(a.what === 'gun') || d(a.pos) - d(b.pos))[0];
-      const radar = !o.air && w.count('arm') ? m.up[0] : undefined, hunting = !!radar && !busy(radar.id) && d(radar.pos) < 22000;
+      const mark = o.air ? undefined : m.targets.filter(t => m['wanted'](t) && t.known && m.located(t) && !m.enough(t) && m.met && (!w.empty || t.what !== 'gun')).sort((a, b) => Number(b.what === 'gun') - Number(a.what === 'gun') || d(a.pos) - d(b.pos))[0];
+      const radar = !o.air && w.count('arm') ? m.up.find(t => m.located(t)) : undefined, hunting = !!radar && !busy(radar.id) && d(radar.pos) < 22000;
       const near = !hunting && foe && (d(foe.pos) < 16000 || !mark), t = hunting ? radar : near ? foe : mark ?? foe, id = !t ? -1 : t === radar ? radar!.id : t === mark ? mark!.id : n + foe!.id;
       if (i % 20 === 0 && t && m.selected !== id) m.pick(id);
       if (!t || (away && t === mark)) {
         // Round and round over the rescue helicopter, or ahead along its way
-        const h = m.helo, look = m.met && !o.blind && m.state !== 'back' && !away && m.targets.some(t => m['maybe'](t)), at = !m.met ? [h.pos.x, h.pos.z] : look ? m.on([5000, 3000, 1500, 4000][Math.floor(i / 1500) % 4], [500, -500][Math.floor(i / 3000) % 2]) : m.on(h.out + (m.state === 'back' ? -1500 : 1500), 0), to = v3(at[0] - s.pos.x, 0, at[1] - s.pos.z), l = Math.hypot(to.x, to.z) || 1;
+        const h = m.helo, look = m.met && !o.blind && m.state !== 'back' && !away && m.targets.some(t => m['maybe'](t)), lost = m.met && !m.aboard && m.searchers.some(t => !m.located(t)), at = !m.met ? [h.pos.x, h.pos.z] : lost ? [m.pilot.x, m.pilot.z] : look ? m.on([5000, 3000, 1500, 4000][Math.floor(i / 1500) % 4], [500, -500][Math.floor(i / 3000) % 2]) : m.on(h.out + (m.state === 'back' ? -1500 : 1500), 0), to = v3(at[0] - s.pos.x, 0, at[1] - s.pos.z), l = Math.hypot(to.x, to.z) || 1;
         want = l > (look ? 300 : 2500) ? v3(to.x / l, 0, to.z / l) : norm(v3(-to.z, 0, to.x));
       } else {
         const to = sub(t.pos, s.pos), l = Math.hypot(to.x, to.z) || 1;

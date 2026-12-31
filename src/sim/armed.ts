@@ -64,6 +64,8 @@ export abstract class Armed {
   /** Buildings around that are not targets. */
   readonly structures: Structures;
   selected = 0;
+  /** The pilot wants no target at all. Until the next choice by hand nothing is chosen for them either. */
+  deselected = false;
   /** Everyone who flies with you: Two, and on some missions Three. */
   wings: Wingman[] = [];
   /** Everything is done, but the end waits until your wingmen are down too. */
@@ -125,7 +127,7 @@ export abstract class Armed {
       return (at ? Math.min(2, Math.floor(bearingOff(s!, at) / SECTOR)) * 2 : 0) + (this.radar.tracks[i] ? 0 : 1);
     };
     const to = left.map(i => ({ i, k: rank(i) })).sort((a, b) => a.k - b.k)[0]?.i;
-    if (to !== undefined) this.select(to);
+    if (to !== undefined) { this.deselected = false; this.select(to); }
     r.at = this.selected; r.time = this.time;
   }
   /** Where the displays show this target, which may be an old report or the middle of a circle. */
@@ -136,7 +138,13 @@ export abstract class Armed {
     return (s.onGround ? d : d * (1.6 - 0.6 * Math.cos(bearingOff(s, pos)))) * (i === this.selected ? 0.75 : 1);
   }
   /** Choose one target directly, as on a radar page. False if it cannot be chosen now. */
-  pick(i: number): boolean { if (!this.flying()[i]) return false; this.select(i); return true; }
+  pick(i: number): boolean { if (!this.flying()[i]) return false; this.deselected = false; this.select(i); return true; }
+  /** Let go of the target. False if there was none. */
+  deselect(): boolean {
+    if (this.selected < 0 || !this.flying()[this.selected]) return false;
+    this.deselected = true; this.selected = -1; this.weapons.lock = 0;
+    return true;
+  }
   /** Where the displays show this target, for the helmet. */
   seenAt(i: number) { return this.shown(i); }
   /** The target the pilot looks at through the helmet: the one nearest to the cross. If that is chosen already, the next one out from it, so that a second press goes on. Null if there is no other. */
@@ -153,7 +161,7 @@ export abstract class Armed {
   protected get chasing() { return this.weapons.flying.some(m => !m.spent && !m.wing && m.target === this.selected); }
   /** What the weapons are pointed at. */
   get aim(): Target | null { return this.alive()[this.selected] ?? null; }
-  protected select(i: number) { if (i >= 0 && i !== this.selected) { this.selected = i; this.weapons.lock = 0; } }
+  protected select(i: number) { if (!this.deselected && i >= 0 && i !== this.selected) { this.selected = i; this.weapons.lock = 0; } }
 
   /** The next weapon on board, whether it fits the target or not. */
   switch(): string {
@@ -175,6 +183,7 @@ export abstract class Armed {
     if (w.away) return 'No weapon selected. U selects one';
     if (w.missiles <= 0) return w.empty ? 'No missiles left. Use the cannon, or land to rearm' : `Nothing left for this ${this.what}. Q changes the target, U the weapon`;
     if (s.onGround) return 'You can only launch in flight';
+    if (this.deselected && !k.free) return 'No target chosen. Q chooses one';
     // Any weapon can be selected, so this is where the pilot hears that it makes no sense here.
     if (t && !w.suits(w.kind, t)) return `${name}: only for ${MADE_FOR[k.hits]}, not for this ${this.what}. U changes the weapon, Q the target`;
     if (!w.locked && !k.free) {

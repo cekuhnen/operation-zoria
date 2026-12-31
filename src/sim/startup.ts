@@ -7,7 +7,7 @@ export interface Switches { power: number; engine: number; powerLit: boolean; en
 /** In flight: power and engine on, nothing burns, the weapons off, every cover shut. */
 export const FLYING: Switches = { power: 0, engine: 0, powerLit: true, engineLit: 'on', fire: 0, fireLit: 'off', weapons: 0 };
 
-/** Everything that a running engine needs, at once: what the W key does. */
+/** Everything that a running engine needs, at once: what Shift+S does. */
 export function ready(c: Controls) { c.off = c.dead = c.rest = false; }
 function stop(c: Controls) { c.off = true; c.throttle = 0; c.burner = false; }
 /** Engine off, and the power by itself once the engine has run down: at the end of a flight. */

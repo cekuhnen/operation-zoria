@@ -257,7 +257,7 @@ export class Range extends GroundFire {
     }
     this.memory.clear(); this.survey();
     this.known = this.left;
-    this.selected = Math.max(0, this.best(s));
+    this.selected = this.deselected ? -1 : Math.max(0, this.best(s));
   }
   private put(what: What, pos: Vec3, heading: number, more: Partial<Mark>) {
     this.things.push({ id: this.things.length, what, pos, vel: v3(), heading, bank: 0, reach: 6, frame: new Airframe([]), gone: false, goneAt: 0, radar: what === 'radar' || what === 'sam', armed: what === 'gun' || what === 'flak', ready: 0, burst: 0, owed: 0, off: v3(), doom: 0, road: 0, ...more });

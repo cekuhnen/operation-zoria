@@ -1,6 +1,7 @@
 import { type Edge, type Mark, type Spot, big, clock, count, sub } from './border';
 import { withBunkers } from './bunkers';
 import type { Flight } from './flight';
+import type { Fix } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, RAILS, type Rails, type Store } from './loadout';
 import { type Vec3, len, v3 } from './math';
@@ -178,14 +179,22 @@ export class OpenDoor extends withBunkers(Shershen) {
 
   // ---- What is known ----
   protected maybe(t: Mark) { return t.what === 'bunker' && !t.gone && !t.known; }
-  /** Everybody knows where the bunkers are, but not which are full. */
-  protected seen(t: Mark) { return this.there(t) && (t.known || t.what === 'bunker'); }
+  /** The depot is on the map. Its bunkers show once you see them, and which are full once you have looked. */
+  protected seen(t: Mark) { return this.there(t) && (t.known || t.what === 'bunker') && this.located(t); }
+  /** With the door open STEER leads to the depot, unless you chose something else. */
+  fix(s: Flight): Fix | null {
+    if (this.selected < 0 && this.phase === 'strike' && this.door === 'open' && this.bombs && this.standing) return { source: 'FLY TO', name: 'DEPOT', pos: { ...this.site }, vel: v3() };
+    return super.fix(s);
+  }
+  /** Shershen has marked it for you, or told you of the new radar. */
+  protected mapped(t: Mark) { return (t.what === 'bunker' || t === this.spare) && t.known; }
+  protected covert(t: Mark) { return !t.known && t.what !== 'bunker'; }
   /** Bombs of yours are left. */
   get bombs() { return this.weapons.count('gbu') + this.weapons.count('mk'); }
   /** The bunkers stand close together, so here simply the nearest: counting direction would only make the choice jump between neighbours as you pass. */
   protected best(s: Flight) {
     if (this.door !== 'shut' && this.bombs) {
-      const cost = (t: Mark) => flat(t.pos, s.pos) * (t.known ? 1 : 3) * (this.enough(t) ? 100 : 1), t = this.targets.filter(t => this.there(t) && (this.maybe(t) || this.wanted(t))).sort((a, b) => cost(a) - cost(b))[0];
+      const cost = (t: Mark) => flat(t.pos, s.pos) * (t.known ? 1 : 3) * (this.enough(t) ? 100 : 1), t = this.targets.filter(t => this.there(t) && this.located(t) && (this.maybe(t) || this.wanted(t))).sort((a, b) => cost(a) - cost(b))[0];
       if (t) return t.id;
     }
     return super.best(s);

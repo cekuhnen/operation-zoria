@@ -6,7 +6,7 @@ import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix } from './intercept';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
-import { Cover, EARS, type Shape, grown, middle, narrowed, reachOf, ring, surface, wind } from './listening';
+import { Cover, EARS, type Shape, grown, middle, overheard, reachOf, ring, wind } from './listening';
 import { type Loadout, STORES, loadout } from './loadout';
 import { type Vec3, clamp, dot, fromHeadingPitch, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
@@ -108,7 +108,7 @@ class Track {
 
 /** `on` sends and guides missiles; `ready` stands silent with its antenna up. The others can do neither. */
 /** What you remember of one of them, for the map. `shape` always holds it. */
-export interface Trace { id: number; name: string; /** Where aircraft have to be identified. */ side?: Side; pos: Vec3; reach: number; shape: Shape; /** Seconds since you last heard or saw it. */ age: number; /** You hear or see it now. */ live: boolean; /** It does not move. */ fixed: boolean; chosen: boolean; /** How much is left of a mark that is forgotten after a while: from 1 to 0. */ fade?: number }
+export interface Trace { id: number; name: string; /** Where aircraft have to be identified. */ side?: Side; pos: Vec3; reach: number; shape: Shape; /** Seconds since you last heard or saw it. */ age: number; /** You hear or see it now. */ live: boolean; /** It does not move. */ fixed: boolean; /** What the map writes beside it instead of its name and age. Empty for nothing. */ said?: string; chosen: boolean; /** How much is left of a mark that is forgotten after a while: from 1 to 0. */ fade?: number }
 export type State = 'on' | 'ready' | 'packing' | 'driving' | 'raising';
 export interface Unit extends Post {
   what: What; name: string; vel: Vec3; heading: number; track: Track;
@@ -303,12 +303,10 @@ export class RadarHunt extends GroundFire {
   }
   /** Narrow down where it is with one more direction. */
   private listen(s: Flight, u: Unit) {
-    const d = sub(u.pos, s.pos), base = this.spread(u) ?? ring(this.area.pos, this.area.reach);
+    const { bearing, shape } = overheard(this.spread(u) ?? ring(this.area.pos, this.area.reach), s.pos, u.pos, this.time, u.id);
     if (!u.mark) this.news = `${KINDS.radar.long} ${this.number(u)} heard. Q chooses it`;
-    u.bearing = Math.atan2(d.x, -d.z) + EARS.error * Math.sin(this.time * 0.09 + u.id * 2.1);
-    const less = narrowed(base, s.pos, u.bearing);
-    // Tiny gains are left out, or the outline would get more corners with every look.
-    u.mark = { shape: less && surface(less) < surface(base) * 0.98 ? less : base, time: this.time };
+    u.bearing = bearing;
+    u.mark = { shape, time: this.time };
     u.heard = this.time;
   }
   private sight(u: Unit) {
@@ -351,7 +349,7 @@ export class RadarHunt extends GroundFire {
   protected shown(i: number) { const u = this.units[i]; return u ? this.trace(u)?.pos ?? null : null; }
   next(s?: Flight) {
     if (!this.flying().some(Boolean)) { this.news = 'Nothing found yet. Fly to the area, climb and listen'; return; }
-    if (this.selected < 0 && this.at) this.select(this.best(this.at)); else super.next(s);
+    if (this.selected < 0 && this.at) { this.deselected = false; this.select(this.best(this.at)); } else super.next(s);
   }
   launch(s: Flight) {
     const u = this.units[this.selected], w = this.weapons;

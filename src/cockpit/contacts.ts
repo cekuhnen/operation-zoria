@@ -1,5 +1,5 @@
 import { speedText } from '../input/units';
-import type { Fix, Other } from '../sim/intercept';
+import type { Fix, Member, Other } from '../sim/intercept';
 import type { Side } from '../sim/identity';
 import type { Flight } from '../sim/flight';
 import { type Vec3, len, v3 } from '../sim/math';
@@ -61,15 +61,20 @@ export function ahead(s: Flight, list: Contact[], cone = 0.5): Contact | null {
 }
 
 /** One of your own, or a group of them: to find them, never to aim at. */
-export interface Ally { name: string; /** What it flies, where that is known. */ type?: string; pos: Vec3; vel: Vec3; /** Known at this moment, and not only from the plan. */ live: boolean; /** It needs help now. */ trouble?: boolean }
+export interface Ally { name: string; /** What it flies, where that is known. */ type?: string; pos: Vec3; vel: Vec3; /** Known at this moment, and not only from the plan. */ live: boolean; /** It needs help now. */ trouble?: boolean; /** One mark stands for all of these. */ group?: Member[] }
 /** Everybody on your side that can be found: your wingmen, whoever the displays show in green, and what only the plan knows. A group counts once, under its name in the plan. */
-export function allies(wings: { who: { voice: string }; pos: Vec3; vel: Vec3 }[], seen: { name?: string; type?: string; pos: Vec3; vel: Vec3; side?: Side; trouble?: boolean }[], parties: { name: string; pos: Vec3 | null; side: 'friend' | 'enemy'; place?: true }[]): Ally[] {
-  const ours = parties.filter(p => p.side === 'friend' && !p.place), out: Ally[] = [], add = (name: string, t: { type?: string; pos: Vec3; vel?: Vec3; trouble?: boolean }, live: boolean) => { if (!out.some(q => q.name === name)) out.push({ name, pos: t.pos, vel: t.vel ?? v3(), live, ...(t.type ? { type: t.type } : {}), ...(t.trouble ? { trouble: true } : {}) }); };
+export function allies(wings: { who: { voice: string }; pos: Vec3; vel: Vec3 }[], seen: { name?: string; type?: string; pos: Vec3; vel: Vec3; side?: Side; trouble?: boolean; group?: Member[] }[], parties: { name: string; pos: Vec3 | null; side: 'friend' | 'enemy'; place?: true }[]): Ally[] {
+  const ours = parties.filter(p => p.side === 'friend' && !p.place), out: Ally[] = [], add = (name: string, t: { type?: string; pos: Vec3; vel?: Vec3; trouble?: boolean; group?: Member[] }, live: boolean) => { if (!out.some(q => q.name === name)) out.push({ name, pos: t.pos, vel: t.vel ?? v3(), live, ...(t.type ? { type: t.type } : {}), ...(t.trouble ? { trouble: true } : {}), ...(t.group ? { group: t.group } : {}) }); };
   for (const w of wings) add(w.who.voice, { type: 'GRIPEN', pos: w.pos, vel: w.vel }, true);
   for (const o of seen) if (o.side === 'friend' && o.name) add(ours.find(p => o.name === p.name || o.name!.startsWith(`${p.name} `))?.name ?? o.name, o, true);
   for (const p of ours) if (p.pos) add(p.name, { pos: p.pos }, false);
   return out;
 }
+
+/** How many one mark stands for, as in 8x, or nothing. */
+export const times = (a: Pick<Ally, 'group'>) => a.group?.length ? `${a.group.length}x` : '';
+/** Its name on the displays, with how many there are. */
+export const called = (a: Pick<Ally, 'name' | 'group'>) => `${a.name} ${times(a)}`.trim();
 
 /** What it flies and how fast, as for a target. What is known only from the plan has no speed. */
 export function aboutAlly(a: Ally): string {

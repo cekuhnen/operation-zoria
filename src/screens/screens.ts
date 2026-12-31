@@ -82,7 +82,7 @@ export function showBriefing(task: Task) {
     return;
   }
   if (m instanceof BorderRaid) {
-    const map = $<HTMLCanvasElement>('brief-map'), radars = m.up.map(t => t.pos), range = STRIKE.range;
+    const map = $<HTMLCanvasElement>('brief-map'), /** Only the helicopters' plan is built on known radars. Elsewhere you find them yourself. */ radars = m instanceof Hornets ? m.up.map(t => t.pos) : [], range = STRIKE.range;
     if (m instanceof Depot) drawRaid(map, { target: { name: 'DEPOT', at: m.site }, radars, range });
     else if (m instanceof Airfield) drawJoint(map, { from: { x: m.pair.meet.x - 0.62 * 30000, z: m.pair.meet.z + 0.78 * 30000 }, meet: m.pair.meet, site: m.site, radars, range, names: ['MiG-29s', 'AIRFIELD'] });
     else if (m instanceof Advance) drawAdvance(map, { from: spot(m.on(0, 0)), to: m.goal, lines: ADVANCE.lines.map(l => ({ a: spot(m.on(l, -420)), b: spot(m.on(l, 420)) })), radars, range });
@@ -105,7 +105,7 @@ export function showBriefing(task: Task) {
   }
   if (m instanceof Strike) {
     const at = (what: string) => m.sites.find(t => t.what === what)!.pos;
-    drawTargets($<HTMLCanvasElement>('brief-map'), m.sea ? [{ name: 'LANDING SHIPS', at: at('landing'), main: true }, { name: 'WARSHIP', at: at('warship'), main: false }, { name: 'BEACH', at: m.beach!, main: false }] : [{ name: 'LAUNCHERS', at: at('launcher'), main: true }, { name: 'DEPOT', at: at('depot'), main: false }], { at: at(m.sea ? 'warship' : 'radar'), range: STRIKE.range }, undefined, undefined, m.lane);
+    drawTargets($<HTMLCanvasElement>('brief-map'), m.sea ? [{ name: 'LANDING SHIPS', at: at('landing'), main: true }, { name: 'WARSHIP', at: at('warship'), main: false }, { name: 'BEACH', at: m.beach!, main: false }] : [{ name: 'LAUNCHERS', at: at('launcher'), main: true }, { name: 'DEPOT', at: at('depot'), main: false }], m.near ? { at: at('launcher'), range: STRIKE.range, name: 'MISSILES EXPECTED' } : { at: at('warship'), range: STRIKE.range }, undefined, undefined, m.lane);
     if (m.lane) $('brief-expect').textContent += said(` These launchers stand behind a ridge. The blue line on the map is a valley the radar cannot see into: stay within 100 m of the ground there. From its end you can throw plain bombs over the ridge: hold X, pull up when told, then get low again.`);
     return;
   }

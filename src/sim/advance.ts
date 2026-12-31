@@ -273,31 +273,35 @@ export class Advance extends Flown {
   // ---- What is known ----
   protected wanted(t: Mark) { return this.line.has(t.id) && !t.gone; }
   protected maybe(t: Mark) { return this.line.has(t.id) && !t.gone && !t.known; }
+  /** The troops have marked it for you. */
+  protected mapped(t: Mark) { return this.line.has(t.id) && t.known; }
+  protected covert(t: Mark) { return this.maybe(t); }
+  protected get destination(): Fix { return { source: 'FLY TO', name: 'TROOPS', pos: { ...this.lead.pos }, vel: { ...this.lead.vel } }; }
   protected recognise(t: Mark) { t.known = true; this.news = `${PART[t.what] ?? 'Vehicle'} under a net. It is on your displays now`; }
   protected get idle() { return 'Nothing marked yet. Staying with you'; }
   protected free(t: Mark) { return t.what !== 'gun' && super.free(t); }
   get hunt(): Hunt { const h = super.hunt, theirs = !!this.pair && (this.pair as Pair).working && this.up.length > 0; return { ...h, targets: h.targets.map((t, i) => theirs && this.targets[i]?.radar ? null : t) }; }
   /** Nobody can choose what nobody has found. */
-  protected flying() { return [...this.targets.map(t => this.there(t) && !this.maybe(t)), ...this.flyers.map(f => !f.gone)]; }
+  protected flying() { return [...super.flying().slice(0, this.targets.length), ...this.flyers.map(f => !f.gone)]; }
   protected best(s: Flight) {
     const n = this.targets.length, busy = (i: number) => this.weapons.flying.some(m => !m.spent && m.target === i);
     const foe = this.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => this.effort(s, a.pos, n + a.id) - this.effort(s, b.pos, n + b.id))[0];
     if (foe && (this.airArms || !this.dug.some(t => t.known))) return n + foe.id;
     const armed = this.weapons.count('ag') + this.weapons.count('gbu') + this.weapons.count('sdb') + this.weapons.count('mk') > 0;
     const cost = (t: Mark) => (this.wanted(t) ? this.along(t) / 10 + (t.what === 'dugtank' && armed ? 0 : armed ? 20 : t.what === 'dugtank' ? 900 : 0) : t.radar ? 1000 : 2000) + (this.enough(t) ? 5000 : 0) + flat(t.pos, s.pos) / 1e5;
-    return this.targets.filter(t => this.there(t) && !this.maybe(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t) && !this.maybe(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
   /** Before anything is marked, STEER leads to the troops. */
   private get early() { return !this.picked && this.phase === 'strike' && !this.dug.some(t => t.known) && !this.flown.length; }
   fix(s: Flight): Fix | null {
     if (this.phase === 'strike' && this.awaits(this.picked)) return this.tryst;
-    if (this.early && this.dug.length) return { source: 'FLY TO', name: 'TROOPS', pos: { ...this.lead.pos }, vel: { ...this.lead.vel } };
+    if (this.early && this.dug.length) return this.destination;
     return super.fix(s);
   }
   others(s: Flight): Other[] {
-    return [...this.targets.filter(t => this.there(t) && !this.maybe(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
+    return [...this.targets.filter(t => this.there(t) && this.located(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
       ...this.sighted(s),
-      { name: 'TROOPS', side: 'friend' as const, pos: this.lead.pos, vel: this.lead.vel }];
+      { name: 'TROOPS', side: 'friend' as const, pos: this.lead.pos, vel: this.lead.vel, group: this.able.map(t => ({ pos: t.pos, vel: t.vel, faces: t.heading })) }];
   }
   /** Your eyes find what lies under a net only from close by; the rest is up to the troops. */
   protected unsure(t: Mark) { return this.maybe(t); }

@@ -60,7 +60,7 @@ describe('the plan during a flight', () => {
   flown('Four from two fields', r => four.fly(1, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['meet', 'site', 'job']);
   flown('The airfield', r => raid.fly('airfield', 1, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['meet', 'wait', 'job']);
   flown('Cover the advance', r => cover(1, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['troops', 'job']);
-  flown('Bring them home', r => bring(1, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['meet', 'clear', 'guard', 'back']);
+  flown('Bring them home', r => bring(2, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['meet', 'clear', 'guard', 'back']);
   flown('Hornets', r => guard(1, 'pilot', { each: (_, s, run) => r.read(run, s) }), ['meet', 'job', 'back']);
   flown('The long night', r => hold('night', 1, 'pilot', { each: (mission, s) => r.read({ mission, wings: [], task: { kind: 'night', seed: 1, level: 'pilot' } }, s) }), ['drones', 'cruise', 'meet', 'job']);
   flown('Bomber escort', r => escort(1, 'pilot', { watch: (mission, s) => r.read({ mission, wings: [], task: { kind: 'bombers', seed: 1, level: 'pilot' } }, s) }), ['join', 'out', 'job']);

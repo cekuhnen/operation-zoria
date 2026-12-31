@@ -28,29 +28,31 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
   s.pos = v3(way.x * 2500, 400, way.z * 2500); s.vel = v3(way.x * 200, 0, way.z * 200); s.att = { x: 0, y: -Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; s.flown = true;
   const c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 1, burner: false, brake: false, gear: false }, w = m.weapons;
   let i = 0, fired = -999, away = 0, seen = 0, pull = false, guns = false;
-  const good = (t: Mark) => t.known && (m instanceof Depot ? m.full.has(t.id) : m instanceof Train ? t.what !== 'dummy' : m instanceof Airfield ? t.what === 'bomber' : t.what === 'post' || t.what === 'bridge');
+  const good = (t: Mark) => t.known && m.located(t) && (m instanceof Depot ? m.full.has(t.id) : m instanceof Train ? t.what !== 'dummy' : m instanceof Airfield ? t.what === 'bomber' : t.what === 'post' || t.what === 'bridge');
   const near = (l: Mark[]) => l.sort((a, b) => Math.hypot(a.pos.x - s.pos.x, a.pos.z - s.pos.z) - Math.hypot(b.pos.x - s.pos.x, b.pos.z - s.pos.z))[0] as Mark | undefined;
   /** What to do next, and with what. */
-  function plan(): { t?: Mark; do: 'hunt' | 'look' | 'hit' | 'wait' | 'meet' } {
+  function plan(): { t?: Mark; do: 'hunt' | 'look' | 'hit' | 'wait' | 'meet' | 'search' } {
     if (m instanceof Airfield && !o.alone) {
       const g = m.pair, stay = g.stage === 'inbound' || g.stage === 'wait' ? g.able.length > 0 : g.working && m.up.length > 0 && g.weapons > 0;
       if (stay && m.left > 200) return { do: 'meet' };
     }
-    const radar = near(m.up);
+    const radar = near(m.up.filter(t => m.located(t)));
     if (w.count('arm') && radar) return w.flying.some(q => !q.spent && q.kind === 'arm') ? { t: radar, do: 'wait' } : { t: radar, do: 'hunt' };
     if (m instanceof Command && m.unclear) return { t: m.post, do: 'look' };
     if (m instanceof Train) {
-      if (!m.engine.gone && m.rolling && !m.enough(m.engine)) return { t: m.engine, do: 'hit' };
-      const wagons = m.cars.filter(t => m['there'](t) && !m.enough(t));
+      if (!m.engine.gone && m.located(m.engine) && m.rolling && !m.enough(m.engine)) return { t: m.engine, do: 'hit' };
+      if (!m.cars.some(t => m['there'](t) && m.located(t))) return { do: 'search' };
+      const wagons = m.cars.filter(t => m['there'](t) && m.located(t) && !m.enough(t));
       const t = near(wagons.filter(t => t.what === 'boxcar' || t.what === 'tankcar')) ?? near(wagons.filter(t => t.what === 'flatcar' && t.known)) ?? near(wagons.filter(t => !t.known && (t.what === 'flatcar' || t.what === 'dummy')));
       return { t, do: t && !t.known && !o.blind ? 'look' : 'hit' };
     }
     // The burning fuel takes the two jets beside it along.
-    if (m instanceof Airfield && !m.up.length && !w.empty && w.kind !== 'ffar') { const f = m.targets.find(t => t.what === 'fuel')!, beside = m.targets.filter(t => good(t) && !t.gone && len(v3(t.pos.x - f.pos.x, 0, t.pos.z - f.pos.z)) < 100).length; if (!f.gone && beside > 1 && !m.enough(f)) return { t: f, do: 'hit' }; }
+    if (m instanceof Airfield && !m.up.length && !w.empty && w.kind !== 'ffar') { const f = m.targets.find(t => t.what === 'fuel')!, beside = m.targets.filter(t => good(t) && !t.gone && len(v3(t.pos.x - f.pos.x, 0, t.pos.z - f.pos.z)) < 100).length; if (!f.gone && m.located(f) && beside > 1 && !m.enough(f)) return { t: f, do: 'hit' }; }
     const hits = near(main.filter(t => !t.gone && good(t) && !m.enough(t)));
     if (hits) return { t: hits, do: 'hit' };
-    let open = main.filter(t => !t.gone && !t.known);
-    if (m instanceof Command) { const inside = open.filter(t => m['inside'](t)); if (inside.length) open = inside; }
+    let open = main.filter(t => !t.gone && !t.known && (m instanceof Command || m.located(t)));
+    if (m instanceof Command) { const inside = open.filter(t => m['inside'](t)); if (inside.length) open = inside; open = open.filter(t => m.located(t)); }
+    if (!open.length && m['destination'] && !main.some(t => !t.gone && good(t))) return { do: 'search' };
     const t = near(open);
     return { t, do: o.blind ? 'hit' : 'look' };
   }
@@ -60,7 +62,7 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     o.each?.(m, s, run);
     if (m.sees) seen += STEP;
     if (i % 20 === 0 && !w.toss) { job = plan(); if (job.t && m.selected !== job.t.id) m.pick(job.t.id); if (job.do !== 'wait' && job.do !== 'meet' && !w.empty) for (let q = 0; q < 3 && (job.do === 'hunt') !== (w.kind === 'arm'); q++) swap(m); }
-    const t = job.t ?? main[0], goal = job.do === 'meet' ? (m as unknown as Airfield).pair.meet : t.pos, to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z), bombs = !!w.seeker.glide;
+    const t = job.t ?? main[0], goal = job.do === 'search' ? m['destination']!.pos : job.do === 'meet' ? (m as unknown as Airfield).pair.meet : t.pos, to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z), bombs = !!w.seeker.glide;
     const turn2 = (x: number, z: number) => Math.atan2((z * s.vel.x - x * s.vel.z) / l, (x * s.vel.x + z * s.vel.z) / l);
     if (run.wing && run.wing.order !== 'attack' && run.wing.missiles && !run.wing.hurt && flat < 14000 && m.hunt.targets.some(Boolean) && i % 120 === 0) run.order();
     if (missile && missile.range < 1700 && i % 45 === 0) m.drop(s);

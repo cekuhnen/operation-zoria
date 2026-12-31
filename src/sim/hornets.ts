@@ -103,6 +103,8 @@ export class Hornets extends Shershen {
   // ---- What is known ----
   private found(t: Mark) { t.known = true; if (this.gunWas === 'hidden') this.gunWas = 'found'; }
   protected wanted(t: Mark) { return t.what === 'gun' && t.known && !t.gone; }
+  /** Shershen has met the gun and told you. */
+  protected mapped(t: Mark) { return t.what === 'gun' && t.known; }
   protected maybe(t: Mark) { return t.what === 'gun' && !t.gone && !t.known; }
   protected recognise(t: Mark) { this.found(t); this.news = 'A gun under a net, close to Shershen\'s way. It is on your displays now'; this.log.push('You found a hidden gun'); this.call('Thank you. We had not seen that gun', false); }
   /** Two carries nothing for the ground here. */

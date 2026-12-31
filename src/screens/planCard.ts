@@ -3,12 +3,11 @@ import { clock } from '../sim/border';
 import type { MissionPlan } from '../sim/plan';
 import type { Radio } from '../sim/radio';
 
-const LATELY = 8;
 const el = (tag: string, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: said(text) });
 const part = (...inside: HTMLElement[]) => { const e = el('div'); e.append(...inside); return e; };
 const STATE = { done: 'Done', missed: 'Went on without you', now: 'Now', next: '' };
 
-/** The plan in full on the pause screen: every step with its orders, who is doing what, and the last radio calls. */
+/** The plan in full on the pause screen: every step with its orders, who is doing what, and everything that was said on the radio, the latest first. */
 export function planCard(root: HTMLElement, plan: MissionPlan, log: Radio['log'], now: number) {
   const steps = el('ol', 'plan-steps'), who = el('dl', 'plan-who'), radio = el('dl', 'plan-radio');
   for (const s of plan.steps) {
@@ -22,7 +21,7 @@ export function planCard(root: HTMLElement, plan: MissionPlan, log: Radio['log']
     if (p.what || p.where) dd.append(el('span', '', [p.what, p.where].filter(Boolean).join(' · ')));
     who.append(el('dt', p.side, p.name), dd);
   }
-  for (const c of log.slice(-LATELY).reverse()) radio.append(el('dt', '', `${clock(now - c.time)} ago`), el('dd', '', `${c.from}: ${c.text}`));
-  root.replaceChildren(el('h2', '', plan.title), ...plan.limit ? [el('p', 'plan-limit', `${plan.limit.text}${plan.limit.text.endsWith('hold') ? ' for' : ' in'} ${clock(plan.limit.seconds)}`)] : [],
-    part(el('h3', '', 'The plan'), steps), part(...plan.parties.length ? [el('h3', '', 'Right now'), who] : [], ...log.length ? [el('h3', '', 'Last radio calls'), radio] : []));
+  for (const c of [...log].reverse()) radio.append(el('dt', '', `${clock(now - c.time)} ago`), el('dd', '', `${c.from}: ${c.text}`));
+  root.replaceChildren(...plan.limit ? [el('p', 'plan-limit', `${plan.limit.text}${plan.limit.text.endsWith('hold') ? ' for' : ' in'} ${clock(plan.limit.seconds)}`)] : [],
+    part(el('h3', '', 'The plan'), steps), ...plan.parties.length ? [part(el('h3', '', 'Right now'), who)] : [], part(el('h3', '', 'Radio, latest first'), log.length ? radio : el('p', '', 'Nothing was said yet')));
 }

@@ -1,6 +1,7 @@
 import { withBunkers } from './bunkers';
 import type { Flight } from './flight';
 import { type Edge, BorderRaid, type Spot, radarsLeft } from './border';
+import type { Fix } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, v3 } from './math';
@@ -40,6 +41,7 @@ export class Depot extends withBunkers(BorderRaid) {
     this.site = v3(cx, groundHeight(cx, cz), cz);
   }
 
+  protected get destination(): Fix { return { source: 'FLY TO', name: 'DEPOT', pos: { ...this.site }, vel: v3() }; }
   protected get idle() { return 'Find the full bunkers first. Staying with you'; }
   protected events(s: Flight) { this.burn(s); }
 
@@ -51,6 +53,6 @@ export class Depot extends withBunkers(BorderRaid) {
     if (this.phase !== 'strike') return '';
     if (s.onGround && !s.flown) return 'Take off, stay low and follow STEER to the depot';
     const found = this.targets.filter(t => this.wanted(t) && t.known).length;
-    return `Full bunkers left: ${this.standing}, found: ${found}\n${found ? 'Bomb a bunker marked FULL. For a plain bomb, fly low, hold X and pull up when told' : 'Look at the bunkers through the camera. Q changes the bunker'}`;
+    return `Full bunkers left: ${this.standing}, found: ${found}\n${found ? 'Bomb a bunker marked FULL. For a plain bomb, fly low, hold X and pull up when told' : this.targets.some(t => t.what === 'bunker' && this.located(t)) ? 'Look at the bunkers through the camera. Q changes the bunker' : 'Follow STEER to the depot'}`;
   }
 }

@@ -86,6 +86,7 @@ export class Bridge extends BorderRaid {
     for (let m = Math.max(0, this.from - 2200); m < Math.min(this.length, this.to + 2200); m += 20) { const { x, z } = this.at(m); this.open.push({ x, z, r: 13 }); }
     for (const at of this.shuffled(p.radars).slice(0, r.radars)) this.put('radar', at);
     this.drive(0);
+    this.selected = this.bridge.id;
   }
 
   /** Height of the deck: level, just above the water. */
@@ -141,6 +142,8 @@ export class Bridge extends BorderRaid {
 
   // ---- What is known ----
   protected wanted(t: Mark) { return t === this.bridge && !t.gone; }
+  /** The bridge is on every picture. What drives there, and what guards it, is not. */
+  protected mapped(t: Mark) { return t === this.bridge; }
   protected maybe() { return false; }
   protected recognise() {}
   /** Two has only heavy bombs, and the bridge needs them. */
@@ -151,7 +154,7 @@ export class Bridge extends BorderRaid {
   protected best(s: Flight) {
     // With the bridge down, STEER still finds something: the lorries that stand in front of it.
     const cost = (t: Mark) => (t === this.bridge ? 0 : t.what === 'lorry' ? 10 : t.radar ? 20 : 30) + this.effort(s, t.pos, t.id) / 1e5;
-    return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
 
   // ---- What happens ----

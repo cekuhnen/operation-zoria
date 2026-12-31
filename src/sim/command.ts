@@ -1,4 +1,5 @@
 import type { Flight } from './flight';
+import type { Fix } from './intercept';
 import { type Edge, BorderRaid, type Mark, type Spot, sub, radarsLeft } from './border';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
@@ -30,7 +31,7 @@ export const SMOKE = 14;
 
 /**
  * A buried command post. All there is to see are aerials and lorries, and other camps have those too. Its radio gives it away to whoever
- * flies high enough to listen, where the radars see you as well. Two heavy bombs break it, and only a second look shows whether they did.
+ * flies high enough to listen, where the radars see you as well. You start with a search area only: camps, guns and radars show once you have found them. Two heavy bombs break it, and only a second look shows whether they did.
  */
 export class Command extends BorderRaid {
   readonly rules: (typeof COMMAND_LEVELS)[Level];
@@ -79,9 +80,12 @@ export class Command extends BorderRaid {
   get circles() { return this.post.known || this.phase !== 'strike' ? [] : [this.circle]; }
   /** Camps that are outside the circle cannot be the post. */
   protected inside(t: Mark) { const c = this.circle; return Math.hypot(t.pos.x - c.pos.x, t.pos.z - c.pos.z) < c.reach; }
+  protected newName(t: Mark) { return t.what === 'post' || t.what === 'camp' ? `Camp ${t.id + 1}` : super.newName(t); }
+  /** The middle of the circle. */
+  protected get destination(): Fix { return { source: 'FLY TO', name: 'AREA', pos: this.circle.pos, vel: v3() }; }
   protected best(s: Flight) {
     const cost = (t: Mark) => (this.effort(s, t.pos, t.id) + 500) * (t === this.post && t.known ? 0.01 : this.maybe(t) ? this.inside(t) ? 0.1 : 0.6 : t.radar ? 1.5 : t.what === 'camp' ? 9 : 3);
-    return this.targets.filter(t => this.there(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
+    return this.targets.filter(t => this.eligible(t)).sort((a, b) => cost(a) - cost(b))[0]?.id ?? -1;
   }
 
   protected unsure(t: Mark) { return this.maybe(t) || t === this.post && this.unclear && this.time - this.hitAt > SMOKE; }
@@ -108,8 +112,9 @@ export class Command extends BorderRaid {
     const left = this.camps.filter(t => this.maybe(t) && this.inside(t));
     if (left.length !== 1 || this.saidIt) return;
     this.saidIt = true;
-    this.calls.push({ text: `The radio comes from camp ${this.post.id + 1}. Have a look at it`, urgent: true });
-    if (!this.picked) this.select(this.post.id);
+    const seen = this.located(this.post);
+    this.calls.push({ text: seen ? `The radio comes from camp ${this.post.id + 1}. Have a look at it` : 'We know nearly where the radio is. Follow STEER to the circle', urgent: true });
+    if (!this.picked && seen) this.select(this.post.id);
   }
 
   protected wound(h: Parameters<BorderRaid['wound']>[0]) {
@@ -133,9 +138,9 @@ export class Command extends BorderRaid {
   objective(s: Flight): string {
     if (this.phase === 'home') return 'The command post is destroyed. Return home and land';
     if (this.phase !== 'strike') return '';
-    if (s.onGround && !s.flown) return 'Take off and follow STEER to the camps';
-    const wait = SMOKE - (this.time - this.hitAt), open = this.camps.filter(t => this.maybe(t) && this.inside(t)).map(t => t.id + 1), names = open.length > 1 ? `camps ${open.slice(0, -1).join(', ')} or ${open.at(-1)}` : `camp ${open[0]}`;
+    if (s.onGround && !s.flown) return 'Take off and follow STEER to the search area';
+    const wait = SMOKE - (this.time - this.hitAt), open = this.camps.filter(t => this.located(t) && this.maybe(t) && this.inside(t)).map(t => t.id + 1), names = open.length > 1 ? `camps ${open.slice(0, -1).join(', ')} or ${open.at(-1)}` : `camp ${open[0]}`;
     return `Find and destroy the command post\n${this.unclear ? wait > 0 ? `Smoke over the post. You can see something in ${Math.ceil(wait)} s` : 'Look at the post again, through the camera or close by'
-      : this.post.known ? 'Drop a heavy bomb on the post' : `It could be ${names}. ${this.hears ? 'You hear its radio: the circle is getting smaller' : 'Look through the camera (Q changes the camp), or climb and listen for the radio'}`}`;
+      : this.post.known ? 'Drop a heavy bomb on the post' : !open.length ? `${this.camps.some(t => this.located(t)) ? 'It is none of the camps you have found' : 'No camp found yet'}. ${this.hears ? 'You hear its radio: the circle is getting smaller' : 'Follow STEER and search the circle, or climb and listen for the radio'}` : `It could be ${names}. ${this.hears ? 'You hear its radio: the circle is getting smaller' : 'Look through the camera (Q changes the camp), or climb and listen for the radio'}`}`;
   }
 }

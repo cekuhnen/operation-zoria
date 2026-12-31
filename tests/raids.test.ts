@@ -69,7 +69,7 @@ describe('what you know', () => {
   });
   it('comes from the camera within its range, and not from further away', () => {
     const m = new Depot(2), t = m.targets[0], far = hover(t, TELL.camera + 1500, 900);
-    m.pick(t.id); m['watch'](far, 5); expect(t.known).toBe(false);
+    m['watch'](far, 0.2); expect(m.pick(t.id)).toBe(true); m['watch'](far, 5); expect(t.known).toBe(false);
     const s = hover(t, TELL.camera - 800, 900);
     m['watch'](s, TELL.time - 0.1); expect(t.known).toBe(false);
     m['watch'](s, 0.2); expect(t.known).toBe(true);
@@ -148,17 +148,36 @@ describe('the command post', () => {
   });
   it('is only finished when you have seen it, after the smoke', () => {
     const m = new Command(1), s = hover(m.post, 4000, 1200);
-    hit(m, m.post, 'gbu'); hit(m, m.post, 'gbu'); m.pick(m.post.id);
+    m['watch'](s, 0.2); hit(m, m.post, 'gbu'); hit(m, m.post, 'gbu'); expect(m.pick(m.post.id)).toBe(true);
     m['watch'](s, 5); expect(m.confirmed).toBe(false);
     m.time += SMOKE + 1; m['watch'](s, 2); expect(m.confirmed).toBe(true); expect(m.looks).toBe(1);
   });
   it('names the camps that are still possible, and the real one is always among them', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const m = new Command(seed), s = hover(m.post, 6000, 1500), said = () => m.objective(s).match(/could be camps? ([^.]*)/)![1].match(/\d/g)!;
+      m['watch'](s, 0.2);
       const first = said().length;
       for (let i = 0; i < 1500; i++) { m.time += 0.1; m['events'](s, 0.1); if (i % 100 === 0) expect(said()).toContain(String(m.post.id + 1)); }
       expect(said().length).toBeLessThanOrEqual(first); expect(said()).toEqual([String(m.post.id + 1)]);
     }
+  });
+  it('shows only a search area until you have found something', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = new Command(seed), ground = createFlight('runway'), far = hover(m.post, 45000, 900);
+      wait(m, ground, 2); wait(m, far, 0.5);
+      for (const s of [ground, far]) {
+        expect(m.fix(s)).toMatchObject({ source: 'FLY TO', name: 'AREA' }); expect(m.others(s)).toEqual([]);
+        expect(m.radar.tracks.some(Boolean)).toBe(false); expect(m.hunt.targets.some(Boolean)).toBe(false);
+        m.next(s); expect(m.selected).toBe(-1); expect(m.pick(m.post.id)).toBe(false);
+      }
+    }
+  });
+  it('shows a camp once it is in sight, but not behind you', () => {
+    const m = new Command(1), away = hover(m.post, 6000, 1500); away.att = fromHeadingPitch(Math.PI, 0);
+    m['watch'](away, 0.2); expect(m.located(m.post)).toBe(false);
+    const s = hover(m.post, 8500, 1500);
+    m['watch'](s, 0.2); expect(m.located(m.post)).toBe(true);
+    expect(m.pick(m.post.id)).toBe(true); expect(m.fix(s)).toMatchObject({ source: 'VISUAL', name: `CAMP ${m.post.id + 1}` });
   });
   it('gives itself away by radio to whoever is high enough, and always lies inside the circle', () => {
     for (let seed = 1; seed <= 6; seed++) {

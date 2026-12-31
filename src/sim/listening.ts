@@ -48,6 +48,16 @@ export function narrowed(s: Shape, from: Spot, bearing: number, half = EARS.half
   const left = cut(s, from, n(bearing - half, 1)), both = left.length ? cut(left, from, n(bearing + half, -1)) : [];
   return both.length > 2 ? both : null;
 }
+/** One more look at a radar that sends: the direction as the receiver has it, and what is left of everywhere it may have been. `own` keeps the errors of several radars apart. */
+export function overheard(base: Shape, from: Spot, to: Spot, time: number, own: number): { bearing: number; shape: Shape } {
+  const bearing = Math.atan2(to.x - from.x, from.z - to.z) + EARS.error * Math.sin(time * 0.09 + own * 2.1), less = narrowed(base, from, bearing);
+  // Tiny gains are left out, or the outline would get more corners with every look.
+  return { bearing, shape: less && surface(less) < surface(base) * 0.98 ? less : base };
+}
+/** What a radar on the ground is doing, as the receiver tells from its signal: looking round, following you, or guiding a missile at you. */
+export type Mode = 'SEARCH' | 'TRACK' | 'LAUNCH';
+/** A direction in which the receiver hears something now, in radians, 0 is north. With a `mode` it also has a name for the displays. `placed`: its place is known, so the map needs no beam. */
+export interface Bearing { id: number; name: string; angle: number; half: number; mode?: Mode; placed?: boolean }
 /** Everywhere it may be after driving `by` metres in any direction. */
 export function grown(s: Shape, by: number): Shape {
   if (by < 1) return s;

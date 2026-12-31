@@ -45,7 +45,7 @@ export abstract class Beachhead extends Allied {
     this.targets.push({ id: this.targets.length, what, pos: v3(x, y + k.tall, z), vel: v3(), reach: k.reach, heading: this.roll() * Math.PI * 2, frame: new Airframe(k.plan), gone: false, goneAt: 0, radar: what === 'radar' && !asleep, armed: what === 'gun', ready: 0, burst: 0, owed: 0, off: v3(), ...(asleep ? { asleep } : {}) });
   }
   /** Known and still there. */
-  protected there(t: Mark) { return !t.gone && !t.asleep; }
+  protected there(t: Mark | undefined): t is Mark { return !!t && !t.gone && !t.asleep; }
   get dumps() { return this.targets.filter(t => t.what === 'dump' && !t.gone).length; }
   get ship() { return this.targets.find(t => t.what === 'ship')!; }
   get destroyed() { return this.targets.filter(t => t.gone).length; }

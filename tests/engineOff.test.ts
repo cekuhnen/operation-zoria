@@ -54,14 +54,23 @@ describe('Shift with W and S', () => {
     input.reset(false); expect(input.controls.off).toBe(true);
     input.reset(true); expect(input.controls.off).toBe(false);
   });
-  it('switches the engine off, keeps it off while S is still down, and W starts it', async () => {
+  it('switches the engine off, keeps it off while S is still down, and never starts it with W', async () => {
     const input = await make(), c = input.controls;
     input.reset(true); Object.assign(c, { throttle: 1, burner: true });
     on.keydown({ code: 'KeyS', shiftKey: true, preventDefault() {} }); input.engine();
     for (let i = 0; i < 30; i++) input.update(STEP);
     expect([c.off, c.throttle, c.burner]).toEqual([true, 0, false]);
-    on.keyup({ code: 'KeyS' }); on.keydown({ code: 'KeyW', preventDefault() {} }); input.update(STEP);
-    expect(c.off).toBe(false);
+    on.keyup({ code: 'KeyS' }); on.keydown({ code: 'KeyW', preventDefault() {} }); for (let i = 0; i < 60; i++) input.update(STEP);
+    input.full(); input.update(STEP);
+    expect([c.off, c.throttle, c.burner]).toEqual([true, 0, false]);
+    input.engine(); for (let i = 0; i < 60; i++) input.update(STEP);
+    expect(c.off).toBe(false); expect(c.throttle).toBeGreaterThan(0.5);
+  });
+  it('leaves a dark jet dark, whatever moves the throttle', async () => {
+    const input = await make(), c = input.controls;
+    input.reset(false); c.throttle = 1; input.update(STEP); input.full(); input.update(STEP);
+    expect([c.off, c.dead, c.throttle, c.burner]).toEqual([true, true, 0, false]);
+    input.engine(); input.update(STEP); expect([c.off, c.dead]).toEqual([false, false]);
   });
   it('switches it on again at idle', async () => {
     const input = await make(), c = input.controls;
@@ -76,7 +85,7 @@ describe('Shift with W and S', () => {
     expect([c.throttle, c.burner]).toEqual([1, false]);
   });
   it('is said for fingers too', () => {
-    expect(forTouch('The engine is off: press W to start it')).toBe('The engine is off: slide the throttle up to start it');
-    expect(forTouch('Hold W to start the engine, until it runs at full power. It stays there when you let go')).not.toContain('W ');
+    expect(forTouch('The engine is off: press Shift+S to start it')).toBe('The engine is off: tap START ENGINE');
+    expect(forTouch('Press Shift+S to start the engine, then hold W until it runs at full power. It stays there when you let go')).not.toMatch(/Shift|W /);
   });
 });

@@ -30,8 +30,8 @@ export function cover(seed: number, level: Level, o: How = {}) {
     if (!o.home) {
       const d = (p: Vec3) => Math.hypot(p.x - s.pos.x, p.z - s.pos.z), busy = (id: number) => w.flying.some(q => !q.spent && q.target === id && !q.wing);
       const foe = o.ground ? undefined : m.flown.filter(f => f.state !== 'home' && !busy(n + f.id)).sort((a, b) => d(a.pos) - d(b.pos))[0];
-      const mark = o.air ? undefined : m.targets.filter(t => m['wanted'](t) && t.known && !m.enough(t) && (!w.empty || t.what !== 'dugtank' && !m.up.length && !m.targets.some(g => g.what === 'gun' && !g.gone && Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) < 1800))).sort((a, b) => m['along'](a) - m['along'](b) || d(a.pos) - d(b.pos))[0];
-      const radar = !o.air && w.count('arm') ? m.up[0] : undefined, hunting = !!radar && !busy(radar.id) && d(radar.pos) < 22000;
+      const mark = o.air ? undefined : m.targets.filter(t => m['wanted'](t) && t.known && m.located(t) && !m.enough(t) && (!w.empty || t.what !== 'dugtank' && !m.up.length && !m.targets.some(g => g.what === 'gun' && !g.gone && Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) < 1800))).sort((a, b) => m['along'](a) - m['along'](b) || d(a.pos) - d(b.pos))[0];
+      const radar = !o.air && w.count('arm') ? m.up.find(t => m.located(t)) : undefined, hunting = !!radar && !busy(radar.id) && d(radar.pos) < 22000;
       const near = !hunting && foe && (d(foe.pos) < 16000 || !mark), t = hunting ? radar : near ? foe : mark ?? foe, id = !t ? -1 : t === radar ? radar!.id : t === mark ? mark!.id : n + foe!.id;
       if (i % 20 === 0 && t && m.selected !== id) m.pick(id);
       if (!t || (away && t === mark)) {
