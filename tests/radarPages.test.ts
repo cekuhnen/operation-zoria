@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { aboutAlly, allies, flies, gather } from '../src/cockpit/contacts';
+import { aboutAlly, allies, called, flies, gather } from '../src/cockpit/contacts';
 import { type PageState, Pages } from '../src/cockpit/pages';
+import { Advance } from '../src/sim/advance';
 import { Armed } from '../src/sim/armed';
 import { Column } from '../src/sim/column';
 import { CONTRAIL } from '../src/sim/contrails';
@@ -61,6 +62,46 @@ describe('which radar page shows what', () => {
   });
   it('takes a drone just above the ground for an aircraft, and a lorry or a boat not', () => {
     expect([flies({ pos: v3(0, 5, 0), vel: v3(50) }), flies({ pos: v3(0, 0, 0), vel: v3(22) })]).toEqual([true, false]);
+  });
+});
+
+describe('troops on the ground', () => {
+  beforeAll(() => useRegion('border'));
+  const scene = (edit: (m: Advance) => void = () => {}) => {
+    const m = new Advance(1); edit(m);
+    const s = createFlight('air'), at = m.lead.pos; s.pos = v3(at.x, at.y + 500, at.z + 3000); s.att = fromHeadingPitch(0, 0);
+    return { m, s, contacts: gather(m.radar, m.others(s), null, m.selected), list: allies([], m.others(s), [{ name: 'TROOPS', pos: at, side: 'friend' }]) };
+  };
+  /** How many marks the close look draws, and what it says. Every mark is filled once, moved to its place first. */
+  const close = (o: ReturnType<typeof scene>, ally: string | null, contacts = o.contacts) => {
+    const pages = new Pages(), { c, words } = paper(), radar = new Radar(), turned: number[] = []; radar.search = 'silent'; pages.expand = true;
+    c.rotate = a => { turned.push(a); };
+    pages.radar(c, BOX, { s: o.s, contacts, allies: o.list, ally, heading: 0, radar, lost: false, friends: [], arms: null, aim: null, selected: -1, threats: [], watched: null, aimed: 0, flares: null, jam: null, damage: new Damage(), mates: [] }, 'ground');
+    return { words, turned, taps: pages.spots.map(q => q.what) };
+  };
+  it('are one mark that says how many are left', () => {
+    const all = scene(), n = all.m.troops.length;
+    expect(page('ground', { s: all.s, contacts: all.contacts, allies: all.list }).words).toContain(`${n}x`);
+    expect(page('ground', { s: all.s, contacts: all.contacts, allies: all.list, ally: 'TROOPS' }).words).toContain(`TROOPS ${n}x`);
+    const less = scene(m => { m.troops[0].gone = true; });
+    expect(less.list.map(called)).toEqual([`TROOPS ${n - 1}x`]);
+  });
+  it('show each vehicle as an arrow in the close look, also while they stand', () => {
+    const o = scene(), { words, turned, taps } = close(o, 'TROOPS');
+    expect(o.m.troops.every(t => len(t.vel) === 0)).toBe(true);
+    expect(words).toContain('CLOSE LOOK'); expect(words).toContain('0.5 KM  [EXP]'); expect(turned).toEqual(o.m.troops.map(t => t.heading));
+    expect(taps.some(t => 'expand' in t)).toBe(true); expect(taps.some(t => 'target' in t && t.target === null)).toBe(false);
+    expect(close(scene(m => { m.troops[3].gone = true; }), 'TROOPS').turned).toHaveLength(o.m.troops.length - 1);
+  });
+  it('all fit in the close look, however far apart they are', () => {
+    const o = scene(m => { m.troops[7].pos = v3(m.troops[7].pos.x, m.troops[7].pos.y, m.troops[7].pos.z + 500); }), { words, turned } = close(o, 'TROOPS');
+    expect(words).not.toContain('0.5 KM  [EXP]'); expect(turned).toHaveLength(o.m.troops.length);
+  });
+  it('open the close look only when you chose them, and before your target', () => {
+    const o = scene(), tank = { id: 0, name: 'TANK', pos: v3(o.s.pos.x, 0, o.s.pos.z - 9000), vel: v3(), held: true, chosen: true, source: 'RADAR' as const }, both = [...o.contacts, tank];
+    expect(close(o, null).words).not.toContain('CLOSE LOOK');
+    expect(close(o, null, both).words).toContain('TANK'); expect(close(o, null, both).turned).toHaveLength(0);
+    expect(close(o, 'TROOPS', both).words).toContain(`TROOPS ${o.m.troops.length}x`); expect(close(o, 'TROOPS', both).turned).toHaveLength(o.m.troops.length);
   });
 });
 

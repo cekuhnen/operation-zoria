@@ -22,7 +22,7 @@ import { Art } from './art';
 import { Room } from './room';
 import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
 import { type Head, turned } from './head';
-import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under } from './contacts';
+import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under, called, times } from './contacts';
 import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
 import { Sunbeam, sunInside } from './sunbeam';
 import { LAMPS, displayBox, displayPath, displayPoints, lampPositions, layout, onMirror } from './layout';
@@ -722,7 +722,7 @@ export class Cockpit {
     // The one of your own you want to find: a ring with its name and range and above them its type and speed, or an arrow at the edge.
     const mine = this.found;
     if (mine) {
-      const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine);
+      const d = v3(mine.pos.x - s.pos.x, mine.pos.y - s.pos.y, mine.pos.z - s.pos.z), m = project(scaleTo(d)), text = `${called(mine)} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine);
       c.strokeStyle = c.fillStyle = MINT; c.lineWidth = 4; c.textAlign = 'center';
       if (m && Math.hypot(m[0] - mx, m[1] - my) < R - 10) { c.beginPath(); c.arc(m[0], m[1], 21, 0, 7); c.stroke(); c.fillText(text, m[0], m[1] - 36); c.fillText(about, m[0], m[1] - 62); }
       else {
@@ -931,9 +931,11 @@ export class Cockpit {
         const [x, y] = at(q.pos.x, q.pos.z), spot = [22, -22].map(d => y + d).find(v => !taken.some(([a, b]) => Math.abs(a - x) < 80 && Math.abs(b - v) < 18));
         // Beside you there is no room for a name, and none is needed.
         if (spot === undefined || Math.hypot(x - cx, y - cy) < 34 || x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) continue;
-        taken.push([x, spot]); c.fillStyle = q.trouble ? AMBER : MINT; label(q.name, x, spot);
+        taken.push([x, spot]); c.fillStyle = q.trouble ? AMBER : MINT; label(called({ name: q.name, group: this.allies.find(a => a.name === q.name)?.group }), x, spot);
       }
     }
+    // Zoomed out there are no names, but a mark for several still says how many.
+    if (this.mapScale === 0) for (const q of this.allies) if (q.group) { const [x, y] = at(q.pos.x, q.pos.z); if (Math.hypot(x - cx, y - cy) >= 34 && x > BOX.x && x < BOX.x + BOX.w && y + 22 > BOX.top && y + 22 < BOX.bottom) { c.font = mono(16); c.fillStyle = MINT; c.textAlign = 'center'; label(times(q), x, y + 22); } }
     // A place to search is a circle already, so it gets no mark that looks like a target.
     if (this.contact && !this.contact.mark && !(this.contact.source === 'SEARCH' && this.circles.length)) this.blip(c, ax, ay, this.contact, this.contact.source === 'FLY TO' ? AMBER : hueOf({ chosen: true, side: this.contact.side }), 1, 0, this.contact.source === 'GROUND' && flies(this.contact));
     c.save(); c.translate(cx, cy); c.rotate(heading);
@@ -1145,7 +1147,7 @@ export class Cockpit {
     }
     mark(nose, MINT, 'NOSE', (x, y) => { c.beginPath(); c.arc(x, y, 13, 0, 7); c.moveTo(x - 30, y); c.lineTo(x - 13, y); c.moveTo(x + 13, y); c.lineTo(x + 30, y); c.stroke(); });
     const mine = this.found;
-    if (mine) { const d = to(mine.pos), text = `${mine.name} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine); mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); c.fillText(about, x, y - 62); }, -40); }
+    if (mine) { const d = to(mine.pos), text = `${called(mine)} ${(len(d) / 1000).toFixed(1)} KM`, about = aboutAlly(mine); mark(d, MINT, text, (x, y) => { c.beginPath(); c.arc(x, y, 21, 0, 7); c.stroke(); c.fillText(text, x, y - 36); c.fillText(about, x, y - 62); }, -40); }
     if (o.fix) {
       const d = to(o.fix.pos), range = `${o.fix.source === 'IR' ? '~' : ''}${(len(d) / 1000).toFixed(o.fix.source === 'IR' ? 0 : 1)} KM`;
       const old = o.fix.mark, words = old ? `${o.fix.name} ~${(len(d) / 1000).toFixed(0)} KM  ${ago(old)}` : '';

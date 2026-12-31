@@ -297,7 +297,7 @@ export class Advance extends Flown {
   others(s: Flight): Other[] {
     return [...this.targets.filter(t => this.there(t) && !this.maybe(t) && t.id !== this.selected).map(t => ({ id: t.id, name: this.label(t), pos: t.pos, vel: t.vel })), ...this.friends(s),
       ...this.sighted(s),
-      { name: 'TROOPS', side: 'friend' as const, pos: this.lead.pos, vel: this.lead.vel }];
+      { name: 'TROOPS', side: 'friend' as const, pos: this.lead.pos, vel: this.lead.vel, group: this.able.map(t => ({ pos: t.pos, vel: t.vel, faces: t.heading })) }];
   }
   /** Your eyes find what lies under a net only from close by; the rest is up to the troops. */
   protected unsure(t: Mark) { return this.maybe(t); }

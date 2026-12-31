@@ -75,7 +75,7 @@ function fly(part: Part, late: number) {
     const pitch = now.climb === null ? 0 : now.climb - path - rate * 0.35, roll = now.bank - bank;
     set('ArrowDown', pitch > 0.015); set('ArrowUp', pitch < -0.015);
     set('ArrowRight', !s.onGround && roll > 0.07); set('ArrowLeft', !s.onGround && roll < -0.07);
-    if (id === 'power') set('KeyW', true);
+    if (id === 'power') { if (c.off) input.engine(); set('KeyW', true); }
     else if (id === 'stop') { for (const k of ['ArrowDown', 'ArrowUp', 'KeyW']) set(k, false); set('KeyS', true); set('Space', true); }
     else if (['ask', 'lift', 'gear', 'climb', 'level'].includes(id)) set('KeyW', false);
     else { set('KeyW', kt < now.want - 6 && c.throttle < 0.85); set('KeyS', kt > now.want + 6 && c.throttle > 0.05); set('Space', kt > now.want + 25 && !s.onGround); }

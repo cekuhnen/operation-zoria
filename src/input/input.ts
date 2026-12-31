@@ -1,6 +1,6 @@
 import type { Controls, Flight } from '../sim/flight';
 import { clamp } from '../sim/math';
-import { press, ready, toggleEngine } from '../sim/startup';
+import { press, toggleEngine } from '../sim/startup';
 import { PadEyes } from './pad';
 
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab']);
@@ -49,8 +49,8 @@ export class Input {
   weapons(s: Flight) { this.stuck = true; return press('weapons', this.controls, s); }
   /** Switch the engine off, or start it again. */
   engine() { toggleEngine(this.controls); }
-  /** Full power and the afterburner at once. With both there already, only the afterburner goes out. */
-  full() { const c = this.controls; c.burner = !(c.burner && c.throttle >= 0.95); c.throttle = 1; ready(c); }
+  /** Full power and the afterburner at once. With both there already, only the afterburner goes out. It never starts the engine. */
+  full() { const c = this.controls; if (c.off) return; c.burner = !(c.burner && c.throttle >= 0.95); c.throttle = 1; }
 
   /** On the runway the jet is dark and the engine stands still until the pilot starts it. The weapons are off there too, unless told otherwise. */
   reset(air: boolean, safe = !air) {
@@ -75,8 +75,8 @@ export class Input {
     c.yaw = ramp(c.yaw, held('KeyD') - held('KeyA'), axis(2));
     const push = held('KeyW') - held('KeyS') + (pad ? pad.buttons[7].value - pad.buttons[6].value : 0);
     c.throttle = clamp(c.throttle + push * dt * 0.6, 0, 1);
-    // Whatever moves the throttle forward also starts the engine, and the jet's power before it: a key, a gamepad or a finger.
-    if (c.throttle > 0) ready(c);
+    // The throttle never starts the engine. It stays at idle until the pilot has switched it on, so that the jet does not leap forward then.
+    if (c.off) c.throttle = 0;
     if (c.throttle < 0.95) c.burner = false;
     this.trigger = this.touch.trigger || this.mouse.trigger || !!held('KeyC') || !!pad?.buttons[5].pressed;
     this.launching = this.touch.launch || !!held('KeyX') || !!pad?.buttons[4].pressed;

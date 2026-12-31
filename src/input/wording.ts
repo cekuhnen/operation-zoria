@@ -18,7 +18,7 @@ const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   [/\b(P|p)ress Shift\+E\b/g, (_, p) => `${p === 'P' ? 'T' : 't'}ap EJECT`], [/Press any key to go on/g, 'Tap to go on'],
   // Power and brakes
   [/Press Shift\+S to switch everything off/g, 'Tap ENGINE, then POWER, to switch everything off'], [/press Shift\+C(, or click WEAPONS)?/g, 'tap WEAPONS'], [/\bor click (POWER|ENGINE)/g, 'or tap $1'],
-  [/press W to start it/g, 'slide the throttle up to start it'], [/Hold W to start the engine, until it runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL: the engine starts and runs up. It stays there when you let go'],
+  [/press Shift\+S to start it/g, 'tap START ENGINE'], [/Press Shift\+S to start the engine, then hold W until it runs at full power\. It stays there when you let go/g, 'Tap START ENGINE, then slide the throttle on the left up to FULL. It stays there when you let go'],
   [/Hold W until the engine runs at full power\. It stays there when you let go/g, 'Slide the throttle on the left up to FULL. It stays there when you let go'],
   [/hold W for more power/g, 'more throttle'], [/W gives more power, S less/g, 'set your power with the throttle on the left'],
   [/Hold S for no power, and Space to brake/g, 'Throttle all the way down, and hold BRAKE'], [/hold S, and Space for the air brake/g, 'less throttle, and hold BRAKE'],

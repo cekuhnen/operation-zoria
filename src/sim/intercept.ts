@@ -13,7 +13,9 @@ import { REGIONS, type Region } from './terrain';
 
 export type Phase = 'find' | 'identify' | 'signal' | 'turning' | 'escort' | 'home' | 'done' | 'failed';
 /** Something else you can see or have on radar. With an `id` the pilot can choose it as the target. */
-export interface Other { pos: Vec3; vel: Vec3; id?: number; name?: string; /** The aircraft that one of your own flies, where its name does not say it. */ type?: string; /** Where aircraft have to be identified. */ side?: Side; /** One of your own that needs help now. */ trouble?: boolean }
+/** One of several vehicles that drive together. `faces`: radians clockwise from north, also while it stands. */
+export interface Member { pos: Vec3; vel: Vec3; faces: number }
+export interface Other { pos: Vec3; vel: Vec3; id?: number; name?: string; /** The aircraft that one of your own flies, where its name does not say it. */ type?: string; /** Where aircraft have to be identified. */ side?: Side; /** One of your own that needs help now. */ trouble?: boolean; /** One mark stands for all of these. */ group?: Member[] }
 export interface Fix { source: 'GROUND' | 'RADAR' | 'IR' | 'VISUAL' | 'CAMERA' | 'SONAR' | 'SEARCH' | 'FLY TO'; name: string; pos: Vec3; vel: Vec3; side?: Side; /** Its size for the gunsight, if it is much bigger than a fighter. */ reach?: number; /** From memory: seconds since you last heard or saw it, and whether you hear it now without knowing the exact place. */ mark?: { age: number; live: boolean } }
 
 export const RULES = {

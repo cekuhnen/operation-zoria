@@ -12,7 +12,14 @@ body { display: grid; place-items: center; color: #e9e4d4; font: 16px/1.45 Menlo
 #stage.pixels canvas { image-rendering: pixelated; }
 #message { position: absolute; top: 44.5%; font-size: clamp(11px, 1.15vw, 16px); left: 0; right: 0; text-align: center; color: #ffb84d; font-weight: bold; text-shadow: 0 2px 0 #10201c; pointer-events: none; }
 #objective { position: absolute; white-space: pre-line; top: 1.5%; left: 10%; max-width: 24%; color: #e9e4d4; font-size: clamp(11px, 1.1vw, 15px); font-weight: bold; text-shadow: 0 2px 0 #10201c, 0 0 6px #10201c; pointer-events: none; }
-#menu { position: absolute; inset: 0; margin: auto; width: min(620px, 94%); height: fit-content; max-height: 96%; overflow: auto; padding: 24px 28px; background: #10201cee; border-left: 6px solid #f0785a; }
+/* The pause screen: title, buttons and tabs stay in place, only the open page scrolls. */
+#menu { position: absolute; inset: 0; margin: auto; display: flex; flex-direction: column; width: min(1080px, 94%); height: min(860px, 94%); padding: 24px 28px; background: #10201cee; border-left: 6px solid #f0785a; }
+#menu:has(#menu-page[hidden]) { width: min(620px, 94%); height: fit-content; }
+#menu > * { flex: none; } #reason { color: #a9b8ae; }
+#menu-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 3px solid #28483e; } #menu-tabs button { padding: 9px 20px; } #menu-tabs button[aria-pressed=true] { outline: 0; background: #28483e; color: #ffb84d; } #menu-tabs button[aria-pressed=false] { background: none; color: #a9b8ae; } #menu-tabs button:hover { color: #e9e4d4; } #menu-tabs button:focus-visible { outline: 3px solid #ffb84d; }
+#menu #menu-page { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px 20px; background: #0b1a18; } #menu-page:focus-visible { outline: 2px solid #3f7f69; }
+#controls h4 { margin: 18px 0 6px; font-size: 15px; color: #ffb84d; } #controls h4:first-child { margin-top: 0; } #controls dl { grid-template-columns: 9.5em minmax(0, 1fr); gap: 7px 18px; } #controls p { margin-bottom: 8px; font-size: 14px; }
+#menu-settings .buttons { margin: 0 0 6px; } #menu-settings h4 { margin: 18px 0 8px; font-size: 15px; color: #ffb84d; } #menu-settings h4:first-child { margin-top: 0; }
 [hidden] { display: none !important; }
 h1 { font-size: 30px; line-height: 1.1; color: #ffb84d; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
@@ -113,6 +120,8 @@ button.plain span { color: #8ff0c4; }
 .paper button.plain { padding: 1px 4px; font-size: inherit; color: #1d2a26; } .paper button.plain:hover { background: #d9cfae; } .paper button.plain span { color: #6b4a1c; }
 @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
 @media (max-height: 700px) { #menu { padding: 14px 24px; } #menu .buttons { margin: 10px 0; gap: 8px; } }
+/* On a phone nothing may stand still: the whole screen scrolls. */
+@media (max-height: 500px) { #menu { display: block; overflow: auto; padding: 10px 16px; } #menu h1 { font-size: 20px; } #menu .buttons { margin: 8px 0; } #menu #menu-page { overflow: visible; padding: 10px 12px; } }
 
 #fade { position: absolute; inset: 0; background: #0c1114; pointer-events: none; }
 #boarding { position: absolute; inset: 0; cursor: pointer; } #boarding p { position: absolute; right: 16px; bottom: 12px; color: #e9e4d4; font-size: 13px; text-shadow: 0 2px 0 #10201c, 0 0 6px #10201c; }
@@ -298,7 +307,7 @@ body.touch summary { padding: 8px 0; }
 .arr-row { display: grid; grid-template-columns: 6em 1fr; align-items: center; margin-top: 8px; } .arr-row h3, .screen .arr-row .buttons, .screen #arr-more { margin: 0; } #arr-more + *, #arrange > .sub:last-child, #arrange > .sub:nth-last-child(2) { margin-top: 10px; }
 
 /* Head tracking: its speed, for the trial, and the camera's video, which only has to be on the page. */
-#check { white-space: pre-line; }
+#check { margin-top: 12px; white-space: pre-line; }
 #tracking { position: absolute; top: 1.5%; left: 50%; transform: translateX(-50%); white-space: pre; text-align: center; color: #8ff0c4; background: #10201ccc; padding: 4px 10px; font-size: clamp(11px, 1vw, 14px); font-variant-numeric: tabular-nums; pointer-events: none; }
 #calibration { width: min(460px, 92%); max-height: 96%; margin: auto; padding: 22px 26px; color: #e9e4d4; background: #10201c; border: 0; border-left: 6px solid #f0785a; } #calibration::backdrop { background: #0009; }
 #calibration h2 { margin: 0; font-size: 21px; } #calibration-text { min-height: 4.2em; margin: 6px 0 12px; }
@@ -311,8 +320,8 @@ body.touch summary { padding: 8px 0; }
 #calibration-hold { height: 8px; margin: 14px 0; background: #28483e; } #calibration-bar { display: block; width: 0; height: 100%; background: #ffb84d; }
 .eye { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 /* The mission plan on the pause screen. */
-#plan-card { margin: 14px 0 20px; padding: 14px 16px; background: #0b1a18; border-left: 4px solid #8ff0c4; font-size: 14px; }
-#plan-card h2 { font-size: 18px; margin: 0; } #plan-card h3 { font-size: 13px; color: #8ff0c4; margin: 14px 0 6px; }
+#plan-card { font-size: 14px; }
+#plan-card h3 { font-size: 15px; color: #ffb84d; margin: 0 0 8px; } #plan-card { display: grid; gap: 22px 36px; align-content: start; }
 #plan-card .plan-limit { color: #ffb84d; font-weight: bold; }
 #plan-card ol { margin: 0; padding-left: 24px; display: grid; gap: 6px; } #plan-card ol span { display: block; color: #a9b8ae; }
 #plan-card li i { margin-left: 10px; font-style: normal; font-size: 12px; color: #a9b8ae; }
@@ -320,7 +329,9 @@ body.touch summary { padding: 8px 0; }
 #plan-card dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; margin: 0; } #plan-card dt { color: #8ff0c4; font-weight: bold; } #plan-card dt.enemy { color: #ff8f78; } #plan-card dd { margin: 0; }
 #plan-card dd.bad { color: #ffb84d; } #plan-card dd span { display: block; font-size: 12px; color: #a9b8ae; }
 #plan-card .plan-radio dt { color: #a9b8ae; font-weight: normal; }
-@media (min-width: 900px) { #menu:has(#plan-card:not([hidden])) { width: min(1080px, 94%); } #plan-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; } #plan-card h2, #plan-card .plan-limit { grid-column: 1 / -1; } }
+#plan-card .plan-radio { grid-template-columns: 6em minmax(0, 1fr); }
+/* The plan with the radio below it, and beside both who is doing what: that is in view at once, however much was said. */
+@media (min-width: 900px) { #plan-card { grid-template-columns: 1fr 1fr; grid-auto-flow: dense; } #plan-card div:has(.plan-who) { grid-area: auto / 2 / span 2; } #plan-card div:not(:has(.plan-who)) { grid-column: 1; } #plan-card .plan-limit { grid-column: 1 / -1; } }
 
 /* The preferences on the notice board */
 #board-paper { width: 52%; } #board-paper .buttons { gap: 8px; } #board-sheet .buttons { margin: 10px 0 0; } #board-sheet p { margin-top: 3px; } #backup-note:empty, #backup-status:empty { display: none; }

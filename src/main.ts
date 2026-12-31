@@ -41,6 +41,7 @@ import { type Ally, ahead } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
+import { openPause, setUpPause, showPause } from './screens/pauseCard';
 import { planCard } from './screens/planCard';
 import { rewriteManual, setUpManual, showManual } from './screens/manual';
 import { Keeper, handOver } from './screens/backup';
@@ -63,7 +64,7 @@ import { Defection } from './sim/defection';
 import { Escort } from './sim/escort';
 import { BearHunt } from './sim/bearHunt';
 import { COURSES, type CourseId, Lesson, type Part, trainedWell } from './sim/lesson';
-import { type DrillId, Range } from './sim/range';
+import { DRILLS, type DrillId, Range } from './sim/range';
 import { Raid, STORE } from './sim/raid';
 import { LowRaid } from './sim/lowRaid';
 import { Column, type Vehicle, tall } from './sim/column';
@@ -585,11 +586,16 @@ function setMode(next: typeof mode, reason = '') {
   $('fade').hidden = next !== 'intro' && next !== 'boarding';
   $('abandon').textContent = task?.step ? 'Back to the campaign' : 'Back to the map';
   $('resume').hidden = $('to-arrange').hidden = next !== 'paused';
+  // One button stands out: what you most likely want now.
+  $('restart').classList.toggle('quiet', next === 'paused');
   $('restart').hidden = pair?.leads === false;
   $('more-training').hidden = !(mission instanceof Lesson || mission instanceof Range);
   if (reason) $('reason').textContent = reason;
-  $('plan-card').hidden = next !== 'paused' || !sortie;
-  if (next === 'paused' && sortie) planCard($('plan-card'), planOf(sortie, flight), sortie.radio.log, sortie.radio.time);
+  if (next === 'paused' || next === 'over') {
+    const plan = next === 'paused' && sortie ? planOf(sortie, flight) : null;
+    if (plan) planCard($('plan-card'), plan, sortie!.radio.log, sortie!.radio.time);
+    showPause(plan?.title ?? (mission instanceof Lesson ? COURSES[mission.course].name : mission instanceof Range ? DRILLS[mission.drill].name : 'Operation Zoria'), !!plan, next === 'over');
+  }
   leavePilots();
   leaveCampaign();
   playMusic();
@@ -952,11 +958,12 @@ input.onKey = code => {
   if (strain.out > 0 && !['KeyV', 'KeyM', 'KeyZ'].includes(code)) return;
   // In a falling jet only the handle still does something. Shift may be forgotten.
   if (falling() && !['KeyV', 'KeyM'].includes(code)) { if (code === 'KeyE' || code === 'Eject') handle(); return; }
-  if (code === 'KeyS' && input.shift) {
+  if (code === 'Engine' || code === 'KeyS' && input.shift) {
     // In your own place this is the end of the flight: the engine, and then the power.
-    if (inPlace(flight)) { if (!c.dead) { shutDown(c); say('Switching off', 2); } } else { input.engine(); say(c.off ? 'Engine off' : 'Starting the engine', 2); }
+    if (inPlace(flight) && !c.dead) { shutDown(c); say('Switching off', 2); } else { input.engine(); say(c.off ? 'Engine off' : 'Starting the engine', 2); }
     return;
   }
+  if (code === 'KeyW' && c.off) { say('First start the engine', 2); return; }
   if (code === 'KeyW' && input.shift) { input.full(); return; }
   if (code === 'KeyB') { if (c.throttle >= 0.95) c.burner = !c.burner; else say('Afterburner needs full throttle', 2); }
   if (code === 'KeyG') { if (flight.onGround) say('The gear is locked on the ground', 2); else c.gear = !c.gear; }
@@ -1195,8 +1202,9 @@ const arrange = setUpArrange(cockpit.displays);
 /** Where you looked before arranging the display, which needs the view ahead. */
 let lookedAt: View = 'front';
 $('to-arrange').onclick = () => { lookedAt = view; view = 'front'; arrange.refresh(); setMode('arrange'); };
-function leaveArrange() { view = lookedAt; setMode('paused', 'Paused'); $('to-arrange').focus(); }
+function leaveArrange() { view = lookedAt; setMode('paused', 'Paused'); openPause('settings'); $('to-arrange').focus(); }
 $('arr-done').onclick = leaveArrange;
+setUpPause();
 $('resume').onclick = () => { sound.start(); speaker.wake(); setMode('flying'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'flying') setMode('paused', 'Paused'); pair?.look(); playMusic(); });
 addEventListener('resize', layout);
@@ -1661,7 +1669,7 @@ function frame(now: number) {
   const led = mode === 'flying' && !exit && !watching() ? talk().tower.line(flight) : '', hint = led || (mode === 'flying' && !exit ? talk().tower.hint(flight) : '');
   // The tower leads you in: the steering mark is for the way home now. E still changes it.
   if (!!led !== leading) { leading = !!led; if (leading) { cockpit.follow = false; cockpit.waypoint = 0; } }
-  const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press W to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or click POWER' : ', or click ENGINE' : ''}` : '';
+  const engine = exit || flight.crashed || watching() ? '' : !input.controls.dead && flight.awake < 1 ? 'The displays are coming on' : flight.starting ? 'The engine is starting' : input.controls.off ? `${input.controls.dead ? 'The jet is switched off' : 'The engine is off'}: press Shift+S to start it${cockpit.seated && flight.onGround ? input.controls.dead ? ', or click POWER' : ', or click ENGINE' : ''}` : '';
   // A reminder, once an enemy is near.
   const foe = mission?.fix(flight), cold = !engine && !exit && !watching() && !flight.onGround && input.controls.safe && carries() && foe?.side === 'hostile' && Math.hypot(foe.pos.x - flight.pos.x, foe.pos.z - flight.pos.z) < 30000 ? weaponsOff() : '';
   const roll = !mission && backHome(flight) ? wayIn(flight) : '', out = sortie?.holding && outbound(flight) ? sortie.behind(flight) || wayOut(flight, sortie.tower.cleared === 'takeoff') : sortie?.joining ?? '';
@@ -1702,7 +1710,7 @@ function frame(now: number) {
 
   if (exit) touch.update(null); else if (ways.touch && mode === 'flying') touch.update({
     eject: !!falling() || !flight.onGround && (engineRuns(flight) ? !!fight && fight.damage.grave : true), sure: !!falling() || now / 1000 - sure < SURE,
-    throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, safe: !!input.controls.safe, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
+    throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, safe: !!input.controls.safe, off: !!input.controls.off && !sortie?.ending, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
     wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, range: mission instanceof Range, runway: !!sortie?.holding, target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
   });
 

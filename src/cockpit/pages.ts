@@ -13,7 +13,7 @@ import { groundHeight } from '../sim/terrain';
 import { type Threat, said } from '../sim/underFire';
 import { SEEKERS, type Target, type Weapons } from '../sim/weapons';
 import { OUTLINES } from '../render/forms';
-import { type Ally, type Contact, type Spot, aboutAlly, aspect, flies, hueOf, outside, sourceWord } from './contacts';
+import { type Ally, type Contact, type Spot, aboutAlly, aspect, called, flies, hueOf, outside, sourceWord, times } from './contacts';
 import { OUTLINE, drawSystems } from './systems';
 
 const MINT = '#8ff0c4', AMBER = '#ffb84d', DIM = '#3f7f69', RED = '#ff6a4d', FINE = '#1d4338', GLASS = '#0b1a18';
@@ -83,6 +83,8 @@ export const RANGES = { air: [5, 10, 20, 40, 90], ground: [5, 10, 20, 40] };
 type Kind = keyof typeof RANGES;
 /** How wide the close look is, in metres. */
 export const CLOSE: Record<Kind, number> = { air: 6000, ground: 1500 };
+/** The same for a column of your own, which is much shorter: the narrowest that holds all of it. */
+export const COLUMN = [500, 1000, 1500];
 /** How far the radar pages look. The pilot sets it by hand. Only a target that the pilot has chosen, or has switched AUTO on for, sets it by itself, until the range is changed by hand, AUTO is switched off or the target is another one. */
 export class Reach {
   private own: Record<Kind, number> = { air: 90, ground: 40 };
@@ -186,10 +188,10 @@ export class Pages {
     const fit = Math.max(1, Math.floor((end - y + 8) / 19));
     rows.slice(0, fit).forEach((t, i) => c.fillText(i === fit - 1 && rows.length > fit ? `${t} ...` : t, p.x + 12, y + i * 19, wide));
   }
-  /** Moving things are arrows and others squares, solid while your own radar holds them. */
-  private mark(c: CanvasRenderingContext2D, x: number, y: number, t: { vel: Vec3 }, turn: number, hue: string, held = true, size = 1) {
+  /** Moving things are arrows and others squares, except those of which it is known which way they face, solid while your own radar holds them. */
+  private mark(c: CanvasRenderingContext2D, x: number, y: number, t: { vel: Vec3; faces?: number }, turn: number, hue: string, held = true, size = 1) {
     c.save(); c.translate(x, y); c.scale(size, size); c.lineWidth = 2.5; c.strokeStyle = hue; c.fillStyle = held ? hue : GLASS; c.beginPath();
-    if (len(t.vel) > 1) { c.rotate(Math.atan2(t.vel.x, -t.vel.z) - turn); c.moveTo(0, -12); c.lineTo(8, 8); c.lineTo(-8, 8); c.closePath(); } else c.rect(-6, -6, 12, 12);
+    if (t.faces !== undefined || len(t.vel) > 1) { c.rotate((t.faces ?? Math.atan2(t.vel.x, -t.vel.z)) - turn); c.moveTo(0, -12); c.lineTo(8, 8); c.lineTo(-8, 8); c.closePath(); } else c.rect(-6, -6, 12, 12);
     c.fill(); c.stroke(); c.restore();
   }
   /** An arrow with a shaft, so that it is not taken for a contact: the chosen target is that way, outside the radar. */
@@ -208,7 +210,9 @@ export class Pages {
     const { s, heading, radar } = o, here = (q: { pos: Vec3; vel: Vec3 }) => flies(q) === (kind === 'air'), list = o.contacts.filter(here), t = list.find(q => q.chosen) ?? null;
     const see = (q: { pos: Vec3 }) => steer(s.pos, heading, { name: '', x: q.pos.x, z: q.pos.z });
     const where = t && see(t), rows = p.y + p.h - TABS;
-    if (this.expand && t && where) { this.close(c, p, o, t, list, kind); return; }
+    // A group of your own that you look for comes before the target: you chose it by hand.
+    const group = o.allies.find(q => q.name === o.ally && here(q) && q.group?.length) ?? null;
+    if (this.expand && (group || t)) { this.close(c, p, o, group ?? t!, list, kind, group ? null : t); return; }
     const r = Math.min(p.w * 0.56, p.h - TABS - 104), cx = p.x + p.w / 2, cy = rows - 62;
     const scale = this.reach.show(kind, o.selected, where && where.distance);
     const ray = (a: number, k = 1): [number, number] => [cx + Math.sin(a) * r * k, cy - Math.cos(a) * r * k];
@@ -258,13 +262,14 @@ export class Pages {
       if (!here(f) || k > 1 || outside(to.turn)) continue;
       const [x, y] = ray(to.turn / DEG, k), chosen = f.name === o.ally;
       if (chosen) this.corners(c, x, y, MINT);
+      if (f.group) { c.font = mono(16); c.textAlign = x > cx ? 'right' : 'left'; c.fillStyle = MINT; c.fillText(times(f), x + (x > cx ? -22 : 22), y); }
       if (chosen || f.live) this.spots.push({ x, y, reach: 26, what: { ally: f.name }, chosen });
     }
     if (t && where && !s.onGround && outside(where.turn)) this.pointer(c, ...ray(Math.sign(where.turn) * (RADAR.halfWidth + 0.24), 0.62), where.turn / DEG, hueOf(t));
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 12); c.lineTo(cx + 9, cy + 8); c.lineTo(cx - 9, cy + 8); c.fill();
-    this.title(c, p, `${kind === 'air' ? 'AIR' : 'GND'} [${SEARCH[radar.mode]}]`, t ? `${scale} KM [EXP]` : `${scale} KM`, MINT, quiet ? AMBER : MINT);
+    this.title(c, p, `${kind === 'air' ? 'AIR' : 'GND'} [${SEARCH[radar.mode]}]`, t || group ? `${scale} KM [EXP]` : `${scale} KM`, MINT, quiet ? AMBER : MINT);
     this.spots.push({ x: p.x + 85, y: p.y + 20, reach: 50, what: { search: true }, chosen: false });
-    if (t) this.spots.push({ x: p.x + p.w - 45, y: p.y + 20, reach: 42, what: { expand: true }, chosen: false });
+    if (t || group) this.spots.push({ x: p.x + p.w - 45, y: p.y + 20, reach: 42, what: { expand: true }, chosen: false });
     // The range is set in the two corners below the picture.
     const ends = RANGES[kind];
     for (const by of [-1, 1] as const) {
@@ -289,7 +294,7 @@ export class Pages {
       const mate = o.allies.find(q => q.name === o.ally && flies(q) === (kind === 'air'));
       if (mate) {
         const at = steer(o.s.pos, o.heading, { name: '', x: mate.pos.x, z: mate.pos.z });
-        this.row(c, p, y, mate.name, `${(at.distance / 1000).toFixed(1)} KM`);
+        this.row(c, p, y, called(mate), `${(at.distance / 1000).toFixed(1)} KM`);
         const away = !o.s.onGround && outside(at.turn);
         this.row(c, p, y + 23, aboutAlly(mate), away ? 'OUTSIDE RADAR' : mate.live && kind === 'air' ? aspect(o.s, mate) : '', MINT, away ? AMBER : MINT);
         return;
@@ -304,15 +309,22 @@ export class Pages {
     const word = o.arms?.status(o.s, o.aim, o.selected);
     this.row(c, p, y + 23, what, word ? word === 'NO WEAPON' ? word : `${o.arms!.seeker.label} ${word}` : '', MINT, word === 'LOCK' || word === 'DROP' ? RED : AMBER);
   }
-  /** The close look, 1.5 km across on the ground and 6 km in the air, with the target in the middle, to tell apart what stands close together. */
-  private close(c: CanvasRenderingContext2D, p: Box, o: PageState, t: Contact, list: Contact[], kind: 'air' | 'ground') {
-    const wide = CLOSE[kind], line = wide / 3, top = p.y + 38, r = Math.min(p.w / 2 - 14, (p.h - TABS - 100) / 2), cx = p.x + p.w / 2, cy = top + r, k = r * 2 / wide, sin = Math.sin(o.heading), cos = Math.cos(o.heading);
+  /** The close look, 1.5 km across on the ground, 500 m for a column of your own, and 6 km in the air, with the target or a group of your own in the middle, to tell apart what stands close together. */
+  private close(c: CanvasRenderingContext2D, p: Box, o: PageState, mid: Contact | Ally, list: Contact[], kind: 'air' | 'ground', t: Contact | null) {
+    const own = 'group' in mid && mid.group || [mid], of = (k: 'x' | 'z') => own.reduce((n, q) => n + q.pos[k], 0) / own.length, x0 = of('x'), z0 = of('z');
+    const groups = o.allies.filter(q => q.group && flies(q) === (kind === 'air'));
+    const far = Math.max(...own.map(q => Math.max(Math.abs(q.pos.x - x0), Math.abs(q.pos.z - z0)))), wide = own.length > 1 || 'group' in mid ? COLUMN.find(m => far < m * 0.42) ?? CLOSE[kind] : CLOSE[kind], line = wide / 3, top = p.y + 38, r = Math.min(p.w / 2 - 14, (p.h - TABS - 100) / 2), cx = p.x + p.w / 2, cy = top + r, k = r * 2 / wide, sin = Math.sin(o.heading), cos = Math.cos(o.heading);
     c.save(); c.beginPath(); c.rect(cx - r, cy - r, r * 2, r * 2); c.clip();
     c.fillStyle = '#17392f'; c.fillRect(cx - r, cy - r, r * 2, r * 2);
     c.strokeStyle = '#2b5c4c'; c.lineWidth = 2; c.beginPath(); for (const i of [-1, 0, 1]) { c.moveTo(cx + i * line * k, cy - r); c.lineTo(cx + i * line * k, cy + r); c.moveTo(cx - r, cy + i * line * k); c.lineTo(cx + r, cy + i * line * k); } c.stroke();
+    const place = (q: { pos: Vec3 }): [number, number] | null => { const dx = q.pos.x - x0, dz = q.pos.z - z0, x = cx + (dx * cos + dz * sin) * k, y = cy + (-dx * sin + dz * cos) * k; return Math.abs(x - cx) > r || Math.abs(y - cy) > r ? null : [x, y]; };
+    // Here each vehicle of a group has its own mark, instead of one for all.
+    for (const q of groups.flatMap(g => g.group!)) { const at = place(q); if (at) this.mark(c, ...at, q, o.heading, MINT, o.radar.emits, wide < CLOSE[kind] ? 0.8 : 0.55); }
     for (const q of [...list].sort((a, b) => +a.chosen - +b.chosen)) {
-      const dx = q.pos.x - t.pos.x, dz = q.pos.z - t.pos.z, x = cx + (dx * cos + dz * sin) * k, y = cy + (-dx * sin + dz * cos) * k;
-      if (Math.abs(x - cx) > r || Math.abs(y - cy) > r) continue;
+      if (q.side === 'friend' && groups.some(g => g.name === q.name)) continue;
+      const at = place(q);
+      if (!at) continue;
+      const [x, y] = at;
       this.mark(c, x, y, q, o.heading, hueOf(q), q.held, q.chosen ? 1 : 0.8);
       if (q.chosen) this.corners(c, x, y, hueOf(q));
       if (q.id !== null && q.side !== 'friend') this.spots.push({ x, y, reach: 26, what: { target: q.id }, chosen: q.chosen });
