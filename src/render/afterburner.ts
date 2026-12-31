@@ -102,6 +102,8 @@ export class Afterburner {
     }
     this.group.visible = false;
   }
+  /** Nothing burns behind these nozzles, in the order in which they were given. */
+  quench(out: boolean[]) { this.group.children.forEach((m, i) => { m.visible = !out[i >> 1]; }); }
   /** It lights with a quick surge and dies away, instead of switching on and off. */
   update(burning: boolean, time: number) {
     const dt = Math.min(0.1, Math.max(0, time - this.last)), p = this.own.power;

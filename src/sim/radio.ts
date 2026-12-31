@@ -1,6 +1,9 @@
 export type Voice = 'GUEST' | 'LEAD' | 'TWO' | 'THREE' | 'GROUND' | 'TOWER' | 'YOU' | 'SHIP' | 'BOMBER' | 'TRANSPORT' | 'UGGLA' | 'CARGO' | 'FALK' | 'YAVIR' | 'KALYNA' | 'HAUKKA' | 'KORP' | 'TROOPS' | 'LELEKA' | 'SHERSHEN' | 'PILOT';
 export interface Call { from: Voice; text: string; age: number }
 
+/** Seconds until an answer to your own words may come, where no voice reads them. */
+const ANSWER = 1.3;
+
 /** Short radio calls, one at a time, so they never talk over each other or fill the screen. */
 export class Radio {
   /** The latest calls, oldest first. */
@@ -22,7 +25,10 @@ export class Radio {
   private said = new Map<string, number>();
   time = 0;
 
-  /** `urgent` jumps the queue. The same words are not repeated within `again` seconds. */
+  /** You are speaking just now. Nobody can talk over that, not even with something urgent: it comes straight after. */
+  private get yours() { return this.calls.at(-1)?.from === 'YOU' && (this.quiet > 0 || !!this.busy?.()); }
+
+  /** `urgent` jumps the queue, but not your own words. The same words are not repeated within `again` seconds. */
   say(from: Voice, text: string, urgent = false, again = 12) {
     const last = this.said.get(text);
     if (last !== undefined && this.time - last < again) return;
@@ -31,7 +37,7 @@ export class Radio {
     this.log.push({ from, text, time: this.time });
     this.onSay?.(from, text, urgent);
     if (this.log.length > 40) this.log.shift();
-    if (urgent) { this.queue = []; this.quiet = 0; this.cut = true; }
+    if (urgent) { this.queue = from === 'YOU' ? [] : this.queue.filter(c => c.from === 'YOU'); if (!this.yours) this.quiet = 0; this.cut = true; }
     this.queue.push(call);
   }
   /** Takes back what somebody still wanted to say, because it no longer counts. */
@@ -41,7 +47,7 @@ export class Radio {
     this.time += dt;
     this.quiet -= dt;
     for (const c of this.calls) c.age += dt;
-    const wait = !this.cut && !!this.busy?.();
+    const wait = (!this.cut || this.yours) && !!this.busy?.();
     // What is being read stays on the screen.
     while (this.calls.length && (this.calls[0].age > 6 && !(wait && this.calls.length === 1) || this.calls.length > 2)) this.calls.shift();
     // Old news is not worth hearing. A voice takes longer than the eye, so behind one it grows old more slowly.
@@ -51,6 +57,6 @@ export class Radio {
     this.cut = false;
     this.calls.push({ ...this.queue.shift()!, age: 0 });
     this.sent++;
-    this.quiet = 2.2;
+    this.quiet = this.calls.at(-1)!.from === 'YOU' ? ANSWER : 2.2;
   }
 }

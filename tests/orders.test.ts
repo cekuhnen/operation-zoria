@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Duel } from '../src/sim/duel';
 import { type Flight, STEP, createFlight } from '../src/sim/flight';
 import { Hornets } from '../src/sim/hornets';
+import { SubHunt } from '../src/sim/hunt';
 import { Intercept } from '../src/sim/intercept';
 import { loadout } from '../src/sim/loadout';
 import { LowRaid } from '../src/sim/lowRaid';
@@ -164,6 +165,25 @@ describe('orders for Two', () => {
     cruise(run, s, 2);
     expect([m.known, m.signalled, w.order]).toEqual([true, false, 'join']);
     expect(near).toBeGreaterThan(80);
+    useRegion('carpathians');
+  });
+  it('are spoken by you, before the answer', () => {
+    const { run, s } = duel(), yours = () => run.radio.log.filter(c => c.from === 'YOU').map(c => c.text);
+    run.step(s, STEP);
+    for (const [order, words] of [['attack', 'Two, attack at will'], ['cover', 'Two, protect me'], ['hold', 'Two, wait here'], ['join', 'Two, come back to me'], ['home', 'Two, fly home']] as const) {
+      run.give(order); expect(yours().at(-1)).toBe(words);
+      expect(run.radio.log.slice(-2).map(c => c.from)).toEqual(['YOU', 'TWO']);
+    }
+    // What Two cannot do is not ordered aloud.
+    const n = yours().length; run.wing!.missiles = 0; run.give('cover'); expect(yours()).toHaveLength(n);
+    useRegion('border');
+    const helos = go('hornets', 4, false); Object.assign(helos.mission, { state: 'go' });
+    helos.give('helos'); expect(helos.radio.log.at(-1)).toMatchObject({ from: 'YOU', text: 'Helicopters, land and wait' });
+    useRegion('gotland');
+    const sub = go('sub'), at = createFlight('air'), m = sub.mission as SubHunt; at.pos = v3(m.sub.pos.x, 300, m.sub.pos.z);
+    sub.give('ask'); expect(sub.radio.log.map(c => c.text)).toContain('Two, suggest a spot for a buoy');
+    expect(sub.mark(at)).toBe(''); expect(sub.radio.log.at(-1)).toMatchObject({ from: 'YOU', text: 'Helicopters, drop a buoy on my mark' });
+    const said = sub.radio.log.length; expect(sub.mark(at)).toBe(''); expect(sub.radio.log).toHaveLength(said);
     useRegion('carpathians');
   });
   it('calls the helicopters from the same list', () => {

@@ -3,6 +3,7 @@ import { release } from './release';
 import { Outdoors } from './outdoors';
 import { LIT } from './airbase';
 import { casement } from './casement';
+import { Coffee } from './coffee';
 import { halls } from './halls';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
@@ -345,6 +346,8 @@ export class ReadyRoom {
   private yard = new THREE.Scene(); private seed = new THREE.HemisphereLight(0xf3efe4, 0x8c8a80, SEED); private sky = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshBasicMaterial({ color: 0xd9b4b0 })); private lit = false; private was = -1; private stir = 0;
   private glazing = new THREE.Mesh(new THREE.PlaneGeometry(PANE.right - PANE.left, PANE.high - PANE.low), new THREE.MeshStandardMaterial({ color: 0x8fa3a0, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false })); private halls: THREE.Object3D | undefined;
   private time = 0; private drawn = 0; private seen: Framing | null = null; private from: Framing | null = null; private walk = 1; private at: Spot | null = null;
+  /** You, at the window. Made when you first go there. */
+  private coffee: Coffee | null = null; private puff!: THREE.Texture; private stood = '';
   /** Motion off. */
   still = false;
   /** What the hand or the keyboard points at. */
@@ -371,7 +374,7 @@ export class ReadyRoom {
     // Snow outside, and your jet waiting in the evening light before its shelter. It has its own light, so it is a scene of its own.
     const view = new Outdoors('evening', { fresh: true, base: true, own: wings, jet: { x: -2.4, z: 69, yaw: 2.15 - Math.PI }, home: { x: -7.5, z: 113, turn: 0.32 } }); view.rotation.y = Math.PI; view.position.set(YARD.x, YARD.y, YARD.z); this.jet.update(1, false, 0); this.jet.steer(NEUTRAL, 10); this.jet.manned = false; this.jet.group.position.set(3, 1.62, -63); this.jet.group.rotation.y = 2.15;
     const low = new THREE.DirectionalLight(0xffc9a0, 1.7); low.position.set(-30, 14, 10); this.yard.add(view, solid(this.jet.group), low, new THREE.HemisphereLight(0xe6d6e2, 0xaab4c6, 1.5));
-    const puff = document.createElement('canvas'); puff.width = puff.height = 64; const c = puff.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#ffffff50'); g.addColorStop(1, '#ffffff00'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(puff);
+    const puff = document.createElement('canvas'); puff.width = puff.height = 64; const c = puff.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#ffffff50'); g.addColorStop(1, '#ffffff00'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); const map = this.puff = new THREE.CanvasTexture(puff);
     for (let k = 0; k < 5; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); this.steam.push(s); this.scene.add(s); }
     for (const [x, z] of LAMPS) {
       const l = new THREE.SpotLight(0xfff9f2, z < 0 ? 9.5 : 8.5, 0, 1.42, 0.4, 1); l.position.set(x, 2.68, z); l.target.position.set(x, 0, z - 0.25); l.castShadow = true; l.shadow.mapSize.setScalar(light ? 1024 : 2048); l.shadow.camera.near = 0.15; l.shadow.camera.far = 11; l.shadow.radius = 5; l.shadow.normalBias = 0.012; l.shadow.bias = -0.0006; this.scene.add(l, l.target);
@@ -412,10 +415,14 @@ export class ReadyRoom {
   }
   /** Where you look at the window: turned to the left and up in radians, and leaning to the right, up and back in metres. */
   gaze = { yaw: 0, pitch: 0, x: 0, y: 0, z: 0 };
+  /** How far you look down at yourself, from 0 to 1. */
+  private down = 0;
   /** At the window. To look along the wall you step to the other side and nearer to the glass, as anybody would. */
   private outlook(): Framing {
     const { yaw, pitch, x, y, z } = this.gaze, side = Math.sin(yaw), glass = WALL - DEEP + 0.09, mid = (PANE.left + PANE.right) / 2, reach = (PANE.right - PANE.left) / 2 - 0.2;
-    const at = V(mid + Math.max(-reach, Math.min(reach, side * STAND.aside + x)), Math.max(PANE.low + 0.22, Math.min(PANE.high - 0.25, STAND.high + y)), Math.max(glass + STAND.near, glass + STAND.off - 0.45 * side * side + z));
+    // Whoever looks down stands still, a little back from the wall.
+    const down = this.down = ease((-pitch - 0.1) / 0.45), free = 1 - down;
+    const at = V(mid + Math.max(-reach, Math.min(reach, (side * STAND.aside + x) * free)), Math.max(PANE.low + 0.22, Math.min(PANE.high - 0.25, STAND.high + y * free)), Math.max(glass + STAND.near, glass + STAND.off + 0.1 * down + (z - 0.45 * side * side) * free));
     // The camera's own lens is narrow; a picture larger than the full one makes it wide.
     const k = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(STAND.tall / 2);
     return { at, to: V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(6).add(at), k, x: (k - 1) / 2, y: (k - 1) / 2 };
@@ -445,7 +452,14 @@ export class ReadyRoom {
     if (!this.lit) { this.lit = true; this.sky.visible = this.glazing.visible = true; if (this.halls) this.halls.visible = true; const eye = V(...EYE); this.seed.intensity = SEED; echo(r, this.scene, eye, 1); this.seed.intensity = 0; echo(r, this.scene, eye, 1.45); this.sky.visible = false; this.stir = 2; }
     // From the window you would see the passages from behind, and the lamps of the room shining in the glass.
     const out = this.at === 'window' && this.walk > 0.6; if (this.halls) this.halls.visible = !out; this.glazing.visible = !out;
-    // Shadows are drawn again only while a door moves.
+    // Your own body is only there while you could see it. It turns with you, but less than your head.
+    if (this.at === 'window' && !this.coffee) { this.coffee = new Coffee(this.puff); this.scene.add(this.coffee.group); }
+    if (this.coffee) {
+      const on = out && this.walk >= 1 && this.down > 0, c = this.coffee, g = c.group; g.visible = on;
+      if (on) { g.position.copy(this.camera.position); g.rotation.y = this.gaze.yaw * 0.35; c.update(clock); }
+      const place = on ? `${c.here} ${g.position.x.toFixed(2)} ${g.position.z.toFixed(2)} ${g.rotation.y.toFixed(2)}` : ''; if (place !== this.stood) { this.stood = place; this.stir = 2; }
+    }
+    // Shadows are drawn again only while a door or your body moves.
     const moving = this.swing.pilots + this.swing.europe * 3; if (Math.abs(moving - this.was) > 1e-4) { this.was = moving; this.stir = 2; }
     const auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = this.stir-- > 0; develop(r, [this.yard, this.scene], this.camera); r.shadowMap.autoUpdate = auto;
   }

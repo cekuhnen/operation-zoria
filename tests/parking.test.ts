@@ -41,11 +41,17 @@ describe('the end of a mission in your place', () => {
     for (const b of m.fighters) b.gone = 'left'; m.ally.gone = 'left'; m.phase = 'home'; run.waits = true;
     return { run, m, go: (s: Flight, c: Controls, seconds: number) => { let t = 0; for (; t < seconds && m.phase !== 'done'; t += STEP) { settle(c, s); step(s, c); run.step(s, STEP); } return t; } };
   };
-  it('comes a few seconds after everything is off, and is written down', () => {
+  it('leaves time to climb out after everything is off, and is written down', () => {
     const { run, m, go } = home(), s = down(HOME.x, HOME.z, Math.PI / 2), c = hands();
     go(s, c, 30); expect(m.phase).toBe('home'); expect(run.ending).toMatch(/Press Shift\+S.*\nPress Enter/);
-    shutDown(c); const t = go(s, c, 60); expect(t).toBeGreaterThan(6); expect(t).toBeLessThan(14);
+    shutDown(c); go(s, c, 20); expect(m.phase).toBe('home'); expect(run.ending).toMatch(/Press O to open the canopy.*\nPress Enter/);
+    const t = go(s, c, 90); expect(t).toBeGreaterThan(20); expect(t).toBeLessThan(40);
     expect(run.report(s).success).toBe(true); expect(run.events.map(e => e.text)).toContain('Parked and switched off');
+  });
+  it('waits for you while you climb out, and ends when you are down', () => {
+    const { run, m, go } = home(), s = down(HOME.x, HOME.z, Math.PI / 2), c = hands();
+    shutDown(c); go(s, c, 10); run.climbing = true; go(s, c, 120); expect(m.phase).toBe('home');
+    run.climbing = false; run.leave(); go(s, c, 0.1); expect(m.phase).toBe('done'); expect(run.report(s).success).toBe(true);
   });
   it('still counts when the wheels break on the grass afterwards, but costs something', () => {
     const { run, m, go } = home(), s = down(-150, 0, 0, 60), t = go(s, hands(), 40);

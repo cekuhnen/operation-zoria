@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NIGHT } from '../sim/longNight';
 import { SITES } from '../sim/strike';
 import { STATION, type Region, beside, groundHeight, hash2, region } from '../sim/terrain';
+import { FineTrees, type Grove, resize, shadowOf, sortOf } from './fineTrees';
 import { GROUND, GROUND_HEAD } from './ground';
 import { sunlit } from './light';
 import type { RealMap } from './realMap';
@@ -144,6 +145,8 @@ export class Cover {
   shade(x: number, z: number) { const i = this.index(x, z); return i < 0 ? 0 : this.codes[i] & 31; }
   onRoad(x: number, z: number) { const i = this.index(x, z); return i >= 0 && (this.bare[i >> 3] >> (i & 7) & 1) === 1; }
   update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number) { this.place.value.set(cam.x, cam.z); this.trees.update(group, cam, budget); }
+  /** Grow finer trees near the camera, or let them go back to simple ones. */
+  refine(wanted: boolean, dt: number) { this.trees.fine.ease(wanted, dt); }
   /** Trees within these circles are gone. */
   fell(gaps: Gap[]) { this.trees.fell(gaps); }
   dispose(group: THREE.Group) { this.trees.dispose(group); for (const t of [this.near, this.edge, this.far, this.colours, this.material]) t.dispose(); }
@@ -187,7 +190,11 @@ export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick
 interface Gap { x: number; z: number; r: number }
 /** Real woods as single trees near the camera. They grow out of the ground at the edge, so none pops up. */
 class Trees {
-  private blocks = new Map<string, { x: number; z: number; meshes: THREE.InstancedMesh[] }>();
+  private blocks = new Map<string, Grove>();
+  /** Counts how often blocks have come, gone or changed. */
+  private version = 0;
+  readonly fine = new FineTrees(!!region.winter, BLOCK, REACH);
+  private shadow = shadowOf('far', REACH);
   private material = new THREE.MeshLambertMaterial({ flatShading: true });
   private shapes = [crown(), cone()];
   private gaps: Gap[] = [];
@@ -195,9 +202,7 @@ class Trees {
   private stale = new Set<string>();
   constructor(private cover: Cover, private map: RealMap | null) {
     this.material.onBeforeCompile = s => {
-      sunlit(s);
-      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed *= 1.0 - smoothstep(${(REACH * 0.8).toFixed(1)}, ${REACH.toFixed(1)}, length((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz));`);
+      sunlit(s); resize(s, 'far', REACH);
     };
   }
   fell(gaps: Gap[]) {
@@ -218,9 +223,10 @@ class Trees {
       if (away(b.x, b.z) > REACH + 400) { this.drop(group, b); this.blocks.delete(key); }
       else for (const m of b.meshes) m.position.set(b.x * BLOCK - cam.x, -cam.y, b.z * BLOCK - cam.z);
     }
+    this.fine.update(group, this.blocks, this.version, cam);
   }
   private build(group: THREE.Group, x: number, z: number) {
-    const all = plant(this.cover, this.map, x, z).filter(t => !this.gaps.some(g => Math.hypot(t[0] - g.x, t[2] - g.z) < g.r)), meshes: THREE.InstancedMesh[] = [];
+    const all = plant(this.cover, this.map, x, z).filter(t => !this.gaps.some(g => Math.hypot(t[0] - g.x, t[2] - g.z) < g.r)), meshes: THREE.InstancedMesh[] = [], kinds: Uint8Array[] = [];
     const colour = new THREE.Color(), needles = region.winter ? 0x74868a : PALETTE.pine, hues = region.winter ? [0x9a9fa3, 0xaeb3b8, 0x8a8f92] : region.id === 'carpathians' ? [PALETTE.beechTree, 0x6f6a30, 0x4f5f30] : [0x4f6b38, 0x5d7440, 0x456035];
     this.shapes.forEach((shape, n) => {
       const list = all.filter(t => t[3] === (n === 1));
@@ -232,13 +238,13 @@ class Trees {
         mesh.setColorAt(i, colour.setHex(n ? needles : hues[Math.floor(v * 31) % 3]).multiplyScalar(0.85 + (v * 13 % 1) * 0.35));
       });
       mesh.computeBoundingSphere();
-      mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh); meshes.push(mesh);
+      mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.shadow;
+      group.add(mesh); meshes.push(mesh); kinds.push(Uint8Array.from(list, t => sortOf(region.id, n === 1, t[4])));
     });
-    this.blocks.set(`${x},${z}`, { x, z, meshes });
+    this.blocks.set(`${x},${z}`, { x, z, meshes, kinds }); this.version++;
   }
-  private drop(group: THREE.Group, b: { meshes: THREE.InstancedMesh[] }) { for (const m of b.meshes) { group.remove(m); m.dispose(); } }
-  dispose(group: THREE.Group) { for (const b of this.blocks.values()) this.drop(group, b); this.blocks.clear(); this.material.dispose(); for (const s of this.shapes) s.dispose(); }
+  private drop(group: THREE.Group, b: Grove) { this.version++; for (const m of b.meshes) { group.remove(m); m.dispose(); } }
+  dispose(group: THREE.Group) { for (const b of this.blocks.values()) this.drop(group, b); this.blocks.clear(); this.fine.dispose(group); this.material.dispose(); this.shadow.dispose(); for (const s of this.shapes) s.dispose(); }
 }
 function solid(rings: [number, number][], sides: number) {
   const pos: number[] = [], P = (k: number, s: number) => { const a = s / sides * Math.PI * 2, [r, y] = rings[k]; return [Math.sin(a) * r, y, Math.cos(a) * r]; };

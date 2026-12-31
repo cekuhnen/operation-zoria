@@ -344,6 +344,8 @@ export class Cockpit {
   lidAt(x: number, y: number) { return this.within(this.room.hatch, x, y); }
   /** A hand on that lid. Returns whether it is open now. */
   lift() { return this.room.lift(); }
+  /** Is the handle of the canopy at this point of the stage? */
+  canopyAt(x: number, y: number) { return this.within(this.room.release, x, y); }
   /** A hand on that switch: it opens the cover, and only then presses the button. */
   press(k: Switch) { return this.room.touch(k); }
   /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
@@ -489,7 +491,7 @@ export class Cockpit {
       this.seen = { zoom, middle, q: o.head.q };
       style.transform = o.head.resting && zoom === 1 ? '' : turned(o.head.q, FOCAL, layout.hud.center[0], layout.hud.center[1], middle, FOCAL * zoom);
       style.opacity = String(1 - helmet);
-      const marks = helmet * (1 - o.head.inside);
+      const marks = power.hud ? helmet * (1 - o.head.inside) : 0;
       if (marks && o.gaze) { this.marked = true; this.front.globalAlpha = marks; this.helmet(this.front, s, o, o.gaze, middle, FOCAL * zoom); this.front.globalAlpha = 1; }
     } else if (c.canvas.style.transform || c.canvas.style.opacity) c.canvas.style.transform = c.canvas.style.opacity = '';
     // The head sinks a little under G. The marks at infinity stay where they are; only the cockpit around them moves.

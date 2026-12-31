@@ -6,12 +6,16 @@ import { FOV, fovAt } from '../render/world';
 import { GRADE } from '../render/closeUp';
 import { MIRROR_GLASS } from '../render/mirrors';
 import { type Vec3, clamp, v3 } from '../sim/math';
+import { GEAR_HEIGHT } from '../sim/flight';
 import { lampPositions, layout } from './layout';
 import type { Head } from './head';
 import { COLD, Covers, FLYING, type Switch, type Switches } from '../sim/startup';
 import { Body, handles, pedals } from './body';
 import PILOT from './pilot.json';
-import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, SLOPE, WALL, onBow, onPanel, toStage } from './seat';
+import { lid } from '../render/gripen';
+import { ladder } from '../render/ladder';
+import { SWING } from '../sim/climbOut';
+import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, EYE, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, SLOPE, WALL, onBow, onPanel, toStage } from './seat';
 
 type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot' | 'bread' | 'crust' | 'ham' | 'cheese' | 'leaf';
 const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
@@ -21,6 +25,12 @@ const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
   bread: [0xe3c48d, 0.95, 0], crust: [0x8a5429, 0.85, 0], ham: [0xd07a72, 0.6, 0], cheese: [0xf0bb3c, 0.55, 0], leaf: [0x6f9f3a, 0.7, 0],
 };
 const SHARP = 1.5;
+/** How high the middle of the jet is above the floor when it stands on its wheels. */
+const UP = GEAR_HEIGHT;
+/** The line about which the canopy opens, along the left sill: the same one as in `lid` of render/gripen.ts. */
+const HINGE = { x: -0.5 - EYE.x, y: 0.4 - EYE.y };
+/** The handle that opens the canopy, on the right wall below the rail: its height, how far back, the size of its plate, how far that leans back, how far the lever turns to each side, and its length. */
+const OPENER = { y: -0.29, z: -0.12, w: 0.17, h: 0.092, lean: 0.22, turn: 0.85, long: 0.074 };
 /** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
 export const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
 /** The colours of their lamps, and of a name that is not lit. */
@@ -89,6 +99,11 @@ export class Room {
   private skull!: THREE.Mesh;
   /** What belongs to the canopy: its bow, the mirrors and the hoop behind, and the rail beside the windscreen. Out of sight while the canopy is open. */
   private bow = new THREE.Group();
+  /** What stays when the canopy opens: the hoop behind it, and the rail beside the windscreen. */
+  private rest = new THREE.Group();
+  /** The bow with its mirrors turns over to the left about hinges along the sill, and the frames and panes of the canopy with it. */
+  private top = new THREE.Group();
+  private outer: { swing(angle: number): void; group: THREE.Group; glass: THREE.Material[]; ladder: THREE.Object3D } | null = null;
   private pedals = [new THREE.Group(), new THREE.Group()];
   /** The pilot, as you see yourself. */
   readonly body: Body;
@@ -109,8 +124,10 @@ export class Room {
     this.seat();
     this.shell();
     this.build(this.scene);
-    this.working(); this.locker();
-    this.frame(false); for (const side of [-1, 1] as const) { this.mirror(side); this.folds(side, true); } this.build(this.bow); this.scene.add(this.bow);
+    this.working(); this.locker(); this.opener();
+    this.frame(false); for (const side of [-1, 1] as const) this.mirror(side); this.build(this.bow);
+    this.hoop(); for (const side of [-1, 1] as const) this.folds(side, true); this.build(this.rest);
+    this.top.position.set(HINGE.x, HINGE.y, 0); this.bow.position.set(-HINGE.x, -HINGE.y, 0); this.top.add(this.bow); this.scene.add(this.top, this.rest);
     this.grip(); this.build(this.throttle);
     this.handle(); this.build(this.stick);
     this.pedals.forEach((g, i) => { this.pedal(i ? 1 : -1); this.build(g); });
@@ -483,14 +500,17 @@ export class Room {
       const high = from(74); this.box('frame', high, 0, 0, 0.006, 0.03, 0.05, 0.016, 0.004); this.box('black', high, 0, 0, 0.0142, 0.012, 0.03, 0.002, 0.0008);
       for (const deg of [1, 60, 66, 84]) for (const x of [-0.014, 0.014]) this.screw(from(deg), x, 0, 0.001, deg + x * 90, 0.0034);
     }
-    // The hoop at the end of the canopy, and the bulkhead under it. The spine of the jet goes on from here.
+  }
+  /** The hoop at the end of the canopy, and the bulkhead under it. The spine of the jet goes on from here. */
+  private hoop() {
     const arch = (w: number, top: number, z: number) => Array.from({ length: 33 }, (_, i) => { const t = Math.PI * i / 32; return new THREE.Vector3(-Math.cos(t) * w, SILL + Math.sin(t) ** 0.8 * (top - SILL), z); });
     const rear = new THREE.CatmullRomCurve3(arch(HOOP.w, HOOP.top, HOOP.z));
     this.beam('frame', rear, 0.024, 0.012, 0.004, 0, SILL);
     this.beam('black', rear, 0.005, 0.008, 0.002, -0.028, SILL);
     const wall = new THREE.Shape(arch(HOOP.w - 0.004, HOOP.top - 0.004, 0).map(p => new THREE.Vector2(p.x, p.y)));
     wall.lineTo(HOOP.w, -0.5); wall.lineTo(-HOOP.w, -0.5);
-    const back = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, HOOP.z + 0.01);
+    const back = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, HOOP.z + 0.004);
+    // A little ahead of the end of the spine, which is seen here too when you climb out.
     this.add('dark', new THREE.ShapeGeometry(wall), back);
     for (const x of [-0.18, 0, 0.18]) this.box('frame', back, x, -0.1, 0.004, 0.02, 0.24 - Math.abs(x) * 0.35, 0.012, 0.003);
     for (const s of [-1, 1]) this.box('metal', new THREE.Matrix4(), s * (HOOP.w - 0.018), -0.185, HOOP.z - 0.05, 0.026, 0.04, 0.08, 0.006);
@@ -606,14 +626,65 @@ export class Room {
   readonly signs = {} as Record<Switch, THREE.Mesh>;
   private timing = new Covers();
   /** One such name: grey letters on a black label, with a lamp behind them. */
-  private label(k: Switch, name: string, at: THREE.Matrix4, x: number, y: number, z: number, size: number) {
+  private label(k: Switch, name: string, at: THREE.Matrix4, x: number, y: number, z: number, size: number) { this.signs[k] = this.sign(name, at, x, y, z, size); this.names[k] = this.signs[k].material as THREE.MeshStandardMaterial; }
+  private sign(name: string, at: THREE.Matrix4, x: number, y: number, z: number, size: number) {
     const c = document.createElement('canvas').getContext('2d')!, font = 'bold 60px Helvetica, Arial, sans-serif';
     c.font = font; const w = c.canvas.width = Math.ceil(c.measureText(name).width) + 24, h = c.canvas.height = 64;
     c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.font = font; c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(name, 12, h / 2 + 3);
     const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-    const m = this.names[k] = this.finish(new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: UNLIT, emissive: UNLIT, roughness: 0.7 }), 0), mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * w / h, size), m);
+    const m = this.finish(new THREE.MeshStandardMaterial({ map, emissiveMap: map, color: UNLIT, emissive: UNLIT, roughness: 0.7 }), 0), mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * w / h, size), m);
     mesh.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z))); mesh.receiveShadow = true;
-    this.scene.add(this.signs[k] = mesh);
+    this.scene.add(mesh); return mesh;
+  }
+  /** Where the handle of the canopy is, for a click on it: the corners of its plate. */
+  readonly release: Vec3[] = [];
+  private opening!: { name: THREE.MeshStandardMaterial; lever: THREE.Group };
+  /** The handle that opens the canopy, on the wall to your right: a striped lever that you pull back. */
+  private opener() {
+    const { y, z, w, h, lean, turn, long } = OPENER, lever = new THREE.Group(), all = new THREE.Group(), low = -h / 2 + 0.034, flat = new THREE.Matrix4();
+    const at = new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(-lean)).setPosition(wallAt(z) - 0.034, y, z);
+    // A box behind it, over the cables
+    this.box('dark', at, 0, 0, -0.018, w - 0.012, h - 0.01, 0.036, 0.003);
+    this.box('panel', at, 0, 0, 0.002, w, h, 0.005, 0.0015);
+    for (const x of [-1, 1]) for (const y of [-1, 1]) this.screw(at, x * (w / 2 - 0.008), y * (h / 2 - 0.008), 0.005, x + y * 7);
+    // The guide in which the lever runs, with a stop at each end
+    const arc = (r: number, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const q = -turn * 1.12 + turn * 2.24 * i / n; return [Math.sin(q) * r, low + Math.cos(q) * r] as [number, number]; });
+    this.slab('black', at, [...arc(0.047), ...arc(0.037).reverse()], 0.0045, 0.0022);
+    for (const s of [-1, 1]) this.add('metal', new THREE.CylinderGeometry(0.0034, 0.0034, 0.007, 12).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(Math.sin(s * turn * 1.24) * 0.042, low + Math.cos(turn * 1.24) * 0.042, 0.007)));
+    this.add('black', new THREE.CylinderGeometry(0.0145, 0.016, 0.008, 24).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(0, low, 0.008)));
+    this.build(all);
+    // The lever: an arm with a grip that stands out, so that a glove gets round it
+    this.box('metal', flat, 0, long * 0.42, 0.0035, 0.0095, long * 0.84, 0.0045, 0.0015);
+    this.add('metal', new THREE.CylinderGeometry(0.0085, 0.0085, 0.007, 20).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, 0.0035));
+    this.add('black', new THREE.CylinderGeometry(0.0035, 0.0035, 0.001, 6).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, 0.0074));
+    this.box('metal', flat, 0, long * 0.8, 0.009, 0.0085, 0.012, 0.014, 0.0015);
+    this.box('yellow', flat, 0, long * 0.8, 0.02, 0.0165, 0.05, 0.0145, 0.006);
+    for (const y of [-0.0165, -0.0055, 0.0055, 0.0165]) this.box('black', new THREE.Matrix4().makeRotationZ(0.45).setPosition(0, long * 0.8 + y, 0), 0, 0, 0.02, 0.0176, 0.0046, 0.015, 0.0015);
+    this.build(lever);
+    const seat = new THREE.Group(); seat.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, low, 0.012))); seat.add(lever); this.scene.add(all, seat);
+    this.opening = { name: this.sign('CANOPY', at, 0, -h / 2 + 0.0125, 0.0053, 0.0105).material as THREE.MeshStandardMaterial, lever };
+    for (const [name, x] of [['SHUT', -1], ['OPEN', 1]] as const) this.sign(name, at, x * (w / 2 - 0.022), low + 0.002, 0.0053, 0.0072);
+    for (const [x, y] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const p = new THREE.Vector3(x * w / 2, y * h / 2, 0.01).applyMatrix4(at); this.release.push(v3(p.x, p.y, p.z)); }
+  }
+  /** The canopy: how far it is open and how far the ladder is up, from 0 to 1, how far its handle is pulled, and whether that would work now. It has a battery of its own. */
+  canopy(o: { pull: number; open: number; ladder: number; /** How dark the glass is. */ tint: number; lit: 'off' | 'ready' | 'moving' }) {
+    const { name, lever } = this.opening, color = o.lit === 'off' ? null : o.lit === 'ready' ? GREEN : AMBER;
+    name.emissive.setHex(color ?? UNLIT); name.emissiveIntensity = color === null ? 0.16 + this.glow.value * 0.12 : 1;
+    lever.rotation.z = OPENER.turn * (1 - 2 * o.pull);
+    this.top.rotation.z = SWING * o.open;
+    if (!o.open && !o.ladder) { if (this.outer) this.outer.group.visible = false; return; }
+    const { group, swing, glass, ladder: steps } = this.outer ??= this.shroud();
+    group.visible = true; swing(SWING * o.open); for (const m of glass) m.opacity = o.tint;
+    // Somebody puts it up from below: you see the hooks come over the sill.
+    steps.visible = o.ladder > 0; steps.position.set(-EYE.x + 0.22 * (1 - o.ladder), -EYE.y - UP - 0.75 * (1 - o.ladder), -EYE.z);
+  }
+  /** The frames and panes of the canopy as the jet has them outside, and the ladder. Made when the canopy first opens. */
+  private shroud() {
+    const { frames, panes, swing } = lid(), group = new THREE.Group(), skin = new THREE.Group(), steps = new THREE.Group().add(ladder()), glass: THREE.Material[] = [];
+    for (const o of [frames, panes, steps]) o.traverse(c => { const m = c as THREE.Mesh; if (!m.isMesh) return; const old = m.material as THREE.MeshLambertMaterial, clear = old.transparent; m.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: clear ? 0.2 : 0.55, metalness: 0.1, side: old.side, transparent: clear, opacity: old.opacity, depthWrite: !clear }); if (clear) glass.push(m.material); old.dispose(); });
+    skin.add(frames, panes); skin.position.set(-EYE.x, -EYE.y, -EYE.z);
+    group.add(skin, steps); this.scene.add(group);
+    return { swing, group, glass, ladder: steps };
   }
   private covers = { power: new THREE.Group(), engine: new THREE.Group(), fire: new THREE.Group(), weapons: new THREE.Group() };
   private bulb(color: number, emissive: number) { return new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.4 }); }
@@ -760,10 +831,12 @@ export class Room {
       for (let i = 0; i < 7; i++) this.box('key', at, (i - 3) * 0.0268, v, 0.005, 0.0262, high, 0.022, 0.0095);
     }
     for (const s of [-1, 1]) {
-      this.box('metal', at, s * 0.128, -0.2, -0.045, 0.01, 0.38, 0.03, 0.003);
-      for (let i = 0; i < 6; i++) this.box('black', at, s * 0.128, -0.05 - i * 0.045, -0.0295, 0.006, 0.014, 0.002, 0.0008);
+      this.box('metal', at, s * 0.12, -0.2, -0.045, 0.01, 0.38, 0.03, 0.002);
+      for (let i = 0; i < 6; i++) this.box('black', at, s * 0.12, -0.05 - i * 0.045, -0.0298, 0.0035, 0.014, 0.001, 0.0004);
       for (const v of [-0.012, -0.292]) this.screw(at, s * 0.106, v, -0.0045, s + v * 50);
-      this.box('strap', at, s * 0.058, -0.262, 0.019, 0.03, 0.15, 0.004, 0.0015);
+      // The straps run down over the ribs and then over the cushion.
+      const strap: [number, number][] = [[-0.187, 0.018], [-0.288, 0.018], [-0.326, 0.0245], [-0.5, 0.0245]];
+      for (let i = 1; i < strap.length; i++) { const [[v, d], [w, e]] = [strap[i - 1], strap[i]]; this.box('strap', at.clone().multiply(new THREE.Matrix4().makeRotationX(Math.atan2(d - e, v - w)).setPosition(s * 0.058, (v + w) / 2, (d + e) / 2)), 0, 0, 0, 0.03, Math.hypot(v - w, d - e) + 0.003, 0.004, 0.0012); }
       this.ring('metal', at, s * 0.058, -0.25, 0.02, 0.024, 0.012, 0.006, 0.006, 0.003);
       // Gas cylinders and hoses beside the box
       const tank = at.clone().multiply(new THREE.Matrix4().makeTranslation(s * 0.156, -0.2, -0.045));
@@ -797,6 +870,8 @@ export class Room {
       this.box('key', lid, 0, -0.236, 0, 0.17, 0.04, 0.46, 0.006);
       for (let i = 0; i < 5; i++) { this.box('black', lid, 0, -0.2155, -0.18 + i * 0.085, 0.12, 0.002, 0.03, 0.0008); this.box('frame', lid, 0, -0.213, -0.138 + i * 0.085, 0.15, 0.008, 0.01, 0.002); }
       this.tube('metal', [[s * 0.155, -0.225, 0.46], [s * 0.16, -0.205, 0.7], [s * 0.21, -0.195, 1], [s * 0.3, -0.185, 1.25]], 0.007);
+      // The bracket on the deck that holds its front end
+      this.box('frame', I, s * 0.155, -0.232, 0.46, 0.024, 0.04, 0.034, 0.004); this.add('metal', new THREE.CylinderGeometry(0.0055, 0.0055, 0.03, 14).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(s * 0.155, -0.225, 0.46));
       this.tube('black', [[s * 0.43, -0.262, 0.36], [s * 0.4, -0.23, 0.46], [s * 0.38, -0.225, 0.7], [s * 0.32, -0.23, 1.05]], 0.009);
       for (const q of [0.5, 1.02]) this.screw(new THREE.Matrix4().makeRotationX(-Math.PI / 2), s * 0.118, -q, -0.2145, q * 9 + s, 0.004);
     }
@@ -881,13 +956,14 @@ export class Room {
   /** The displays and warning lamps are off until the jet has power. */
   sleep() { this.lampsLit = 'off'; for (const { c, map } of [this.main, this.engine, this.horizon, this.lamps]) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#07090a'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); map.needsUpdate = true; } }
   /** Draw the empty cockpit into a scene that is already drawn, as part of it. The camera is given from the pilot's eye, with the same lens and depth as in that scene. */
-  within(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, light: THREE.HemisphereLight, lamp: { dir: Vec3; power: number; color: [number, number, number] }) {
-    this.update({ sway: v3(0, 0, 0), sun: lamp, light: 1, throttle: 0, stick: { pitch: 0, roll: 0 }, switches: COLD, fresh: false, picture: null });
+  within(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, light: THREE.HemisphereLight, lamp: { dir: Vec3; power: number; color: [number, number, number] }, out: { body: boolean; light: number } | null = null) {
+    this.update({ sway: v3(0, 0, 0), sun: lamp, light: out?.light ?? 1, throttle: 0, stick: { pitch: 0, roll: 0 }, switches: COLD, awake: out ? 0 : 1, fresh: false, picture: null });
     this.sky.color.copy(light.color); this.sky.groundColor.copy(light.groundColor).lerp(light.color, 0.25); this.sky.intensity = light.intensity; this.sky.position.set(0, 1, 0);
     const auto = r.shadowMap.autoUpdate, clear = r.autoClear;
-    this.bow.visible = this.body.visible = this.skull.visible = false; r.shadowMap.autoUpdate = true; r.autoClear = false;
+    this.skull.visible = false; if (!out) this.bow.visible = this.rest.visible = false; if (!out?.body) this.body.visible = false;
+    r.shadowMap.autoUpdate = true; r.autoClear = false;
     r.render(this.scene, camera);
-    this.bow.visible = this.body.visible = this.skull.visible = true; r.shadowMap.autoUpdate = auto; r.autoClear = clear;
+    this.bow.visible = this.rest.visible = this.body.visible = this.skull.visible = true; r.shadowMap.autoUpdate = auto; r.autoClear = clear;
   }
 
   /** Draw over the finished world. `up` is the sky's direction in the jet's own axes. */

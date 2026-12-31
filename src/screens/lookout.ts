@@ -2,8 +2,8 @@ import type { Away } from '../cockpit/away';
 import { clamp } from '../sim/math';
 
 const DEG = Math.PI / 180;
-/** So far you can turn at the window. Farther out there is only the building; its wing on the right stands nearer. */
-export const REACH = { left: 58 * DEG, right: 44 * DEG, up: 22 * DEG, down: 20 * DEG };
+/** So far you can turn at the window. Farther out there is only the building; its wing on the right stands nearer. Down you can look to your own boots. */
+export const REACH = { left: 58 * DEG, right: 44 * DEG, up: 22 * DEG, down: 66 * DEG };
 /** The head turns the view less than in the cockpit, where a pilot must see what is behind. */
 const CALM = 0.6;
 /** Radians a second while an arrow key is held, at once for a short tap, and for a drag across the height of the picture. */

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { missileMesh } from './arms';
 import { type P, Shape, camouflage } from './shape';
 import { storeMesh } from './stores';
@@ -13,7 +16,7 @@ const LIGHT = 0xa7b1b6, PATCH = 0x7f8c93, DARKER = 0x68767e, LOWER = 0xb4c0c6, N
 export class Mig29 {
   readonly group = new THREE.Group();
   constructor(russian = false) {
-    const b = new Shape(), top = camouflage(russian ? [0x7d8a86, 0x5f6e68, 0x7d8a86, 0x55625f] : [LIGHT, PATCH, LIGHT, DARKER], 2.1), under = LOWER;
+    const hung: THREE.Object3D[] = [], b = new Shape(), top = camouflage(russian ? [0x7d8a86, 0x5f6e68, 0x7d8a86, 0x55625f] : [LIGHT, PATCH, LIGHT, DARKER], 2.1), under = LOWER;
     b.rod([0, -0.1, -9.1], [0, -0.1, -8.2], 0.02, DARK, 6, 0.04);
     b.skin([[-8.3, 0.03, -0.08, -0.14, 2], [-7.8, 0.22, 0.12, -0.34, 2], [-6.9, 0.44, 0.34, -0.58, 2]], NOSE, { sides: 24 });
     const hull = b.skin([[-6.9, 0.44, 0.34, -0.58, 2], [-5.6, 0.56, 0.52, -0.68, 2.1], [-4, 0.64, 0.62, -0.66, 2.2], [-2, 0.86, 0.6, -0.5, 2.4], [1.5, 1.1, 0.5, -0.4, 2.5], [4.6, 0.8, 0.36, -0.34, 2.3], [6.8, 0.3, 0.2, -0.24, 2]], [top, under], { sides: 28, steps: 5 });
@@ -56,13 +59,19 @@ export class Mig29 {
       for (const [x, z, long] of [[2.7, 0.6, 1.7], [4.1, 1.7, 1.1]]) b.foil([p(x, -0.03, z), p(x, -0.03, z + long)], [p(x, -0.36, z + 0.15), p(x, -0.36, z + long - 0.1)], [0.05, 0.045], PATCH, { up: [1, 0, 0], span: 1, chord: 6 });
       const hunter = russian ? missileMesh() : storeMesh('arm'), seeker = missileMesh();
       hunter.position.set(s * 2.7, -0.52, 1.2); seeker.position.set(s * 4.1, -0.48, 2.2);
-      this.group.add(hunter, seeker);
+      this.group.add(hunter, seeker); hung.push(hunter, seeker);
     }
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.42; m.depthWrite = false;
     this.body = b.mesh();
-    this.group.add(this.body, pane);
+    this.damage = enemyDamage('mig29', [this.body], { hung, paint: russian ? 'red' : '' });
+    this.group.add(this.body, pane, this.damage.group);
   }
   private body: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   size() { return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }
 }

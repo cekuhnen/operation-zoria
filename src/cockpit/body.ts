@@ -160,8 +160,8 @@ export class Body {
   /** How far the trigger finger is bent now. */
   private pull = 0;
 
-  /** `finish` gives a material the light and grain of the rest of the cockpit. */
-  constructor(private finish: (m: THREE.MeshStandardMaterial) => THREE.Material) {
+  /** `finish` gives a material the light and grain of the rest of the cockpit. `still`: the pose of a body that is not at the controls. */
+  constructor(private finish: (m: THREE.MeshStandardMaterial) => THREE.Material, private still?: (t: Trigger) => Record<Bone, THREE.Matrix4>) {
     void this.load(`${import.meta.env.BASE_URL}pilot/`).catch(e => console.warn('The pilot could not be loaded', e));
   }
 
@@ -182,6 +182,8 @@ export class Body {
     this.trigger.at.set(...extra.trigger); this.trigger.axis.set(...extra.trigger_axis);
     const rest = pose(REST, 0, this.trigger);
     mesh.bind(new THREE.Skeleton(this.bones, BONES.map(b => rest[b].clone().invert())), new THREE.Matrix4());
+    // The bones are placed in the body's own space, so that the body can stand anywhere.
+    mesh.bindMode = THREE.DetachedBindMode;
     this.group.add(mesh);
     // Things that are strapped on: a flight card on the left thigh and a watch on the left wrist.
     for (const [group, bone, [p, out, along]] of [[flightCard(this.finish), 'thighL', extra.card], [watch(this.finish), 'foreL', extra.watch]] as const) {
@@ -190,7 +192,7 @@ export class Body {
       group.matrixAutoUpdate = false; this.group.add(group);
       this.worn.push({ group, bone, at: rest[bone].clone().invert().multiply(new THREE.Matrix4().makeBasis(x, y, z).scale(new THREE.Vector3(size, size, size)).setPosition(...p)) });
     }
-    this.show(rest);
+    this.show(this.still?.(this.trigger) ?? rest);
   }
 
   private show(now: Record<Bone, THREE.Matrix4>) {

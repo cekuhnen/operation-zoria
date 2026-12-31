@@ -50,10 +50,12 @@ const boughs = () => { const t = painted(CELL * 2, g => {
 let picture: THREE.Texture | null = null;
 export const atlas = () => picture ??= boughs();
 
+/** How much there is to a tree: 0 for one seen from an aircraft, 1 for the back of a wood, 2 for close by. */
+export type Care = 0 | 1 | 2;
 /** Collects the parts of one tree. */
-class Growth {
+export class Growth {
   p: number[] = []; n: number[] = []; t: number[] = []; h: number[] = []; s: number[] = [];
-  /** `kind` 0 is bark, 1 is needles or leaves; `open` how much of the sky reaches this place. */
+  /** `kind` 0 is bark, 1 is needles or leaves, 2 a solid mass of them, seen from the air; `open` how much of the sky reaches this place. */
   point(p: THREE.Vector3, n: THREE.Vector3, u: number, v: number, hue: P, kind: number, open: number) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.t.push(u, v); this.h.push(...hue); this.s.push(kind, open); }
   quad(q: THREE.Vector3[], n: THREE.Vector3[], uv: [number, number][], cell: number, hue: P, kind: number, open: number[]) {
     for (const k of [0, 1, 2, 0, 2, 3]) this.point(q[k], n[k], (cell % 2 + 0.008 + uv[k][0] * 0.984) / 2, 1 - ((cell >> 1) + 0.008 + uv[k][1] * 0.984) / 2, hue, kind, open[k]);
@@ -63,6 +65,7 @@ class Growth {
     const rings = line.map(([c, r], i) => { const d = line[Math.min(line.length - 1, i + 1)][0].clone().sub(line[Math.max(0, i - 1)][0]).normalize(), a = (Math.abs(d.y) > 0.9 ? V(1, 0, 0) : UP.clone()).cross(d).normalize(), b = d.clone().cross(a); return Array.from({ length: sides + 1 }, (_, k) => { const w = k / sides * Math.PI * 2, n = a.clone().multiplyScalar(Math.cos(w)).addScaledVector(b, Math.sin(w)); return { n, p: c.clone().addScaledVector(n, r) }; }); });
     for (let i = 1; i < rings.length; i++) for (let k = 0; k < sides; k++) { const a = rings[i - 1][k], b = rings[i - 1][k + 1], c = rings[i][k + 1], d = rings[i][k]; this.quad([a.p, b.p, c.p, d.p], [a.n, b.n, c.n, d.n], [[0, 0], [1, 0], [1, 1], [0, 1]], 0, hue(i / rings.length), 0, [open, open, open, open]); }
   }
+  face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, hue: P, open: number[]) { const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(); [a, b, c].forEach((p, k) => this.point(p, n, 0, 0, hue, 2, open[k])); }
   geometry() {
     const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.t, 2], ['hue', this.h, 3], ['stuff', this.s, 2]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
     return g;
@@ -71,9 +74,9 @@ class Growth {
 const tone = (hex: number): P => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const SPRUCE_BARK = tone(0x5a4a3e), PINE_FOOT = tone(0x5b4c42), PINE_TOP = tone(0xa8683f), GREY_BARK = tone(0x6a6258), BIRCH = tone(0xcfcbc2);
 
-/** A spruce, 10 m high: boughs in rings that sag near the ground and reach up near the top. `fine` trees are for close by. */
-function spruce(seed: number, slim: number, fine: boolean) {
-  const b = new Growth(), r = dice(seed), rings = fine ? 33 : 17, parts = fine ? 3 : 1; b.stem([[V(0, -0.3, 0), 0.19], [V(0, 0.4, 0), 0.15], [V(0.04, 5, 0), 0.085], [V(0, 10, 0), 0.012]], () => SPRUCE_BARK, 7, 0.4);
+/** A spruce, 10 m high: boughs in rings that sag near the ground and reach up near the top. */
+function spruce(seed: number, slim: number, care: Care) {
+  const fine = care === 2, b = new Growth(), r = dice(seed), rings = [18, 17, 33][care], parts = fine ? 3 : 1; if (!care) tiers(b, seed, 2.3 * slim * 0.44, 7, 5, 0.4); b.stem([[V(0, -0.3, 0), 0.19], [V(0, 0.4, 0), 0.15], [V(0.04, 5, 0), 0.085], [V(0, 10, 0), 0.012]], () => SPRUCE_BARK, 7, 0.4);
   for (let k = 0; k < rings; k++) {
     const t = (k + r() * 0.5) / rings, y = 0.55 + t * 9.15, reach = (2.3 * slim * (1 - t) ** 0.78 + 0.18) * (0.72 + r() * 0.42), n = Math.round(fine ? 7 - t * 2.5 : 5 - t), turn = r() * 6.28;
     for (let i = 0; i < n; i++) {
@@ -86,8 +89,16 @@ function spruce(seed: number, slim: number, fine: boolean) {
   for (const a of [0, 1.05, 2.1]) { const s = V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.2); b.quad([V(0, 9.2, 0).sub(s), V(0, 10.35, 0).sub(s), V(0, 10.35, 0).add(s), V(0, 9.2, 0).add(s)], [UP, UP, UP, UP], [[0.62, 0.36], [1, 0.36], [1, 0.64], [0.62, 0.64]], 0, [1, 1, 1], 1, [0.9, 1, 1, 0.9]); }
   return b.geometry();
 }
+/** The body of a spruce as rings of solid boughs that hang over each other, with points sticking out. `light` is how light its green is. */
+export function tiers(b: Growth, seed: number, wide: number, count: number, sides: number, light: number) {
+  const n = dice(seed + 400), reach = Array.from({ length: count * sides }, () => [0.8 + 0.36 * n(), (n() - 0.5) * 0.36]), hue: P = [light, light, light];
+  for (let t = 0; t < count; t++) {
+    const foot = 0.6 + t / count * 8.6, top = V(0, Math.min(10, foot + 17 / count), 0), l = wide * (1 - t / count) ** 0.85 + 0.12, turn = t * 2.4, round = (q: number, d: number, y: number) => { const a = (q + turn) / sides * Math.PI * 2; return V(Math.sin(a) * d, y, Math.cos(a) * d); }, tip = (s: number) => { const [far, up] = reach[t * sides + s % sides]; return round(s, l * far, foot - l * 0.12 + up); };
+    for (let s = 0; s < sides; s++) { const dent = round(s + 0.5, l * 0.6, foot + l * 0.22); b.face(tip(s), dent, top, hue, [0.95, 0.5, 1]); b.face(dent, tip(s + 1), top, hue, [0.5, 0.95, 1]); }
+  }
+}
 /** Cards crossing each other, that together look like a round tuft from every side. */
-function tuft(b: Growth, at: THREE.Vector3, size: number, cell: number, r: () => number, heart: THREE.Vector3, wide: number, cards = 3) {
+export function tuft(b: Growth, at: THREE.Vector3, size: number, cell: number, r: () => number, heart: THREE.Vector3, wide: number, cards = 3) {
   const turn = r() * 3.14, out = at.clone().sub(heart), open = Math.min(1, 0.3 + 0.75 * out.length() / wide) * (0.8 + 0.2 * Math.min(1, Math.max(0, 0.5 + out.y / wide)));
   for (let k = 0; k < cards; k++) {
     const flat = k === cards - 1, a = turn + k * 1.6, x = flat ? V(Math.cos(a), 0.15, Math.sin(a)) : V(Math.cos(a), (r() - 0.5) * 0.5, Math.sin(a)), y = flat ? V(-Math.sin(a), 0.25, Math.cos(a)) : V((r() - 0.5) * 0.5, 1, (r() - 0.5) * 0.5); x.normalize().multiplyScalar(size); y.normalize().multiplyScalar(size * 0.85);
@@ -95,23 +106,23 @@ function tuft(b: Growth, at: THREE.Vector3, size: number, cell: number, r: () =>
   }
 }
 /** A Scots pine, 10 m high: a long bare stem, red towards the top, under a loose crown. */
-function pine(seed: number, fine: boolean) {
-  const b = new Growth(), r = dice(seed), lean = (r() - 0.5) * 0.7, stem = (y: number) => V(lean * (y / 10) ** 2 + 0.12 * Math.sin(y * 0.7 + seed), y, 0.1 * Math.sin(y * 0.5)), heart = stem(7.4), hue = (t: number): P => [0, 1, 2].map(k => PINE_FOOT[k] + (PINE_TOP[k] - PINE_FOOT[k]) * Math.min(1, Math.max(0, t * 1.9 - 0.5))) as P;
-  b.stem([-0.3, 0.5, 2, 3.5, 5, 6.5, 8, 9.4].map((y, k) => [stem(y), [0.24, 0.185, 0.165, 0.15, 0.13, 0.1, 0.07, 0.025][k]]), hue, 8, 0.75);
-  for (let k = 0; k < 4; k++) { const y = 2.6 + k * 0.7, a = r() * 6.28; b.stem([[stem(y), 0.03], [stem(y).add(V(Math.cos(a) * 0.7, -0.1, Math.sin(a) * 0.7)), 0.008]], () => PINE_FOOT, 4, 0.6); }
+function pine(seed: number, care: Care) {
+  const fine = care === 2, b = new Growth(), r = dice(seed), lean = (r() - 0.5) * 0.7, stem = (y: number) => V(lean * (y / 10) ** 2 + 0.12 * Math.sin(y * 0.7 + seed), y, 0.1 * Math.sin(y * 0.5)), heart = stem(7.4), hue = (t: number): P => [0, 1, 2].map(k => PINE_FOOT[k] + (PINE_TOP[k] - PINE_FOOT[k]) * Math.min(1, Math.max(0, t * 1.9 - 0.5))) as P;
+  b.stem([-0.3, 0.5, 2, 3.5, 5, 6.5, 8, 9.4].map((y, k) => [stem(y), [0.24, 0.185, 0.165, 0.15, 0.13, 0.1, 0.07, 0.025][k]]), hue, care ? 8 : 5, 0.75);
+  if (care) for (let k = 0; k < 4; k++) { const y = 2.6 + k * 0.7, a = r() * 6.28; b.stem([[stem(y), 0.03], [stem(y).add(V(Math.cos(a) * 0.7, -0.1, Math.sin(a) * 0.7)), 0.008]], () => PINE_FOOT, 4, 0.6); }
   const limbs = fine ? 21 : 13;
-  for (let k = 0; k < limbs; k++) { const t = k / (limbs - 1), y = 5.1 + t * 4.3, a = k * 2.4 + r() * 0.8, l = (0.55 + 1.75 * Math.sin(Math.min(1, 0.25 + (1 - t) * 1.05) * 1.7)) * (0.7 + r() * 0.5), from = stem(y), tip = from.clone().add(V(Math.cos(a) * l, l * (0.12 + t * 0.35), Math.sin(a) * l)), bend = from.clone().lerp(tip, 0.55).add(V(0, -0.12, 0)); b.stem([[from, 0.055 * (1.2 - t)], [bend, 0.034], [tip, 0.012]], () => PINE_TOP, 5, 0.6); tuft(b, tip, 0.72 + r() * 0.3, 1, r, heart, 2.7); for (let j = 0; j < (fine ? 4 : 2); j++) tuft(b, bend.clone().lerp(tip, -0.2 + r() * 1.1).add(V((r() - 0.5) * 1.3, 0.1 + r() * 0.45, (r() - 0.5) * 1.3)), 0.6 + r() * 0.3, 1, r, heart, 2.7); }
+  for (let k = 0; k < limbs; k++) { const t = k / (limbs - 1), y = 5.1 + t * 4.3, a = k * 2.4 + r() * 0.8, l = (0.55 + 1.75 * Math.sin(Math.min(1, 0.25 + (1 - t) * 1.05) * 1.7)) * (0.7 + r() * 0.5), from = stem(y), tip = from.clone().add(V(Math.cos(a) * l, l * (0.12 + t * 0.35), Math.sin(a) * l)), bend = from.clone().lerp(tip, 0.55).add(V(0, -0.12, 0)); b.stem([[from, 0.055 * (1.2 - t)], [bend, 0.034], [tip, 0.012]], () => PINE_TOP, care ? 5 : 3, 0.6); tuft(b, tip, (care ? 0.72 : 0.95) + r() * 0.3, 1, r, heart, 2.7); for (let j = 0; j < [1, 2, 4][care]; j++) tuft(b, bend.clone().lerp(tip, -0.2 + r() * 1.1).add(V((r() - 0.5) * 1.3, 0.1 + r() * 0.45, (r() - 0.5) * 1.3)), (care ? 0.6 : 0.85) + r() * 0.3, 1, r, heart, 2.7); }
   tuft(b, stem(9.6), 0.6, 1, r, heart, 2.7); return b.geometry();
 }
 /** A broad-leaved tree, 10 m high, or a birch; `bare` in winter. */
-function leafy(seed: number, birch: boolean, bare: boolean, fine: boolean) {
-  const b = new Growth(), r = dice(seed), bark = birch ? BIRCH : GREY_BARK, heart = V(0, birch ? 6 : 5.9, 0), wide = birch ? 2.2 : 3, fork = birch ? 9 : 3.4, stem = (y: number) => V(0.18 * Math.sin(y * 0.45 + seed), y, 0.14 * Math.cos(y * 0.6 + seed) - 0.14), tips: THREE.Vector3[] = [];
-  b.stem([-0.3, 0.5, 2, 3.5, 5.2, 7, fork > 5 ? 9.4 : 8].map((y, k) => [stem(y), [0.27, 0.2, 0.17, 0.145, 0.1, 0.06, 0.015][k] * (birch ? 0.75 : 1)]), t => t > 0.75 ? tone(birch ? 0x7a6a60 : 0x6a6258) : bark, 8, 0.7);
+function leafy(seed: number, birch: boolean, bare: boolean, care: Care) {
+  const fine = care === 2, b = new Growth(), r = dice(seed), bark = birch ? BIRCH : GREY_BARK, heart = V(0, birch ? 6 : 5.9, 0), wide = birch ? 2.2 : 3, fork = birch ? 9 : 3.4, stem = (y: number) => V(0.18 * Math.sin(y * 0.45 + seed), y, 0.14 * Math.cos(y * 0.6 + seed) - 0.14), tips: THREE.Vector3[] = [];
+  b.stem([-0.3, 0.5, 2, 3.5, 5.2, 7, fork > 5 ? 9.4 : 8].map((y, k) => [stem(y), [0.27, 0.2, 0.17, 0.145, 0.1, 0.06, 0.015][k] * (birch ? 0.75 : 1)]), t => t > 0.75 ? tone(birch ? 0x7a6a60 : 0x6a6258) : bark, care ? 8 : 5, 0.7);
   const limbs = birch ? 17 : 14;
-  for (let k = 0; k < limbs; k++) { const t = k / limbs, y = 2.3 + t * (birch ? 6 : 4.8), a = k * 2.4 + r(), l = wide * Math.sin(Math.min(1, 0.3 + (1 - t) * 0.85) * 1.75) * (0.7 + r() * 0.4), from = stem(y), tip = from.clone().add(V(Math.cos(a) * l, l * (0.35 + t * 0.8), Math.sin(a) * l)), bend = from.clone().lerp(tip, 0.5).add(V(0, 0.18, 0)); b.stem([[from, 0.07 * (1.2 - t) * (birch ? 0.6 : 1)], [bend, 0.035 * (birch ? 0.7 : 1)], [tip, 0.01]], () => tone(birch ? 0x74665c : 0x645c52), 5, 0.65); tips.push(tip, bend.clone().lerp(tip, 0.4)); }
+  for (let k = 0; k < limbs; k++) { const t = k / limbs, y = 2.3 + t * (birch ? 6 : 4.8), a = k * 2.4 + r(), l = wide * Math.sin(Math.min(1, 0.3 + (1 - t) * 0.85) * 1.75) * (0.7 + r() * 0.4), from = stem(y), tip = from.clone().add(V(Math.cos(a) * l, l * (0.35 + t * 0.8), Math.sin(a) * l)), bend = from.clone().lerp(tip, 0.5).add(V(0, 0.18, 0)); b.stem([[from, 0.07 * (1.2 - t) * (birch ? 0.6 : 1)], [bend, 0.035 * (birch ? 0.7 : 1)], [tip, 0.01]], () => tone(birch ? 0x74665c : 0x645c52), care ? 5 : 3, 0.65); tips.push(tip, bend.clone().lerp(tip, 0.4)); }
   tips.push(stem(fork > 5 ? 9.2 : 8.2));
   if (bare) for (const p of tips) for (let k = 0; k < (fine ? 4 : 2); k++) { const a = r() * 6.28, d = V(Math.cos(a), 0.5 + r() * 0.8, Math.sin(a)).normalize(), s = d.clone().cross(UP).normalize().multiplyScalar(0.6), l = 1.5 + r() * 0.6, q = [p.clone().sub(s), p.clone().addScaledVector(d, l).sub(s), p.clone().addScaledVector(d, l).add(s), p.clone().add(s)]; b.quad(q, [UP, UP, UP, UP], [[0, 0], [1, 0], [1, 1], [0, 1]], 3, [1, 1, 1], 1, [0.8, 1, 1, 0.8]); }
-  else for (const p of tips) for (let k = 0; k < (fine ? 6 : 3); k++) tuft(b, p.clone().add(V((r() - 0.5) * 1.9, (r() - 0.5) * 1.5, (r() - 0.5) * 1.9)), (birch ? 0.62 : 0.8) + r() * 0.3, 2, r, heart, wide * 1.1);
+  else for (const p of tips) for (let k = 0; k < [1, 3, 6][care]; k++) tuft(b, p.clone().add(V((r() - 0.5) * 1.9, (r() - 0.5) * 1.5, (r() - 0.5) * 1.9)), (birch ? 0.62 : 0.8) * (care ? 1 : 1.45) + r() * 0.3, 2, r, heart, wide * 1.1);
   return b.geometry();
 }
 /** Undergrowth at the edge of a wood, 2 m high. */
@@ -124,8 +135,8 @@ function shrub(seed: number, bare: boolean) {
 export type Tree = 'spruce' | 'pine' | 'leaf' | 'birch' | 'bare' | 'shrub' | 'twigs';
 const grown = new Map<string, THREE.BufferGeometry>();
 /** A tree is drawn once and then stands in many places. It is kept, because every window shows the same kinds. */
-export function tree(kind: Tree, form: number, fine: boolean) {
-  const key = `${kind} ${form} ${fine}`; let g = grown.get(key);
-  if (!g) grown.set(key, g = kind === 'spruce' ? spruce(11 + form, [1, 0.74, 0.88][form], fine) : kind === 'pine' ? pine(31 + form, fine) : kind === 'shrub' || kind === 'twigs' ? shrub(71 + form, kind === 'twigs') : leafy(51 + form, kind !== 'leaf', kind === 'bare', fine));
+export function tree(kind: Tree, form: number, care: Care) {
+  const key = `${kind} ${form} ${care}`; let g = grown.get(key);
+  if (!g) grown.set(key, g = kind === 'spruce' ? spruce(11 + form, [1, 0.74, 0.88][form], care) : kind === 'pine' ? pine(31 + form, care) : kind === 'shrub' || kind === 'twigs' ? shrub(71 + form, kind === 'twigs') : leafy(51 + form, kind !== 'leaf', kind === 'bare', care));
   return g;
 }

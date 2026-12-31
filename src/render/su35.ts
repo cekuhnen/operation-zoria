@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { Afterburner } from './afterburner';
 import { Hinged, type Pair, both } from './hinged';
 import { type P, Shape, camouflage, placed } from './shape';
@@ -21,7 +24,7 @@ export class Su35 {
   private angles: Surfaces = NEUTRAL;
 
   constructor() {
-    const hang = (at: P) => { const m = missileMesh(); m.position.set(...at); this.body.add(m); };
+    const hung: THREE.Object3D[] = [], hang = (at: P) => { const m = missileMesh(); m.position.set(...at); this.body.add(m); hung.push(m); };
     const b = new Shape(), top = camouflage([UPPER, PATCH, 0x627689, UPPER], 2.6), under = LOWER;
     b.skin([[-11.4, 0.015, -0.285, -0.315, 2], [-11.05, 0.03, -0.27, -0.33, 2], [-11, 0.1, -0.2, -0.42, 2], [-10.4, 0.36, 0.05, -0.68, 2], [-9, 0.62, 0.36, -0.95, 2]], NOSE, { sides: 28 });
     const hull = b.skin([[-9, 0.62, 0.36, -0.95, 2], [-7.2, 0.8, 0.62, -1.05, 2.2], [-4.5, 0.98, 0.75, -1, 2.4], [-1, 1.15, 0.72, -0.75, 2.6], [4, 0.95, 0.48, -0.6, 2.4], [7.5, 0.48, 0.18, -0.5, 2.2], [9.9, 0.24, 0.02, -0.42, 2], [10.5, 0.14, -0.08, -0.32, 2]], [top, under], { sides: 32, steps: 6 });
@@ -120,13 +123,20 @@ export class Su35 {
     };
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.42; m.depthWrite = false;
-    this.body.add(b.mesh(), pane, ...Object.values(this.parts).flat().map(h => h.mesh));
+    const shell = b.mesh(), moving = Object.values(this.parts).flat().map(h => h.mesh);
     this.flame = new Afterburner([[-1.55, -0.8, 9.48], [1.55, -0.8, 9.48]], 0.43);
+    this.damage = enemyDamage('su35', [shell, ...moving], { hung, flame: this.flame });
+    this.body.add(shell, pane, ...moving, this.damage.group);
     this.gear = landingGear({ y: -2.4, nose: { x: 0, z: -5.4, top: -0.9, r: 0.34, twin: 0.2 }, main: { x: 2.15, z: 1.2, top: -0.5, r: 0.5 } }).mesh();
     this.gear.visible = false;
     this.group.add(this.body, this.flame.group, this.gear);
   }
   private gear: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   /** On the ground it stands on its wheels, or lies there burnt. */
   update(_time: number, dead = false, _still = false, _empty = false, wheels = false) { settle(this.body, this.gear, wheels, dead, 1.7); }
 

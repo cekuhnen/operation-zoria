@@ -4,6 +4,8 @@ body { display: grid; place-items: center; color: #e9e4d4; font: 16px/1.45 Menlo
 #frame { position: relative; overflow: hidden; overflow: clip; background: #0c1114; }
 #stage { touch-action: none; position: absolute; left: 50%; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The soft edges of trees leave this canvas a little see-through. */
+#world { background: #000; }
 /* A thin dark edge keeps the green marks readable in front of white clouds. */
 #frame.back #message { top: 91.5%; }
 /* Below the numbers, when the helmet shows them like the head-up display. */

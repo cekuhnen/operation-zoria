@@ -135,7 +135,11 @@ Heights and coastlines are real. Forests, fields, meadows, scrub, bogs and bare 
 real outlines where OpenStreetMap has them. Where it has nothing, land cover is estimated from
 height and slope. Very large fields are divided into estimated plots, and colours, single trees and
 hedges are typical ones, not recorded. Woods stand as single trees up to 3 km away and as colour
-beyond that. The launch sites in the valley stand on real open ground, two of the four behind ridges in campaigns begun since those were added (marked with a blue peak on the campaign map). Roads, bridges, places and buildings come from
+beyond that. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
+and of the kinds that grow in each region. Each shape grows inside the last one, so that nothing pops up. The notice board has a choice for them, *Scenery*:
+on a computer *Automatic* goes back to simple trees while the picture is slow, on a tablet it always has simple ones, because fine ones have not been
+measured there. The retro picture has simple trees as well. On an M4 Max fine trees take about 0.9 ms more for each picture over dense woods.
+The launch sites in the valley stand on real open ground, two of the four behind ridges in campaigns begun since those were added (marked with a blue peak on the campaign map). Roads, bridges, places and buildings come from
 OpenStreetMap: about 109,000 buildings in Lofoten, 53,000 on Gotland, 916,000 in the
 Carpathians, 160,000 around Odesa, 448,000 in the Baltic region, 72,000 in Lapland and 296,000 around Sumy. Railways are
 real too in the Carpathians, around Odesa and Sumy and in the Baltic region. Svolvær, Kabelvåg, Visby, Ivano-Frankivsk,
@@ -880,10 +884,6 @@ A single mission over the Sumy border (`src/sim/rooks.ts`, model in `src/render/
 - *Won* when nobody comes any more and the troops were bombed once at most.
 - **Balance**, simulated pilot, 48 seeds: Cadet 48 won (48 without Two), Pilot 43 (35), Veteran 35 (24). Staying at home never won. First contact came 101 to 159 seconds after take-off, usually after about 135. `ROOKS='pilot|plan' SEEDS=24 OUT=file npx vitest run tests/rooksBalance.test.ts` repeats this.
 
-### Wild geese and The long night (built)
-
-Step 5 of the plan in `CAMPAIGNS.md`. Both are defences in an invented crisis. Shared rules in `src/sim/heavies.ts` and `src/sim/tu95.ts`.
-
 ### The owl (built)
 
 A single mission off Gotland, in an invented crisis (`src/sim/owl.ts`, models in `src/render/globaleye.ts`). It is not in a campaign. **This section gives the surprise away.**
@@ -911,6 +911,10 @@ Saab gives the radar a range of 650 km. The model's proportions were worked out 
   With crude, late key presses: looking 12, 12 and 6 on the post, sending Two 12, 8 and 2, staying with Uggla 7, 2 and 0. Veteran is hard on a keyboard.
 
 A wingman sent to look at something far away used to creep up on it at formation speed and never arrived if it was coming the other way. Beyond 9 km Two now flies straight there (`approach` in `src/sim/wingman.ts`), in every mission.
+
+### Wild geese and The long night (built)
+
+Step 5 of the plan in `CAMPAIGNS.md`. Both are defences in an invented crisis. Shared rules in `src/sim/heavies.ts` and `src/sim/tu95.ts`.
 
 - *Wild geese* (Lofoten, `src/sim/geese.ts`): four to six Tu-95s in two waves, with three to five Su-35s ahead of them. You have two wingmen: Two stands to your left on the runway and Three to your right. They roll when you roll and climb with you (`PAIRED` in `src/sim/wingman.ts`; Two does this on every mission). You meet two Norwegian F-35s, Falk. They go ahead while STEER holds you at HOLD. When they are near the fighters, Falk calls you closer: HOLD then moves along 14 km behind the dogfight (`stand` in `geese.ts`), so the fight is ahead of you and the bombers behind it. Falk calls when the fighters are gone, or two minutes before the launch, 45 km out, at the latest. Then you, Two and Three take the bombers. Q ends the waiting at any time. Away from the enemy the F-35s turn at about 3 G, building up over two seconds (`cruise` in `src/sim/pair.ts`); hard turns are for the fight.
 - *Between the waves* the radio tells you to land and rearm if you have fewer than four missiles left and at least 150 seconds until the next launch (`rearm` and `advise` in `geese.ts`). It comes once for each later wave, also when you have chosen a target yourself. Whoever chases the second wave with the last missiles is too far out to protect the airfield.
@@ -975,7 +979,7 @@ Mountains, clouds, trees, houses and aircraft throw shadows. The shadows of the 
 from the real heights, and every cloud shadow on the ground belongs to a cloud you can see. Fair
 weather has loose clouds above all peaks and thin ice clouds high up; low cloud is a closed layer
 with soft bulges. If a computer cannot keep up, the game drops only the fine shadows close by, and
-brings them back once it can.
+brings them back once it can. Fine trees go before them.
 
 Evening, clear day, night and low cloud, chosen in the briefing, or for free flights in the simulator. Each mission
 has a usual one, and a campaign goes through all four. At night windows and street lamps light up
@@ -1098,7 +1102,7 @@ ground control gives the first bearing. Two is drawn in green on the map and hea
 Enemies shoot back at Two: serious damage sends Two home, and in the campaign Two then misses the next
 mission. Two can also be shot down, always ejects unhurt, and then waits two missions for a new jet. In Norway Two is unarmed, like you.
 
-All calls are text, and on devices that have the voice Daniel (Macs and iPads) he reads them aloud (`src/audio/speaker.ts`), first the name of the speaker, then the message; only your own calls have no name. He is part of the device: the game holds no recordings
+All calls are text, and on devices that have the voice Daniel (Macs and iPads) he reads them aloud (`src/audio/speaker.ts`), first the name of the speaker ("This is Tower"), then the message. You are Lead, or Two when you fly with a friend who leads. Your own requests and orders are read too, before the answer, and nobody cuts into them (`Sortie.speak`). He is part of the device: the game holds no recordings
 and sends nothing anywhere. Height and speed of the voice tell the speakers apart, directions are read digit by digit, and a call waits until the last one is finished unless it is
 urgent. The notice board switches him off; without him the calls stay text. Around the words you hear the radio: the button, a faint hiss while they talk, and a burst as the other side lets go.
 Jets sound clean, troops and helicopters rough, and of your own calls you hear only the button (`src/audio/radio.ts`). Calls close together are only a click.

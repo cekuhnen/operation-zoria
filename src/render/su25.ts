@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { missileMesh } from './arms';
 import { type P, Shape, camouflage } from './shape';
 import { storeMesh } from './stores';
@@ -18,9 +21,15 @@ const PAINT = {
 export class Su25 {
   readonly group = new THREE.Group();
   private readonly load = new THREE.Group();
+  private readonly body: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor(russian = false) {
-    const c = russian ? PAINT.red : PAINT.own, b = new Shape(), top = camouflage(c.top, 2.3), under = c.under, JOINT = c.joint;
+    const hung: THREE.Object3D[] = [], c = russian ? PAINT.red : PAINT.own, b = new Shape(), top = camouflage(c.top, 2.3), under = c.under, JOINT = c.joint;
     // The nose: blunt, cut off slanting for the laser window, with a long probe on its right and a short one on its left
     b.skin([[-7.05, 0.2, 0.02, -0.38, 2.6], [-6.8, 0.34, 0.16, -0.52, 2.5], [-6.2, 0.47, 0.32, -0.66, 2.4], [-5.5, 0.54, 0.42, -0.76, 2.4]], [top, under], { sides: 28 });
     b.quad([-0.15, -0.32, -7.07], [0.15, -0.32, -7.07], [0.15, -0.04, -7.06], [-0.15, -0.04, -7.06], 0x5b3f52);
@@ -69,8 +78,8 @@ export class Su25 {
       for (const [n, x] of [1.95, 2.95, 3.95, 4.95, 5.85].entries()) {
         const y = 0.47 - (x - 0.45) * 0.026, z = -1.35 + (x - 1.95) * 0.32, small = n === 4;
         b.foil([p(x, y - 0.06, z), p(x, y - 0.06, z + (small ? 1.1 : 1.6))], [p(x, y - (small ? 0.34 : 0.44), z - 0.1), p(x, y - (small ? 0.34 : 0.44), z + (small ? 0.9 : 1.35))], [0.07, 0.06], c.frame, { up: [1, 0, 0], span: 1, chord: 6 });
-        if (small) { const m = missileMesh(); m.position.set(s * x, y - 0.44, z + 0.45); m.scale.setScalar(0.9); this.group.add(m); }
-        else if (n === 1 || n === 2) { const bomb = storeMesh('mk'); bomb.position.set(s * x, y - 0.63, z + 0.65); this.load.add(bomb); }
+        if (small) { const m = missileMesh(); m.position.set(s * x, y - 0.44, z + 0.45); m.scale.setScalar(0.9); this.group.add(m); hung.push(m); }
+        else if (n === 1 || n === 2) { const bomb = storeMesh('mk'); bomb.position.set(s * x, y - 0.63, z + 0.65); this.load.add(bomb); hung.push(bomb); }
       }
     }
     // One tall fin with its rudder, and the warning receiver below it
@@ -89,9 +98,11 @@ export class Su25 {
       }
     }
     b.skin([[6.6, 0.13, 0.42, 0.06, 2.2], [7.3, 0.1, 0.34, 0.1, 2], [7.45, 0.03, 0.26, 0.18, 2]], c.frame, { sides: 14, steps: 2 });
-    this.group.add(b.mesh(), this.load);
+    this.body = b.mesh();
+    this.damage = enemyDamage('su25', [this.body], { hung, paint: russian ? 'red' : '' });
+    this.group.add(this.body, this.load, this.damage.group);
   }
 
   update(_time: number, _dead?: boolean, _still?: boolean, empty = false) { this.load.visible = !empty; }
-  size() { return new THREE.Box3().setFromObject(this.group.children.at(-2)!).getSize(new THREE.Vector3()); }
+  size() { return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }
 }

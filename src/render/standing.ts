@@ -38,7 +38,7 @@ export function settle(body: THREE.Object3D, gear: THREE.Object3D | null, parked
 /** A jet that may fly, or stand on an airfield. */
 export class Standing {
   readonly group = new THREE.Group();
-  private readonly body: THREE.Mesh;
+  protected readonly body: THREE.Mesh;
   private readonly gear: THREE.Mesh | null;
   constructor(shape: Shape, gear: Shape | null, private low: number) {
     this.body = shape.mesh();

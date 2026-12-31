@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { CruiseModel } from './arms';
 import { type P, Shape, camouflage } from './shape';
 
@@ -12,6 +15,11 @@ const UPPER = 0xa9b4bb, PATCH = 0x8796a1, PALE = 0xc3cbcf, LOWER = 0xb9c6cf, DAR
 export class Su24 {
   readonly group = new THREE.Group();
   private readonly load = new THREE.Group();
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor() {
     const b = new Shape(), top = camouflage([UPPER, PATCH, PALE, UPPER], 1.7), under = LOWER;
@@ -69,7 +77,9 @@ export class Su24 {
     const fin = b.foil([[0, 0.7, 3.9], [0, 0.7, 9.6]], [[0, 4.35, 8.6], [0, 4.35, 10.6]], [0.28, 0.1], top, { up: [1, 0, 0], chord: 12, span: 8 });
     for (const f of [fin.top, fin.bottom]) { b.patch(f, 0.74, 0.75, 0.12, 0.9, 0x4f5a62, { nv: 7 }); for (const v of [0.3, 0.9]) b.patch(f, 0.03, 1, v, v + 0.007, JOINT, { nu: 8 }); }
     b.skin([[9.1, 0.04, 1.35, 1.15, 2], [9.7, 0.2, 1.5, 0.95, 2.2], [10.6, 0.17, 1.42, 1, 2.2], [10.8, 0.05, 1.3, 1.1, 2]], PATCH, { sides: 14, steps: 3 });
-    this.group.add(b.mesh(), this.load);
+    const body = b.mesh();
+    this.damage = enemyDamage('su24', [body]);
+    this.group.add(body, this.load, this.damage.group);
   }
 
   update(_time: number, _dead?: boolean, _still?: boolean, empty = false) { this.load.visible = !empty; }
