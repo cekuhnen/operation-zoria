@@ -23,8 +23,8 @@ export class Input {
   menu = false;
   /** What the fingers do on the touch screen. */
   readonly touch = { pitch: 0, roll: 0, trigger: false, launch: false, brake: false, order: false };
-  /** What the mouse does while it has the stick. */
-  readonly mouse = { pitch: 0, roll: 0, trigger: false };
+  /** What the mouse does while it has the stick. Its middle button also launches while it has the pointer. */
+  readonly mouse = { pitch: 0, roll: 0, trigger: false, launch: false };
   /** Shift is down with the key that is being handled. */
   shift = false;
   onKey: (code: string) => void = () => {};
@@ -79,7 +79,7 @@ export class Input {
     if (c.off) c.throttle = 0;
     if (c.throttle < 0.95) c.burner = false;
     this.trigger = this.touch.trigger || this.mouse.trigger || !!held('KeyC') || !!pad?.buttons[5].pressed;
-    this.launching = this.touch.launch || !!held('KeyX') || !!pad?.buttons[4].pressed;
+    this.launching = this.touch.launch || this.mouse.launch || !!held('KeyX') || !!pad?.buttons[4].pressed;
     const pulled = this.trigger || this.launching;
     this.asked = pulled && !!c.safe && !this.stuck;
     this.stuck = pulled && (!!c.safe || this.stuck);
