@@ -18,6 +18,6 @@ export function usualSky(task: Pick<Task, 'kind' | 'step' | 'setup' | 'place'>):
   // Sunset colours suit the snow, and the ports sleep.
   if (task.place === 'lapland') return task.kind === 'duel' ? 'evening' : 'day';
   if (task.place === 'odesa') return task.kind === 'raid' ? 'night' : task.kind === 'low' || task.kind === 'bombers' ? 'day' : 'evening';
-  return ({ intercept: 'evening', escorts: 'day', raid: 'night', duel: 'day', strike: 'evening', ships: 'cloud', sub: 'day', low: 'evening', boats: 'evening', column: 'day', silent: 'day', radars: 'day', bombers: 'day', defector: 'day', transport: 'day', bear: 'day', corridor: 'day', depot: 'evening', train: 'day', command: 'day', airfield: 'evening', glide: 'day', advance: 'day', geese: 'day', northwester: 'day', night: 'night', road: 'day', four: 'day', bridge: 'evening', rescue: 'day', hornets: 'day', rooks: 'day' } as const)[task.kind];
+  return ({ intercept: 'evening', escorts: 'day', raid: 'night', duel: 'day', strike: 'evening', ships: 'cloud', sub: 'day', low: 'evening', boats: 'evening', column: 'day', silent: 'day', radars: 'day', bombers: 'day', defector: 'day', transport: 'day', bear: 'day', corridor: 'day', depot: 'evening', train: 'day', command: 'day', airfield: 'evening', glide: 'day', advance: 'day', geese: 'day', northwester: 'day', night: 'night', road: 'day', four: 'day', bridge: 'evening', rescue: 'day', hornets: 'day', rooks: 'day', owl: 'day' } as const)[task.kind];
 }
 export const nextSky = (s: Sky) => SKIES[(SKIES.indexOf(s) + 1) % SKIES.length];

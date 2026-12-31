@@ -95,6 +95,21 @@ export const TP84: Plan = [
   { part: 'tail', at: [0, 5, -12.5], r: 2.8 }, { part: 'engine', at: [-7.3, 1.7, 4.6], r: 2.6 }, { part: 'engine2', at: [7.3, 1.7, 4.6], r: 2.6 },
 ];
 
+/** Saab GlobalEye: 30.3 m long, 28.7 m across, two engines on the rear body and the long radar on its back. */
+export const GLOBALEYE: Plan = [
+  { part: 'radar', at: [0, 3.1, 2.1], r: 1.9 }, { part: 'electrics', at: [0, 0, 9], r: 1.5 }, { part: 'fuselage', at: [0, 0, 1], r: 1.9 },
+  { part: 'left', at: [-7.5, -0.7, -2.8], r: 3.2 }, { part: 'right', at: [7.5, -0.7, -2.8], r: 3.2 },
+  { part: 'fuel', at: [0, -1, 0], r: 1.6 }, { part: 'hydraulics', at: [0, 0, -6], r: 1.3 },
+  { part: 'tail', at: [0, 3.4, -11.5], r: 2.4 }, { part: 'engine', at: [-2.46, 0.4, -6.5], r: 1.7 }, { part: 'engine2', at: [2.46, 0.4, -6.5], r: 1.7 },
+];
+/** Civil cargo jet: 54.9 m long, 47.6 m across, two engines under its wings. */
+export const CARGOJET: Plan = [
+  { part: 'radar', at: [0, -0.5, 25], r: 1.4 }, { part: 'electrics', at: [0, 0.5, 20.5], r: 2.2 }, { part: 'fuselage', at: [0, 0, 3], r: 3.4 },
+  { part: 'left', at: [-14, -0.5, -4], r: 5 }, { part: 'right', at: [14, -0.5, -4], r: 5 },
+  { part: 'fuel', at: [0, -1.6, 1], r: 2.4 }, { part: 'hydraulics', at: [0, -1, -9], r: 1.8 },
+  { part: 'tail', at: [0, 6, -23], r: 4 }, { part: 'engine', at: [-7.9, -2.75, 5.4], r: 2.4 }, { part: 'engine2', at: [7.9, -2.75, 5.4], r: 2.4 },
+];
+
 /** Tu-95MS: 46.2 m long, 50.1 m across, four engines on its wings and two guns in its tail. */
 export const TU95: Plan = [
   { part: 'radar', at: [0, -1, 19], r: 1.2 }, { part: 'electrics', at: [0, 0.4, 15], r: 1.5 }, { part: 'fuselage', at: [0, 0, 3], r: 1.7 },

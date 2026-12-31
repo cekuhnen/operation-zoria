@@ -114,7 +114,7 @@ export class Duel extends UnderFire {
   protected get partner(): Wingman | null { return this.wings.find(w => w.human && !w.down) ?? null; }
   readonly hold: Vec3;
   /** What you know about where they are. */
-  private readonly picture = new Picture(this.skill);
+  protected readonly picture = new Picture(this.skill);
   private reportAge = Infinity;
 
   constructor(seed: number, load: Loadout = loadout(4), readonly level: Level = 'pilot', surprise = false, /** How many fighters, if not as many as usual. */ foes?: number) {
@@ -142,6 +142,8 @@ export class Duel extends UnderFire {
   protected get sides(): Sides { return USUAL; }
   /** The fighters' type, for the picture and for what is left of them. */
   get flies(): 'su35' | 'mig29' | 'redmig29' { return 'su35'; }
+  /** The type of the one aircraft that is no enemy. */
+  get allyFlies(): 'gripen' | 'cargojet' { return 'gripen'; }
   /** Friend and foe fly the same type, so the radar cannot tell them apart. */
   protected get alike() { return false; }
   protected nameOf(i: number) { return { unknown: 'UNKNOWN', friend: this.sides.friend, hostile: this.sides.foe }[this.sideOf(i)]; }
@@ -183,7 +185,7 @@ export class Duel extends UnderFire {
     if (m.gone) return;
     m.gone = 'shot';
     this.link?.lost({ what: 'ally', i: 0, how: 'blast', credit: this.guilt ? 'wing' : 'gun', by: 'gun', mate: this.guilt });
-    this.wreck('ally', 'gripen', m.frame, { pos: m.pos, vel: m.vel, att: fighterAttitude(m) }, 'blast', 20);
+    this.wreck('ally', this.allyFlies, m.frame, { pos: m.pos, vel: m.vel, att: fighterAttitude(m) }, 'blast', 20);
     this.phase = 'failed';
     this.failure = `${this.wings.find(w => w.who.mark === this.guilt)?.who.name ?? 'You'} shot down one of ${this.guilt ? 'our' : 'your'} own Gripens. Its pilot ejected in time`;
   }
@@ -271,7 +273,7 @@ export class Duel extends UnderFire {
   /** How large it is, which decides from how far away you see it. */
   protected sizeOf(_i: number): Size { return 'fighter'; }
   private plane(i: number): Plane | null { const b = this.contact(i); return b && !b.gone && this.sideOf(i) !== 'friend' ? { pos: b.pos, vel: b.vel, size: this.sizeOf(i) } : null; }
-  private get planes(): Planes { return this.known.map((_, i) => [this.trackOf(i), this.plane(i)] as const); }
+  protected get planes(): Planes { return this.known.map((_, i) => [this.trackOf(i), this.plane(i)] as const); }
   /** Your own eyes and your radar. */
   protected observe(s: Flight, dt: number) { this.picture.watch(s, this.planes, this.radar.tracks, this.time, dt); }
   /** Too close to home for them: the airfield's own defences reach this far. */
@@ -391,6 +393,8 @@ export class Duel extends UnderFire {
   }
   /** Can you know about this fighter yet? */
   shows(_b: Fighter) { return true; }
+  /** Is it there to be seen from near by, whether or not anybody knows of it? */
+  present(b: Fighter) { return this.shows(b); }
   /** Seconds after which they must go home. */
   protected get endurance() { return DUEL.fuel; }
   /** This one alone has to go home, out of fuel or missiles. */

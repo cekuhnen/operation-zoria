@@ -9,7 +9,7 @@ export type Loss = 'break' | 'engine' | 'guidance';
 /** Something that was shot down and is still falling. It can hurt nobody any more. */
 export interface Wreck {
   /** The same key as the aircraft it was, so the picture simply goes on. */
-  key: string; kind: 'drone' | 'decoy' | 'jet' | 'cruise' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'tu95' | 'gripen' | 'f35' | 'f16' | 'mig29' | 'redmig29' | 'su34' | 'su25' | 'redsu25' | 'helo' | 'hind'; frame: Airframe;
+  key: string; kind: 'drone' | 'decoy' | 'jet' | 'cruise' | 'su35' | 'mig31' | 'su24' | 'tp84' | 'globaleye' | 'cargojet' | 'tu95' | 'gripen' | 'f35' | 'f16' | 'mig29' | 'redmig29' | 'su34' | 'su25' | 'redsu25' | 'helo' | 'hind'; frame: Airframe;
   pos: Vec3; vel: Vec3; att: Quat; bank: number; how: Loss;
   /** The attitude when it was hit, which it leaves smoothly. */ from: Quat;
   /** The speed at which its wings just carried it. */ trim: number;
@@ -22,7 +22,7 @@ export interface Wreck {
 /** Usual speed, how many metres it glides for each metre of height while whole, and the fastest it can fall once broken, nose first. */
 const BUILT: Record<Wreck['kind'], { speed: number; glide: number; end: number }> = {
   drone: { speed: 50, glide: 7, end: 95 }, decoy: { speed: 50, glide: 6, end: 55 }, jet: { speed: 100, glide: 6, end: 150 },
-  cruise: { speed: 195, glide: 8, end: 330 }, su35: { speed: 200, glide: 7, end: 300 }, mig31: { speed: 210, glide: 6.5, end: 310 }, su24: { speed: 200, glide: 7, end: 280 }, tp84: { speed: 140, glide: 12, end: 230 }, tu95: { speed: 200, glide: 13, end: 240 }, gripen: { speed: 200, glide: 7, end: 300 }, f35: { speed: 200, glide: 7, end: 300 },
+  cruise: { speed: 195, glide: 8, end: 330 }, su35: { speed: 200, glide: 7, end: 300 }, mig31: { speed: 210, glide: 6.5, end: 310 }, su24: { speed: 200, glide: 7, end: 280 }, tp84: { speed: 140, glide: 12, end: 230 }, globaleye: { speed: 190, glide: 15, end: 250 }, cargojet: { speed: 230, glide: 16, end: 250 }, tu95: { speed: 200, glide: 13, end: 240 }, gripen: { speed: 200, glide: 7, end: 300 }, f35: { speed: 200, glide: 7, end: 300 },
   helo: { speed: 60, glide: 2, end: 70 }, hind: { speed: 65, glide: 2, end: 75 },
   f16: { speed: 200, glide: 7, end: 300 }, mig29: { speed: 200, glide: 7, end: 300 }, redmig29: { speed: 200, glide: 7, end: 300 }, su34: { speed: 200, glide: 7, end: 290 }, su25: { speed: 190, glide: 8, end: 260 }, redsu25: { speed: 190, glide: 8, end: 260 },
 };
@@ -40,7 +40,7 @@ const LOSS = {
   break: { held: [0, 1.2], lift: 0.35, drag: 0, bank: Infinity, roll: 3.4, sway: 0.28 },
 } as const satisfies Record<Loss, unknown>;
 /** How quickly it can roll and sway, compared with a small drone: long wings and heavy engines turn over slowly. */
-const NIMBLE: Record<Wreck['kind'], number> = { drone: 1, decoy: 1, jet: 1, helo: 0.7, hind: 0.6, cruise: 0.9, su35: 0.6, gripen: 0.6, f35: 0.6, f16: 0.6, mig29: 0.6, redmig29: 0.6, su34: 0.45, su25: 0.5, redsu25: 0.5, mig31: 0.45, su24: 0.4, tp84: 0.13, tu95: 0.11 };
+const NIMBLE: Record<Wreck['kind'], number> = { drone: 1, decoy: 1, jet: 1, helo: 0.7, hind: 0.6, cruise: 0.9, su35: 0.6, gripen: 0.6, f35: 0.6, f16: 0.6, mig29: 0.6, redmig29: 0.6, su34: 0.45, su25: 0.5, redsu25: 0.5, mig31: 0.45, su24: 0.4, tp84: 0.13, globaleye: 0.18, cargojet: 0.1, tu95: 0.11 };
 /** Without its tail it goes head over heels, this many radians a second, and falls no faster than this share of the usual end speed. */
 const TUMBLE = { turn: 5.2, end: 0.62 };
 /** With one wing it rolls faster than the rest would. */

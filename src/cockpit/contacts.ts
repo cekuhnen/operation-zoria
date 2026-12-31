@@ -8,7 +8,7 @@ import { RADAR, type Radar, type Track, relative, sourceOf } from '../sim/radar'
 import { groundHeight } from '../sim/terrain';
 
 /** Something on a display that is not you, whoever reported it. */
-export interface Contact { id: number | null; name: string; pos: Vec3; vel: Vec3; /** Your own radar holds it now. If not, it comes from your eyes, the camera or a report. */ held: boolean; chosen: boolean; source: Fix['source'] | ''; found?: true; side?: Side; /** One of your own that needs help now. */ trouble?: boolean }
+export interface Contact { id: number | null; name: string; pos: Vec3; vel: Vec3; /** Your own radar holds it now. If not, it comes from your eyes, the camera or a report. */ held: boolean; chosen: boolean; source: Fix['source'] | ''; found?: true; /** Whose radar sees it for you. */ link?: string; side?: Side; /** One of your own that needs help now. */ trouble?: boolean }
 /** Red for an enemy, amber for what nobody knows, green for a friend, and amber too for a friend in need: that one always has a ring. Where everything is a target, the chosen one is red. */
 export const hueOf = (t: { chosen?: boolean; side?: Side; trouble?: boolean }) => t.side === 'friend' ? t.trouble ? '#ffb84d' : '#8ff0c4' : t.side === 'hostile' || !t.side && t.chosen ? '#ff6a4d' : '#ffb84d';
 
@@ -20,7 +20,7 @@ export const outside = (turn: number) => Math.abs(turn) * Math.PI / 180 > RADAR.
 export const flies = (t: { pos: Vec3; vel: Vec3 }) => len(t.vel) > 30 || t.pos.y - Math.max(0, groundHeight(t.pos.x, t.pos.z)) > 30;
 
 /** What the displays call the source. A report by radio is not called GROUND, which reads like a target on the ground. Nobody sees a target on the ground behind the jet, but its place is known. */
-export const sourceWord = (t: Pick<Contact, 'source' | 'pos' | 'vel' | 'found'>, s: Flight) => t.source === 'GROUND' ? t.found ? 'KNOWN' : 'REPORTED' : t.source === 'VISUAL' && !s.onGround && !flies(t) && behind(s, t.pos) ? 'KNOWN' : t.source;
+export const sourceWord = (t: Pick<Contact, 'source' | 'pos' | 'vel' | 'found' | 'link'>, s: Flight) => t.link ?? (t.source === 'GROUND' ? t.found ? 'KNOWN' : 'REPORTED' : t.source === 'VISUAL' && !s.onGround && !flies(t) && behind(s, t.pos) ? 'KNOWN' : t.source);
 
 /** Your own radar has it, not only the infrared sensor. */
 const holds = (t: Track | null | undefined) => !!t && !t.ir;
@@ -30,7 +30,7 @@ export function gather(radar: Pick<Radar, 'tracks'> & { emits?: boolean }, other
   // A circle to search, or a point to fly to, is not a target.
   if (fix && fix.source !== 'SEARCH' && fix.source !== 'FLY TO') {
     if (selected !== null) had.add(selected);
-    out.push({ id: selected, name: fix.name, pos: fix.pos, vel: fix.vel, held: fix.source === 'RADAR' || holds(radar.tracks[selected ?? 0]), chosen: true, source: fix.source, ...(fix.found ? { found: true as const } : {}), ...(fix.side ? { side: fix.side } : {}) });
+    out.push({ id: selected, name: fix.name, pos: fix.pos, vel: fix.vel, held: fix.source === 'RADAR' || holds(radar.tracks[selected ?? 0]), chosen: true, source: fix.source, ...(fix.found ? { found: true as const } : {}), ...(fix.link ? { link: fix.link } : {}), ...(fix.side ? { side: fix.side } : {}) });
   }
   for (const o of others) {
     if (o.id !== undefined) { if (had.has(o.id)) continue; had.add(o.id); }

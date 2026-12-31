@@ -5,6 +5,7 @@ import { big, clock, count } from './border';
 import { Bridge } from './bridge';
 import { Corridor } from './corridor';
 import { Defection } from './defection';
+import { OWL, Owl } from './owl';
 import { Escort } from './escort';
 import type { Flight } from './flight';
 import { FOUR, Four } from './four';
@@ -171,6 +172,14 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     if (!night || night.stage >= 3) foe('BOMBERS', n ? Number.isFinite(m.toLine) ? `${n} coming, ${clock(m.toLine)} to go` : `${n} coming` : 'None left', n > 0, m.coming[0]?.pos);
     if (m instanceof Heavies && m.danger.length) foe('INCOMING', `${m.danger.length}, first in ${clock(Math.min(...m.danger.map(f => m.arrives(f))))}`);
     if (foes.length) foe('FIGHTERS', `${foes.length} in the air`, true, foes[0].pos);
+  } else if (m instanceof Owl) {
+    const b = m.owl, foes = m.coming, near = Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z), many = m.baits.length > 1;
+    drafts.push(['join', 'Join Uggla', 'Follow STEER and climb. The radar plane circles over the sea and waits for you.'], ['guard', 'Guard Uggla', 'Stay near it with your own radar silent (full stop): it sees for you, and guides your radar missiles. If something seems odd, look at it, or send Two (J, then 8).'], ['save', 'Keep them off Uggla', 'Its radar is off while they are near, so use your own. Those that you attack turn on you. J sends Two.']);
+    if (m.sprungAt && !m.metAt) missed.add('join');
+    now = m.sprungAt ? 'save' : m.metAt ? 'guard' : 'join';
+    add('UGGLA', 'our radar plane', b.state === 'lost' ? 'Shot down' : b.state === 'safe' ? 'Safe near your airfield' : b.hurt ? 'Badly hit, flying home' : m.dark ? 'Radar off, running for home' : near < OWL.join ? 'On its post, sees for you' : 'Circling on its post', b.state === 'flying' ? b.pos : null, b.state === 'lost' || b.hurt || m.dark);
+    if (m.cargo) add('CARGO 71', 'civil, to Copenhagen', m.sprungAt ? 'Turning away' : m.sweep() ? 'Coming past Uggla' : 'Flying on', m.cargo.pos);
+    foe('FIGHTERS', !foes.length ? 'None seen' : m.sprungAt ? `${foes.length} attacking` : many ? 'Two far out, in and out' : 'One far out, in and out', m.sprungAt > 0 && foes.length > 0, foes[0]?.pos);
   } else if (m instanceof Escort) {
     const guest = m instanceof Defection ? m : null, { job } = m, out = m.out.some(b => b.leg === 'out'), foes = m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), them = job.words.them.replace(/^the /, '');
     if (guest) drafts.push(['find', 'Find Guest', 'Follow STEER. It is him if he carries no missiles and rocks his wings. Look before you fire.'], ['beside', 'Fly beside Guest', 'Stay near him and watch the radar. MiG-29s will come for him.'], ['fight', 'Stop the MiG-29s', 'They have heat seekers and a cannon only. Two groups come, one after the other. J sends Two.'], ['job', 'Bring Guest home', 'Your airfield covers him near home. He lands first, then you.']);

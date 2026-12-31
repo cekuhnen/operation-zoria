@@ -209,7 +209,7 @@ let messageUntil = 0;
 let heard = 0;
 
 /** Length in metres of everything the target camera can look at. */
-const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
+const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
 const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak', pickup: 'pickup' } as const satisfies Record<Vehicle['what'], Plane['kind']>;
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** What the camera watched last, so that it can stay a moment when the target is hit. */
@@ -439,8 +439,8 @@ function enemies(): Seen[] {
   }
   const job = mission instanceof Escort ? mission.job : null;
   if (mission instanceof Duel) return [
-    ...mission.fighters.filter(b => !b.gone && (mission as Duel).shows(b)).map(b => ({ key: `fighter${b.id}`, kind: (mission as Duel).flies, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake })),
-    ...(mission.ally.gone ? [] : [{ key: 'ally', kind: 'gripen' as const, pos: { ...mission.ally.pos }, att: fighterAttitude(mission.ally), power: CRUISE }]),
+    ...mission.fighters.filter(b => !b.gone && (mission as Duel).present(b)).map(b => ({ key: `fighter${b.id}`, kind: (mission as Duel).flies, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake })),
+    ...(mission.ally.gone ? [] : [{ key: 'ally', kind: mission.allyFlies, pos: { ...mission.ally.pos }, att: fighterAttitude(mission.ally), power: CRUISE }]),
     ...(mission instanceof BearHunt ? [
       ...(mission.bear.gone ? [] : [{ key: 'bear', kind: 'tu95' as const, pos: { ...mission.bear.pos }, att: bomberAttitude(mission.bear.body), frame: mission.bear.frame }]),
       ...mission.inbound.map(c => ({ key: `cruise${c.id}`, kind: 'cruise' as const, pos: { ...c.pos }, att: fighterAttitude(c) })),

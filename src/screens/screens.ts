@@ -1,5 +1,6 @@
 import { Duel } from '../sim/duel';
 import { Defection } from '../sim/defection';
+import { OWL, Owl } from '../sim/owl';
 import { Escort } from '../sim/escort';
 import { BEAR, BearHunt } from '../sim/bearHunt';
 import { STRIKE, Strike } from '../sim/strike';
@@ -41,7 +42,7 @@ import { POD_AT } from '../render/bay';
 import { chiefSays } from './chief';
 import { paint, paired } from './friend';
 import { Signs } from './signs';
-import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPosts } from './map';
+import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPost, drawPosts } from './map';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
@@ -107,6 +108,11 @@ export function showBriefing(task: Task) {
     const at = (what: Strike['sites'][number]['what']) => m.told(what);
     drawTargets($<HTMLCanvasElement>('brief-map'), m.sea ? [{ name: 'LANDING SHIPS', at: at('landing'), main: true }, { name: 'WARSHIP', at: at('warship'), main: false }, { name: 'BEACH', at: m.beach!, main: false }] : [{ name: m.lane ? 'LAUNCHERS' : 'LAUNCHERS NEAR HERE', at: at('launcher'), main: true }, { name: 'DEPOT', at: at('depot'), main: false }], m.near ? { at: at('launcher'), range: STRIKE.range, name: 'MISSILES EXPECTED' } : { at: at('warship'), range: STRIKE.range }, undefined, undefined, m.lane);
     if (m.lane) $('brief-expect').textContent += said(` These launchers stand behind a ridge, and the scouts have photographed them: STEER leads to the exact place. The blue line on the map is a valley the radar cannot see into: stay within 100 m of the ground there. From its end you can throw plain bombs over the ridge: hold X, pull up when told, then get low again.`);
+    return;
+  }
+  if (m instanceof Owl) {
+    // Where it circles is known. Where anybody might come from is not.
+    drawPost($<HTMLCanvasElement>('brief-map'), { name: 'UGGLA', at: m.point, reach: OWL.circle, what: 'IT CIRCLES HERE' });
     return;
   }
   if (m instanceof Defection) {

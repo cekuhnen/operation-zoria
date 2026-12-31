@@ -32,7 +32,7 @@ export const ESCORT = {
 };
 /** Everything that makes one escort different from another: who is protected, where it flies, how it behaves, and what is said about it. */
 export interface Job extends Omit<typeof ESCORT, 'launch'> {
-  planes: number; plan: Plan; kind: 'su24' | 'tp84' | 'mig31';
+  planes: number; plan: Plan; kind: 'su24' | 'tp84' | 'mig31' | 'globaleye';
   /** Metres: how generously shots hit it, how near you may come, and how large its explosion is. */
   reach: number; near: number; body: number; boom: number;
   /** Metres that the second fighter of the first group waits further out, so that it arrives later. */ gap: number;
@@ -49,7 +49,7 @@ export interface Job extends Omit<typeof ESCORT, 'launch'> {
   };
 }
 /** What the displays call the aircraft you protect. */
-const TYPES: Record<Job['kind'], string> = { su24: 'SU-24', tp84: 'TP 84', mig31: 'MIG-31' };
+const TYPES: Record<Job['kind'], string> = { su24: 'SU-24', tp84: 'TP 84', mig31: 'MIG-31', globaleye: 'GLOBALEYE' };
 export const BOMBERS: Job = {
   ...ESCORT, gap: 0, planes: 2, plan: SU24, kind: 'su24', reach: 7, near: 6, body: 13, boom: 26, stubborn: false, cargo: false, at: 2500, descent: Infinity,
   place(roll) {

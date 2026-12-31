@@ -4,7 +4,7 @@ import type { Manner } from './kit';
 /** Whose radio sounds like what. You hear only your own button, never your own signal. The defector calls on an old set, half out of tune. */
 export const SPEAKS: Record<Voice, Manner | 'own'> = {
   YOU: 'own',
-  TWO: 'jet', THREE: 'jet', LEAD: 'jet', FALK: 'jet', HAUKKA: 'jet', KORP: 'jet', KALYNA: 'jet', YAVIR: 'jet', BOMBER: 'jet', TRANSPORT: 'jet',
+  TWO: 'jet', THREE: 'jet', LEAD: 'jet', FALK: 'jet', HAUKKA: 'jet', KORP: 'jet', KALYNA: 'jet', YAVIR: 'jet', BOMBER: 'jet', TRANSPORT: 'jet', UGGLA: 'jet', CARGO: 'jet',
   GROUND: 'base', TOWER: 'base', SHIP: 'base',
   TROOPS: 'field', PILOT: 'field', GUEST: 'field',
   LELEKA: 'rotor', SHERSHEN: 'rotor',

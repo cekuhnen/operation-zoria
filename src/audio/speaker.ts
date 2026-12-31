@@ -19,14 +19,14 @@ export const MANNER: Record<Voice, { pitch: number; rate: number }> = {
   TOWER: { pitch: 1, rate: 1 }, GROUND: { pitch: 0.84, rate: 0.97 }, SHIP: { pitch: 0.76, rate: 0.95 },
   YOU: { pitch: 1.05, rate: 1.06 }, TWO: { pitch: 1.14, rate: 1.1 }, THREE: { pitch: 0.93, rate: 1.1 }, LEAD: { pitch: 0.98, rate: 1.08 },
   FALK: { pitch: 0.88, rate: 1.05 }, HAUKKA: { pitch: 1.08, rate: 1.02 }, KORP: { pitch: 0.96, rate: 1.05 }, KALYNA: { pitch: 1.18, rate: 1.05 }, YAVIR: { pitch: 0.8, rate: 1.05 },
-  BOMBER: { pitch: 0.72, rate: 0.95 }, TRANSPORT: { pitch: 0.9, rate: 1 }, TROOPS: { pitch: 0.82, rate: 1.12 }, PILOT: { pitch: 1.1, rate: 1 }, GUEST: { pitch: 0.9, rate: 1.02 },
+  BOMBER: { pitch: 0.72, rate: 0.95 }, TRANSPORT: { pitch: 0.9, rate: 1 }, UGGLA: { pitch: 1.03, rate: 1.02 }, CARGO: { pitch: 0.78, rate: 1.08 }, TROOPS: { pitch: 0.82, rate: 1.12 }, PILOT: { pitch: 1.1, rate: 1 }, GUEST: { pitch: 0.9, rate: 1.02 },
   LELEKA: { pitch: 1.02, rate: 1.06 }, SHERSHEN: { pitch: 0.86, rate: 1.08 },
 };
 /** The name each one gives before the message. You know your own voice. */
 export const CALLED: Record<Voice, string> = {
   TOWER: 'Tower', GROUND: 'Ground', SHIP: 'Ship', YOU: '', TWO: 'Two', THREE: 'Three', LEAD: 'Lead',
   FALK: 'Falk', HAUKKA: 'Haukka', KORP: 'Korp', KALYNA: 'Kalyna', YAVIR: 'Yavir', LELEKA: 'Leleka', SHERSHEN: 'Shershen',
-  BOMBER: 'Bomber', TRANSPORT: 'Transport', TROOPS: 'Troops', PILOT: 'Pilot', GUEST: 'Guest',
+  BOMBER: 'Bomber', TRANSPORT: 'Transport', UGGLA: 'Uggla', CARGO: 'Cargo seven one', TROOPS: 'Troops', PILOT: 'Pilot', GUEST: 'Guest',
 };
 /** Clear above the engine. */
 const LOUD = 0.95;
