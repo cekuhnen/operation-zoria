@@ -276,6 +276,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
 - **Who sees it.** A solid mark is held by your own radar. A hollow one comes from your eyes, the camera or a report. The idea is Saab's
   "transparent fusion": the pilot sees which sensor a track comes from.
 - **Searching.** Full stop, or a tap on [WIDE], goes through three ways (`src/sim/radar.ts`). The beam always moves at the same speed.
+  The beam and the narrow strip stay level while the jet rolls and pitches. The antenna's limits, 60 degrees to each side and 35 up and down, belong to the jet and roll with it.
 
   | Search | Covers | One pass | Reach | Others hear it |
   |---|---|---|---|---|
