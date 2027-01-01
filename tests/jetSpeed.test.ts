@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, PLANTS, type Plant } from '../src/sim/engine';
-import { type Fighter, stepFighter } from '../src/sim/fighter';
+import { Escorts, type Fighter, hitsFighter, stepFighter } from '../src/sim/fighter';
 import { STEP, createFlight } from '../src/sim/flight';
 import { type Kind, loadout } from '../src/sim/loadout';
 import { type Vec3, len, v3 } from '../src/sim/math';
 import { PAIR } from '../src/sim/pair';
+import { Shadow } from '../src/sim/shadow';
 import { Sortie, placeOf } from '../src/sim/sortie';
 import { useRegion } from './heights';
 
@@ -61,4 +62,32 @@ it('friendly jets turn near the enemy so that they stay fast', () => {
     for (let t = 0, turned = 0; turned < Math.PI; t += STEP) { const v = len(at.vel); turned += PAIR.firm.pull / v * STEP; at.vel = v3(0, 0, -v - engine.along(at, 60, 40, Math.hypot(PAIR.firm.pull, 9.81), STEP) * STEP); }
     expect(len(at.vel), kind).toBeGreaterThan(200);
   }
+});
+
+it('the Su-57 keeps to its engines on the way through the fjords', () => {
+  useRegion('lofoten');
+  const m = new Shadow(2), s = createFlight('runway'), b = m.fighters[0], j = m.jets[0];
+  let gain = 0, loss = 0, seen = 0, was = 0;
+  for (let i = 0; i < 900 * 60 && !b.gone && j.mode !== 'fight'; i++) {
+    m.step(s, STEP);
+    if (j.mode === 'later') continue;
+    const v = len(b.vel);
+    if (was) { gain = Math.max(gain, (v - was) / STEP); loss = Math.max(loss, (was - v) / STEP); seen++; }
+    was = v;
+  }
+  expect(seen).toBeGreaterThan(60 * 120); expect(gain).toBeLessThan(16); expect(loss).toBeLessThan(28);
+}, 30000);
+
+it('the Su-35s beside a bomber keep to their engines, still press you, and never touch you', () => {
+  useRegion('lofoten');
+  const bomber = { pos: v3(0, 7000, 0), vel: v3(0, 0, -200) }, e = new Escorts(bomber), s = createFlight('air'), was = [0, 0];
+  let gain = 0, loss = 0, hits = 0; s.flown = true; s.pos = v3(-400, 7000, 200);
+  for (let i = 0; i < 180 * 60; i++) {
+    // You weave a little beside the bomber.
+    s.vel = v3(15 * Math.sin(i * STEP / 4), 0, -200); s.pos = v3(s.pos.x + s.vel.x * STEP, 7000, s.pos.z + s.vel.z * STEP);
+    bomber.pos = v3(0, 7000, bomber.pos.z - 200 * STEP);
+    e.step(s, bomber, false, STEP);
+    e.pair.forEach((f, k) => { const v = len(f.vel); if (was[k]) { gain = Math.max(gain, (v - was[k]) / STEP); loss = Math.max(loss, (was[k] - v) / STEP); } was[k] = v; if (hitsFighter(f, s.pos)) hits++; });
+  }
+  expect(gain).toBeLessThan(16); expect(loss).toBeLessThan(28); expect(hits).toBe(0); expect(e.passes).toBeGreaterThanOrEqual(3);
 });
