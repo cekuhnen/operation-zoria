@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { Airframe } from '../sim/airframe';
 import { enemyDamage } from './enemyDamage';
-import type { JetDamage } from './jetDamage';
+import { mockDamage } from './mockDamage';
 import { Standing, landingGear } from './standing';
 import { type P, Shape, camouflage } from './shape';
 import { storeMesh } from './stores';
@@ -16,11 +15,6 @@ const WOOD = 0xa98a5c, PLANK = 0x8d7248;
  */
 export class Su34 extends Standing {
   private readonly load = new THREE.Group();
-  private damage: JetDamage;
-  /** What has just come off it, for the world to let fall. */
-  get shed() { return this.damage.shed; }
-  /** Show what hits have done to it. Without an airframe it is whole. */
-  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor() {
     const b = new Shape(), top = camouflage([UPPER, PATCH, PALE, UPPER], 2.8), under = LOWER, bombs: THREE.Object3D[] = [];
@@ -82,7 +76,8 @@ export class Su34 extends Standing {
     super(b, landingGear({ y: -2.4, nose: { x: 0, z: -7.2, top: -0.9, r: 0.36, twin: 0.24 }, main: { x: 2.15, z: 1.5, top: -0.6, r: 0.5, tandem: 0.62 } }), 1.05);
     this.load.add(...bombs);
     this.damage = enemyDamage('su34', [this.body], { hung: bombs });
-    this.group.add(this.load, this.damage.group);
+    this.hull.add(this.damage.group);
+    this.group.add(this.load);
   }
 
   update(time: number, dead = false, still = false, empty = false, wheels = false) {
@@ -118,5 +113,7 @@ export class MockSu34 extends Standing {
     // Seams between the sheets
     for (const z of [-8.6, -6.2, -3.8, -1.4, 1, 3.4]) b.box(0, z, 1.0, y1, y1 + 0.02, 0.03, JOINT, JOINT, 0);
     super(b, null, 1.6);
+    this.damage = mockDamage(this.body);
+    this.hull.add(this.damage.group);
   }
 }

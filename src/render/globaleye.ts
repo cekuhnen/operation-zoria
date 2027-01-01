@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import type { JetDamage } from './jetDamage';
+import { largeDamage } from './largeDamage';
 import { type P, Shape } from './shape';
 
 /** Place along the hull, and height or turn. */
@@ -14,6 +17,11 @@ const UPPER = 0xa0a3a2, LOWER = 0x9a9d9c, PLANK = 0xa2a5a4, JOINT = 0x8e9190, GA
  */
 export class GlobalEye {
   readonly group = new THREE.Group();
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor() {
     const b = new Shape();
@@ -130,7 +138,9 @@ export class GlobalEye {
       const f = b.foil([[0, y0, f0], [0, y0, r0]], [[0, y1, f1], [0, y1, r1]], [last ? 0.16 : 0.23, last ? 0.06 : i === line.length - 2 ? 0.16 : 0.23], UPPER, { up: [1, 0, 0], chord: 14, span: i === 5 ? 6 : 2, ends: last });
       if (i === 5) for (const g of [f.top, f.bottom]) { b.patch(g, 0.72, 0.73, 0.02, 0.95, GAP, { nv: 5, lift: 0.006 }); b.patch(g, 0, 0.03, 0.1, 0.95, LIGHT, { nu: 2, nv: 5, lift: 0.006 }); }
     }
-    this.group.add(b.mesh());
+    const body = b.mesh();
+    this.damage = largeDamage('globaleye', [body]);
+    this.group.add(body, this.damage.group);
   }
   size() { return new THREE.Box3().setFromObject(this.group).getSize(new THREE.Vector3()); }
 }
@@ -142,6 +152,11 @@ const WHITE = 0xe3e5e4, BELLY = 0xb9bfc2, SEAM = 0xc0c4c5, NAVY = 0x2f4a5f, WING
  */
 export class CargoJet {
   readonly group = new THREE.Group();
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor() {
     const b = new Shape();
@@ -168,7 +183,9 @@ export class CargoJet {
     }
     b.foil([[0, 2.3, 14.8], [0, 2.3, 20]], [[0, 4, 19.4], [0, 4, 20.4]], [0.16, 0.1], WHITE, { up: [1, 0, 0], chord: 8, span: 2 });
     b.foil([[0, 2, 18], [0, 1.9, 26.6]], [[0, 10.6, 25.4], [0, 10.6, 28.5]], [0.42, 0.16], NAVY, { up: [1, 0, 0], chord: 12, span: 9 });
-    this.group.add(b.mesh());
+    const body = b.mesh();
+    this.damage = largeDamage('cargojet', [body]);
+    this.group.add(body, this.damage.group);
   }
   size() { return new THREE.Box3().setFromObject(this.group).getSize(new THREE.Vector3()); }
 }

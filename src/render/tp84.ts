@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import type { JetDamage } from './jetDamage';
+import { largeDamage } from './largeDamage';
 import { type P, Shape, camouflage } from './shape';
 
 const UPPER = 0x8f999e, PATCH = 0x808b91, PALE = 0x9ba4a8, LOWER = 0xa7b0b4, JOINT = 0x68737a, GAP = 0x4c565c, DARK = 0x1b1f23, PROP = 0x2c3034, GLASS = 0x26343d, NOSE = 0x3b4146, BLUE = 0x1f5fa8, YELLOW = 0xf0c93a, STRAP = 0xc9b98a;
@@ -11,6 +14,15 @@ const UPPER = 0x8f999e, PATCH = 0x808b91, PALE = 0x9ba4a8, LOWER = 0xa7b0b4, JOI
 export class Tp84 {
   readonly group = new THREE.Group();
   private props: THREE.Mesh[] = [];
+  /** How far the propellers on the left and on the right have turned. Those of dead engines stand still. */
+  private turned = [0, 0];
+  private stopped = [false, false];
+  private last = 0;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); this.stopped = [f?.state('engine') === 2, f?.state('engine2') === 2]; }
 
   constructor() {
     const b = new Shape(), top = camouflage([UPPER, PATCH, UPPER, PALE], 5), under = LOWER;
@@ -80,7 +92,9 @@ export class Tp84 {
     b.foil([[0, 2.0, 6.2], [0, 1.9, 10.5]], [[0, 3.6, 10.4], [0, 3.6, 11.2]], [0.16, 0.1], top, { up: [1, 0, 0], chord: 8, span: 3 });
     const fin = b.foil([[0, 1.7, 9.2], [0, 1.7, 14.6]], [[0, 8.35, 12.2], [0, 8.35, 14.7]], [0.3, 0.13], top, { up: [1, 0, 0], chord: 12, span: 9 });
     for (const f of [fin.top, fin.bottom]) { b.patch(f, 0.7, 0.71, 0.06, 0.97, GAP, { nv: 9 }); for (const v of [0.3, 0.55, 0.8]) b.patch(f, 0.03, 1, v, v + 0.006, JOINT, { nu: 9 }); }
-    this.group.add(b.mesh());
+    const body = b.mesh();
+    this.damage = largeDamage('tp84', [body, ...this.props]);
+    this.group.add(body, this.damage.group);
   }
 
   private propeller(x: number, y: number, z: number) {
@@ -97,9 +111,13 @@ export class Tp84 {
     this.group.add(mesh);
     this.props.push(mesh);
   }
-  update(time: number) { for (const p of this.props) p.rotation.z = time * 21; }
+  update(time: number) {
+    const dt = Math.min(0.1, Math.max(0, time - this.last)); this.last = time;
+    this.stopped.forEach((still, k) => { if (!still) this.turned[k] += dt * 21; });
+    for (const p of this.props) p.rotation.z = this.turned[p.position.x < 0 ? 0 : 1];
+  }
   /** Without the propellers, for checking against the real aircraft. */
-  size() { return new THREE.Box3().setFromObject(this.group.children.find(c => !this.props.includes(c as THREE.Mesh))!).getSize(new THREE.Vector3()); }
+  size() { return new THREE.Box3().setFromObject(this.group.children.find(c => c instanceof THREE.Mesh && !this.props.includes(c))!).getSize(new THREE.Vector3()); }
 }
 
 /** A pallet with its load strapped down, under one large round parachute that lies flat once it has landed. The origin is the bottom of the pallet. */

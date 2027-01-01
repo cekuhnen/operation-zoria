@@ -1,3 +1,4 @@
+import { SU35 } from './airframe';
 import { type Edge, BorderRaid, type Mark, type Spot, big, clock, count, sub, radarsLeft } from './border';
 import type { Flight } from './flight';
 import type { Fix, Other } from './intercept';
@@ -5,6 +6,7 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, len, norm, scale, v3 } from './math';
 import { Pair, YAVIR } from './pair';
+import { parkedLook } from './parked';
 import { Scramble } from './scramble';
 import { block } from './solid';
 import { groundHeight } from './terrain';
@@ -144,7 +146,7 @@ export class Airfield extends BorderRaid {
       if (r.speed < ALARM.off) return;
       t.away = true;
       this.started++;
-      this.scramble.off(t.id - this.first, t.pos, t.vel);
+      this.scramble.off(t.id - this.first, t.pos, t.vel, parkedLook(t.frame, SU35, false));
       this.log.push('A fighter took off from the airfield');
       this.calls.push({ text: 'An Su-35 is in the air', urgent: true });
     });

@@ -10,7 +10,7 @@ import { Shape } from './shape';
 
 /** Something that has just come off an aircraft, in the axes of its model. With a `mesh` it is a real piece of it, which lies around its own middle; without one it is a scrap of skin. */
 export interface Shed { at: THREE.Vector3; /** The way it is thrown, in metres a second. */ out: THREE.Vector3; size: number; mesh?: THREE.Mesh }
-interface Piece { born: number; pos: Vec3; vel: Vec3; turn: THREE.Quaternion; axis: THREE.Vector3; spin: number; slow: number; size: number; /** How narrow a scrap is. */ thin: number; tone: number; mesh?: THREE.Mesh; /** Of a drone: it lands, and stays. */ part?: Part }
+interface Piece { born: number; pos: Vec3; vel: Vec3; turn: THREE.Quaternion; axis: THREE.Vector3; spin: number; slow: number; size: number; /** How narrow a scrap is. */ thin: number; tone: number; mesh?: THREE.Mesh; /** Of a jet on the ground: how high its middle lies there, how it is turned then, and since when. */ stays?: { y: number; since: number | null; turn: THREE.Quaternion }; /** Of a drone: it lands, and stays. */ part?: Part }
 /** `burns`: until when it is on fire. `rest`: since when it lies still, and how. */
 interface Part { kind: Fragile; chunk: Chunk; bounce: number; swirl: number; thin: number; burns: number; hops: number; seed: number; trail: { x: number; y: number; z: number; time: number }[]; rest: { time: number; turn: THREE.Quaternion } | null; grown: number }
 
@@ -19,6 +19,8 @@ const G = 9.81;
 const MOST = 320, LIFE = { scrap: 5, piece: 25 };
 /** Pieces of drones that lie on the ground at most: then the oldest goes. And from how far away they are still drawn there. */
 const LYING = 90, NEAR = 3000;
+/** The same for pieces of jets that stood on the ground, where the smallest go first, and how large they must be to stay at all. */
+const STREWN = { most: 50, size: 1 };
 /** How each piece falls. `slow`: how strongly the air brakes it, so that a wing sails down at about 20 m/s and an engine drops like a stone. `swirl`: metres it circles while it sails. `bounce`: what is left of its fall. */
 const FALLS: Record<Chunk, { slow: number; spin: number; swirl: number; bounce: number }> = {
   tail: { slow: 0.24, spin: 6, swirl: 0, bounce: 0.22 }, nose: { slow: 0.12, spin: 4, swirl: 0, bounce: 0.18 }, body: { slow: 0.18, spin: 5, swirl: 0, bounce: 0.22 }, engine: { slow: 0.13, spin: 8, swirl: 0, bounce: 0.25 },
@@ -52,8 +54,8 @@ export class Debris {
     this.group.add(solid(this.scraps, false, false));
   }
 
-  /** Follow this aircraft, and take over what has come off it. */
-  take(key: string, pos: Vec3, att: THREE.Quaternion, shed: Shed[], time: number) {
+  /** Follow this aircraft, and take over what has come off it. `ground`: how high the ground is below one that stands there, and whether it burnt. Its pieces stay. */
+  take(key: string, pos: Vec3, att: THREE.Quaternion, shed: Shed[], time: number, ground?: { y: number; burnt: boolean }) {
     const was = this.last.get(key), dt = was ? time - was.time : 0;
     // Its own speed goes with every piece.
     const vel = was && dt > 0 && dt < 0.5 ? { x: (pos.x - was.pos.x) / dt, y: (pos.y - was.pos.y) / dt, z: (pos.z - was.pos.z) / dt } : was && dt === 0 ? was.vel : { x: 0, y: 0, z: 0 };
@@ -64,7 +66,14 @@ export class Debris {
         born: time, pos: { x: pos.x + at.x, y: pos.y + at.y, z: pos.z + at.z }, vel: { x: vel.x + out.x, y: vel.y + out.y, z: vel.z + out.z }, turn: large ? att.clone() : new THREE.Quaternion().setFromEuler(new THREE.Euler(odd(1) * 6, odd(2) * 6, odd(3) * 6)),
         axis: new THREE.Vector3(odd(4) - 0.5, odd(5) - 0.5, odd(6) - 0.5).normalize(), spin: (large ? 5 / Math.max(1, s.size * 0.7) : 9 + 14 * odd(7)) * (odd(8) < 0.5 ? -1 : 1), slow: large ? Math.max(0.12, 0.75 / Math.max(1, s.size * 0.6)) : 0.9 + 0.7 * odd(9), size: s.size, thin: 0.35 + 0.75 * odd(11), tone: Math.floor(odd(10) * TONES.length), mesh: s.mesh,
       });
-      if (s.mesh) this.group.add(solid(s.mesh, false, false));
+      if (!s.mesh) continue;
+      this.group.add(solid(s.mesh, !!ground, false));
+      if (!ground || s.size < STREWN.size) continue;
+      const box = new THREE.Box3().setFromBufferAttribute(s.mesh.geometry.getAttribute('position') as THREE.BufferAttribute);
+      // A fin or a rudder falls over on its side.
+      const wide = box.getSize(new THREE.Vector3()), side = wide.x < wide.y * 0.6;
+      this.list.at(-1)!.stays = { y: ground.y + (side ? box.max.x : -box.min.y * 0.9), since: null, turn: att.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side ? Math.PI / 2 : (odd(10) - 0.5) * 0.3)) };
+      if (ground.burnt) (s.mesh.material as THREE.MeshLambertMaterial).color.setHex(0x2b2724);
     }
   }
 
@@ -170,7 +179,10 @@ export class Debris {
       if (p.part?.swirl) { const w = p.part.swirl * Math.min(1, t * 0.7); at.x += w * Math.sin(t * 3.1 + p.part.seed) - w * Math.sin(p.part.seed); at.z += w * Math.cos(t * 3.1 + p.part.seed) - w * Math.cos(p.part.seed); }
       q.setFromAxisAngle(p.axis, p.spin * t).multiply(p.turn);
     };
+    const strewn = this.list.filter(p => p.stays);
+    if (strewn.length > STREWN.most) { const old = new Set(strewn.sort((a, b) => a.size - b.size).slice(0, strewn.length - STREWN.most)); for (const p of old) this.drop(p); this.list = this.list.filter(p => !old.has(p)); }
     this.list = this.list.filter(p => {
+      if (p.stays && p.mesh) { this.lie(p, p.stays, p.mesh, place, at, q, time, eye); return true; }
       if (p.part) return this.follow(p, p.part, place, at, q, time, eye);
       const old = time - p.born > (p.mesh ? LIFE.piece : LIFE.scrap);
       if (!old) place(p);
@@ -186,6 +198,16 @@ export class Debris {
     this.scraps.count = n;
     if (n) { this.scraps.instanceMatrix.needsUpdate = true; if (this.scraps.instanceColor) this.scraps.instanceColor.needsUpdate = true; }
     for (const [key, l] of this.last) if (time - l.time > 5) this.last.delete(key);
+  }
+  /** One piece of a jet that stands on the ground: it drops beside it, and lies there. */
+  private lie(p: Piece, s: NonNullable<Piece['stays']>, m: THREE.Mesh, place: (p: Piece) => void, at: THREE.Vector3, q: THREE.Quaternion, time: number, eye: THREE.Vector3) {
+    if (s.since === null) {
+      place(p);
+      if (at.y <= s.y && time > p.born) { s.since = time; p.pos = { x: at.x, y: s.y, z: at.z }; p.turn = q.clone(); this.dust.push({ x: at.x, y: s.y, z: at.z, time, size: Math.min(2.2, p.size * 0.4), tone: 0.6 }); }
+    }
+    if (s.since !== null) { at.set(p.pos.x, s.y, p.pos.z); q.copy(p.turn).slerp(s.turn, Math.min(1, (time - s.since) * 4)); }
+    m.visible = s.since === null || Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) < NEAR * 2;
+    m.position.copy(at).sub(eye); m.quaternion.copy(q);
   }
   /** One piece of a drone, in the air or on the ground. */
   private follow(p: Piece, s: Part, place: (p: Piece) => void, at: THREE.Vector3, q: THREE.Quaternion, time: number, eye: THREE.Vector3) {

@@ -136,7 +136,7 @@ export class Su35 {
   /** What has just come off it, for the world to let fall. */
   get shed() { return this.damage.shed; }
   /** Show what hits have done to it. Without an airframe it is whole. */
-  hurt(f?: Airframe) { this.damage.show(f); }
+  hurt(f?: Airframe, burnt = false) { this.damage.show(f, burnt); }
   /** On the ground it stands on its wheels, or lies there burnt. */
   update(_time: number, dead = false, _still = false, _empty = false, wheels = false) { settle(this.body, this.gear, wheels, dead, 1.7); }
 

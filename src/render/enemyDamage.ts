@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { MIG29, MIG31, type Part, type Plan, SU24, SU25, SU34, SU35 } from '../sim/airframe';
+import { F16, F35, MIG29, MIG31, type Part, type Plan, SU24, SU25, SU34, SU35 } from '../sim/airframe';
 import { hash2 } from '../sim/terrain';
 import type { Afterburner } from './afterburner';
 import { type Bone, type Hurt, INSIDE, JetDamage, type Look, METAL, type Mix, PRIMER, STAIN, type Tear, clamp, rag } from './jetDamage';
@@ -20,12 +20,13 @@ interface Shapes {
   fin: { x: Two; y: Two; lead: Two; trail: Two };
   /** Where the tail breaks off, how far out that reaches, and what can be seen inside then. */
   stern: { z: number; wide: number; ends: Oval[] };
-  /** The right engine: its middle, how wide its housing is, and where the soot on it begins and is darkest. */
+  /** The right engine, or the only one, in the middle: its middle, how wide its housing is, and where the soot on it begins and is darkest. */
   engine: { x: number; y: number; r: number; soot: Two };
-  /** Tears of the skin: the middle, the reach, and what runs out. Those of the engine are on the right, and the left one gets its own. */
+  /** Tears of the skin: the middle, the reach, and what runs out. Those of the engine are on the right, and the left one gets its own; a single engine has only these. */
   tears: [part: Exclude<Part, 'engine2'>, from: 1 | 2, at: P, r: P][];
 }
-export type Enemy = 'su35' | 'mig29' | 'mig31' | 'su34' | 'su25' | 'su24';
+/** Every jet but the Gripen, which has its own account. The F-16 and the F-35 are on our side. */
+export type Enemy = 'su35' | 'mig29' | 'mig31' | 'su34' | 'su25' | 'su24' | 'f16' | 'f35';
 
 export const SHAPES: Record<Enemy, Shapes> = {
   su35: {
@@ -88,14 +89,34 @@ export const SHAPES: Record<Enemy, Shapes> = {
       ['engine', 1, [1.15, -0.45, 7.8], [0.28, 0.3, 0.5]], ['engine', 2, [0.6, 0.6, 7.6], [0.42, 0.3, 0.8]],
     ],
   },
+  f16: {
+    plan: F16, fine: 0.16, nose: { from: -5.8, to: -7.4, plate: [0, -0.08, 0.41, 0.41] },
+    wing: { x: [1.1, 4.72], y: [0, 0], lead: [-1.7, 1.35], trail: [2.5, 2.5], skin: 1.42, root: 1.5 }, fin: { x: [0, 0], y: [0.9, 3.35], lead: [2.9, 5.4], trail: [5.9, 6.75] },
+    stern: { z: 3.9, wide: 2.95, ends: [[0, -0.05, 0.74, 0.58], [0, -0.66, 0.38, 0.2]] }, engine: { x: 0, y: -0.05, r: 0.62, soot: [4.4, 6.8] },
+    tears: [
+      ['electrics', 1, [0.54, -0.22, -4.4], [0.24, 0.24, 0.4]], ['electrics', 2, [-0.57, -0.25, -4.1], [0.25, 0.28, 0.5]], ['fuselage', 1, [-0.3, 0.87, -1], [0.3, 0.3, 0.42]], ['fuselage', 2, [0, -1.23, -1.6], [0.4, 0.26, 0.6]], ['fuselage', 2, [0.65, -0.85, -0.9], [0.24, 0.3, 0.6]],
+      ['fuel', 1, [0.6, 0.49, 0.8], [0.28, 0.26, 0.4]], ['fuel', 2, [-0.6, 0.49, 1], [0.3, 0.28, 0.7]], ['hydraulics', 1, [0.6, 0.41, 3], [0.26, 0.26, 0.38]], ['hydraulics', 2, [-0.6, 0.41, 3.1], [0.28, 0.26, 0.5]],
+      ['engine', 1, [0.5, 0.37, 5.1], [0.26, 0.26, 0.42]], ['engine', 2, [-0.3, -0.6, 5.2], [0.4, 0.26, 0.65]],
+    ],
+  },
+  f35: {
+    plan: F35, fine: 0.17, nose: { from: -6.7, to: -7.85, plate: [0, -0.16, 0.37, 0.29] },
+    wing: { x: [1.9, 5.35], y: [0.08, 0], lead: [-2.05, 0.78], trail: [3.75, 2.3], skin: 2.15, root: 2.25 }, fin: { x: [1.15, 2.1], y: [0.3, 2.55], lead: [2.75, 5.05], trail: [5.75, 6.4] },
+    stern: { z: 4.3, wide: 3.55, ends: [[0, -0.13, 1.02, 0.72], [1.2, -0.03, 0.26, 0.32], [-1.2, -0.03, 0.26, 0.32]] }, engine: { x: 0, y: -0.13, r: 0.7, soot: [4.6, 6.6] },
+    tears: [
+      ['electrics', 1, [0.8, -0.3, -5.1], [0.26, 0.26, 0.42]], ['electrics', 2, [-0.86, -0.32, -4.9], [0.27, 0.3, 0.5]], ['fuselage', 1, [-0.35, 1.04, -1.4], [0.34, 0.3, 0.46]], ['fuselage', 2, [0, -1.05, -0.6], [0.45, 0.28, 0.65]], ['fuselage', 2, [1.77, -0.4, -0.3], [0.26, 0.34, 0.65]],
+      ['fuel', 1, [0.85, 0.74, 0.9], [0.3, 0.26, 0.42]], ['fuel', 2, [-0.85, 0.74, 1.2], [0.34, 0.28, 0.75]], ['hydraulics', 1, [0.4, -0.97, 3], [0.32, 0.26, 0.4]], ['hydraulics', 2, [-0.7, 0.61, 3.2], [0.32, 0.28, 0.5]],
+      ['engine', 1, [0.55, 0.45, 5.2], [0.3, 0.26, 0.42]], ['engine', 2, [-0.35, -0.79, 5.3], [0.42, 0.28, 0.7]],
+    ],
+  },
 };
 const RUNS: Partial<Record<Part, Tear['stain']>> = { fuel: 'fuel', hydraulics: 'oil' };
 const at = ([a, b]: Two, t: number) => a + (b - a) * t;
 
 /** How such a jet comes apart. */
 export function lookOf(s: Shapes): Look {
-  const { nose, wing, fin, stern, engine } = s, twin = fin.x[0] > 0, belly = nose.plate[1], wide = wing.x[1] - wing.skin, size = clamp(wide / 4.8, 0.7, 1);
-  const tears = s.tears.flatMap(([part, from, m, r]): Tear[] => { const t: Tear = { part, from, at: m, r, stain: RUNS[part] ?? 'soot' }; return part === 'engine' ? [{ ...t, at: [-m[0], m[1], m[2]] }, { ...t, part: 'engine2' }] : [t]; });
+  const { nose, wing, fin, stern, engine } = s, twin = fin.x[0] > 0, single = engine.x === 0, belly = nose.plate[1], wide = wing.x[1] - wing.skin, size = clamp(wide / 4.8, 0.7, 1);
+  const tears = s.tears.flatMap(([part, from, m, r]): Tear[] => { const t: Tear = { part, from, at: m, r, stain: RUNS[part] ?? 'soot' }; return part === 'engine' && !single ? [{ ...t, at: [-m[0], m[1], m[2]] }, { ...t, part: 'engine2' }] : [t]; });
   /** How far out along the wing from where it can tear, its height and its edges there. */
   const out = (X: number) => (X - wing.skin) / wide, chord = (X: number) => { const t = (X - wing.x[0]) / (wing.x[1] - wing.x[0]); return { y: at(wing.y, t), lead: at(wing.lead, t), trail: at(wing.trail, t) }; };
   const inWing = (X: number, y: number, z: number) => { if (X < wing.skin || X > wing.x[1] - 0.06) return false; const c = chord(X); return y > c.y - 0.17 && y < c.y + 0.28 && z > c.lead - 0.5 && z < c.trail + 0.2; };
@@ -145,7 +166,7 @@ export function lookOf(s: Shapes): Look {
       if (st === 2) mix((out(X) - 0.36) * 1.6 * clamp(1 + rag(X, z, 9) * 1.6), soot);
       return;
     }
-    const st = h.state(x < 0 ? 'engine' : 'engine2'), [from, to] = engine.soot;
+    const st = h.state(single || x < 0 ? 'engine' : 'engine2'), [from, to] = engine.soot;
     if (st && z > from && Math.hypot(X - engine.x, y - engine.y) < engine.r * 1.3) mix((z - from) / (to - from) * (st === 2 ? 1.3 : 0.8) * (1 + rag(Math.atan2(y - engine.y, X - engine.x), z * 0.2, 10, 0.16) * 1.4), soot);
     if (z < nose.from + 0.9 && h.state('radar')) mix((nose.from + 0.9 - z) * 0.9 * (1 + rag(Math.atan2(y - belly, x), z, 12)), soot);
   };
@@ -155,7 +176,7 @@ export function lookOf(s: Shapes): Look {
     if (X > wing.root - 1) parts.push(x < 0 ? 'left' : 'right');
     if (y > fin.y[0] + 0.3 && z > fin.lead[0] - 0.6) parts.push('tail', 'fuselage');
     if (aft(X, z)) parts.push('fuselage');
-    if (z > engine.soot[0] - 0.2) parts.push(x < 0 ? 'engine' : 'engine2', ...(X < 0.2 ? ['engine', 'engine2'] as const : []));
+    if (z > engine.soot[0] - 0.2) parts.push(single || x < 0 ? 'engine' : 'engine2', ...(X < 0.2 && !single ? ['engine', 'engine2'] as const : []));
     if (z < nose.from + 1.1) parts.push('radar');
     return parts;
   };
@@ -207,7 +228,7 @@ export function lookOf(s: Shapes): Look {
 }
 
 const LOOKS = new Map<Enemy, Look>();
-/** What hits have done to one of their jets, or to one of ours of the same type. `paint`: another name for each set of colours. */
+/** What hits have done to a jet of this type, theirs or ours. `paint`: another name for each set of colours. */
 export function enemyDamage(kind: Enemy, meshes: THREE.Mesh[], { hung, flame, paint = '' }: { hung?: THREE.Object3D[]; flame?: Afterburner; paint?: string } = {}) {
   let look = LOOKS.get(kind);
   if (!look) LOOKS.set(kind, look = lookOf(SHAPES[kind]));

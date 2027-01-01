@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
 import { type Nation, host } from '../sim/nation';
+import { enemyDamage } from './enemyDamage';
 import { flag } from './flags';
+import type { JetDamage } from './jetDamage';
 import { type P, Shape, camouflage } from './shape';
 
 const SKIN = 0x6e767c, PATCH = 0x646c72, UNDER = 0x767e84, EDGE = 0x838b90, DARK = 0x15181c, METAL = 0x4b4a48, GLASS = 0x6b5a34, SEAM = 0x5b6369;
@@ -12,7 +15,12 @@ const SKIN = 0x6e767c, PATCH = 0x646c72, UNDER = 0x767e84, EDGE = 0x838b90, DARK
 export class F35 {
   readonly group = new THREE.Group();
   private body = new THREE.Group();
-  private flags: Record<'norway' | 'finland', THREE.Object3D>;
+  private flags: Record<'norway' | 'finland', THREE.Mesh>;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   /** Paint a nation's flag on the fins. */
   wear(nation: Nation) { this.flags.norway.visible = nation === 'norway'; this.flags.finland.visible = nation === 'finland'; }
 
@@ -61,7 +69,9 @@ export class F35 {
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
     this.flags = { norway: norway.mesh(), finland: finland.mesh() }; this.wear(host());
-    this.body.add(b.mesh(), this.flags.norway, this.flags.finland, pane);
+    const shell = b.mesh();
+    this.damage = enemyDamage('f35', [shell, this.flags.norway, this.flags.finland]);
+    this.body.add(shell, this.flags.norway, this.flags.finland, pane, this.damage.group);
     this.group.add(this.body);
   }
   size() { return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }

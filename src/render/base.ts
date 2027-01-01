@@ -1,10 +1,13 @@
 import { EXITS, PAVING } from '../sim/paving';
-import { CARS, CARS_Z, JETS, LORRIES, STATION_LORRIES } from '../sim/structures';
+import { GRIPEN } from '../sim/airframe';
+import { parkedLook } from '../sim/parked';
+import { type Building, CARS, CARS_Z, JETS, JET_TALL, LORRIES, STATION_LORRIES } from '../sim/structures';
 import * as THREE from 'three';
 import { FIELD, hash2, region } from '../sim/terrain';
 import { home } from '../sim/nation';
 import { Gripen } from './gripen';
 import { cab, chassis, hatch, lamp, wheels } from './kit';
+import type { Shed } from './debris';
 import { type P, type Paint, Shape, placed } from './shape';
 import { Hangar, apron, mound } from './shelter';
 import { SHELTER, SHELTERS } from '../sim/shelter';
@@ -163,22 +166,25 @@ let parked: THREE.Group | null = null;
 function squadron() {
   if (!parked) {
     parked = new THREE.Group();
-    for (const [x, z, turn] of JETS) { const j = new Gripen(); j.update(1, false, 0); j.group.position.set(x, 2.45, z); j.group.rotation.y = turn; parked.add(j.group); j.group.userData.jet = j; }
+    for (const [x, z, turn] of JETS) { const j = new Gripen(); j.update(1, false, 0); j.group.position.set(x, JET_TALL, z); j.group.rotation.y = turn; parked.add(j.group); j.group.userData.jet = j; }
     parked.userData.keep = true;
   }
   for (const g of parked.children) (g.userData.jet as Gripen).wear(home());
   parked.position.y = FIELD.elevation;
   return parked;
 }
+const UP = new THREE.Vector3(0, 1, 0);
 const CHARRED = new THREE.MeshLambertMaterial({ color: 0x2b2724, vertexColors: true, side: THREE.DoubleSide });
-/** Which of the parked jets have burnt out: black, collapsed and lying on the ground. */
-export function burnJets(burnt: boolean[]) {
+/** What hits have done to the parked jets, and which of them have burnt out: black, collapsed and lying on the ground. `fall` takes what comes off. */
+export function hurtJets(jets: readonly Building[], fall: (key: string, pos: THREE.Vector3, turn: THREE.Quaternion, shed: Shed[], burnt: boolean) => void) {
   (parked?.children ?? []).forEach((g, i) => {
-    const now = !!burnt[i];
+    const b = jets.find(q => q.jet === i), now = !!b && b.since !== null, jet = g.userData.jet as Gripen;
+    jet.hurt(b?.frame && parkedLook(b.frame, GRIPEN, now), now);
+    if (b) fall(`parked${i}`, new THREE.Vector3(g.position.x, FIELD.elevation + JET_TALL, g.position.z), new THREE.Quaternion().setFromAxisAngle(UP, g.rotation.y), jet.shed, now);
     if (!!g.userData.burnt === now) return;
     g.userData.burnt = now;
-    (g.userData.jet as Gripen).update(now ? 0 : 1, false, 0);
-    g.scale.y = now ? 0.6 : 1; g.position.y = now ? 0.75 : 2.45; g.rotation.z = now ? 0.05 : 0;
+    jet.update(now ? 0 : 1, false, 0);
+    g.scale.y = now ? 0.6 : 1; g.position.y = now ? 0.75 : JET_TALL; g.rotation.z = now ? 0.05 : 0;
     g.traverse(c => { if (!(c instanceof THREE.Mesh)) return; if (now) { c.userData.own = c.material; c.material = CHARRED; } else if (c.userData.own) { c.material = c.userData.own; c.userData.own = null; } });
   });
 }

@@ -1,4 +1,4 @@
-import { Airframe, type Part, type Plan, inside } from './airframe';
+import { Airframe, PARKED, type Part, type Plan, inside } from './airframe';
 import type { Flight } from './flight';
 import { axes } from './flight';
 import { Allied } from './allies';
@@ -30,7 +30,7 @@ interface Kind {
   /** Ground missiles needed, for what is not soft. A large bomb does the work of 1.6 of them. */ hard?: number;
 }
 const wagon = (name: string, long: string, round: number, blast: number): Kind => ({ name, long, round, blast, reach: 8, tall: 2.2, plan: [{ part: 'warhead', at: [0, 0.6, 0], r: 2.4 }, { part: 'left', at: [0, 0, -4.5], r: 1.9 }, { part: 'right', at: [0, 0, 4.5], r: 1.9 }] });
-const parked = (name: string, long: string, round: number, blast: number): Kind => ({ name, long, round, blast, reach: 9, tall: 2.4, plan: [{ part: 'warhead', at: [0, -0.4, 0], r: 2.6 }, { part: 'left', at: [-4.4, 0, -2], r: 2.4 }, { part: 'right', at: [4.4, 0, -2], r: 2.4 }, { part: 'engine', at: [0, -0.2, -7.2], r: 2.2 }, { part: 'electrics', at: [0, 0.3, 6.5], r: 2 }] });
+const parked = (name: string, long: string, round: number, blast: number): Kind => ({ name, long, round, blast, reach: 9, tall: 2.4, plan: PARKED });
 export const PARTS: Record<What, Kind> = {
   dugtank: { name: 'TANK', long: 'Dug-in tank', round: 0, reach: 7, tall: 1.2, blast: 30, hard: 1, plan: VEHICLES.tank.plan }, dugapc: { name: 'APC', long: 'Dug-in carrier', round: 0.15, reach: 7, tall: 1.2, blast: 24, plan: VEHICLES.apc.plan },
   bomber: parked('SU-34', 'Su-34', 0.12, 55), mock: parked('SU-34', 'Mock-up', 0.25, 12), alert: parked('SU-35', 'Su-35', 0.12, 45),
@@ -280,6 +280,7 @@ export abstract class BorderRaid extends Allied {
       const all = force(h, !k.hard) / (k.hard ?? 1), at = h.kind === 'arm' && t.radar ? 'radar' : [...k.plan].filter(p => p.part !== 'fuselage' || k.plan.length === 1).sort((a, b) => len(sub(v3(...a.at), off)) - len(sub(v3(...b.at), off)))[0].part;
       f.harm(at, all);
       if (at !== 'fuselage' && f.has('fuselage')) f.harm('fuselage', all * (k.hard ? 1 : 0.8));
+      f.pepper(off);
     }
     const by = h.pair ? 'pair' as const : h.wing ? 'wing' as const : h.by, how = h.pair ? this.guests!.squad.name : h.wing ? 'your wingman' : h.by === 'gun' ? 'cannon' : h.kind ? STORES[h.kind].many.replace(/s$/, '') : 'missile';
     if (f.lost || f.faults.some((p: Part) => f.state(p) === 2)) { this.lose(t, how, by); return; }

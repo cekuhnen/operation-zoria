@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { type Enemy, SHAPES, lookOf } from '../src/render/enemyDamage';
+import { F16 } from '../src/render/f16';
+import { F35 } from '../src/render/f35';
 import { type Hurt, gash } from '../src/render/jetDamage';
 import { Mig29 } from '../src/render/mig29';
 import { Mig31 } from '../src/render/mig31';
@@ -15,10 +17,12 @@ import { airframe } from '../src/sim/tu95';
 
 interface Jet { group: THREE.Group; shed: Shed[]; hurt(f?: Airframe): void }
 interface Inner { damage: { meshes: THREE.Mesh[]; hung: THREE.Object3D[]; holes: THREE.InstancedMesh } }
-const JETS: Record<Enemy, () => Jet> = { su35: () => new Su35(), mig29: () => new Mig29(true), mig31: () => new Mig31(), su34: () => new Su34(), su25: () => new Su25(true), su24: () => new Su24() };
+const JETS: Record<Enemy, () => Jet> = { su35: () => new Su35(), mig29: () => new Mig29(true), mig31: () => new Mig31(), su34: () => new Su34(), su25: () => new Su25(true), su24: () => new Su24(), f16: () => new F16(), f35: () => new F35() };
 const HARM = [0, 0.45, 0.75];
 
 describe.each(Object.keys(JETS) as Enemy[])('damage to a %s', kind => {
+  /** The second engine, or the only one. */
+  const other: Part = SHAPES[kind].plan.some(p => p.part === 'engine2') ? 'engine2' : 'engine';
   const jet = JETS[kind](), look = lookOf(SHAPES[kind]), { meshes, hung } = (jet as unknown as Inner).damage, whole = meshes.map(m => m.geometry);
   /** A jet that has been seen whole, and then loses these parts. */
   const hit = (parts: Partial<Record<Part, number>>) => { const f = new Airframe(look.plan); jet.hurt(f); jet.shed.length = 0; for (const [p, k] of Object.entries(parts)) f.harm(p as Part, k); jet.hurt(f); return f; };
@@ -45,10 +49,10 @@ describe.each(Object.keys(JETS) as Enemy[])('damage to a %s', kind => {
     const now = () => meshes.map(m => ({ at: m.geometry.getAttribute('position').array.slice(), hue: m.geometry.getAttribute('color').array.slice() }));
     // Metal that is gone has shrunk to a point: its colour does not matter.
     const apart = (a: ReturnType<typeof now>, b: ReturnType<typeof now>) => { let most = 0; a.forEach(({ at, hue }, n) => { for (let i = 0; i < at.length; i++) { const t = i - i % 9, gone = at[t] === at[t + 3] && at[t + 1] === at[t + 4] && at[t + 2] === at[t + 5]; most = Math.max(most, Math.abs(at[i] - b[n].at[i]), gone ? 0 : Math.abs(hue[i] - b[n].hue[i])); } }); return most; };
-    hit({ left: HARM[2], engine2: HARM[1], tail: HARM[2] });
+    hit({ left: HARM[2], [other]: HARM[1], tail: HARM[2] });
     const at = now(), f = hit({ fuselage: HARM[2], radar: HARM[1] });
     expect(apart(now(), at)).toBeGreaterThan(0.05); expect(f.lost).toBe(null);
-    const g = new Airframe(look.plan); jet.hurt(g); g.harm('tail', HARM[1]); jet.hurt(g); g.harm('left', HARM[2]); jet.hurt(g); g.harm('tail', 0.3); g.harm('engine2', HARM[1]); jet.hurt(g);
+    const g = new Airframe(look.plan); jet.hurt(g); g.harm('tail', HARM[1]); jet.hurt(g); g.harm('left', HARM[2]); jet.hurt(g); g.harm('tail', 0.3); g.harm(other, HARM[1]); jet.hurt(g);
     expect(apart(now(), at)).toBe(0);
   });
 
@@ -93,6 +97,15 @@ it('puts out the flame of a dead engine only', () => {
   f.harm('engine', 1); jet.hurt(f); expect(flames()).toEqual([1, 1]);
   f.harm('fuselage', 1); jet.hurt(f); expect(flames()).toEqual([]);
   jet.hurt(undefined); expect(flames().length).toBe(4);
+});
+
+it('blackens the one engine of an F-16 on both sides, and lets only the flag that is worn fall', () => {
+  const f16 = lookOf(SHAPES.f16), f = new Airframe(SHAPES.f16.plan), soot = (x: number) => { let most = 0; f16.grime(x, -0.05, 6.8, f, k => { most = Math.max(most, k); }); return most; };
+  expect(soot(-0.5)).toBe(0); f.harm('engine', HARM[2]); expect(soot(-0.5)).toBeGreaterThan(0.5); expect(soot(0.5)).toBeGreaterThan(0.5);
+  // How much skin falls with the fins, with a flag and without any.
+  const fall = (wear: (jet: F35) => void) => { const jet = new F35(), g = new Airframe(SHAPES.f35.plan); wear(jet); jet.hurt(g); g.harm('fuselage', 1); jet.hurt(g); return jet.shed.reduce((n, s) => n + (s.mesh ? s.mesh.geometry.getAttribute('position').count : 0), 0); };
+  const bare = fall(j => { j.wear('norway'); (j as unknown as { flags: Record<string, THREE.Mesh> }).flags.norway.visible = false; }), norway = fall(j => j.wear('norway')), finland = fall(j => j.wear('finland')), both = fall(j => { for (const m of Object.values((j as unknown as { flags: Record<string, THREE.Mesh> }).flags)) m.visible = true; });
+  expect(norway).toBeGreaterThan(bare); expect(finland).toBeGreaterThan(bare); expect(both - bare).toBe(norway - bare + finland - bare);
 });
 
 it('leaves the holes of a Tu-95 to its own account', () => {

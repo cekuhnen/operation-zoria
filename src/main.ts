@@ -75,7 +75,9 @@ import { Beachhead } from './sim/beachhead';
 import { Corridor } from './sim/corridor';
 import { Four } from './sim/four';
 import { AIRFIELD, useBase } from './sim/terrain';
-import { BorderRaid, tallOf } from './sim/border';
+import { BorderRaid, type What, tallOf } from './sim/border';
+import { PARKED, type Plan, SU34, SU35 } from './sim/airframe';
+import { parkedLook } from './sim/parked';
 import { Depot } from './sim/depot';
 import { Airfield } from './sim/airfield';
 import { GlideHunt } from './sim/glideHunt';
@@ -216,6 +218,8 @@ let messageUntil = 0;
 /** Radio calls already announced with a click. */
 let heard = 0;
 
+/** What a parked jet really consists of, for showing its damage. */
+const PARKS: Partial<Record<What, Plan>> = { bomber: SU34, alert: SU35, mock: PARKED };
 /** Length in metres of everything the target camera can look at. */
 const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, launchcar: 14, sheetcar: 14, emptycar: 14, pantsircar: 15, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
 const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak', pickup: 'pickup' } as const satisfies Record<Vehicle['what'], Plane['kind']>;
@@ -280,7 +284,7 @@ type Seen = Plane & { brake?: boolean };
 function wrecks(): Seen[] {
   if (!(mission instanceof Armed)) return [];
   const chutes = mission instanceof UnderFire ? [...mission.chutes.entries()] : [];
-  return [...mission.wrecks.map(w => ({ key: w.key, kind: w.kind, pos: { ...w.pos }, att: { ...w.att }, dead: true, frame: w.frame, torn: w.torn, still: fragile(w.kind) && w.how !== 'guidance' })),
+  return [...mission.wrecks.map(w => ({ key: w.key, /* Theirs are attack helicopters. Only the rescue helicopter is a grey one. */ kind: w.kind === 'helo' && w.key !== 'leleka' ? 'gunship' as const : w.kind, pos: { ...w.pos }, att: { ...w.att }, dead: true, frame: w.frame, torn: w.torn, still: fragile(w.kind) && w.how !== 'guidance' })),
     ...chutes.map(([n, pos]) => ({ key: `chute${n}`, kind: 'chute' as const, pos: { ...pos }, att: fromHeadingPitch(0, Math.sin(mission!.time * 1.1 + n) * 0.12), dead: true }))];
 }
 /** The power at which your friends' engines are drawn in the air. */
@@ -404,7 +408,7 @@ function enemies(): Seen[] {
     ...shots([...mission.weapons.flying, ...mission.missiles]),
   ];
   if (mission instanceof Corridor || mission instanceof Four) { const m = mission; return [
-    ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `${j.squad.key}${j.id}`, kind: m instanceof Four ? 'gripen' as const : 'f35' as const, pos: { ...j.pos }, att: j.att, burning: false, power: CRUISE, ...(m instanceof Four ? { stores: loadout(j.weapons, false, 'gbu') } : {}) })),
+    ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `${j.squad.key}${j.id}`, kind: m instanceof Four ? 'gripen' as const : 'f35' as const, pos: { ...j.pos }, att: j.att, frame: j.frame, burning: false, power: CRUISE, ...(m instanceof Four ? { stores: loadout(j.weapons, false, 'gbu') } : {}) })),
     // A radar nobody knows of stands there with its antenna folded. From 30 km nothing here covers a pixel, and it is a lot to draw.
     ...m.targets.filter(t => Math.hypot(t.pos.x - flight.pos.x, t.pos.z - flight.pos.z) < 30000).map(t => { const down = t.what === 'ship' && t.gone ? m.time - t.goneAt : 0; return { key: `target${t.id}`, kind: ({ dump: 'depot', gun: 'gun', radar: 'mast', ship: 'landing' } as const)[t.what], pos: { ...t.pos, y: t.pos.y - Math.min(60, (down / 7) ** 2) }, att: fromHeadingPitch(t.heading, Math.min(0.5, down / 80)), dead: t.gone, still: t.what === 'ship' || !t.radar }; }),
     ...shots([...m.weapons.flying, ...m.missiles]),
@@ -417,15 +421,15 @@ function enemies(): Seen[] {
       ...m.scramble.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })),
     ] : []),
     ...(m instanceof Hornets ? [
-      ...m.living.map(h => ({ key: `shershen${h.id}`, kind: 'hind' as const, pos: { ...h.pos }, att: m.stance(h) })),
+      ...m.living.map(h => ({ key: `shershen${h.id}`, kind: 'hind' as const, pos: { ...h.pos }, att: m.stance(h), frame: h.frame })),
       ...m.hunters.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })),
       ...m.darts.map(d => ({ key: `dart${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
     ] : []),
-    ...(m instanceof Train ? m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: 'gunship' as const, pos: { ...f.pos }, att: m.attitude(f) })) : []),
+    ...(m instanceof Train ? m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: 'gunship' as const, pos: { ...f.pos }, att: m.attitude(f), frame: f.frame })) : []),
     ...(m instanceof Rescue ? [
-      ...(m.helo.lost ? [] : [{ key: 'leleka', kind: 'helo' as const, pos: { ...m.helo.pos }, att: m.stance }]),
+      ...(m.helo.lost ? [] : [{ key: 'leleka', kind: 'helo' as const, pos: { ...m.helo.pos }, att: m.stance, frame: m.helo.frame }]),
       ...(m.aboard ? [] : [{ key: 'canopy', kind: 'canopy' as const, pos: v3(m.pilot.x + 34, groundHeight(m.pilot.x + 34, m.pilot.z + 26), m.pilot.z + 26), att: fromHeadingPitch(0.7, 0), still: true }]),
-      ...m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: 'gunship' as const, pos: { ...f.pos }, att: m.attitude(f) })),
+      ...m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: 'gunship' as const, pos: { ...f.pos }, att: m.attitude(f), frame: f.frame })),
       ...m.bolts.map(d => ({ key: `bolt${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
     ] : []),
     ...(m instanceof Advance ? [
@@ -434,7 +438,7 @@ function enemies(): Seen[] {
       ...m.darts.map(d => ({ key: `dart${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
       ...m.troops.filter(t => near(t.pos)).map(t => ({ key: `troop${t.id}`, kind: t.what, pos: { ...t.pos }, att: fromHeadingPitch(t.heading, 0), dead: t.gone, still: !len(t.vel) })),
     ] : []),
-    ...m.targets.filter(t => near(t.pos) && !t.away && t.what !== 'runway').map(t => ({ key: `target${t.id}`, wheels: t.what === 'bomber' || t.what === 'alert', kind: m instanceof Depot && t.what === 'bunker' && m.full.has(t.id) ? 'fullbunker' as const : ({ gun: 'gun', radar: 'mast', bunker: 'bunker', engine: 'locomotive', boxcar: 'boxcar', tankcar: 'tankcar', flatcar: 'flatcar', dummy: 'dummycar', flakcar: 'flakcar', pantsir: 'pantsircar', launchcar: 'launchcar', sheetcar: 'sheetcar', oldengine: 'locomotive', emptycar: 'emptycar', post: 'post', camp: 'camp', bomber: 'su34', mock: 'mocksu34', alert: 'su35', fuel: 'fuelstore', runway: 'fuelstore', dugtank: 'dugtank', dugapc: 'dugapc', tower: 'tower', bridge: m instanceof Bridge && m.place.wide > 60 ? 'longbridge' : 'bridge', lorry: 'cargo', flak: 'flak', pickup: 'pickup', apc: 'apc' } as const)[t.what], pos: { ...t.pos }, att: fromHeadingPitch(t.heading, m instanceof Train && t.id < m.cars.length ? m.at(m.road[t.id]).slope : 0), dead: t.gone, down: !!t.frame.lost, still: !t.radar && !len(t.vel) })),
+    ...m.targets.filter(t => near(t.pos) && !t.away && t.what !== 'runway').map(t => ({ key: `target${t.id}`, wheels: t.what === 'bomber' || t.what === 'alert', kind: m instanceof Depot && t.what === 'bunker' && m.full.has(t.id) ? 'fullbunker' as const : ({ gun: 'gun', radar: 'mast', bunker: 'bunker', engine: 'locomotive', boxcar: 'boxcar', tankcar: 'tankcar', flatcar: 'flatcar', dummy: 'dummycar', flakcar: 'flakcar', pantsir: 'pantsircar', launchcar: 'launchcar', sheetcar: 'sheetcar', oldengine: 'locomotive', emptycar: 'emptycar', post: 'post', camp: 'camp', bomber: 'su34', mock: 'mocksu34', alert: 'su35', fuel: 'fuelstore', runway: 'fuelstore', dugtank: 'dugtank', dugapc: 'dugapc', tower: 'tower', bridge: m instanceof Bridge && m.place.wide > 60 ? 'longbridge' : 'bridge', lorry: 'cargo', flak: 'flak', pickup: 'pickup', apc: 'apc' } as const)[t.what], pos: { ...t.pos }, att: fromHeadingPitch(t.heading, m instanceof Train && t.id < m.cars.length ? m.at(m.road[t.id]).slope : 0), dead: t.gone, down: !!t.frame.lost, still: !t.radar && !len(t.vel), frame: PARKS[t.what] && parkedLook(t.frame, PARKS[t.what]!, t.gone) })),
     ...(m instanceof Depot ? m.lorries.filter(l => near(l.pos)).map((l, i) => ({ key: `lorry${i}`, kind: 'cargo' as const, pos: { ...l.pos, y: l.pos.y + 1.6 }, att: fromHeadingPitch(l.heading, 0), dead: m.targets[l.by].gone || l.body.since !== null, still: true })) : []),
     ...shots([...m.weapons.flying, ...m.missiles]),
   ]; }

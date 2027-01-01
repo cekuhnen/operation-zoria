@@ -1,5 +1,6 @@
+import { Airframe, GRIPEN } from './airframe';
 import type { Hole, Scenery, Struck } from './weapons';
-import { type Block, type Meeting, type Solid, beside, block, drum, meet } from './solid';
+import { type Block, type Meeting, type Solid, beside, block, drum, meet, turned } from './solid';
 import { type Vec3, v3 } from './math';
 import { SHELTER, SHELTERS } from './shelter';
 import { FIELD, STATION, type Strip, groundHeight, region } from './terrain';
@@ -12,7 +13,7 @@ export interface Building extends Solid {
   /** 1 is whole, 0 is a ruin. */ left: number; /** Your own side's. */ ours: boolean; /** Seconds since it was ruined, or null. */ since: number | null;
   /** Where the last round went in, for smoke. */ wound: Vec3 | null;
   /** A vehicle or a parked jet: how large its explosion is. */ bang?: number;
-  /** Which of the parked jets it is. */ jet?: number;
+  /** Which of the parked jets it is, and what has been hit on it, for the picture. */ jet?: number; frame?: Airframe;
   /** A real house from the map: which one. Below zero: one of the detailed town. */ home?: number;
   /** The last damage came from something that fell on it, shot down by you or by somebody else. */ fell?: 'yours' | 'others';
 }
@@ -42,6 +43,8 @@ export const BAY_LORRIES: readonly Lorry[] = [[-2, -20, 0.1, 'fuel'], [1, -6, 0,
 export const JETS: readonly (readonly [x: number, z: number, turn: number])[] = [[296, 360, Math.PI / 2], [296, 430, Math.PI / 2]];
 export const CARS = [330, 337, 344, 358], CARS_Z = 60;
 const CARGO = [block(0, 2.7, 1.15, 1, 0.5, 2.85), block(0, -1.25, 1.22, 2.55, 0.4, 2.5)], TANKER = [CARGO[0], block(0, -1.25, 1.22, 2.55, 0.5, 2.95)];
+/** How high the middle of a Gripen is when it stands on its wheels. */
+export const JET_TALL = 2.45;
 /** A Gripen on its wheels, above the ground. */
 const JET = [block(0, 1.4, 0.95, 7.2, 1.25, 2.85), block(0, 4, 0.45, 1.6, 2.8, 3.6), block(0, -2.6, 2.6, 2.7, 2.2, 2.6), block(0, -3.2, 4.2, 1.7, 2.2, 2.6), block(0, -4.6, 0.12, 1.5, 2.8, 6)];
 export const RUIN = { /** Below this it is badly damaged and smokes. */ hurt: 0.5, /** Fire jumps to the next tank within this distance, after so many seconds. */ near: 20, spread: 2.5 };
@@ -96,7 +99,7 @@ export class Structures implements Scenery {
     for (const z of SHELTERS) this.add('shelter', at(SHELTER.x - (SHELTER.front + SHELTER.back) / 2, z), [block(0, 0, 18.5, 14, -1, 5), block(0, 0, 18.5, 8, 5, 9)], 0, 'earth');
     for (const [x, z, turn, what] of LORRIES) this.lorry(at(x, z), -turn, what);
     for (const x of CARS) this.add('car', at(x, CARS_Z), [block(0, 0, 0.95, 2.2, 0.35, 0.95), block(0, -0.2, 0.82, 1.2, 0.95, 1.5)], 0.2, 'metal').bang = 10;
-    JETS.forEach(([x, z, turn], i) => { const b = this.add('parked jet', at(x, z), JET, 0.1, 'fuel', true, -turn); b.bang = 30; b.jet = i; });
+    JETS.forEach(([x, z, turn], i) => { const b = this.add('parked jet', at(x, z), JET, 0.1, 'fuel', true, -turn); b.bang = 30; b.jet = i; b.frame = new Airframe(GRIPEN); });
   }
   /** The power station of `render/base.ts`. */
   private station() {
@@ -135,7 +138,7 @@ export class Structures implements Scenery {
     let best: (Meeting & Struck) | null = null;
     const reach = (b: Building) => {
       const m = meet(sub(from, b.pos), sub(to, b.pos), b.since === null ? b : low(b));
-      if (m && (!best || m.k < best.k)) best = { ...m, of: b, metal: b.make === 'fuel' || b.make === 'metal', hit: at => this.hurt(b, b.round, at) };
+      if (m && (!best || m.k < best.k)) best = { ...m, of: b, metal: b.make === 'fuel' || b.make === 'metal', ...(b.frame ? { rough: true } : {}), hit: at => { if (b.since === null) b.frame?.round(seen(b, at), turned(sub(to, from), b.heading), b.round); this.hurt(b, b.round, at); } };
     };
     for (const b of this.list) {
       // What is left of a tank is too little to stop anything. Houses follow below.
@@ -170,7 +173,9 @@ export class Structures implements Scenery {
     const m = this.meet(from, to);
     if (!m) return null;
     const b = m.of as Building, at = v3(from.x + (to.x - from.x) * m.k, from.y + (to.y - from.y) * m.k, from.z + (to.z - from.z) * m.k);
-    this.hurt(b, b.round * (warhead ? CRASHES.warhead : CRASHES.foam), at, who);
+    const by = b.round * (warhead ? CRASHES.warhead : CRASHES.foam);
+    if (b.since === null) b.frame?.burst(seen(b, at), by, by * 0.3);
+    this.hurt(b, by, at, who);
     return at;
   }
   /** A bomb, missile or rocket goes off, or something that `fell` does. */
@@ -179,7 +184,10 @@ export class Structures implements Scenery {
     for (const b of [...this.list.filter(q => q.home === undefined), ...around]) {
       if (b.make === 'earth' || b.since !== null) continue;
       const d = beside(sub(pos, b.pos), b);
-      if (d < size * 0.6) this.hurt(b, (1 - d / (size * 0.6)) * size * (b.make === 'fuel' || b.make === 'metal' ? 0.12 : b.round > 0.01 ? 0.03 : 0.012), { ...pos }, fell);
+      if (d >= size * 0.6) continue;
+      const by = (1 - d / (size * 0.6)) * size * (b.make === 'fuel' || b.make === 'metal' ? 0.12 : b.round > 0.01 ? 0.03 : 0.012);
+      b.frame?.burst(seen(b, pos), by, by * 0.3);
+      this.hurt(b, by, { ...pos }, fell);
     }
   }
   private hurt(b: Building, by: number, at: Vec3, fell?: 'yours' | 'others') {
@@ -191,6 +199,8 @@ export class Structures implements Scenery {
     b.wound = { ...at };
     b.left = Math.max(0, b.left - by);
     if (b.left < 1e-6) this.ruin(b);
+    // As long as it stands, its wings and its tail stay on.
+    else for (const p of ['fuselage', 'left', 'right'] as const) b.frame?.hold(p, 0.05);
   }
   private ruin(b: Building) {
     b.left = 0; b.since = 0;
@@ -220,6 +230,8 @@ export class Structures implements Scenery {
   }
 }
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
+/** A place as a parked jet sees it, from its middle. */
+const seen = (b: Building, p: Vec3) => { const o = turned(sub(p, b.pos), b.heading); return v3(o.x, o.y - JET_TALL, o.z); };
 /** What is left of a ruin's height, as it is drawn. */
 export const SUNK = 0.4;
 const low = (b: Building): Solid => ({ heading: b.heading, blocks: b.blocks.map(q => ({ ...q, at: [q.at[0], q.at[1] * SUNK, q.at[2]], half: [q.half[0], q.half[1] * SUNK, q.half[2]], ...(q.faces ? { faces: q.faces.map((v, i) => i % 3 === 1 ? v * SUNK : v) } : {}) })) });

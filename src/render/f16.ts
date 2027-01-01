@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { missileMesh } from './arms';
 import { type P, Shape, camouflage } from './shape';
 import { storeMesh } from './stores';
@@ -13,8 +16,13 @@ const UPPER = 0x7d878d, PATCH = 0x6b757b, LOWER = 0x9aa4a9, NOSE = 0x5f676c, DAR
 export class F16 {
   readonly group = new THREE.Group();
   private body: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   constructor() {
-    const b = new Shape(), top = camouflage([UPPER, UPPER, PATCH], 3), under = LOWER;
+    const hung: THREE.Object3D[] = [], b = new Shape(), top = camouflage([UPPER, UPPER, PATCH], 3), under = LOWER;
     b.rod([0, -0.05, -8.1], [0, -0.05, -7.3], 0.018, DARK, 6, 0.035);
     b.skin([[-7.4, 0.03, -0.02, -0.08, 2], [-6.8, 0.24, 0.16, -0.3, 2], [-5.8, 0.42, 0.34, -0.5, 2]], NOSE, { sides: 24 });
     const hull = b.skin([[-5.8, 0.42, 0.34, -0.5, 2], [-4.4, 0.56, 0.5, -0.6, 2.1], [-2.6, 0.72, 0.62, -0.62, 2.2], [-0.5, 0.86, 0.66, -0.72, 2.3], [2.5, 0.86, 0.62, -0.74, 2.2], [4.8, 0.7, 0.56, -0.66, 2.1], [6.2, 0.58, 0.48, -0.6, 2]], [top, under], { sides: 30, steps: 5, back: false });
@@ -46,7 +54,7 @@ export class F16 {
       b.foil([p(2.9, -0.02, 0.6), p(2.9, -0.02, 2.2)], [p(2.9, -0.36, 0.75), p(2.9, -0.36, 2.1)], [0.05, 0.045], PATCH, { up: [1, 0, 0], span: 1, chord: 6 });
       const near = missileMesh(), far = storeMesh('rdr');
       near.position.set(s * 4.93, 0, 1.8); far.position.set(s * 2.9, -0.49, 1.4);
-      this.group.add(near, far);
+      this.group.add(near, far); hung.push(near, far);
       b.drum('x', p(4.72, 0.02, 1.55), -0.04, 0.04, 0.045, s < 0 ? 0xc23a30 : 0x2f9a58, 8);
     }
     b.foil([[0, 0.6, 1.2], [0, 0.6, 6.4]], [[0, 0.95, 2.7], [0, 0.95, 6.3]], [0.16, 0.12], top, { up: [1, 0, 0], chord: 9, span: 2 });
@@ -55,7 +63,8 @@ export class F16 {
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.5; m.depthWrite = false;
     this.body = b.mesh();
-    this.group.add(this.body, pane);
+    this.damage = enemyDamage('f16', [this.body], { hung });
+    this.group.add(this.body, pane, this.damage.group);
   }
   size() { return new THREE.Box3().setFromObject(this.body).getSize(new THREE.Vector3()); }
 }
