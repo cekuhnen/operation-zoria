@@ -23,6 +23,12 @@ export function relative(s: Flight, p: Vec3) {
   return { range, azimuth: Math.atan2(dot(d, right), dot(d, fwd)), elevation: Math.asin(dot(d, up) / (range || 1)) };
 }
 
+/** How far to the right of the heading a point lies, radians, as on a map: rolling and pitching do not change it. */
+export function levelTurn(s: Flight, p: Vec3) {
+  const { fwd } = axes(s.att), dx = p.x - s.pos.x, dz = p.z - s.pos.z;
+  return Math.atan2(fwd.x * dz - fwd.z * dx, fwd.x * dx + fwd.z * dz);
+}
+
 /** What the pilot asks of the nose: the whole width, a strip round the target, or nothing sent out at all. */
 export type Search = 'wide' | 'narrow' | 'silent';
 export const SEARCHES: Search[] = ['wide', 'narrow', 'silent'];
@@ -40,6 +46,7 @@ export function warmth(s: Pick<Flight, 'pos'>, t: Echo) {
 
 /** The sensors in the nose: a radar whose beam goes back and forth, refreshing a track as it passes, and an infrared sensor that takes over when the radar is silent. */
 export class Radar {
+  /** Where the beam points, radians right of the heading. Like the strip it is kept level while the jet rolls. */
   beam = -RADAR.halfWidth;
   /** One entry per target, in the order given to step(). */
   tracks: (Track | null)[] = [];
@@ -55,9 +62,11 @@ export class Radar {
   overcast = false;
   /** Where the chosen target is thought to be, for the narrow search. */
   cue: Vec3 | null = null;
-  /** The middle of the strip being searched, radians right of the nose. */
+  /** The middle of the strip being searched, radians right of the heading. */
   middle = 0;
   private direction = 1;
+  /** The heading one step ago. */
+  private heading: number | null = null;
 
   get track() { return this.tracks[this.primary] ?? null; }
   /** What is really going on, whatever the pilot asked for. */
@@ -68,8 +77,12 @@ export class Radar {
   next() { this.search = SEARCHES[(SEARCHES.indexOf(this.search) + 1) % SEARCHES.length]; }
 
   step(s: Flight, targets: (Echo | null)[], dt: number) {
+    const { fwd } = axes(s.att), heading = Math.atan2(fwd.x, -fwd.z), turned = this.heading === null ? 0 : heading - this.heading, round = Math.atan2(Math.sin(turned), Math.cos(turned));
+    // Near the vertical the heading jumps. That is no turn.
+    const swung = Math.abs(round) < 0.05 ? round : 0;
+    this.heading = heading;
     const { half, mode } = this, at = mode === 'narrow' ? this.track?.pos ?? this.cue : null, most = RADAR.halfWidth - half;
-    this.middle = at ? clamp(relative(s, at).azimuth, -most, most) : 0;
+    this.middle = at ? clamp(levelTurn(s, at), -most, most) : 0;
     const left = this.middle - half, right = this.middle + half, before = clamp(this.beam, left, right);
     // The beam always moves at the same speed, so a narrow strip is searched more often.
     this.beam = before + this.direction * RADAR.halfWidth * 2 / RADAR.sweep * dt;
@@ -82,11 +95,16 @@ export class Radar {
     });
     targets.forEach((t, i) => { if (!t) this.tracks[i] = null; });
     if (s.onGround || this.dead) return;
-    const low = Math.min(before, this.beam), high = Math.max(before, this.beam);
+    // In a turn everything slides past the beam. The step begins where the last one ended over the land, so that nothing slips through between the two.
+    const from = before - swung, low = Math.min(from, this.beam), high = Math.max(from, this.beam);
     targets.forEach((target, i) => {
       if (!target) return;
       const r = relative(s, target.pos), reach = mode === 'silent' ? warmth(s, target) : (target.range ?? RADAR.range) * (mode === 'narrow' ? RADAR.further : 1);
-      if (r.azimuth < low || r.azimuth > high || r.range > reach || Math.abs(r.elevation) > RADAR.halfHeight) return;
+      // How far the antenna can turn belongs to the jet, so these limits do roll with it.
+      if (r.range > reach || Math.abs(r.azimuth) > RADAR.halfWidth || Math.abs(r.elevation) > RADAR.halfHeight) return;
+      // With the nose far up or down something straight ahead can lie far round on the map. The end of the sweep covers it.
+      const turn = clamp(levelTurn(s, target.pos), -RADAR.halfWidth, RADAR.halfWidth);
+      if (turn < low - 1e-9 || turn > high + 1e-9) return;
       if (mode === 'silent' && this.overcast && clouded(s.pos.y, target.pos.y)) return;
       if (!clearLine(s.pos, target.pos)) return;
       if (mode !== 'silent') { this.tracks[i] = { pos: { ...target.pos }, vel: { ...target.vel }, age: 0 }; return; }

@@ -134,7 +134,7 @@ const jamHue = (j: Jam) => j.state === 'out' ? RED : j.state === 'rest' || j.sta
 
 /** What a report says about aircraft in an area: the way they fly, how many, how high, and how many seconds ago. */
 export interface AirReport { course: Vec3; jets: number; /** What they are, if not jets. */ what?: string; height: number; age: number }
-export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Ways somebody may come through, and how well each point of them has been searched, 0 to 1. */ bands?: { line: { x: number; z: number }[]; searched: number[] }[]; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean; report?: AirReport }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Ways somebody may come through, and how well each point of them has been searched, 0 to 1. */ bands?: { line: { x: number; z: number }[]; searched: number[] }[]; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; /** Places you have found, marked by name. `over`: nothing left to do there. */ places?: { name: string; pos: Vec3; over: boolean }[]; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean; report?: AirReport }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -251,6 +251,7 @@ export class Cockpit {
   private unknown = false;
   private lock = 0;
   private contact: Fix | null = null;
+  private camps: { name: string; pos: Vec3; over: boolean }[] = [];
   private circles: { pos: Vec3; reach: number; deadly?: boolean; report?: AirReport }[] = [];
   private memory: CockpitState['memory'] = null;
   /** The safe ground as a picture, and which version of it. */
@@ -514,7 +515,7 @@ export class Cockpit {
     const contact = this.follow && !land ? o.fix : null;
     this.contact = contact;
     this.contacts = gather(o.radar, o.others, o.fix, o.selected, o.offers);
-    this.circles = o.circles ?? []; this.memory = o.memory ?? null;
+    this.camps = o.places ?? []; this.circles = o.circles ?? []; this.memory = o.memory ?? null;
     this.lane = o.lane ?? null; this.rail = o.rail ?? null; this.bands = o.bands ?? [];
     this.incoming = o.fight?.threats ?? [];
     this.lens = land ? null : o.lens ?? null; this.unknown = o.fix?.side === 'unknown';
@@ -1028,6 +1029,20 @@ export class Cockpit {
       if (this.mapScale > 0) { c.fillStyle = MINT; label('SHIP', x, y + 26); }
     }
     for (const w of this.wings) this.blip(c, ...at(w.pos.x, w.pos.z), w, MINT, 0.7);
+    // What you have found yourself: a frame with its name, grey and crossed out when nothing is left to do there.
+    // What still matters is named first and drawn on top; a name with no free place is left out, but never that of the post.
+    const rank = (p: { name: string; over: boolean }) => p.over ? 2 : p.name.endsWith('?') ? 1 : 0;
+    const camps = [...this.camps].sort((a, b) => rank(a) - rank(b)).map(p => {
+      const [x, y] = at(p.pos.x, p.pos.z), spot = [y + 34, y - 22].find(v => !taken.some(([a, b]) => Math.abs(a - x) < 80 && Math.abs(b - v) < 18)) ?? (rank(p) ? undefined : y + 34);
+      if (spot !== undefined) taken.push([x, spot]);
+      return { p, x, y, spot };
+    });
+    for (const { p, x, y, spot } of camps.reverse()) {
+      const hue = p.over ? '#9aa39a' : p.name.endsWith('?') ? AMBER : RED;
+      c.strokeStyle = hue; c.lineWidth = 3; c.strokeRect(x - 15, y - 15, 30, 30);
+      if (p.over) { c.beginPath(); c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke(); }
+      if (spot !== undefined) { c.font = mono(16); c.textAlign = 'center'; c.fillStyle = hue; label(p.name, x, spot); }
+    }
     // Who is who among your own side. The place to meet has its name too.
     if (this.plan && this.mapScale > 0) {
       const names = this.plan.parties.filter(q => q.side === 'friend' && q.pos && q.name !== 'SHIP').map((q): { name: string; pos: Vec3; trouble?: boolean } => ({ name: q.name, pos: q.pos!, trouble: q.trouble }));

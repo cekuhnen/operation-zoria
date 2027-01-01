@@ -276,6 +276,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
 - **Who sees it.** A solid mark is held by your own radar. A hollow one comes from your eyes, the camera or a report. The idea is Saab's
   "transparent fusion": the pilot sees which sensor a track comes from.
 - **Searching.** Full stop, or a tap on [WIDE], goes through three ways (`src/sim/radar.ts`). The beam always moves at the same speed.
+  The beam and the narrow strip stay level while the jet rolls and pitches. The antenna's limits, 60 degrees to each side and 35 up and down, belong to the jet and roll with it.
 
   | Search | Covers | One pass | Reach | Others hear it |
   |---|---|---|---|---|
@@ -789,8 +790,9 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
   An old sighting is a circle on the map; it may be an old empty train on the other line. High up you hear the real one on the radio every two minutes or so, but then you are seen as well.
   One of the covered wagons hides a missile launcher, the others only lorries. The camera tells them apart from 3.5 km (6 km with the sensor pod), your eyes from 1.8 km. Only the launcher counts, and lorries hit by mistake cost points.
   It creeps and stands in turns, always 500 m or more from any house. The Pantsir on one of its wagons keeps its radar off until somebody is close. Whoever searches for too long is reported, sooner when flying high, and one or two fighters come. Two can search from the other end (J, 8).
-- **The command post** (`src/sim/command.ts`): one of 3 to 5 camps. Its radio narrows a circle on the map, but only if you are high enough to hear it, and from far away the circle stays wide.
-  The post needs two heavy bombs, and the job ends only when you have looked at it again after the smoke.
+- **The command post** (`src/sim/command.ts`): radio vans and a tent under nets, backed into the real edge of a wood. You know only a circle 6 km wide and search along the trees and the dirt tracks (`src/sim/campPlaces.ts`).
+  On Pilot one and on Veteran two abandoned camps look alike from far away, and a few tracks lead to nothing. Its radio narrows the circle, but only if you are high enough to hear it, and from far away the circle stays wide.
+  Whatever you find stays on the map: CAMP? until you have looked, then POST or EMPTY. It is soft: one plain bomb or a burst of rockets. The job ends only when you have looked at it again after the smoke.
 - **Places**: depots lie more than 1.9 km and camps more than 1.2 km from every mapped house, the stretch of railway and the radars about 500 m. All targets are on the Russian side.
 - **Balance** with a simulated pilot that flies the real controls, 24 seeds each, standard load. It knows the rules and does not hesitate, so people will win less often.
 
@@ -798,7 +800,7 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 |---|---|---|---|---|
 | Depot | 24 won | 24 | 14 | 20 |
 | Train | 24 | 24 | 16 | 22 |
-| Command post | 24 | 21 | 18 | 21 |
+| Command post | 24 | 23 | 21 | 22 |
 
 The table shows the train as it was before the helicopters. Since they came (12 seeds each, standard load) it is won 12, 11 and 7 times; without the helicopters 12, 12 and 6. The weakest loads on Veteran are won only 1 to 3 times out of 12.
 The ghost train is won 12 times out of 12 on Cadet and Pilot and 11 on Veteran, but a person has to recognise the train and the wagon, which the simulated pilot does at once.
@@ -1340,7 +1342,7 @@ to a submarine and force it to the surface. There and near Odesa you also stop d
 On the island you stop an armoured column on a forest road. In the Carpathians you hunt radars that switch off and move.
 Near Odesa you escort two bombers out over the sea and back, on Gotland a slow transport to its drop zone.
 In Lapland you find a defecting pilot among his hunters and protect him until he lands.
-From the Sumy border you raid an ammunition depot, a military train, a buried command post and an airfield in Russia, cut a supply bridge, hunt glide bombers, cover Ukrainian troops who free occupied land, and protect the rescue of a pilot.
+From the Sumy border you raid an ammunition depot, a military train, a hidden command post and an airfield in Russia, cut a supply bridge, hunt glide bombers, cover Ukrainian troops who free occupied land, and protect the rescue of a pilot.
 With Norwegian and Finnish F-35s you meet a formation of bombers, and defend an airfield in Lapland through one long night. With two Swedish Gripens you hit two landings at once, and when your runway is lost you fly from a road in the forest.
 All the kinds of mission run from briefing through arming to debriefing, one at a time or linked in
 four campaigns. Loads cost ground

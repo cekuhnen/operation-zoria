@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Earthworks } from '../src/render/earthworks';
 import { Freight } from '../src/render/freight';
 import { type Mark, TELL } from '../src/sim/border';
-import { CLEARINGS, COMMAND_LEVELS, Command, RADIO, SMOKE } from '../src/sim/command';
+import { CAMPS, COMMAND_LEVELS, Command, NOTICE, RADIO, SMOKE } from '../src/sim/command';
 import { DEPOTS, DEPOT_LEVELS, Depot, HIDDEN } from '../src/sim/depot';
 import { type Flight, STEP, createFlight } from '../src/sim/flight';
 import { LEVELS, type Level } from '../src/sim/levels';
@@ -36,9 +36,9 @@ describe('the places', () => {
     // Straight from the airfield in Ukraine, the border is crossed an odd number of times.
     const crossings = ([x, z]: Spot) => { let n = 0; for (const l of map.frontier) for (let i = 0; i + 3 < l.length; i += 2) { const [ax, az, bx, bz] = l.slice(i, i + 4), side = (px: number, pz: number) => x * pz - z * px, c = (bx - ax), d = (bz - az); if (Math.sign(side(ax, az)) !== Math.sign(side(bx, bz)) && Math.sign(c * (0 - az) - d * (0 - ax)) !== Math.sign(c * (z - az) - d * (x - ax))) n++; } return n; };
     for (const p of DEPOTS) { expect(near(p.at)).toBeGreaterThan(1900); expect(crossings(p.at) % 2).toBe(1); }
-    for (const p of CLEARINGS) for (const c of p.camps) { expect(near(c)).toBeGreaterThan(1200); expect(crossings(c) % 2).toBe(1); }
+    for (const p of CAMPS) for (const { at: [x, z] } of p.hides) { const c: Spot = [x, z]; expect(near(c)).toBeGreaterThan(1200); expect(crossings(c) % 2).toBe(1); }
     for (const l of LINES) for (const [i, p] of l.track.entries()) if (i % 3 === 0) { expect(near(p)).toBeGreaterThan(490); expect(crossings(p) % 2).toBe(1); }
-    for (const r of [...DEPOTS, ...CLEARINGS, ...LINES].flatMap(p => p.radars)) expect(near(r)).toBeGreaterThan(490);
+    for (const r of [...DEPOTS, ...CAMPS, ...LINES].flatMap(p => p.radars).concat(CAMPS.flatMap(p => p.hides.flatMap(h => h.guns)))) expect(near(r)).toBeGreaterThan(490);
   }, 60000);
   it('run the train on the real railway of the map', () => {
     const rails = (JSON.parse(readFileSync('public/terrain/border-map.json', 'utf8')) as { roads: number[][] }).roads.filter(r => r[0] === 3);
@@ -51,7 +51,7 @@ describe('the places', () => {
       const D = DEPOT_LEVELS[level], T = TRAIN_LEVELS[level], C = COMMAND_LEVELS[level];
       expect([n(d, 'bay'), d.standing, n(d, 'gun'), n(d, 'radar'), d.lorries.length]).toEqual([D.bays, D.full, D.guns, D.radars, D.full + D.bait]);
       expect([t.cars.length, n(t, 'radar'), n(t, 'dummy')]).toEqual([T.cars.length + 1, T.radars, T.cars.filter(q => q === 'dummy').length]);
-      expect([n(c, 'post'), n(c, 'post') + n(c, 'camp'), n(c, 'gun'), n(c, 'radar')]).toEqual([1, C.camps, C.guns, C.radars]);
+      expect([n(c, 'post'), n(c, 'post') + n(c, 'camp'), n(c, 'gun'), n(c, 'radar')]).toEqual([1, 1 + C.old, C.guns, C.radars]);
       for (const m of [d, t, c]) m.targets.forEach((q, i) => expect(q.id).toBe(i));
       // The whole train is on the open stretch from the start.
       expect(Math.min(...t.road)).toBeGreaterThan(0);
@@ -172,27 +172,51 @@ describe('the train', () => {
 });
 
 describe('the command post', () => {
-  it('stands up to one heavy bomb, and to any number of light ones', () => {
-    const m = new Command(1);
-    for (let i = 0; i < 12; i++) hit(m, m.post, i % 2 ? 'sdb' : 'ag');
-    expect(m.post.gone).toBe(false); expect(m.unclear).toBe(false);
-    hit(m, m.post, 'gbu'); expect(m.post.gone).toBe(false); expect(m.unclear).toBe(true);
-    hit(m, m.post, 'gbu'); expect(m.post.gone).toBe(true); expect(m.phase).toBe('strike');
+  it('hides on the real edge of a wood, on level dry ground, with a track from a real road and open ground for its guns', () => {
+    const cover = gunzipSync(readFileSync('public/terrain/border-cover.bin')), kind = (x: number, z: number) => cover[Math.floor((z + 1e5) / 25) * 8000 + Math.floor((x + 1e5) / 25)] >> 5;
+    const roads = (JSON.parse(readFileSync('public/terrain/border-map.json', 'utf8')) as { roads: number[][] }).roads.filter(r => r[0] < 3);
+    const off = ([x, z]: Spot) => { let m = Infinity; for (const l of roads) for (let i = 1; i + 3 < l.length; i += 2) { const [ax, az, bx, bz] = l.slice(i, i + 4), q = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / q)); m = Math.min(m, Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z)); } return m; };
+    for (const p of CAMPS) {
+      expect(p.hides.length).toBe(9);
+      for (const { at: [x, z, h], track, guns } of p.hides) {
+        const to = (f: number, s: number) => kind(x + Math.sin(h) * f + Math.cos(h) * s, z - Math.cos(h) * f + Math.sin(h) * s);
+        expect(to(0, 0)).not.toBe(1); for (const s of [-22, 0, 22]) expect(to(-28, s)).toBe(1); for (const f of [18, 60, 160]) expect(to(f, 0)).not.toBe(1);
+        expect(Math.hypot(track[0][0] - x, track[0][1] - z)).toBeLessThan(20); expect(off(track.at(-1)!)).toBeLessThan(30);
+        expect(track.filter(q => kind(...q) === 1 && off(q) > 40).length).toBeLessThanOrEqual(1);
+        expect(guns.length).toBe(2); for (const g of guns) expect(kind(...g)).not.toBe(1);
+        expect(Math.min(...p.hides.filter(q => q.at[0] !== x || q.at[1] !== z).map(q => Math.hypot(q.at[0] - x, q.at[1] - z)))).toBeGreaterThan(480);
+      }
+    }
+  });
+  it('lies somewhere in the circle, and every camp has a track that joins the others or a road', () => {
+    for (let seed = 1; seed < 25; seed++) {
+      const m = new Command(seed, undefined, 'veteran'), c = m.circle, ends = m.tracks.flat();
+      expect(Math.hypot(m.post.pos.x - c.pos.x, m.post.pos.z - c.pos.z)).toBeLessThan(c.reach);
+      for (const t of m.camps) expect(Math.min(...ends.map(q => Math.hypot(q[0] - t.pos.x, q[1] - t.pos.z)))).toBeLessThan(20);
+      expect(m.tracks.length).toBeGreaterThanOrEqual(m.camps.length); expect(m.tracks.length).toBeLessThanOrEqual(m.camps.length * 2 + m.rules.tracks);
+    }
+  });
+  it('is soft: one bomb, one missile or a burst of rockets is enough, and a few rockets are not', () => {
+    for (const kind of ['mk', 'gbu', 'ag'] as const) { const m = new Command(1); hit(m, m.post, kind); expect(m.post.gone, kind).toBe(true); expect(m.unclear).toBe(true); expect(m.phase).toBe('strike'); }
+    const m = new Command(1); let n = 0; while (!m.post.gone && n < 30) { hit(m, m.post, 'ffar'); n++; }
+    expect(n).toBeGreaterThan(3); expect(n).toBeLessThan(10);
   });
   it('is only finished when you have seen it, after the smoke', () => {
-    const m = new Command(1), s = hover(m.post, 4000, 1200);
-    m['watch'](s, 0.2); hit(m, m.post, 'gbu'); hit(m, m.post, 'gbu'); expect(m.pick(m.post.id)).toBe(true);
+    const m = new Command(1), h = m.post.heading, s = hover(m.post, 0, 0); s.pos = v3(m.post.pos.x + Math.sin(h) * 1900, m.post.pos.y + 600, m.post.pos.z - Math.cos(h) * 1900); s.att = fromHeadingPitch(h + Math.PI, 0);
+    m['watch'](s, 0.2); hit(m, m.post, 'mk'); expect(m.pick(m.post.id)).toBe(true);
     m['watch'](s, 5); expect(m.confirmed).toBe(false);
     m.time += SMOKE + 1; m['watch'](s, 2); expect(m.confirmed).toBe(true); expect(m.looks).toBe(1);
   });
-  it('names the camps that are still possible, and the real one is always among them', () => {
-    for (let seed = 1; seed <= 8; seed++) {
-      const m = new Command(seed), s = hover(m.post, 6000, 1500), said = () => m.objective(s).match(/could be camps? ([^.]*)/)![1].match(/\d/g)!;
-      m['watch'](s, 0.2);
-      const first = said().length;
-      for (let i = 0; i < 1500; i++) { m.time += 0.1; m['events'](s, 0.1); if (i % 100 === 0) expect(said()).toContain(String(m.post.id + 1)); }
-      expect(said().length).toBeLessThanOrEqual(first); expect(said()).toEqual([String(m.post.id + 1)]);
-    }
+  it('keeps what you have found on the map, by name, wherever you turn', () => {
+    const m = new Command(3, undefined, 'veteran'), s = hover(m.post, 0, 0), old = m.camps.find(t => t !== m.post)!; s.pos = v3(m.post.pos.x + Math.sin(m.post.heading) * 1900, m.post.pos.y + 600, m.post.pos.z - Math.cos(m.post.heading) * 1900); s.att = fromHeadingPitch(m.post.heading + Math.PI, 0);
+    expect(m.places).toEqual([]); expect(m.circles.length).toBe(1);
+    m['watch'](s, 0.2); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'CAMP?', over: false });
+    m['recognise'](m.post); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'POST', over: false }); expect(m.circles).toEqual([]);
+    // Far away and facing the other way, it is still there and can be chosen.
+    const away = hover(m.post, 30000, 900); away.att = fromHeadingPitch(Math.PI, 0);
+    expect(m.pick(m.post.id)).toBe(true); expect(m.fix(away)).toMatchObject({ name: 'POST', found: true });
+    m['recognise'](old); expect(m.places.find(p => p.pos.x === old.pos.x)).toMatchObject({ name: 'EMPTY', over: true });
+    hit(m, m.post, 'mk'); m['recognise'](m.post); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'DESTROYED', over: true });
   });
   it('shows only a search area until you have found something', () => {
     for (let seed = 1; seed <= 6; seed++) {
@@ -205,12 +229,16 @@ describe('the command post', () => {
       }
     }
   });
-  it('shows a camp once it is in sight, but not behind you', () => {
-    const m = new Command(1), away = hover(m.post, 6000, 1500); away.att = fromHeadingPitch(Math.PI, 0);
-    m['watch'](away, 0.2); expect(m.located(m.post)).toBe(false);
-    const s = hover(m.post, 8500, 1500);
-    m['watch'](s, 0.2); expect(m.located(m.post)).toBe(true);
-    expect(m.pick(m.post.id)).toBe(true); expect(m.fix(s)).toMatchObject({ source: 'VISUAL', name: `CAMP ${m.post.id + 1}` });
+  it('is not recognised before you have noticed it, however near it is', () => {
+    const m = new Command(1), h = m.post.heading, s = hover(m.post, 0, 0); s.pos = v3(m.post.pos.x - Math.sin(h) * 1200, m.post.pos.y + 300, m.post.pos.z + Math.cos(h) * 1200); s.att = fromHeadingPitch(h, 0);
+    for (let i = 0; i < 50; i++) m['watch'](s, 0.2);
+    expect(m.located(m.post)).toBe(false); expect(m.post.known).toBe(false);
+  });
+  it('is noticed late, later still from behind the wood, and never behind you', () => {
+    const at = (m: Command, far: number, turn = 0) => { const h = m.post.heading, k = far < 0 ? -1 : 1, s = hover(m.post, 0, 0); s.pos = v3(m.post.pos.x + Math.sin(h) * far, m.post.pos.y + Math.abs(far) * 0.3, m.post.pos.z - Math.cos(h) * far); s.att = fromHeadingPitch(h + (k > 0 ? Math.PI : 0) + turn, 0); return s; };
+    const sees = (far: number, turn = 0) => { const m = new Command(1); m['watch'](at(m, far, turn), 0.2); return m.located(m.post); };
+    expect(sees(NOTICE.eyes * 0.9)).toBe(true); expect(sees(NOTICE.eyes * 1.05)).toBe(false); expect(sees(NOTICE.eyes * 0.9, Math.PI)).toBe(false);
+    expect(sees(-NOTICE.eyes * 0.9)).toBe(false); expect(sees(-NOTICE.eyes * 0.35)).toBe(true);
   });
   it('gives itself away by radio to whoever is high enough, and always lies inside the circle', () => {
     for (let seed = 1; seed <= 6; seed++) {
@@ -219,7 +247,7 @@ describe('the command post', () => {
       expect(m.reach).toBe(RADIO.wide);
       for (let i = 0; i < 1500; i++) { m.time += 0.1; m['events'](high, 0.1); const c = m.circle; expect(Math.hypot(c.pos.x - m.post.pos.x, c.pos.z - m.post.pos.z)).toBeLessThan(c.reach); }
       // From far away it stays vague.
-      expect(m.reach).toBeLessThan(1000); expect(m.reach).toBeGreaterThan(850);
+      expect(m.reach).toBeLessThan(2050); expect(m.reach).toBeGreaterThan(1900);
     }
   });
 });

@@ -59,8 +59,9 @@ export const PARTS: Record<What, Kind> = {
   flakcar: { name: 'GUN', long: 'Gun wagon', round: 0.3, reach: 7, tall: 2.6, blast: 24, plan: [{ part: 'guns', at: [0, 0.8, 0.3], r: 1.8 }, { part: 'left', at: [0, -0.8, -4], r: 1.7 }, { part: 'right', at: [0, -0.8, 4], r: 1.7 }] },
   // The radar and the missile tubes sit on one turret, so whatever breaks silences all of it.
   pantsir: { name: 'PANTSIR', long: 'Pantsir', round: 0.22, reach: 7, tall: 3.2, blast: 34, plan: [{ part: 'radar', at: [0, 1.3, 0.6], r: 1.4 }, { part: 'guns', at: [0, 0.6, -0.8], r: 1.5 }, { part: 'warhead', at: [0, -0.4, 2], r: 1.6 }, { part: 'engine', at: [0, -0.9, -2.6], r: 1.4 }] },
-  post: { name: 'POST', long: 'Command post', round: 0, reach: 12, tall: 2, blast: 40, hard: 3, plan: [{ part: 'warhead', at: [0, -2, 0], r: 5 }, { part: 'fuselage', at: [0, -1, 0], r: 8 }] },
-  camp: { name: 'CAMP', long: 'Empty camp', round: 0.2, reach: 12, tall: 2, blast: 26, plan: [{ part: 'warhead', at: [0, 0, 0], r: 5 }, { part: 'fuselage', at: [0, -1, 0], r: 6 }] },
+  // Vans left and right of a tent, all under nets. Nothing here is armoured.
+  post: { name: 'POST', long: 'Command post', round: 0.04, reach: 13, tall: 2, blast: 40, plan: [{ part: 'warhead', at: [0, -0.3, 1], r: 3.5 }, { part: 'left', at: [-9, -0.3, 0], r: 3 }, { part: 'right', at: [9, -0.3, 0], r: 3 }, { part: 'fuselage', at: [0, -1, 0], r: 8 }] },
+  camp: { name: 'CAMP', long: 'Abandoned camp', round: 0.2, reach: 12, tall: 2, blast: 26, plan: [{ part: 'warhead', at: [0, 0, 0], r: 5 }, { part: 'fuselage', at: [0, -1, 0], r: 6 }] },
 };
 /** What cannon rounds leave of a tower's concrete at least. */
 export const STUMP = 0.3;

@@ -117,28 +117,37 @@ function van(b: Shape, x: number, z: number, y: number, turn: number) {
     for (const s of [-1, 1]) { b.box(s * 1.2, -2.8, 0.02, 1.55, 2.15, 0.45, 0x2d3a3c); b.box(s * 1.23, 0.6, 0.02, 1.9, 2.4, 0.3, BLACK); } b.rod([0.8, 3, 2.8], [0.8, 6.4, 2.9], 0.02, STEEL, 5); b.box(-0.4, 2.2, 0.4, 3, 3.3, 0.5, STEEL);
   });
 }
-/** The buried post: a low mound, a ramp down to a steel door, air shafts, many aerials, cables on the ground. */
-function post(b: Shape, y: number) {
-  mound(b, y, 9.5, 9.5, 2.3, 0.35, 16, 3);
-  for (const s of [-1, 1]) b.box(s * 2.1, -8.2, 0.25, y - 1, y + 1.6, 3.6, CONCRETE, SHADE);
-  worn(b, 0, -9.5, 1.85, 2.6, y + 0.12, SOIL[0]); b.box(0, -5.2, 2.2, y - 0.8, y + 2.3, 0.3, CONCRETE, SHADE); b.box(0, -5.55, 1.3, y - 0.5, y + 1.75, 0.06, BLACK, BLACK, 0); b.box(0, -5.63, 0.9, y - 0.5, y + 1.6, 0.05, DOOR);
-  for (const [x, z] of [[-3.5, 2], [3.2, 5], [0.5, 7]]) b.lathe('y', [x, y, z], [[1.6, 0.24, SHADE], [3.1, 0.24], [3.1, 0.4], [3.35, 0.34], [3.4, 0]], SHADE, 12);
-  aerial(b, -7.5, 9, y, 14, 3); aerial(b, 7.5, 10, y, 12, 2); aerial(b, 12, -1, y, 10, 1); aerial(b, -13, 1, y, 11, 2); aerial(b, 2, 14, y, 9, 1);
-  van(b, 13, -9, y, 0.5); van(b, -13, -8, y, -0.4);
-  // The generator on its trailer, and what it feeds
-  b.box(-14, 8, 1, y + 0.6, y + 2, 1.7, GREEN, DARK); for (const s of [-1, 1]) b.drum('x', [-14 + s * 1.05, y + 0.45, 8], -0.12, 0.12, 0.45, BLACK, 14); b.rod([-14.5, y + 2, 8.6], [-14.5, y + 2.7, 8.6], 0.08, BLACK, 8);
-  for (const [a, c] of [[[-13, 7], [-3, 4]], [[-7.5, 9], [-3, 4]], [[7.5, 10], [3, 5]], [[12, -1], [4, 1]], [[13, -7], [2, -5]], [[-13, -6], [-2, -5]]]) b.rod([a[0], y + 0.12, a[1]], [c[0], y + 1.2, c[1]], 0.05, BLACK, 5);
-  // Netting over the ramp
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) { const p = (u: number, v: number): P => { const x = -4.2 + u * 1.4, z = -13 + v * 1.3; return [x, y + 3.2 + Math.sin(x * 0.9 + z) * 0.25 - (Math.abs(x) > 3.6 ? 1 : 0), z]; }; if ((i * 5 + j * 3) % 7) { b.quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), (i + j) % 3 ? NET : 0x5d6a42); b.quad(p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), p(i, j), NET); } }
-  for (const x of [-2.8, 2.8]) for (const z of [-12.6, -5.5]) b.rod([x, y - 0.5, z], [x, y + 3.2, z], 0.06, 0x5f5238, 6);
+/** A net on poles over one vehicle, open towards -z and pegged down on the other sides. */
+function roof(b: Shape, x: number, z: number, y: number, w: number, l: number, high: number) {
+  for (const s of [-1, 1]) for (const q of [-1, 1]) b.rod([x + s * w * 0.75, y - 0.4, z + q * l * 0.75], [x + s * w * 0.75, y + high - 0.25, z + q * l * 0.75], 0.055, 0x5f5238, 6);
+  b.through(placed(x, 0, z), () => netting(b, w, l, (u, v) => { const out = Math.max(0, Math.abs(u) / w - 0.72, v / l - 0.72) / 0.28; return y + high + 0.22 * Math.sin(u * 1.3 + v * 0.8 + x) - 0.35 * Math.cos(u / w * 3) - out * (high - 0.9) * 0.9; }, 2));
 }
+/** Trodden ground with a ragged edge. */
+function trodden(b: Shape, y: number, w: number, l: number, z0: number) {
+  const edge = (k: number): P => { const a = k / 32 * Math.PI * 2, r = 1 + 0.07 * Math.sin(k * 2.7) + 0.05 * Math.sin(k * 5.3); return [Math.sin(a) * w * r, y + 0.1, z0 - Math.cos(a) * l * r]; };
+  for (let k = 0; k < 32; k++) b.tri([0, y + 0.12, z0], edge(k + 1), edge(k), pick([0x7d6c4e, 0x84734f, 0x786749], k, 1));
+}
+/** A command post in the field: radio vans backed into the trees under nets, a tent between them, aerials among the trees, a generator, cables on the ground. It opens towards -z. */
+function post(b: Shape, y: number) {
+  trodden(b, y, 11, 5, -2);
+  van(b, -9, 1, y, 0.06); van(b, 9, 1.4, y, -0.08); tent(b, 0, 2.2, y, 0.03, 4);
+  roof(b, -9, 1, y, 3.9, 5.4, 4.3); roof(b, 9, 1.4, y, 3.9, 5.4, 4.2); roof(b, 0, 2.2, y, 3.9, 5.2, 3.9);
+  aerial(b, -4.6, 8.5, y, 15, 3); aerial(b, 5, 9.5, y, 13, 2); aerial(b, 14, 6, y, 11, 1);
+  // The generator on its trailer, and what it feeds
+  b.box(-14.6, 2, 0.95, y + 0.6, y + 1.9, 1.5, GREEN, DARK); for (const s of [-1, 1]) b.drum('x', [-14.6 + s, y + 0.42, 2], -0.12, 0.12, 0.42, BLACK, 14); b.rod([-15, y + 1.9, 2.6], [-15, y + 2.6, 2.6], 0.07, BLACK, 8);
+  for (const [p, q] of [[[-13.6, 2], [-10.3, 2]], [[-7.8, 3], [-2.4, 3]], [[7.8, 3], [2.4, 3]], [[-4.6, 8.5], [-8, 4.6]], [[5, 9.5], [8, 5]], [[14, 6], [10.3, 3.4]]]) b.rod([p[0], y + 0.15, p[1]], [q[0], y + 0.5, q[1]], 0.045, BLACK, 5);
+  crates(b, 3.6, -3.4, y + 0.1, 2, 1, 2);
+}
+/** The same place after they have left: nets on the ground, poles, a tent without a roof, wheel marks. */
 function camp(b: Shape, y: number) {
-  tent(b, -6, -3, y, 0.2); tent(b, 1.5, -5, y, -0.1); tent(b, 6, 5, y, 1.4, 4.5);
-  aerial(b, -4, 7, y, 11, 2); van(b, 11, -7, y, 0.6); van(b, -12, 6, y, -0.7);
-  crates(b, -1, 5, y, 2, 1, 2); worn(b, 0, 0, 3, 2.2, y + 0.1); worn(b, 3, -11, 0.4, 5, y + 0.1);
+  trodden(b, y, 9, 4.5, -1.5);
+  for (const [x, z, a] of [[-9, 1, 0.3], [8, 2.5, -0.5]]) b.through(placed(x, 0, z, 0, a), () => netting(b, 2.9, 3.4, (u, v) => y + 0.22 + Math.max(0, 0.7 - 0.045 * (u * u + v * v)) + 0.16 * Math.sin(u * 3.1 + v * 2.2), 1, 0.6));
+  for (const s of [-1, 1]) for (const q of [-1, 1]) b.rod([s * 2.2, y, 2.4 + q * 3.2], [s * 2.2, y + 1.4 + (s > 0 ? 0 : 0.5), 2.4 + q * 3.2], 0.05, 0x5f5238, 6);
+  for (const k of [0, 1, 2]) b.rod([4.4 + k * 0.25, y + 0.2, -2.5 + k * 0.3], [4.9 + k * 0.5, y + 0.22, 1.5], 0.05, 0x5f5238, 6);
+  crates(b, -2, -1.6, y + 0.1, 1, 1, 1);
 }
 
-/** Bunkers, hidden bays, the buried command post and camps, made up for this game. The origin is the aiming point. */
+/** Bunkers, hidden bays, the command post and the camps it has left, made up for this game. The origin is the aiming point. */
 export class Earthworks {
   readonly group = new THREE.Group();
   private mesh: THREE.Mesh;

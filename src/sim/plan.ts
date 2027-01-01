@@ -3,6 +3,7 @@ import { Airfield } from './airfield';
 import { Boats } from './boats';
 import { big, clock, count } from './border';
 import { Bridge } from './bridge';
+import { Command, NOTICE, SMOKE } from './command';
 import { Corridor } from './corridor';
 import { Depot, HIDDEN } from './depot';
 import { Defection } from './defection';
@@ -46,7 +47,7 @@ type Draft = [key: string, text: string, more: string];
 /** What you do in the missions that have no plan of their own here, in a few words. */
 const JOBS: Partial<Record<Kind, string>> = {
   intercept: 'Escort it out', escorts: 'Escort it out', raid: 'Stop the drones', low: 'Stop the raid', duel: 'Win the dogfight', strike: 'Destroy the launchers', ships: 'Stop the landing ships', sub: 'Find the submarine',
-  boats: 'Protect the ship', column: 'Stop the column', silent: 'Photograph the ship', radars: 'Destroy the radars', bear: 'Stop the bomber', train: 'Stop the train', command: 'Destroy the post', bridge: 'Cut the bridge',
+  boats: 'Protect the ship', column: 'Stop the column', silent: 'Photograph the ship', radars: 'Destroy the radars', bear: 'Stop the bomber', train: 'Stop the train', bridge: 'Cut the bridge',
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -101,6 +102,14 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
       ['job', 'Bomb the full bays', `Only bays marked FULL. ${big(count(m.standing))} of ${count(m.total)} still to destroy. Stay 500 m away when one goes up.`]);
     now = full.length ? 'job' : seen.some(t => !t.gone && !t.known) ? 'check' : 'find';
     foe('DEPOT', !seen.length ? 'Not found yet' : m.exploding ? 'Burning. Keep away' : `${m.total - m.standing} of ${m.total} full bays gone`, false, m.site);
+  } else if (m instanceof Command) {
+    const open = m.camps.filter(t => !t.known && m.located(t)), old = m.camps.filter(t => t !== m.post && t.known).length;
+    drafts.push(['find', 'Find the camp', `It hides at the edge of a wood inside the circle on the map. Fly along the open side of the trees, and follow the dirt tracks. Nets show from about ${NOTICE.eyes / 1000} km, with the sensor pod from ${NOTICE.pod / 1000} km. High up you hear its radio and the circle gets smaller.${old ? ` Abandoned camps found: ${old}.` : ''}`],
+      ['look', 'Look at it', 'Nets alone prove nothing. Keep them in the camera picture, or fly past. What you have found stays on your map.'],
+      ['job', 'Destroy the post', 'It is soft: a bomb, a good burst of rockets or a missile. J sends Two.'],
+      ['again', 'Look again', `Smoke hides it for ${SMOKE} seconds after a hit. Then look through the camera or fly past.`]);
+    now = m.unclear ? 'again' : m.post.known ? 'job' : open.length ? 'look' : 'find';
+    foe('POST', m.confirmed ? 'Destroyed' : m.unclear ? 'Hit. Look again' : m.post.known ? 'Found, on your map' : m.hears ? 'On the radio now' : 'Not found yet', false, m.post.known ? m.post.pos : m.circle.pos);
   } else if (m instanceof Ghost) {
     const up = m.scramble.up, p = m.pantsir;
     drafts.push(['find', 'Find the train', `It is on one of the two marked railway lines. ${m.found ? '' : m.clue?.radio ? 'Its radio came from the circle. ' : m.clue ? 'A train was seen in the circle, but it may be an old empty one. ' : ''}Low down they notice you later. High up you hear its radio every two minutes or so. J sends Two to search from the other end. ${m.found ? '' : `Searched: ${Math.round(m.searched * 100)}%.`}`],
