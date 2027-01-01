@@ -18,7 +18,7 @@ import { PAIR } from './pair';
 import { depotRules, Depot, HIDDEN } from './depot';
 import { trainRules, Train } from './train';
 import { GHOST_LEVELS, Ghost } from './ghost';
-import { commandRules, Command, RADIO, SMOKE } from './command';
+import { commandRules, Command, NOTICE, RADIO, SMOKE } from './command';
 import { Airfield, fieldRules } from './airfield';
 import { GLIDE, glideRules, GlideHunt } from './glideHunt';
 import { GEESE, WildGeese, geeseRules } from './geese';
@@ -799,7 +799,7 @@ export class Sortie {
         add(m.pantsir.gone ? 'Pantsir destroyed' : 'The Pantsir is still there', success && m.pantsir.gone ? 10 : 0);
         add(m.wasted ? `${big(count(m.wasted))} wrong wagon${m.wasted === 1 ? '' : 's'} hit` : 'You hit no wrong wagon', success ? Math.max(0, 10 - m.wasted * 5) : 0);
       }
-      else if (!(m instanceof Advance)) add(m.wasted ? `${big(count(m.wasted))} ${m instanceof Airfield ? 'wooden jet' : m instanceof Depot ? 'empty bay' : m instanceof Train ? 'wooden tank' : 'empty camp'}${m.wasted === 1 ? '' : 's'} hit` : 'Nothing wasted on the wrong target', success ? Math.max(0, 15 - m.wasted * 7) : 0);
+      else if (!(m instanceof Advance)) add(m.wasted ? `${big(count(m.wasted))} ${m instanceof Airfield ? 'wooden jet' : m instanceof Depot ? 'empty bay' : m instanceof Train ? 'wooden tank' : 'abandoned camp'}${m.wasted === 1 ? '' : 's'} hit` : 'Nothing wasted on the wrong target', success ? Math.max(0, 15 - m.wasted * 7) : 0);
       else add(m.lost ? `The troops lost ${count(m.lost)} vehicle${m.lost === 1 ? '' : 's'}` : 'The troops lost nobody', success ? Math.max(0, 15 - m.lost * 5) : 0);
       add(m.struck ? `Your jet was hit: ${m.damage.story}` : 'Your jet was never hit', success ? m.damage.kept * 20 : 0);
       facts.push(['Missiles or bombs, and rounds', `${used.missiles} and ${used.rounds}`], ...(used.rockets ? [['Rockets fired', String(used.rockets)] as [string, string]] : []), ['Enemy missiles avoided', String(m.dodged)]);
@@ -1047,13 +1047,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'command') {
-    const { camps, radars, guns } = commandRules(level, setup?.edge);
+    const { old, tracks, radars, guns } = commandRules(level, setup?.edge);
     return {
       title: 'The command post', place,
-      situation: `A buried command post across the border directs the radars and guns in front of Sumy. We know the area, but there are ${count(camps)} camps with aerials and lorries in clearings there, and only one of them hides the post. There is no time limit.`,
-      task: ['Take off and follow STEER to the search area. Camps, guns and radars show once you see or hear them. Q changes the target', 'Find the post: listen for its radio, or look at each camp through the camera', 'Hit it with two heavy bombs, then come back and look: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
-      rules: 'The clearings are more than a kilometre from any house. Bomb only the post. Bombs on empty camps cost you points.',
-      expect: `The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. If you are high enough to hear it, the circle on your map gets smaller, but then the radars see you too. The post has many aerials and a ramp into the ground. After a hit, smoke hides it for ${SMOKE} seconds. Only heavy bombs get through the roof: drop them from above 1,500 m once the radars are gone, or throw plain bombs from low down. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it. Two (J) carries two heavy bombs and attacks the post once you have found it.`,
+      situation: `A field command post across the border directs the radars and guns in front of Sumy. It hides where vans can hide: backed into the edge of a wood, under nets. Nobody knows which wood. All we have is a circle ${(RADIO.wide * 2 / 1000).toFixed(0)} km wide. There is no time limit.`,
+      task: ['Take off and follow STEER to the circle on your map', 'Search the edges of the woods there. Follow the dirt tracks, and look for nets and aerials under the trees', 'Look at what you find, through the camera or close by. It is marked on your map from then on', 'Attack the post with a bomb, rockets or a missile, then look again: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
+      rules: `The woods are more than a kilometre from any house. Attack only the post.${old ? ' A hit on a camp they have left costs you points.' : ''}`,
+      expect: `You notice nets under the trees from about ${NOTICE.eyes / 1000} km, with the sensor pod from ${NOTICE.pod / 1000} km, but only half as far off to the side or from behind the wood. So point the nose along the open side of the trees. ${big(count(tracks))} dirt track${tracks === 1 ? ' leads' : 's lead'} to nothing.${old ? ` They have also left ${old === 1 ? 'an old camp' : `${count(old)} old camps`} behind, with nets on the ground.` : ''} The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. High up you hear it and the circle gets smaller, but then the radars see you too. Vans and tents are soft: one plain bomb or a good burst of rockets is enough. After a hit, smoke hides them for ${SMOKE} seconds. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it, and the gun${guns === 1 ? ' stands' : 's stand'} near the post: if you are fired at, it is not far. Two (J) attacks the post once you have found it.`,
     };
   }
   if (kind === 'bridge') {
