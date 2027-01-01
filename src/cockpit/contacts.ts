@@ -24,6 +24,8 @@ export const sourceWord = (t: Pick<Contact, 'source' | 'pos' | 'vel' | 'found' |
 
 /** Your own radar has it, not only the infrared sensor. */
 const holds = (t: Track | null | undefined) => !!t && !t.ir;
+/** An enemy in the air that you have at this moment, by eye or by a sensor. A report or a memory is not enough. */
+export const holding = (f: Fix | null | undefined) => !!f && f.side === 'hostile' && !f.mark && f.source !== 'GROUND' && f.source !== 'SEARCH' && f.source !== 'FLY TO';
 /** One list out of everything that is known: the chosen target, what you see, and what only the radar holds. */
 export function gather(radar: Pick<Radar, 'tracks'> & { emits?: boolean }, others: Other[], fix: Fix | null, selected: number | null, offers: (id: number) => boolean = () => true): Contact[] {
   const out: Contact[] = [], had = new Set<number>();

@@ -40,7 +40,7 @@ import { ClimbOut, type Pose } from './sim/climbOut';
 import { Follow, callIt } from './sim/follow';
 import { LENS, lookThrough, showsHeat, worthShowing } from './sim/lens';
 import { Radar } from './sim/radar';
-import { type Ally, ahead } from './cockpit/contacts';
+import { type Ally, ahead, holding } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
@@ -213,6 +213,8 @@ let landedShown = false;
 let leading = false;
 /** What you steered to before the tower led you, for when you stop it. */
 let steered: { follow: boolean; waypoint: number } | null = null;
+/** The fight is over, but STEER stays on the enemy you were after: which one, and until when if you lose it. */
+let staying: { on: number; until: number } | null = null;
 /** The launchers are gone but the second target still stands. */
 let secondUp = false;
 /** The map has zoomed in on the search area once. */
@@ -562,7 +564,7 @@ function begin(from: 'runway' | 'air' | 'shelter', fog = false, next: Task | nul
   lesson?.place(flight); range?.place(flight);
   mission = lesson ?? range ?? sortie?.mission ?? null;
   idleRadar = new Radar();
-  cockpit.follow = !!mission;
+  cockpit.follow = !!mission; staying = null;
   cockpit.fresh(!mission ? 'ahead' : onSurface() ? 'ground' : 'air');
   world.setFog(fog);
   world.setSky(task ? task.sky ?? usualSky(task) : lesson || range ? 'day' : fog ? 'evening' : freeSky);
@@ -1053,7 +1055,9 @@ input.onKey = code => {
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? sortie?.mark(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
     else if (code === 'KeyQ' && underCross() !== null) choose(underCross()!);
-    else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected); }
+    else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected);
+      // On the way home STEER shows the runway, until you choose somebody.
+      if (!(mission instanceof SubHunt) && mission.phase === 'home' && mission.offers(mission.selected)) { cockpit.follow = true; staying = null; } }
     else if (code === 'KeyX') { const no = mission.launch(flight); if (no) say(no, 3); else { if (!mission.news) say(`${STORES[mission.weapons.flying.at(-1)!.kind!].name.replace(/,.*/, '')} away`, 2); left(mission.weapons.flying.at(-1)!.kind); } }
     else if (!mission.weapons.rounds) say('The cannon is empty. Land to rearm', 3);
   }
@@ -1342,7 +1346,7 @@ function choose(id: number) {
   if (!(mission instanceof Armed)) return;
   if (!mission.pick(id)) { say('That one cannot be chosen now', 2); return; }
   impact.clear();
-  cockpit.follow = true;
+  cockpit.follow = true; staying = null;
   cockpit.pages.reach.fit(id);
   const name = mission.fix(flight)?.name;
   if (name) say(`Target: ${name.toLowerCase().replace(/^su-/, 'Su-')}`, 2);
@@ -1638,7 +1642,18 @@ function frame(now: number) {
         // After a strike, steering stays on the second target while there is one.
         const more = mission instanceof Strike && mission.more, had = secondUp;
         secondUp = more && mission.phase === 'home';
-        if ((phase !== 'home' && mission.phase === 'home' && !more) || (had && !secondUp)) { steered = null; cockpit.follow = false; cockpit.waypoint = 0; }
+        if ((phase !== 'home' && mission.phase === 'home' && !more) || (had && !secondUp)) {
+          steered = null;
+          // An enemy you still have keeps its place on the displays until you lose it, or press E.
+          if (cockpit.follow && mission instanceof Armed && holding(mission.fix(flight))) staying = { on: mission.selected, until: flight.time + 5 };
+          else { cockpit.follow = false; cockpit.waypoint = 0; }
+        }
+        if (staying) {
+          const same = mission instanceof Armed && mission.selected === staying.on;
+          if (!cockpit.follow) staying = null;
+          else if (same && holding(mission.fix(flight))) staying.until = flight.time + 5;
+          else if (!same || flight.time > staying.until) { staying = null; cockpit.follow = false; cockpit.waypoint = 0; }
+        }
       } else { slide(flight, STEP); idleRadar.step(flight, [], STEP); freeTower.step(flight, STEP); freeRadio.step(STEP); }
       afterStep();
       pending -= STEP;

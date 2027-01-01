@@ -600,7 +600,8 @@ export class Rooks extends UnderFire {
   /** The middle of the positions, where you wait for a report. */
   get front(): Vec3 { const n = this.positions.length, x = this.positions.reduce((a, p) => a + p.pos.x, 0) / n, z = this.positions.reduce((a, p) => a + p.pos.z, 0) / n; return v3(x, groundHeight(x, z) + 1200, z); }
   fix(s: Flight): Fix | null {
-    if (this.phase !== 'defend') return null;
+    const over = this.phase !== 'defend';
+    if (over && this.phase !== 'home') return null;
     const i = this.selected, b = this.rooks[i], who = { name: this.title(i), side: this.sideOf(i) };
     if (b && !b.gone && who.side !== 'friend') {
       const t = this.radar.tracks[i];
@@ -608,10 +609,10 @@ export class Rooks extends UnderFire {
       if (t) return { source: sourceOf(t), ...who, pos: t.pos, vel: t.vel };
       if (this.found(i)) return { source: 'CAMERA', ...who, pos: { ...b.pos }, vel: { ...b.vel } };
       if (this.shared(i)) return { source: 'GROUND', ...who, pos: { ...b.pos }, vel: { ...b.vel } };
-      const c = this.circle(b.group);
+      const c = over ? null : this.circle(b.group);
       if (c) return { source: 'SEARCH', name: 'AREA', pos: c.pos, vel: v3() };
     }
-    return { source: 'FLY TO', name: 'FRONT', pos: this.front, vel: v3() };
+    return over ? null : { source: 'FLY TO', name: 'FRONT', pos: this.front, vel: v3() };
   }
   others(_s: Flight): Other[] {
     return this.rooks.flatMap((b): Other[] => {

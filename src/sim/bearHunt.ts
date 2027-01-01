@@ -286,7 +286,7 @@ export class BearHunt extends Duel {
   // What you see and hear
 
   fix(s: Flight): Fix | null {
-    const f = this.phase === 'defend' ? super.fix(s) : null;
+    const f = this.phase === 'defend' ? super.fix(s) : this.afterwards(s);
     return f && this.selected === this.prize ? { ...f, reach: this.bear.reach } : f;
   }
   alert(s: Flight): string {

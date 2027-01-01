@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gather, marks } from '../src/cockpit/contacts';
-import { v3 } from '../src/sim/math';
+import { gather, holding, marks } from '../src/cockpit/contacts';
+import { len, v3 } from '../src/sim/math';
 import { hold } from './heavyPilot';
 
 describe('Wild Geese, once the bombers fly home', () => {
@@ -12,12 +12,13 @@ describe('Wild Geese, once the bombers fly home', () => {
     expect(m.phase).toBe('home');
     expect(m.pick(id)).toBe(true);
     s.pos = v3(bear.pos.x, bear.pos.y, bear.pos.z + 3000); s.onGround = false;
-    expect(m.fix(s)).toBeNull();
     for (const track of [null, { pos: { ...bear.pos }, vel: { ...bear.vel }, age: 0 }]) {
       m.radar.tracks[id] = track;
       const list = gather(m.radar, m.others(s), m.fix(s), m.selected, i => m.offers(i));
       expect(list.filter(q => q.id === id)).toHaveLength(1);
       expect(marks(list, null, false).framed).toMatchObject({ id, chosen: true, side: 'hostile' });
+      // What the data window and the camera go by.
+      expect(holding(m.fix(s))).toBe(true); expect(len(m.fix(s)!.vel)).toBeGreaterThan(100);
     }
   }, 120000);
 });
