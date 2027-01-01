@@ -1032,6 +1032,8 @@ Each part works, is damaged, or has failed.
   by radio. Two goes home with a fire, a failed important part, two damaged parts, or too much fuel lost. If a wing or the
   fuselage breaks, or a fire wins (one in three do), Two is shot down and ejects; the jet falls and a parachute stays
   behind. About one missile hit in three does this. The damage page names Two's worst fault, and the debriefing lists the damage.
+- Wingmen gain and lose speed by the same thrust, drag and lift as you (`src/sim/engine.ts`), and light the afterburner to catch up. Before, they could gain 300 km/h in 1.5 seconds
+- The other friendly jets, the Su-25s and the Su-34s fly by the same rules, each with the published weight, wing and thrust of its type (`PLANTS` in `src/sim/engine.ts`). An Su-34 turns gently once it gets slow, and goes lower to fly home on a hit engine
 - Drones and cruise missiles have a warhead, guidance, engine, tank, wings and body. One cannon round does not stop one,
   about three do. A damaged engine or wing makes it slower, a leak stops its engine later, and with damaged guidance it
   misses the power station. Decoys are foam and break at the first hit. One missile still brings any of them down.

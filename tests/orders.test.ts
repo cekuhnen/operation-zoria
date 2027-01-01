@@ -23,8 +23,8 @@ function cruise(run: Sortie, s: Flight, seconds: number, each: () => boolean | v
 const line = (run: Sortie, s: Flight, order: Bidding) => run.orders(s).choices.find(c => c.order === order);
 const heard = (run: Sortie) => run.radio.log.filter(c => c.from === 'TWO').map(c => c.text).join(' | ');
 /** You and Two high over the mountains, the fighters some kilometres ahead. */
-function duel() {
-  const run = go('duel'), m = run.mission as Duel, w = run.wing!, s = createFlight('air');
+function duel(seed = 4) {
+  const run = go('duel', seed), m = run.mission as Duel, w = run.wing!, s = createFlight('air');
   s.pos = v3(-15000, 4000, -15000); s.vel = v3(0, 0, -200); w.pos = v3(-15060, 4000, -14980); w.vel = { ...s.vel };
   m.fighters.forEach((b, i) => { b.pos = v3(-15000 + i * 3000, 4000, -26000); b.vel = v3(0, 0, 200); b.missiles = 0; });
   m.ally.pos = v3(20000, 6000, 20000);
@@ -99,22 +99,27 @@ describe('orders for Two', () => {
     expect(w.order).toBe('join');
   });
   it('protects you: stays close, goes for your attacker, and draws it away', () => {
-    const { run, m, w, s } = duel();
-    m.fighters.forEach(b => { b.pos = v3(60000, 6000, 60000); });
-    run.give('cover');
-    cruise(run, s, 20);
-    expect([w.order, w.target]).toEqual(['cover', -1]);
-    expect(gap(w.pos, s.pos)).toBeLessThan(150);
-    const b = m.fighters[0];
-    // Still far away: Two does not leave you for it.
-    b.pos = v3(s.pos.x, s.pos.y, s.pos.z + 18000); b.vel = v3(0, 0, -200); b.plan = 'attack';
-    cruise(run, s, 1); expect(w.target).toBe(-1);
-    b.pos = v3(s.pos.x, s.pos.y, s.pos.z + 3000); b.vel = v3(0, 0, -240);
-    let turned = false;
-    cruise(run, s, 40, () => { turned ||= m.missiles.some(x => x.target === 1) || w.target === 0 && (m as unknown as { prey(b: unknown, s: Flight): Flight }).prey(b, s) === w.body; });
-    expect(turned).toBe(true);
-    expect(w.missiles).toBeLessThan(4);
-    expect(heard(run)).toMatch(/I see who is after you/);
+    // Two flies by the same rules as the attacker and may be hit, so one fight says little.
+    let fired = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { run, m, w, s } = duel(seed);
+      m.fighters.forEach(b => { b.pos = v3(60000, 6000, 60000); });
+      run.give('cover');
+      cruise(run, s, 20);
+      expect([w.order, w.target]).toEqual(['cover', -1]);
+      expect(gap(w.pos, s.pos)).toBeLessThan(150);
+      const b = m.fighters[0];
+      // Still far away: Two does not leave you for it.
+      b.pos = v3(s.pos.x, s.pos.y, s.pos.z + 18000); b.vel = v3(0, 0, -200); b.plan = 'attack';
+      cruise(run, s, 1); expect(w.target).toBe(-1);
+      b.pos = v3(s.pos.x, s.pos.y, s.pos.z + 3000); b.vel = v3(0, 0, -240);
+      let turned = false;
+      cruise(run, s, 40, () => { turned ||= m.missiles.some(x => x.target === 1) || w.target === 0 && (m as unknown as { prey(b: unknown, s: Flight): Flight }).prey(b, s) === w.body; });
+      expect(turned).toBe(true);
+      if (w.missiles < 4) fired++;
+      expect(heard(run)).toMatch(/I see who is after you/);
+    }
+    expect(fired).toBeGreaterThanOrEqual(5);
   });
   it('waits where it is, safely above the ground', () => {
     const run = go('strike'), w = run.wing!, s = createFlight('air');

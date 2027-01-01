@@ -1,3 +1,4 @@
+import { Engine, PLANTS } from './engine';
 import { type Planes, type Size, eyesOn } from './memory';
 import { Airframe, type Part, SU34, inside, twinTop } from './airframe';
 import { type Edge, count, big, clock } from './border';
@@ -37,6 +38,8 @@ export const GLIDE = {
   goal: { x: 30000, z: -8000 }, line: 46000, from: [38, 58],
   height: 9000, speed: 250, run: 320, /** Metres between two bombers. */ apart: 2600,
   /** Seconds they fly straight while they drop. */ drop: 5,
+  /** Near this speed they turn only gently. */ slow: 170, /** How high one flies home with a hit engine, which cannot hold its speed further up. */ sinks: 4500,
+  /** What its two heavy glide bombs do to a bomber, and how it is without them. */ laden: { mass: 1.03, drag: 0.1 }, light: { mass: 0.97, drag: 0 },
   /** How fast their turns build up and fade, in m/s² each second: a heavy jet rolls in first. */ ease: { onset: 16, release: 45 },
   /** They turn away from a missile that is this near, or once your radar has been locked on them for `felt` seconds within `lock`. They come back `calm` seconds after that. */
   shy: { missile: 26000, lock: 24000, felt: 2.5, calm: 7 },
@@ -64,7 +67,7 @@ export interface Striker extends Thing {
   id: number; wave: number; bank: number; frame: Airframe; gone: '' | 'shot' | 'left';
   state: 'in' | 'drop' | 'home'; /** It has dropped its bombs. */ dropped: boolean; /** At least one of them has hit the position. */ struck: boolean;
   /** Seconds it has lost by turning away, seconds your lock has lasted, and until when it stays away. */ lost: number; felt: number; shy: number; hold: number; credit: Credit; doom: number;
-  /** Its pull at this moment, in m/s². */ pull: Vec3;
+  /** Its pull at this moment, in m/s². */ pull: Vec3; /** Its engines and wing. */ engine: Engine;
 }
 /** What the radars on the ground last said about one wave. */
 interface Told { pos: Vec3; course: Vec3; jets: number; reach: number; time: number }
@@ -118,7 +121,7 @@ export class GlideHunt extends Joint {
     r.waves.forEach((n, wave) => {
       const back = K.line + K.speed * (r.time + wave * r.gap);
       for (let i = 0; i < n; i++) this.bombers.push({
-        id: this.bombers.length, wave, bank: 0, frame: new Airframe(SU34), gone: '', state: 'in', dropped: false, struck: false, lost: 0, felt: 0, shy: 0, hold: 0, credit: 'missile', doom: 0, pull: v3(), reach: 8, heat: 1.4,
+        id: this.bombers.length, wave, bank: 0, frame: new Airframe(SU34), gone: '', state: 'in', dropped: false, struck: false, lost: 0, felt: 0, shy: 0, hold: 0, credit: 'missile', doom: 0, pull: v3(), engine: new Engine(PLANTS.su34), reach: 8, heat: 1.4,
         pos: add(this.goal, add(scale(this.course, -back - i * 700), v3(-this.course.z * this.side(i), K.height, this.course.x * this.side(i)))), vel: scale(this.course, K.speed),
       });
     });
@@ -299,7 +302,7 @@ export class GlideHunt extends Joint {
         b.shy = this.time + K.shy.calm;
       }
     }
-    const [pull, top] = this.limits(b), high = this.goal.y + K.height + b.id % 2 * 120;
+    const [pull, top] = this.limits(b), weak = b.state === 'home' && (b.frame.state('engine') || b.frame.state('engine2')), high = this.goal.y + (weak ? K.sinks : K.height) + b.id % 2 * 120;
     const turn = { now: b.pull, ...K.ease };
     let way: Vec3, speed = K.speed;
     if (b.state === 'home') { way = v3(-this.course.x, 0, -this.course.z); speed = K.run; if (flat(b.pos, this.goal) > K.line + 70000) { b.gone = 'left'; return; } }
@@ -317,14 +320,15 @@ export class GlideHunt extends Joint {
         if ((b.hold += dt) > K.drop) { this.release(b); return; }
       } else b.state = 'in';
     }
-    steerFighter(b, b.pos, scale(norm(v3(way.x, clamp((high - b.pos.y) / 4000, -0.2, 0.2), way.z)), Math.min(speed, top)), [], dt, [pull, top, undefined, undefined, turn]);
+    steerFighter(b, b.pos, scale(norm(v3(way.x, clamp((high - b.pos.y) / 4000, -0.2, 0.2), way.z)), Math.min(speed, top)), [], dt, [pull, top, undefined, undefined, turn, b.engine.set(b.dropped ? K.light : K.laden, b.frame.state('engine'), b.frame.state('engine2'))]);
     b.pull = turn.now;
   }
   /** On the last seconds before the drop they no longer turn away. */
   private shies(b: Striker) { return flat(b.pos, this.goal) > K.line; }
   private limits(b: Striker): [number, number] {
     const f = b.frame, worst = Math.max(f.state('left'), f.state('right'), f.state('hydraulics'), f.state('fuselage'));
-    return [[38, 26, 16][worst], twinTop(f, 340)];
+    // Up there a hard turn costs a heavy jet its speed, so the slower it gets the more gently it turns.
+    return [[38, 26, 16][worst] * clamp((len(b.vel) - K.slow) / (K.speed - K.slow), 0.35, 1), twinTop(f, 340)];
   }
   private release(b: Striker) {
     b.dropped = true;

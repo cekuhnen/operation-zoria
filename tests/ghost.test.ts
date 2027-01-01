@@ -88,17 +88,22 @@ describe('what you know', () => {
     expect(m.found).toBe(false); expect(m.searched).toBeGreaterThan(0); expect(m.searched).toBeLessThan(0.7);
   });
   it('comes from Two as well, who searches from the other end', () => {
-    const run = new Sortie({ kind: 'ghost', seed: 4, level: 'pilot', wing: true }, loadout(4, false, 'ag')), m = run.mission as unknown as Ghost, s = over(20000, -20000, 400);
-    run.step(s, STEP);
-    const order = run.orders(s).choices.find(c => c.order === 'search');
-    expect(order?.can).toBe(true);
-    run.give('search');
-    expect(run.wing!.order).toBe('look');
-    expect(m.sweep()!.open()).toBe(true);
-    // Flying along the line for a while, Two comes across it, wherever you are.
-    for (let i = 0; i < 480 * 60 && !m.found; i++) run.step(s, STEP);
-    expect(m.finder).toBe('two');
-  });
+    // The train shoots back, so one flight may end with Two shot down.
+    let two = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const run = new Sortie({ kind: 'ghost', seed, level: 'pilot', wing: true }, loadout(4, false, 'ag')), m = run.mission as unknown as Ghost, s = over(20000, -20000, 400);
+      run.step(s, STEP);
+      const order = run.orders(s).choices.find(c => c.order === 'search');
+      expect(order?.can).toBe(true);
+      run.give('search');
+      expect(run.wing!.order).toBe('look');
+      expect(m.sweep()!.open()).toBe(true);
+      // Flying along the line for a while, Two comes across it, wherever you are.
+      for (let i = 0; i < 480 * 60 && !m.found; i++) run.step(s, STEP);
+      if (m.finder === 'two') two++;
+    }
+    expect(two).toBeGreaterThanOrEqual(5);
+  }, 30000);
 });
 
 describe('the clues', () => {

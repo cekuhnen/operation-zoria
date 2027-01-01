@@ -1,7 +1,8 @@
 import type { Part } from './airframe';
 import { gripenHung, laden } from './burden';
 import { Damage, NAME } from './damage';
-import { type Fighter, type Mover, beside, fighterAttitude, steerFighter } from './fighter';
+import { Engine } from './engine';
+import { type Ease, type Fighter, type Mover, beside, fighterAttitude, steerFighter } from './fighter';
 import { type Flight, G, GEAR_HEIGHT, axes, createFlight, fuelFlow } from './flight';
 import { TANK } from './fuel';
 import { Landing } from './landing';
@@ -20,7 +21,7 @@ const add = (a: Vec3, b: Vec3) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a:
 /** How high a jet stands where this one stands. */
 const groundLevel = (s: Flight) => s.onGround ? s.pos.y : base.elevation + GEAR_HEIGHT;
 export const WING = {
-  /** Heat seekers, where a mission says nothing else. */ missiles: 2, /** Metres from which Two would rather use a radar missile, and the share of its reach at which Two fires it, about 8 km: from further away most fighters get away. */ close: 5000, radar: 0.27, /** How much sooner a radar is attacked that Two has a hunter for. */ hunter: 0.15, speed: 250, lock: 2.2, cone: 0.35, reach: 5, orbit: 1700, dodge: 0.55, rest: 4, /** Metres above the target from which Two drops bombs. */ drop: 1800,
+  /** Heat seekers, where a mission says nothing else. */ missiles: 2, /** Metres from which Two would rather use a radar missile, and the share of its reach at which Two fires it, about 8 km: from further away most fighters get away. */ close: 5000, radar: 0.27, /** How much sooner a radar is attacked that Two has a hunter for. */ hunter: 0.15, speed: 250, /** The fastest on the way back to you, unless you are faster yourself. */ haste: 320, lock: 2.2, cone: 0.35, reach: 5, orbit: 1700, dodge: 0.55, rest: 4, /** Metres above the target from which Two drops bombs. */ drop: 1800,
   /** What enemy fire does: one round to the part it meets, and a missile spread over what is near and, more or less hard, on the fuselage. */
   round: 0.2, burst: 2, shock: [0.2, 1],
   /** Two never burns the last of the fuel. */ reserve: 500,
@@ -29,7 +30,7 @@ export const WING = {
 };
 
 /** Two's cannon, for cruise missiles once the rails are empty. Two flies in behind one, `behind` metres back and as low as it is, and never lower than `floor` metres above the ground. */
-export const CANNON = { /** Opens fire from here, with the nose this near to the lead, in radians. */ range: 800, cone: 0.05, /** How far a round may leave the nose. */ fixed: 0.026, /** Aiming error in radians. */ aim: 0.019, /** Seconds of a burst, and between two. */ burst: 0.6, rest: 1.6, behind: 400, floor: 60, /** Metres a second on the way there. */ dash: 320 };
+export const CANNON = { /** Opens fire from here, with the nose this near to the lead, in radians. */ range: 800, cone: 0.05, /** How far a round may leave the nose. */ fixed: 0.026, /** Aiming error in radians. */ aim: 0.019, /** Seconds of a burst, and between two. */ burst: 0.6, rest: 1.6, behind: 400, floor: 60, /** Metres a second on the way there. */ dash: 320, /** Twice the braking Two counts on when it comes in behind, in m/s². */ brake: 8 };
 
 /** The same cannon against what stands on the ground or flies slower than `slow`. Two dives at them from `height` metres above, turns in from `from` metres away at least, fires between `range` and `stop`, then pulls up and flies out for `out` seconds. */
 export const STRAFE = { height: 450, from: 2600, range: 1250, stop: 650, /** Metres above the ground at least, and how many seconds ahead Two looks for that in the dive. */ floor: 40, ahead: 2.5, speed: 190, cone: 0.04, aim: 0.007, burst: 0.8, out: 11, slow: 90 };
@@ -41,6 +42,9 @@ const made = (w: Store, t: Target) => { const h = SEEKERS[w].hits; return h === 
 
 /** Taking off beside you: how far beside you and behind you Two stands, how fast you roll before Two does, seconds Two takes to react, metres a second gained each second, the speed at which the nose comes up, and the metres of climb in which the gear comes in. */
 export const PAIRED = { beside: 15, back: 7, begins: 1.5, reacts: 0.4, push: 13, lift: 80, gear: 45, /** Low beside you: metres above the ground at least, how hard Two turns there, in metres a second squared, and how far from the field the takeoff is over. */ floor: 45, turn: 40, out: 7000 };
+
+/** How fast Two's turns build up and fade, in m/s² each second. */
+const TURNING = { onset: 90, release: 180 };
 
 /** Who sits in it: the name, the voice on the radio, the number that enemy missiles at this jet carry, and on which side of you it flies. */
 export interface Crew { name: 'Two' | 'Three' | 'Lead'; voice: 'TWO' | 'THREE' | 'LEAD'; mark: number; side: -1 | 1; /** Its shelter, by its place south of the runway's middle, if not the one that goes with its number. */ berth?: number }
@@ -135,6 +139,10 @@ export class Wingman implements Fighter {
   private anchor = v3();
   /** Two tires under G as you do, and eases off before fainting. */
   private readonly strain = fresh();
+  /** Its engine and wing, by the same numbers as yours. */
+  readonly engine = new Engine();
+  /** A turn builds up and ends over time, as fast as with the other jets. */
+  private readonly turning: Ease = { now: v3(), onset: TURNING.onset, release: TURNING.release };
 
   constructor(private radio: Radio, readonly armed: boolean, /** Kilograms on board: Two fills up as you do. */ public fuel = TANK.normal, readonly who = TWO) {
     if (armed) this.racks = { ir: WING.missiles };
@@ -182,8 +190,8 @@ export class Wingman implements Fighter {
   get landed() { return !!this.landing?.down; }
   /** In the air and well enough to look around for you. */
   get watches() { return !this.hurt && !this.landed; }
-  /** Its afterburner is lit for the takeoff. */
-  get thrusts() { return this.start === 'roll' && len(this.vel) > 5; }
+  /** Its afterburner is lit. */
+  get thrusts() { return this.start === 'roll' ? len(this.vel) > 5 : !this.grounded && !this.landing?.steers && this.engine.burning; }
   /** You are down and nothing is left to do. If you take off again, whoever is still in the air comes back to you. */
   recall(on: boolean) {
     if (on === this.recalled || this.down) return;
@@ -215,6 +223,7 @@ export class Wingman implements Fighter {
     // Never into the air before you, unless ordered or far too fast to stay down.
     if (speed < PAIRED.lift + 5 || s.onGround && !ordered && speed < PAIRED.lift + 75) return;
     this.start = 'climb';
+    Object.assign(this.engine, { power: 1, burning: true });
     this.tucked = 1;
     this.lifted = this.pos.y;
     this.vel = v3(this.way.x * speed, 2, this.way.z * speed);
@@ -307,14 +316,16 @@ export class Wingman implements Fighter {
     const d = this.damage;
     if (d.fire !== null && (d.fire += dt) > WING.fire) { if (this.doomed) { this.eject(); return; } d.fire = null; this.radio.say(this.who.voice, 'My fire is out'); }
     this.spilled += d.leak * dt;
-    const v = len(this.vel);
-    this.fuel = Math.max(WING.reserve, this.fuel - (d.leak + fuelFlow(clamp(v / 300, 0.3, 1), v > 330)) * dt);
+    this.fuel = Math.max(WING.reserve, this.fuel - (d.leak + fuelFlow(this.engine.power, this.engine.burning)) * dt);
+    this.engine.set(this.hung, d.state('engine'));
     if (!this.hurt && this.spilled > WING.spare) this.home('I have lost too much fuel');
   }
+  /** What its load and fuel do to it. */
+  private get hung() { return gripenHung(hung(this.racks), this.fuel); }
   /** What the damage, the missiles and the fuel leave of Two's turns and top speed. */
   private get limits(): [number, number] {
     const d = this.damage, frame = Math.max(d.state('left'), d.state('right'), d.state('hydraulics'), d.state('fuselage'));
-    return laden(gripenHung(hung(this.racks), this.fuel), [88, 66, 44][frame], d.fire !== null ? 200 : [420, 240, 180][d.state('engine')]);
+    return laden(this.hung, [88, 66, 44][frame], d.fire !== null ? 200 : [420, 240, 180][d.state('engine')]);
   }
   /** Break away from this missile. */
   evade(m: Missile) { if (!this.landed && this.evading !== m) { this.evading = m; this.radio.say(this.who.voice, 'Missile on me, breaking', true, 5); } }
@@ -342,6 +353,7 @@ export class Wingman implements Fighter {
       if (!this.missiles && this.order === 'attack' && this.able(hunt)) { this.target = -1; this.radio.say(this.who.voice, 'My rails are empty. Going on with the cannon'); }
       else if (!this.missiles && (this.order === 'attack' || this.order === 'target' && !this.takes(hunt, this.target) || this.order === 'cover')) { this.join(); this.radio.say(this.who.voice, this.empty(hunt, 'Coming back to you')); }
     }
+    const here = this.pos;
     // Whatever comes up now goes before the landing.
     if (this.landing && (this.evading || !this.returns)) this.landing = null;
     if (this.evading) {
@@ -352,6 +364,8 @@ export class Wingman implements Fighter {
     else if ((this.order === 'attack' || this.order === 'target') && hunt) this.attack(hunt, near, dt);
     else if (this.order === 'hold') this.circle(this.anchor, WING.orbit, near, dt);
     else this.follow(s, near, dt);
+    // An order has just ended: straight on for this moment, not standing still in the air.
+    if (this.pos === here) this.go(norm(this.vel), len(this.vel), near, dt);
     this.mirror();
   }
   /** Fly in a direction at a speed. */
@@ -359,7 +373,7 @@ export class Wingman implements Fighter {
   /** Reach a moving spot, turning in an arc whenever that means going back the other way. */
   private steer(slot: Vec3, slotVel: Vec3, near: { who: Mover; radius: number }[], dt: number, floor?: number, ahead?: number) {
     const { x, y, z } = this.vel, [pull, top] = this.limits;
-    steerFighter(this, slot, slotVel, near, dt, [eased(this.strain, pull / G) * G, top, floor, ahead]);
+    steerFighter(this, slot, slotVel, near, dt, [eased(this.strain, pull / G) * G, Math.min(top, Math.max(WING.haste, len(slotVel) + 30)), floor, ahead, this.turning, this.engine]);
     endure(this.strain, Math.hypot(this.vel.x - x, this.vel.y - y + G * dt, this.vel.z - z) / dt / G, dt);
   }
 
@@ -550,7 +564,7 @@ export class Wingman implements Fighter {
     if (this.gunning?.target !== this.target) { this.gunning = { target: this.target, kills: this.kills, cruise: !!h.gun?.(this.target) && !h.soft }; this.burst = this.owed = 0; }
     // The round flies on with the speed of the jet, and falls a little on its way.
     const time = d / GUN.speed, lead = norm(add(add(to, scale(sub(t.vel, this.vel), time)), v3(0, G / 2 * time * time, 0)));
-    if (chase > 0.7 && d < 2500) this.go(d < K.range * 1.3 ? lead : norm(add(to, scale(t.vel, 1))), clamp(len(t.vel) + (d - K.behind) * 0.12, 110, K.dash), near, dt, K.floor);
+    if (chase > 0.7 && d < 2500) this.go(d < K.range * 1.3 ? lead : norm(add(to, scale(t.vel, 1))), clamp(len(t.vel) + Math.min((d - K.behind) * 0.12, Math.sqrt(K.brake * Math.max(0, d - K.behind))), 110, K.dash), near, dt, K.floor);
     // From elsewhere Two first flies to a place behind it.
     else { const spot = add(add(t.pos, scale(t.vel, Math.min(d / 600, 15))), scale(way, -K.behind * 2)); this.go(norm(sub(v3(spot.x, spot.y + (d > 3000 ? 300 : 0), spot.z), this.pos)), K.dash, near, dt); }
     if (this.burst <= 0 && this.rest <= 0 && d < K.range && chase > 0.7 && dot(f, lead) > Math.cos(K.cone) && clearLine(this.pos, t.pos)) {

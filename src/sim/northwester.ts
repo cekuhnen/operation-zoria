@@ -55,12 +55,12 @@ const escort = (j: Friend, spot: Vec3, leader: Mover, near: { who: Mover; radius
   if (flat(j.pos, spot) < 3500) {
     // Whoever is in front of the place lets you catch up, but does not slow down to a crawl.
     const gap = v3(spot.x - j.pos.x, spot.y - j.pos.y, spot.z - j.pos.z), far = len(gap), k = far > 110 && dot(gap, leader.vel) < 0 ? 110 / far : 1;
-    steerFighter(j, v3(j.pos.x + gap.x * k, j.pos.y + gap.y * k, j.pos.z + gap.z * k), leader.vel, near, dt, j.limits); return true;
+    steerFighter(j, v3(j.pos.x + gap.x * k, j.pos.y + gap.y * k, j.pos.z + gap.z * k), leader.vel, near, dt, [...j.limits, ...j.turning(PAIR.firm)]); return true;
   }
   let t = 0;
   for (let i = 0; i < 6; i++) t = Math.min(90, flat(j.pos, ahead(t)) / fast);
   const to = ahead(t), x = to.x - j.pos.x, z = to.z - j.pos.z, l = Math.hypot(x, z) || 1, way = norm(v3(x / l, Math.max(-0.25, Math.min(0.3, (to.y - j.pos.y) / 1500)), z / l));
-  steerFighter(j, j.pos, v3(way.x * fast, way.y * fast, way.z * fast), near, dt, [...j.limits, undefined, undefined, { now: j.pull, onset: PAIR.firm.onset, release: PAIR.firm.release }]);
+  steerFighter(j, j.pos, v3(way.x * fast, way.y * fast, way.z * fast), near, dt, [...j.limits, ...j.turning(PAIR.firm)]);
   return true;
 };
 

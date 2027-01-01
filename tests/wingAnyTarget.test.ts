@@ -16,7 +16,7 @@ function near(kind: Kind, i: number, load: Carry = {}) {
   const run = new Sortie(task, loadout(4)), m = run.mission as unknown as Any, s = createFlight('air'), two = run.wing!, at = m.alive()[i]!.pos;
   Object.assign(s, { flown: true, onGround: false, pos: v3(at.x, 9000, at.z + 30000), vel: v3(0, 0, -200) });
   two.pos = v3(at.x + 800, Math.max(at.y, groundHeight(at.x, at.z + 4000)) + 500, at.z + 4000); two.vel = v3(0, 0, -200);
-  two.load(load); two.hit = () => {};
+  two.load(load); two.hit = () => {}; two.damage.harm = () => false;
   run.wings.splice(1); m.wings.splice(1);
   for (const q of [...(kind === 'low' ? m.flyers! : []), ...(m.boats ?? [])]) q.seen = 1e9;
   const order = () => two.tell('target', { hunt: m.hunt, mark: i, look: null });

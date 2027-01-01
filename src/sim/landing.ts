@@ -12,7 +12,7 @@ import { FIELD, groundHeight } from './terrain';
 export const LANDING = {
   gate: { along: 6500, side: 1900, near: 900 }, aim: 1200, slope: Math.tan(3 * Math.PI / 180),
   /** Metres a second on final. */ final: 77,
-  /** How hard it turns in, and how hard it brakes on the ground, in metres a second squared. */ turn: 22, brake: 4.2,
+  /** How hard it turns in, and how hard it brakes on the ground, in metres a second squared. */ turn: 22, brake: 4.2, /** How hard it pulls out of a fast descent at the start of the way in. */ level: 15,
   /** Metres before the runway at which it must be free, and how far off the ideal way it may be there: to the side, and up or down. */ decide: 900, off: [14, 14],
   /** Seconds until the wheels are out, and metres before the runway at which they start to come. */ wheels: 6, lower: 4800,
   /** The runway with the ground beside it that must be free. */ wide: FIELD.halfWidth + 12, long: FIELD.halfLength + 60,
@@ -107,7 +107,7 @@ export class Landing {
     if (Math.abs(p.x) > 250) for (let t = 0; t <= 8; t++) floor = Math.max(floor, groundHeight(p.x + f.vel.x * t, p.z + f.vel.z * t) + 130);
     const sink = y < 12 ? -Math.max(0.9, y * 0.35) : clamp((floor - p.y) * 0.4 - (floor === want ? L.slope * len(f.vel) : 0), -11, 12);
     // The nearer to the line, the sooner it wants to be on it.
-    this.steer(f, 0, p.z - this.end * clamp(Math.abs(p.x) * 2.5, 350, 1000), L.final, sink, y < 14 ? 6 : 5, dt);
+    this.steer(f, 0, p.z - this.end * clamp(Math.abs(p.x) * 2.5, 350, 1000), L.final, sink, y < 14 ? 6 : f.vel.y < -15 ? L.level : 5, dt);
     this.nose = Math.asin(clamp(f.vel.y / (len(f.vel) || 1), -1, 1)) + 0.15 * clamp((130 - len(f.vel)) / 50, 0, 1);
     if (high(p) > 0) return;
     f.pos = v3(f.pos.x, FIELD.elevation + GEAR_HEIGHT, f.pos.z);
