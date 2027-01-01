@@ -1,3 +1,4 @@
+import { Engine, PLANTS } from './engine';
 import { inView } from './memory';
 import { Airframe, type Part, SU25, inside, twinTop } from './airframe';
 import { big, clock, count } from './border';
@@ -66,6 +67,7 @@ export interface Rook extends Fighter {
   /** `later`: not in the air yet. */ gone: '' | 'later' | 'shot' | 'left';
   /** On its way in, swerving, turning on you, or flying home. */ state: 'in' | 'dodge' | 'turn' | 'home';
   until: number; calm: number; side: number; felt: number; /** Seconds spent swerving. */ lost: number; dropped: boolean;
+  /** Its engines and wing. */ engine: Engine;
   missiles: number; lock: number; nextMissile: number; nextShot: number; burst: number; owed: number; wobble: Vec3; flareAt: number;
   credit: Credit; doom: number;
   by: '' | 'VISUAL' | 'RADAR' | 'IR' | 'CAMERA'; seen: number; twoSaw: number; /** Where it was in the last seconds, for old reports. */ been: { pos: Vec3; vel: Vec3 }[];
@@ -139,7 +141,7 @@ export class Rooks extends UnderFire {
       this.rooks.push({
         id: this.rooks.length, group, ours, frame: new Airframe(SU25), reach: 6.5, way, next: 1, goal, gone: 'later', state: 'in', until: 0, calm: 0, side: i ? 1 : -1, felt: 0, lost: 0, dropped: false,
         missiles: ours ? 0 : this.rules.missiles, lock: 0, nextMissile: 0, nextShot: 0, burst: 0, owed: 0, wobble: v3(), flareAt: 0, credit: 'gun', doom: 0, by: '', seen: -Infinity, twoSaw: -Infinity, been: [],
-        pos: v3(x, groundHeight(x, z) + K.height, z), vel: scale(d, K.speed), bank: 0,
+        pos: v3(x, groundHeight(x, z) + K.height, z), vel: scale(d, K.speed), bank: 0, engine: new Engine(PLANTS.su25),
       });
       const k = new Identity();
       // Where only the enemy flies the type, a report is enough to know the side.
@@ -359,16 +361,19 @@ export class Rooks extends UnderFire {
   }
 
   // ---- How they fly ----
+  private heft(b: Rook) { return rook(b.missiles, !b.ours && !b.dropped && b.state !== 'home', 3000); }
+  /** Its engines as load and damage leave them. */
+  private engine(b: Rook) { return b.engine.set(this.heft(b), b.frame.state('engine'), b.frame.state('engine2')); }
   private limits(b: Rook): [number, number] {
     const f = b.frame, worst = Math.max(f.state('left'), f.state('right'), f.state('hydraulics'), f.state('fuselage')), pull = Math.min(K.pull, this.skill.pull * G * 0.9);
-    const [most, fast] = laden(rook(b.missiles, !b.ours && !b.dropped && b.state !== 'home', 3000), pull * [1, 0.65, 0.4][worst], K.top);
+    const [most, fast] = laden(this.heft(b), pull * [1, 0.65, 0.4][worst], K.top);
     return [most, twinTop(f, fast)];
   }
   /** Along the ground in this direction. */
   private low(b: Rook, way: Vec3, speed: number, height: number, dt: number) {
     const [pull, top] = this.limits(b), l = Math.hypot(way.x, way.z) || 1, v = Math.min(speed, top);
     const clear = this.rooks.filter(q => q !== b && !q.gone).map(q => ({ who: q as Mover, radius: 45 }));
-    steerFighter(b, b.pos, v3(way.x / l * v, clamp((groundHeight(b.pos.x, b.pos.z) + height - b.pos.y) / 3, -28, 20), way.z / l * v), clear, dt, [pull, top, height * 0.85]);
+    steerFighter(b, b.pos, v3(way.x / l * v, clamp((groundHeight(b.pos.x, b.pos.z) + height - b.pos.y) / 3, -28, 20), way.z / l * v), clear, dt, [pull, top, height * 0.85, undefined, undefined, this.engine(b)]);
   }
   /** Which way its orders lead. */
   private onward(b: Rook): Vec3 {
@@ -411,7 +416,7 @@ export class Rooks extends UnderFire {
       const p = this.prey(b, s), to = sub(p.pos, b.pos), d = len(to), [pull, top] = this.limits(b), t = Math.min(d / 700, 6);
       if (b.missiles <= 0 && d > 2500 || d > K.turn.reach * 1.4) b.until = 0;
       const dir = norm(add(to, scale(p.vel, t)));
-      steerFighter(b, b.pos, scale(v3(dir.x, clamp(dir.y, -0.35, 0.45), dir.z), Math.min(240, top)), [{ who: p, radius: 60 }], dt, [pull, top, K.height]);
+      steerFighter(b, b.pos, scale(v3(dir.x, clamp(dir.y, -0.35, 0.45), dir.z), Math.min(240, top)), [{ who: p, radius: 60 }], dt, [pull, top, K.height, undefined, undefined, this.engine(b)]);
     } else if (b.state === 'dodge') {
       b.lost += dt;
       if (b.lost > K.patience) { this.quits(b, 'One of them has had enough. It has thrown its bombs into a field and is running for home'); return; }

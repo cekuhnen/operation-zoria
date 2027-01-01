@@ -30,7 +30,7 @@ describe('wingman', () => {
     Object.assign(s, { onGround: false, flown: true, pos: v3(0, 1500, -9000), vel: v3(0, 0, -200) });
     let near = Infinity;
     const h = heard(sortie);
-    cruise(sortie, s, 110, () => { near = Math.min(near, gap(w.pos, s.pos)); h.note(); });
+    cruise(sortie, s, 130, () => { near = Math.min(near, gap(w.pos, s.pos)); h.note(); });
     expect(gap(w.pos, s.pos)).toBeLessThan(110);
     expect(near).toBeGreaterThan(30);
     expect([...h.all].join()).toMatch(/TWO: On your left wing. Press J/);

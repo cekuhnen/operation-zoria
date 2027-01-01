@@ -38,7 +38,9 @@ describe('the glide bombers', () => {
     const speed = (hit: number) => {
       const m = new GlideHunt(1), b = m.bombers[0];
       if (hit) b.frame.harm('engine', hit);
-      b.pos = v3(m.goal.x, m.goal.y + 9000, m.goal.z); m['quits'](b, 'gone'); wait(m, 30);
+      b.pos = v3(m.goal.x, m.goal.y + 9000, m.goal.z); m['quits'](b, 'gone');
+      // Turning round costs speed, and a heavy jet gets it back slowly.
+      wait(m, 95);
       expect([b.gone, b.state]).toEqual(['', 'home']);
       return len(b.vel);
     };

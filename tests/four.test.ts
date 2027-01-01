@@ -24,6 +24,12 @@ describe('four from two fields', () => {
   it('is not won without you, however long it takes: Korp only burns what is at its own site', () => {
     for (const level of levels) for (let seed = 1; seed < 4; seed++) { const m = idle(seed, level); expect(m.phase).toBe('strike'); expect(m.burnt).toBeLessThan(m.rules.need); expect(m.pair.met).toBe(false); expect(m.standing(0).length).toBe(m.rules.dumps); expect(m.targets.filter(t => t.gone).every(t => t.theirs)).toBe(true); }
   }, 60000);
+  it('gives Korp the hit when its bomb lands beside the target, and needs no wingman for that', () => {
+    const m = new Four(2), t = m.targets.find(q => q.what === 'dump' && m.side[q.id] === 1)!;
+    m.weapons.flying.push({ id: 950, age: 1, target: t.id, spent: false, kind: 'gbu', trail: [], wing: true, pair: true, pos: v3(t.pos.x + 22, t.pos.y + 3, t.pos.z), vel: v3(0, -200, 0) });
+    const s = createFlight('runway'), hits = []; for (let i = 0; i < 30; i++) hits.push(...m.weapons.step(s, m['alive'](), -1, STEP));
+    expect(hits.length).toBeGreaterThan(0); expect(hits.every(h => h.pair)).toBe(true);
+  });
   it('stays open without anybody, and says who is missing', () => { const m = idle(1, 'pilot', { jets: 0 }); expect(m.phase).toBe('strike'); expect(m.burnt).toBe(0); expect(m.status).toContain('cannot come'); }, 30000);
   it('has Korp wait for you, and both sites warned by the first hit', () => {
     const m = new Four(2), s = createFlight('air'); s.flown = true; const at = (x: number, z: number, y = 3000) => { s.pos = v3(x, y, z); s.vel = v3(0, 0, -200); };
