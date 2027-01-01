@@ -57,7 +57,7 @@ import { GROUND } from './ground';
 import { Leisure } from './leisure';
 import type { Scenery } from '../screens/preferences';
 import { Mirrors } from './mirrors';
-import { CloseUp, HEAT } from './closeUp';
+import { CloseUp, HEAT, LENS_HEAT } from './closeUp';
 import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
 import type { Shot } from '../sim/follow';
@@ -75,7 +75,7 @@ export interface Scene { planes: Plane[]; /** What the tactical view shows toget
   /** You have ejected: your jet flies on without canopy and pilot, or it has already come down. */ left?: 'empty' | 'gone' | null;
   /** A film camera for the 'chase' view instead of the one behind the jet. */ film?: { eye: Vec3; look: Vec3; fov: number; /** From the seat: the way the head points, in the jet's own axes. */ head?: Quat; /** You climb out of the jet: the height on the stage of what is level with the eye. The camera comes very close to things. */ middle?: number; /** Light of your own flame on the ground. */ flare?: number; /** Falling snow. */ snow?: boolean } }
 /** What the target camera shows: where on the 1920x1080 stage, which place, and how wide an angle. */
-export interface Zoom { x: number; y: number; w: number; h: number; at: Vec3; wide: number }
+export interface Zoom { x: number; y: number; w: number; h: number; at: Vec3; wide: number; /** The heat picture, not the colours. */ heat: boolean }
 interface Model { group: THREE.Object3D; update?: (time: number, dead?: boolean, still?: boolean, empty?: boolean, wheels?: boolean, left?: number, down?: boolean) => void; /** Shows damage. */ hurt?: (f?: Airframe) => void; /** What has just come off it. */ shed?: Shed[]; /** Hides what has come off a drone. */ tear?: (torn?: readonly Chunk[]) => void; /** A MiG-31 steers with its tail alone. */ heavy?: Mig31; steer?: Su35['steer']; /** Another Gripen moves its own way. */ jet?: Gripen; /** An F-35 carries the flag of its country. */ wear?: F35['wear'] }
 const SHOTS: Exclude<Store, 'ir'>[] = ['rdr', 'ag', 'arm', 'gbu', 'sdb', 'mk', 'asm', 'ffar'];
 export const MODELS: Record<Kind, () => Model> = {
@@ -268,20 +268,28 @@ export class World {
       const tiny = TINY[kind], was = m.group.scale.x;
       if (tiny) { m.group.scale.setScalar(Math.min(was, Math.max(1, wide * 0.1 / tiny))); undo.push(() => m.group.scale.setScalar(was)); }
       if (kind in HEIGHTS) { const y = m.group.position.y; m.group.position.y -= HEIGHTS[kind as keyof typeof HEIGHTS] * (was - m.group.scale.x); undo.push(() => { m.group.position.y = y; }); }
-      m.group.traverse(c => { const e = ((c as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined)?.emissive; if (e) tint(e, HEAT.glow); });
+      if (o.heat) m.group.traverse(c => { const e = ((c as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined)?.emissive; if (e) tint(e, HEAT.glow); });
     }
     undo.push(this.debris.closer(kind => Math.max(1, wide * 0.1 / TINY[kind]!)));
+    set(this.wakes.most, 'value', Math.max(1, wide * 0.1 / TINY.boat!));
+    set(this.jet.group as THREE.Object3D, 'visible', false);
+    LENS_HEAT.value = o.heat ? 1 : 0;
+    if (o.heat) this.heated(set, tint);
+    // Points of light are sized for the main picture, so they need the zoom of this one.
+    else for (const l of [this.town, this.runway, this.moving]) set(l.points.material.uniforms.scale, 'value', h / (2 * Math.tan(cam.fov * Math.PI / 360)));
+    this.zoom.draw(r, this.scene, x, y, w, h, o.heat ? HEAT.sky : (this.scene.fog as THREE.Fog).color);
+    while (undo.length) undo.pop()!();
+  }
+  /** Paint everything as a heat camera sees it: `set` and `tint` remember what it was. */
+  private heated(set: <T, K extends keyof T>(t: T, key: K, v: T[K]) => void, tint: (c: THREE.Color, hex: number) => void) {
     for (const m of Object.values(SKINS)) tint(m.emissive, HEAT.glow);
     const w0 = this.water.uniforms, c0 = this.clouds.uniforms, fog = srgb(HEAT.sky);
     for (const [u, v] of [[w0.fog, fog], [w0.mid, fog], [w0.top, fog], [w0.deep, srgb(HEAT.sea)], [w0.light, srgb(HEAT.wave)], [w0.foam, srgb(HEAT.wave)], [w0.shoal, srgb(HEAT.sea)], [c0.fog, fog], [c0.light, srgb(HEAT.cloud)], [c0.dark, fog]] as const) set(u as THREE.IUniform, 'value', v);
-    set(this.wakes.most, 'value', Math.max(1, wide * 0.1 / TINY.boat!));
     set(w0.shine, 'value', 0); set(this.effects.fire.uniforms.thermal, 'value', 1); set(FLAME_AIR.thermal, 'value', 1);
     tint((this.scene.fog as THREE.Fog).color, HEAT.sky);
     tint(this.sun.color, 0xffffff); set(this.sun, 'intensity', HEAT.sun);
     tint(this.hemisphere.color, 0xffffff); tint(this.hemisphere.groundColor, 0x8a8a8a); set(this.hemisphere, 'intensity', HEAT.ambient);
-    for (const v of [this.sky, this.town.points, this.runway.points, this.moving.points, this.jet.group]) set(v as THREE.Object3D, 'visible', false);
-    this.zoom.draw(r, this.scene, x, y, w, h);
-    while (undo.length) undo.pop()!();
+    for (const v of [this.sky, this.town.points, this.runway.points, this.moving.points]) set(v as THREE.Object3D, 'visible', false);
   }
   private head: { dir: THREE.Vector3; up: THREE.Vector3 } | null = null;
   /** Turn the head smoothly towards a direction, keeping the jet's own up as far as possible. */
@@ -310,7 +318,7 @@ export class World {
     this.renderer.compile(this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
     this.scene.remove(puddle); puddle.geometry.dispose();
-    this.closeUp({ x: 0, y: 0, w: 200, h: 150, at: { x: 0, y: 0, z: -500 }, wide: 0.1 });
+    this.closeUp({ x: 0, y: 0, w: 200, h: 150, at: { x: 0, y: 0, z: -500 }, wide: 0.1, heat: true });
     this.mirrors([{ x: 0, y: 0, w: 200, h: 100 }]); this.sit(); this.glass.forget();
     for (const o of hidden) o.visible = false;
   }
@@ -347,6 +355,8 @@ export class World {
     this.sky.material.uniforms.smoothly.value = on ? 0 : 1;
     this.shown = '';
   }
+  /** Too dark for a colour camera. */
+  get dark() { return this.weather === 'night'; }
   get overcast() { return this.weather === 'cloud'; }
   setFog(on: boolean) { this.foggy = on; this.shown = ''; }
   /** Time of day and weather. Lights are placed the first time they are needed. */

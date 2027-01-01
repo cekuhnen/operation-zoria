@@ -1351,8 +1351,8 @@ off a radar missile fired from ahead, so the lesson says so. Practice hits break
 bombing or air defence, and J changes the targets in flight. Weapons, fuel and flares never run out, hits and crashes cost nothing, and new targets keep coming. Landings have ILS guidance: flight-director
 bars that move separately and turn green separately, localizer and glideslope scales, and an angle of attack scale
 that shows only while you come in to land. Near the stall a small red number takes its place, and GEAR reminds you when the wheels are still down at speed. The sensor zone switches between radar and ground ahead. While you steer to a target, the
-camera window shows the target: a zoomed grey heat picture, the same by day and night, with the
-zoom and the weapon lock. It needs no key. It sees no more than you could: not beyond 20 km (less for small
+camera window shows the target: a zoomed picture, in colour by day and as grey heat at night, with the
+zoom and the weapon lock. It needs no key; Shift+Z or its corner label changes between colour and heat. It sees no more than you could: not beyond 20 km (less for small
 things), not behind you, not through hills or closed cloud, and it then says which. After a hit it stays on
 the spot for 2.5 seconds.
 
