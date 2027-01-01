@@ -1080,7 +1080,7 @@ Each part works, is damaged, or has failed.
 
 - `src/sim/scars.ts` keeps every impact for the rest of the mission, `src/render/scars.ts` draws it. A crashed aircraft leaves burnt ground, broken parts
   and a column of smoke: it burns fiercely for 2 to 10 minutes by size, then smoulders until you leave. Far away the smoke is drawn up to three times larger.
-- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. The blast fells the trees around it, over four times the radius of the hole, so that you can look into the crater in a dense wood. Burnt stumps stay close to the hole, and broken trunks lie further out, pointing away from it (`src/render/timber.ts`).
+- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. The blast fells the trees around it, over four times the radius of the hole, so that you can look into the crater in a dense wood. Burnt stumps stay close to the hole, and broken trunks lie further out, pointing away from it (`src/render/timber.ts`). An aircraft that crashes in a wood does the same, and throws the trunks the way it was going.
 - An enemy aircraft with a crew always leaves a wreck, even if it blows up in the air. A drone or cruise missile whose warhead goes off leaves only its scattered pieces.
 - The sea and lakes close over everything. Not more than 80 marks are kept; craters go first.
 - Large aircraft fall slowly and heavily: a Tu-95 without a wing rolls at about 25 degrees a second, a small drone at nearly 200 (`NIMBLE` in `src/sim/wreck.ts`).

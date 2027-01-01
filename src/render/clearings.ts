@@ -8,8 +8,11 @@ export interface Gap { x: number; z: number; r: number; young?: true }
 const ROOM = 30, MOVED = 12;
 /** These hide under the trees on purpose. */
 const HIDDEN = new Set(['post', 'camp', 'bay']);
-/** The trees that an impact has felled. A bomb clears four times the radius of its hole, or the crowns around it would hang over the crater and hide it. */
-export const felled = (s: Scar): Gap => ({ x: s.pos.x, z: s.pos.z, r: s.what === 'crater' ? s.size * 4 : s.size });
+/** The trees that an impact has felled. A bomb clears four times the radius of its hole, or the crowns around it would hang over the crater and hide it.
+ * An aircraft breaks some trees beyond the ground that burns, but a small drone only a few. */
+export const felled = (s: Scar): Gap => ({ x: s.pos.x, z: s.pos.z, r: s.what === 'crater' ? s.size * 4 : s.what === 'wreck' ? s.size + Math.min(8, s.size) : s.size });
+/** Radius in which not even a stump is left: the hole of a bomb, or where the wreck lies. */
+export const swept = (s: Scar) => s.what === 'crater' ? s.size : s.what === 'wreck' ? s.size * 0.45 : 0;
 interface Thing { pos: Vec3; vel?: Vec3; what?: string }
 
 /** Room for what stands on the ground in a mission: dense woods must not bury a target that was in sight before. */

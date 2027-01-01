@@ -59,7 +59,8 @@ describe('room for what stands on the ground', () => {
     const at = { x: 20510, y: 0, z: -49490 }, g = felled({ id: 1, pos: at, what: 'crater', size: HOLE.mk, way: 0, age: 0 });
     // The widest crown reaches 11 m from its trunk.
     expect(g.r - 11).toBeGreaterThan(HOLE.mk); expect(plant(wood, null, 20, -50).filter(t => Math.hypot(t[0] - at.x, t[2] - at.z) < g.r).length).toBeGreaterThan(5);
-    expect(felled({ id: 2, pos: at, what: 'wreck', size: 17, way: 0, age: 0 }).r).toBe(17);
+    expect(felled({ id: 2, pos: at, what: 'wreck', size: 17, way: 0, age: 0 }).r).toBe(25);
+    expect(felled({ id: 3, pos: at, what: 'wreck', size: 3, way: 0, age: 0 }).r).toBe(6); expect(felled({ id: 4, pos: at, what: 'burnt', size: 9, way: 0, age: 0 }).r).toBe(9);
   });
   it('knows which trees a blast fells, and leaves out those that were gone before', () => {
     useRegion('border'); const cover = new Cover(new Uint8Array(gunzipSync(readFileSync('public/terrain/border-cover.bin'))), null), g = new THREE.Group(), x = -42000, z = -48000, r = HOLE.mk * 4, cam = { x, y: groundHeight(x, z) + 200, z };
@@ -77,6 +78,11 @@ describe('room for what stands on the ground', () => {
     for (const [px, py, pz] of points(alone)) { const d = Math.hypot(px - x, pz - z), up = py - groundHeight(px, pz); expect(d).toBeGreaterThan(HOLE.mk * 0.9); expect(d).toBeLessThan(50); expect(up).toBeGreaterThan(-2); expect(up).toBeLessThan(9); }
     const both = timber(one, trees, [one, two])!; expect(both.triangles).toBeLessThan(alone.triangles); for (const [px, , pz] of points(both)) expect(Math.hypot(px - two.pos.x, pz - two.pos.z)).toBeGreaterThan(HOLE.mk * 0.6);
     expect(timber(one, [])).toBeNull();
+  });
+  it('throws the trunks around a wreck the way the aircraft was going, and keeps the wreck itself free', () => {
+    useRegion('border'); const x = 20510, z = -49490, trees = (s: Scar) => plant(wood, null, 20, -50).filter(t => Math.hypot(t[0] - x, t[2] - z) < felled(s).r);
+    const middle = (way: number, size = 17) => { const s: Scar = { id: 1, pos: { x, y: groundHeight(x, z), z }, what: 'wreck', of: 'su35', size, way, age: 0 }, p = timber(s, trees(s))!.geometry().attributes.position; let mx = 0, mz = 0; for (let i = 0; i < p.count; i++) { expect(Math.hypot(p.getX(i), p.getZ(i))).toBeGreaterThan(size * 0.4); mx += p.getX(i) / p.count; mz += p.getZ(i) / p.count; } return [mx, mz]; };
+    const north = middle(0), south = middle(Math.PI), east = middle(Math.PI / 2), west = middle(-Math.PI / 2); expect(north[1]).toBeLessThan(south[1] - 3); expect(east[0]).toBeGreaterThan(west[0] + 3);
   });
   it('takes the trees of each crater once, and clears them away with it', () => {
     useRegion('border'); const at = (id: number, dx: number, what: Scar['what'] = 'crater'): Scar => ({ id, pos: { x: 20510 + dx, y: groundHeight(20510 + dx, -49490), z: -49490 }, what, size: HOLE.mk, way: 0, age: 0 }), asked: number[][] = [];

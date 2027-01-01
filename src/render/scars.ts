@@ -3,6 +3,7 @@ import type { Scar } from '../sim/scars';
 import { fragile } from '../sim/breakup';
 import { groundHeight, hash2 } from '../sim/terrain';
 import type { Surface } from './fire';
+import { felled, swept } from './clearings';
 import type { Planted } from './cover';
 import { type P, type Paint, Shape, placed } from './shape';
 import { timber } from './timber';
@@ -99,13 +100,13 @@ function wreckage(s: Scar) {
 export class Scars {
   readonly group = new THREE.Group();
   private made = new Map<Scar, { mark: THREE.Mesh | null; wreck: THREE.Mesh | null; trees: readonly Planted[]; timber: THREE.Mesh | null }>();
-  /** `paved`: how high a road or the runway lies above the ground at a point. `trees`: those a new crater has felled, where the earlier ones left any. */
+  /** `paved`: how high a road or the runway lies above the ground at a point. `trees`: those a new crater or wreck has felled, where the earlier ones left any. */
   constructor(private surface: (x: number, z: number) => Surface, private paved: (x: number, z: number) => number, private trees: (s: Scar, before: readonly Scar[]) => readonly Planted[] = () => []) {}
-  /** Trunks and stumps around a crater. A later hole close by swallows what lay there. */
+  /** Trunks and stumps around a crater or a wreck. A later hole close by swallows what lay there. */
   private lay(s: Scar) {
     const m = this.made.get(s)!;
     if (m.timber) { this.remove(m.timber); m.timber = null; }
-    const b = m.trees.length ? timber(s, m.trees, [...this.made.keys()].filter(o => o.what === 'crater')) : null;
+    const b = m.trees.length ? timber(s, m.trees, [...this.made.keys()].filter(o => swept(o))) : null;
     if (b) { m.timber = b.mesh(); m.timber.castShadow = m.timber.receiveShadow = true; this.group.add(m.timber); }
   }
   private remove(o: THREE.Mesh) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
@@ -125,9 +126,9 @@ export class Scars {
       if (!m) {
         const on = this.surface(s.pos.x, s.pos.z), dry = on !== 'water' && on !== 'metal' && on !== 'wall';
         // A lake or river closes over it.
-        this.made.set(s, m = { mark: dry ? mark(s, on, this.over(s)) : null, wreck: dry && s.of ? wreckage(s) : null, trees: dry && s.what === 'crater' ? this.trees(s, list.slice(0, i)) : [], timber: null });
+        this.made.set(s, m = { mark: dry ? mark(s, on, this.over(s)) : null, wreck: dry && s.of ? wreckage(s) : null, trees: dry && swept(s) ? this.trees(s, list.slice(0, i)) : [], timber: null });
         // Trunks reach some 25 m beyond the trees that fell.
-        if (s.what === 'crater') for (const o of this.made.keys()) if (o === s || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < o.size * 4 + s.size + 25) this.lay(o);
+        if (swept(s)) for (const o of this.made.keys()) if (o === s || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < felled(o).r + swept(s) + 25) this.lay(o);
         // Later marks lie over earlier ones.
         if (m.mark) { m.mark.renderOrder = -5; this.group.add(m.mark); }
         if (m.wreck) this.group.add(m.wreck);

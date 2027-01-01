@@ -1,5 +1,6 @@
 import type { Scar } from '../sim/scars';
 import { groundHeight, hash2 } from '../sim/terrain';
+import { swept } from './clearings';
 import type { Planted } from './cover';
 import { type P, Shape } from './shape';
 
@@ -7,8 +8,8 @@ const CHAR = [0x15120f, 0x1f1a16, 0x2a231d], BARK = [0x6a5640, 0x78654e, 0x57463
 const SIDES = 5;
 
 /**
- * What a bomb leaves of the trees around its crater: burnt stumps close to the hole, and further out broken stumps with their trunks beside them,
- * thrown away from the blast. `holes`: the craters there, in which nothing is left. Null if no tree stood there.
+ * What a bomb or a crash leaves of the trees around it: burnt stumps close by, and further out broken stumps with their trunks beside them. A blast
+ * throws them outwards, an aircraft mostly the way it was going. `holes`: the craters and wrecks there, in which nothing is left. Null if no tree stood there.
  */
 export function timber(s: Scar, trees: readonly Planted[], holes: readonly Scar[] = [s]): Shape | null {
   const b = new Shape();
@@ -23,18 +24,18 @@ export function timber(s: Scar, trees: readonly Planted[], holes: readonly Scar[
     for (let k = 1; k < SIDES - 1; k++) { b.tri(A[0], A[k], A[k + 1], end); b.tri(B[0], B[k + 1], B[k], end); }
   };
   for (const [x, , z, needles, v, , young] of trees) {
-    if (holes.some(h => Math.hypot(x - h.pos.x, z - h.pos.z) < h.size * 1.15)) continue;
-    const rnd = (k: number) => hash2(Math.round(x * 8) + k * 131, Math.round(z * 8) + k * 17), far = Math.hypot(x - s.pos.x, z - s.pos.z), close = far < s.size * 2.1;
+    if (holes.some(h => Math.hypot(x - h.pos.x, z - h.pos.z) < swept(h) * 1.15)) continue;
+    const rnd = (k: number) => hash2(Math.round(x * 8) + k * 131, Math.round(z * 8) + k * 17), far = Math.hypot(x - s.pos.x, z - s.pos.z), crash = s.what === 'wreck', close = far < s.size * (crash ? 0.8 : 2.1);
     const thick = (young ? 0.55 : 0.9) * (0.85 + v * 0.3), tall = (needles ? 22 : 17) * (young ? 0.6 + v * 0.35 : 0.75 + v * 0.55), at = (px: number, pz: number, up: number): P => [px - s.pos.x, groundHeight(px, pz) - s.pos.y + up, pz - s.pos.z];
     const pick = (list: number[], k: number) => list[Math.floor(rnd(k) * list.length)];
     // Burnt black close to the hole, splintered further out.
     const stump = close ? 2 + rnd(1) * 3.2 : 0.8 + rnd(1) * 1.4, lean = (rnd(2) - 0.3) * 0.25 * stump, ox = (x - s.pos.x) / (far || 1), oz = (z - s.pos.z) / (far || 1);
     log(at(x, z, -0.5), at(x + ox * lean, z + oz * lean, stump), thick * 1.25, thick * 0.85, k => close ? CHAR[k % 3] : k % 2 ? pick(BARK, k) : CHAR[1], close ? CHAR[2] : BREAK);
     if (close) continue;
-    // The trunk lies pointing away from the crater, more or less, broken off short of its top.
-    const way = Math.atan2(ox, oz) + (rnd(3) - 0.5) * 1.1, long = tall * (0.5 + rnd(4) * 0.25), dx = Math.sin(way), dz = Math.cos(way), start = 0.8 + rnd(5) * 1.5;
+    // The trunk lies pointing that way, more or less, broken off short of its top.
+    const on = crash ? 1.2 : 0, way = Math.atan2(ox + Math.sin(s.way) * on, oz - Math.cos(s.way) * on) + (rnd(3) - 0.5) * 1.1, long = tall * (0.5 + rnd(4) * 0.25), dx = Math.sin(way), dz = Math.cos(way), start = 0.8 + rnd(5) * 1.5;
     const bx = x + dx * start, bz = z + dz * start, ex = bx + dx * long, ez = bz + dz * long;
-    if (holes.some(h => { const t = Math.min(1, Math.max(0, ((h.pos.x - bx) * dx + (h.pos.z - bz) * dz) / long)); return Math.hypot(bx + dx * long * t - h.pos.x, bz + dz * long * t - h.pos.z) < h.size; })) continue;
+    if (holes.some(h => { const t = Math.min(1, Math.max(0, ((h.pos.x - bx) * dx + (h.pos.z - bz) * dz) / long)); return Math.hypot(bx + dx * long * t - h.pos.x, bz + dz * long * t - h.pos.z) < swept(h); })) continue;
     // Some hang on their stump with the thick end, the rest lie flat.
     const a = at(bx, bz, rnd(6) < 0.35 ? stump * 0.9 : thick * 0.7), e = at(ex, ez, thick * 0.35), bark = BARK[Math.floor(rnd(7) * 3)];
     log(a, e, thick, thick * 0.45, k => rnd(10 + k) < 0.3 ? CHAR[k % 3] : bark, BREAK);
