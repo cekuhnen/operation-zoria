@@ -52,7 +52,7 @@ export class Sweep extends Cover {
 
   /** Hard turns belong to the fight: not to the way there, the waiting or the way home. */
   protected cruising(j: Friend, o: Chase) {
-    return super.cruising(j, o) || !j.hurt && !o.foes.some(f => len(sub(f.pos, j.pos)) < K.fire);
+    return this.stage === 'inbound' || this.stage === 'wait' || !j.hurt && !o.foes.some(f => len(sub(f.pos, j.pos)) < K.fire);
   }
 
   /** On the way in: one missile each from far away, and straight on. Without fighters in reach they wait at the meeting point. */

@@ -31,7 +31,8 @@ describe('the F-35s go ahead', () => {
     }
   });
   it('while STEER keeps you at HOLD, until they call you in good time', () => {
-    const m = start(1), s = hold(m, () => m.cover.stage === 'attack', 300);
+    // A fight that the F-35s survive, since they are the ones who call.
+    const m = start(3), s = hold(m, () => m.cover.stage === 'attack', 300);
     expect(m.fix(s)?.name).toBe('HOLD'); expect(m.waiting).toBe(true); expect(m.objective(s)).toContain('Hold here');
     let told = '', least = Infinity;
     hold(m, () => !!m.freed[0], 400, () => { for (const c of m.calls.splice(0)) told += `${c.text}\n`; least = m.toLine; });
