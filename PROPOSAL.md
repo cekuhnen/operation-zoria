@@ -813,6 +813,9 @@ after 90 seconds. The pair flies, breaks and can be lost by the same rules as Tw
   - *Fuel store*: its fire spreads to the two jets beside it.
   - *Places*: three level fields in Russia, more than 1.8 km from every mapped house. No airfield stands there in reality.
 - **The glide bombers** (`src/sim/glideHunt.ts`): Su-34s come in at 9,000 m and drop from 46 km. The troops can stand one drop, not two. Two F-16s ("Kalyna") take on the Su-35s with four missiles.
+  Since 2027-01-01 the ground radars give only an area for each wave: a dashed circle on the map with REPORTED, how many, how high and how long ago. It is renewed every 20 seconds and grows from about 5 to 12 km in between.
+  The radar page stays empty and no target is chosen until your own radar or eyes find them. STEER leads to MEET, then to AREA. A contact you lose stays as your own mark for 30 seconds, then the circle returns. The second wave is a new report by radio.
+  The F-16s read types with their radars from 70 km, tell you once, and only then go for the fighters. The radar page shows the names beside the marks. Dropped glide bombs fly for about three minutes, show on your radar from 18 km, and can be shot down. A drop counts only when a bomb hits.
   - *Turning them away counts*: a bomber turns from your missile or your lock and comes back. After 60 seconds of that on Cadet, 90 on Pilot and Veteran, it gives up.
   - *Our air defence* near the border has two or three missiles left, for a fighter that follows you there.
 - **New models**: Su-34, MiG-29, F-16, wooden Su-34, fuel store, and the airfield. Parked jets stand on their wheels, and a burnt one lies there black.

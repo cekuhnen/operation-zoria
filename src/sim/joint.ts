@@ -115,9 +115,9 @@ export abstract class Joint extends Duel {
     return best;
   }
   /** One pair flies on. Each has its own site, its own fighters to look after, and its own voice. */
-  protected accompany(s: Flight, site: Vec3, foes: Chase['foes'], dt: number, g = this.cover) {
+  protected accompany(s: Flight, site: Vec3, foes: Chase['foes'], dt: number, g = this.cover, look: Vec3 | null = null) {
     const two = this.flock.map(w => ({ who: w as Mover, radius: 60 })), rest = this.mates.filter(q => q.g !== g && q.j.flying).map(q => ({ who: q.j as Mover, radius: 60 }));
-    g.step(s, { site, foes, clear: [{ who: s, radius: 80 }, ...two, ...rest], fire: (j, at) => this.ours(add(j.pos, v3(0, -2, 0)), add(j.vel, scale(norm(j.vel), 25)), at.id, { pair: true, squad: g.squad.name }),
+    g.step(s, { site, foes, look, clear: [{ who: s, radius: 80 }, ...two, ...rest], fire: (j, at) => this.ours(add(j.pos, v3(0, -2, 0)), add(j.vel, scale(norm(j.vel), 25)), at.id, { pair: true, squad: g.squad.name }),
       round: (_j: Friend, pos: Vec3, vel: Vec3) => { this.rounds.push({ pos, vel, age: 0, squad: g.squad.name }); }, roll: () => this.roll(), herd: (pos: Vec3, want: Vec3) => this.herd(pos, want, undefined, g), wild: this.wild(g) } as Brawl, dt);
     if (g === this.cover && this.rounds.length) this.volley(dt);
     for (const c of g.calls.splice(0)) this.calls.push({ from: g.squad.voice, ...c });

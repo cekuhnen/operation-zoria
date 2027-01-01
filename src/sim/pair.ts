@@ -230,7 +230,7 @@ export class Pair extends Group<Orders> {
 }
 
 /** What those need to know who go for the enemy's fighters. */
-export interface Chase extends Task { foes: { id: number; pos: Vec3; vel: Vec3; gone: unknown }[]; fire(jet: Friend, at: { id: number; pos: Vec3 }): Missile }
+export interface Chase extends Task { foes: { id: number; pos: Vec3; vel: Vec3; gone: unknown }[]; fire(jet: Friend, at: { id: number; pos: Vec3 }): Missile; /** Where fighters were reported that nobody has recognised yet: they fly there and look. */ look?: Vec3 | null }
 export const COVER = { /** From how far they fire, from how near they turn away, and how long they do. */ fire: 21000, near: 7000, away: 16, lock: 3, speed: 260 };
 /** Two jets with two long-range missiles each, for the enemy's fighters. They cannot win a dogfight, and do not start one. */
 export class Cover extends Group<Chase> {
@@ -240,7 +240,7 @@ export class Cover extends Group<Chase> {
   protected attack(j: Friend, o: Chase, to: (spot: Vec3, speed?: number) => void, circle: (at: Vec3, r: number) => void, dt: number) {
     if (j.extend > 0) { const d = sub(this.meet, j.pos), l = Math.hypot(d.x, d.z) || 1; to(add(j.pos, v3((d.x / l) * 5000, 0, (d.z / l) * 5000)), 300); return; }
     const near = [...o.foes].sort((a, b) => flat(a.pos, j.pos) - flat(b.pos, j.pos)), t = j.weapons && !j.shot ? near[j.id % (near.length || 1)] : undefined;
-    if (!t) { j.lock = 0; circle(this.meet, 4000); return; }
+    if (!t) { j.lock = 0; if (o.look && j.weapons && !j.shot) to(v3(o.look.x, o.site.y + this.squad.height + j.id * 150, o.look.z), COVER.speed); else circle(this.meet, 4000); return; }
     const d = sub(t.pos, j.pos), range = len(d), v = norm(j.vel);
     if (range < COVER.near) { j.extend = COVER.away; return; }
     to(v3(t.pos.x, o.site.y + this.squad.height + j.id * 150, t.pos.z), COVER.speed);
