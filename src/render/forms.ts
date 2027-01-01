@@ -100,5 +100,20 @@ function outline(w: Store): Outline {
   return { path: draw(l, wide), at: apart ? [-apart * wide, apart * wide] : [0], long: l.at(-1)![0] - l[0][0] };
 }
 export const OUTLINES = Object.fromEntries((['ir', 'rdr', 'ag', 'arm', 'gbu', 'sdb', 'mk', 'asm', 'ffar'] as Store[]).map(w => [w, outline(w)])) as Record<Store, Outline>;
-/** The sensor pod with its turning ball in front. */
-export const POD = draw([[-1.57, 0], [-1.54, 0.08], [-1.46, 0.145], [-1.37, 0.16], [-1.28, 0.14], [-1.2, 0.18], [0.6, 0.18], [0.85, 0.13], [1, 0.08]], WIDE);
+/**
+ * The sensor pod, an AN/AAQ-28 Litening, 2.20 m long and 406 mm thick, in metres from its middle. `ball`: its turning head. `joint`: where
+ * the front part rolls. `body`: place along it and radius behind that. `scoop`: the air inlet on the right side, from `z0` to the back,
+ * half its height and how far out it stands. `lugs`: where the pylon holds it.
+ */
+export const SENSOR = {
+  r: 0.203, ball: { z: -0.897, r: 0.203 }, joint: -0.42,
+  body: [[-0.42, 0.203], [0.7, 0.203], [0.86, 0.2], [1, 0.188], [1.1, 0.165]] as [z: number, r: number][],
+  scoop: { z0: 0.72, half: 0.125, out: 0.28 }, lugs: [-0.26, 0.24],
+};
+/** The sensor pod from above, with the scoop on its right side. */
+export const POD = (() => {
+  const { r, ball, body, scoop } = SENSOR, n = (v: number) => +v.toFixed(3), end = body.at(-1)![0];
+  const nose: Line = Array.from({ length: 7 }, (_, k) => { const a = k / 6 * Math.PI / 2; return [ball.z - Math.cos(a) * ball.r, Math.sin(a) * r]; });
+  const right: Line = [...nose, [scoop.z0, r], [scoop.z0, scoop.out], [end, scoop.out - 0.025]], left: Line = [...nose, ...body.slice(1)];
+  return `M${[...right.map(([z, x]) => `${n(x * WIDE)} ${n(z)}`), ...left.reverse().map(([z, x]) => `${n(-x * WIDE)} ${n(z)}`)].join('L')}Z`;
+})();
