@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tallOf } from '../sim/border';
+import { WARMTH, heated, sparks } from './closeUp';
 import { type P, Shape, camouflage, placed } from './shape';
 
 export type Earthwork = 'bunker' | 'fullbunker' | 'bay' | 'fullbay' | 'crane' | 'shelters' | 'post' | 'camp';
@@ -128,13 +129,16 @@ function trodden(b: Shape, y: number, w: number, l: number, z0: number) {
   for (let k = 0; k < 32; k++) b.tri([0, y + 0.12, z0], edge(k + 1), edge(k), pick([0x7d6c4e, 0x84734f, 0x786749], k, 1));
 }
 /** A command post in the field: radio vans backed into the trees under nets, a tent between them, aerials among the trees, a generator, cables on the ground. It opens towards -z. */
-function post(b: Shape, y: number) {
+function post(b: Shape, y: number, warm = b, hot = b) {
   trodden(b, y, 11, 5, -2);
-  van(b, -9, 1, y, 0.06); van(b, 9, 1.4, y, -0.08); tent(b, 0, 2.2, y, 0.03, 4);
+  van(warm, -9, 1, y, 0.06); van(warm, 9, 1.4, y, -0.08);
+  // Radiators of the engines that charge the batteries
+  for (const [x, z, turn] of [[-9, 1, 0.06], [9, 1.4, -0.08]]) hot.through(placed(x, y, z, 0, turn), () => { hot.box(0, -3.66, 0.7, 0.85, 1.45, 0.05, BLACK, BLACK, 0); hot.box(0, -2.75, 0.5, 2.4, 2.44, 0.5, DARK, DARK, 0); });
+  tent(b, 0, 2.2, y, 0.03, 4);
   roof(b, -9, 1, y, 3.9, 5.4, 4.3); roof(b, 9, 1.4, y, 3.9, 5.4, 4.2); roof(b, 0, 2.2, y, 3.9, 5.2, 3.9);
   aerial(b, -4.6, 8.5, y, 15, 3); aerial(b, 5, 9.5, y, 13, 2); aerial(b, 14, 6, y, 11, 1);
   // The generator on its trailer, and what it feeds
-  b.box(-14.6, 2, 0.95, y + 0.6, y + 1.9, 1.5, GREEN, DARK); for (const s of [-1, 1]) b.drum('x', [-14.6 + s, y + 0.42, 2], -0.12, 0.12, 0.42, BLACK, 14); b.rod([-15, y + 1.9, 2.6], [-15, y + 2.6, 2.6], 0.07, BLACK, 8);
+  hot.box(-14.6, 2, 0.95, y + 0.6, y + 1.9, 1.5, GREEN, DARK); for (const s of [-1, 1]) b.drum('x', [-14.6 + s, y + 0.42, 2], -0.12, 0.12, 0.42, BLACK, 14); hot.rod([-15, y + 1.9, 2.6], [-15, y + 2.6, 2.6], 0.07, BLACK, 8);
   for (const [p, q] of [[[-13.6, 2], [-10.3, 2]], [[-7.8, 3], [-2.4, 3]], [[7.8, 3], [2.4, 3]], [[-4.6, 8.5], [-8, 4.6]], [[5, 9.5], [8, 5]], [[14, 6], [10.3, 3.4]]]) b.rod([p[0], y + 0.15, p[1]], [q[0], y + 0.5, q[1]], 0.045, BLACK, 5);
   crates(b, 3.6, -3.4, y + 0.1, 2, 1, 2);
 }
@@ -150,16 +154,20 @@ function camp(b: Shape, y: number) {
 /** Bunkers, hidden bays, the command post and the camps it has left, made up for this game. The origin is the aiming point. */
 export class Earthworks {
   readonly group = new THREE.Group();
-  private mesh: THREE.Mesh;
+  private meshes: THREE.Mesh[];
   constructor(what: Earthwork) {
-    const b = new Shape(), y = -(what === 'crane' || what === 'shelters' ? 0 : tallOf(what === 'fullbunker' ? 'bunker' : what === 'fullbay' ? 'bay' : what));
-    if (what === 'post') post(b, y); else if (what === 'camp') camp(b, y); else if (what === 'crane') crane(b, y); else if (what === 'shelters') shelters(b, y); else if (what === 'bay' || what === 'fullbay') bay(b, y, what === 'fullbay'); else bunker(b, y, what === 'fullbunker');
-    this.mesh = b.mesh();
-    this.group.add(this.mesh);
+    const b = new Shape(), warm = new Shape(), hot = new Shape(), y = -(what === 'crane' || what === 'shelters' ? 0 : tallOf(what === 'fullbunker' ? 'bunker' : what === 'fullbay' ? 'bay' : what));
+    if (what === 'post') post(b, y, warm, hot); else if (what === 'camp') camp(b, y); else if (what === 'crane') crane(b, y); else if (what === 'shelters') shelters(b, y); else if (what === 'bay' || what === 'fullbay') bay(b, y, what === 'fullbay'); else bunker(b, y, what === 'fullbunker');
+    // Nets and a deserted camp are as cool as the trees around them. The rest looks the way machines usually do.
+    this.meshes = what === 'post' ? [heated(b, WARMTH.cool), heated(warm, WARMTH.warm), heated(hot, WARMTH.hot)] : [what === 'camp' ? heated(b, WARMTH.cool) : b.mesh()];
+    this.group.add(...this.meshes);
+    if (what === 'post') this.group.add(sparks([[-14.6, y + 2.1, 0.2], [-8.8, y + 1.3, -3]], 0xf4f4f4));
   }
   update(_time: number, dead = false) {
-    (this.mesh.material as THREE.MeshLambertMaterial).color.setHex(dead ? 0x3a3532 : 0xffffff);
-    // What is left of it has fallen in.
-    this.mesh.scale.y = dead ? 0.35 : 1;
+    for (const m of this.meshes) {
+      (m.material as THREE.MeshLambertMaterial).color.setHex(dead ? 0x3a3532 : 0xffffff);
+      // What is left of it has fallen in.
+      m.scale.y = dead ? 0.35 : 1;
+    }
   }
 }

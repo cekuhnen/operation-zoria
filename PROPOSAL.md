@@ -135,7 +135,8 @@ Heights and coastlines are real. Forests, fields, meadows, scrub, bogs and bare 
 real outlines where OpenStreetMap has them. Where it has nothing, land cover is estimated from
 height and slope. Very large fields are divided into estimated plots, and colours, single trees and
 hedges are typical ones, not recorded. Woods stand as single trees up to 3 km away and as colour
-beyond that. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
+beyond that. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
+what stands on the ground in a mission (`src/render/clearings.ts`), or targets would be buried. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
 and of the kinds that grow in each region. Each shape grows inside the last one, so that nothing pops up. The notice board has a choice for them, *Scenery*:
 on a computer *Automatic* goes back to simple trees while the picture is slow, on a tablet it always has simple ones, because fine ones have not been
 measured there. The retro picture has simple trees as well. On an M4 Max fine trees take about 0.9 ms more for each picture over dense woods.
@@ -791,6 +792,8 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
   One of the covered wagons hides a missile launcher, the others only lorries. The camera tells them apart from 3.5 km (6 km with the sensor pod), your eyes from 1.8 km. Only the launcher counts, and lorries hit by mistake cost points.
   It creeps and stands in turns, always 500 m or more from any house. The Pantsir on one of its wagons keeps its radar off until somebody is close. Whoever searches for too long is reported, sooner when flying high, and one or two fighters come. Two can search from the other end (J, 8).
 - **The command post** (`src/sim/command.ts`): radio vans and a tent under nets, backed into the real edge of a wood. You know only a circle 6 km wide and search along the trees and the dirt tracks (`src/sim/campPlaces.ts`).
+  You search with the camera in your own hands (Shift+F, `src/sim/searchCamera.ts`) while the jet holds a level circle (Shift+O, `src/sim/circleHold.ts`), and mark spots with Space. Nothing is pointed out to you.
+  The heat picture is honest: generator and engines bright, vans lukewarm, nets and deserted camps cool. Rocks, deer and burnt-out trucks are warm too (1, 2 and 3 of them by level). Leaves hide everything unless you look from the open side or steeply down. The woods are dense enough that the picture agrees: from behind, the post shows only from about 35 degrees.
   On Pilot one and on Veteran two abandoned camps look alike from far away, and a few tracks lead to nothing. Its radio narrows the circle, but only if you are high enough to hear it, and from far away the circle stays wide.
   Whatever you find stays on the map: CAMP? until you have looked, then POST or EMPTY. It is soft: one plain bomb or a burst of rockets. The job ends only when you have looked at it again after the smoke.
 - **Places**: depots lie more than 1.9 km and camps more than 1.2 km from every mapped house, the stretch of railway and the radars about 500 m. All targets are on the Russian side.
@@ -802,6 +805,7 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 | Train | 24 | 24 | 16 | 22 |
 | Command post | 24 | 23 | 21 | 22 |
 
+The command post was counted before the search camera. Since then the simulated pilot marks what it can see after three seconds, and still meets the limits in `tests/commandFlown.test.ts`; the table has not been counted again.
 The table shows the train as it was before the helicopters. Since they came (12 seeds each, standard load) it is won 12, 11 and 7 times; without the helicopters 12, 12 and 6. The weakest loads on Veteran are won only 1 to 3 times out of 12.
 The ghost train is won 12 times out of 12 on Cadet and Pilot and 11 on Veteran, but a person has to recognise the train and the wagon, which the simulated pilot does at once.
 
@@ -839,8 +843,12 @@ Step 4 of the plan in `CAMPAIGNS.md`, rules in `src/sim/advance.ts`, models in `
 - *Three lines* of dug-in tanks and carriers lie under nets. The troops mark a line when they are near and stop until it is silent. Their own fire destroys armour only while you are within 17 km, so waiting at home never wins. The cannon does nothing to a dug-in tank.
 - *Helicopters* stop 3.6 km away and guide their missiles all the way: one that has to run, or falls, misses. A bomber comes in low and drops once.
 - *Places*: four in Ukraine, more than 1.5 km from every mapped house.
-- **Balance**, simulated pilot, 24 seeds: Cadet 23 won, Pilot 18 (8 without Two), Veteran 11. Staying at home lost all 24 on every level.
-- The enemy guns hit the troops less often on Cadet (20%) than on Pilot and Veteran (24%). It used to be 30% on Cadet by mistake. Cadet is won 24 of 24 since.
+- *The fight on the ground* looks like tanks and carriers, not bombs: a flash and smoke at the muzzle, a tracer, bursts of seven rounds from carriers, a spurt of earth or sparks where they land. From far away it is drawn at most three times its size; it used to grow with the distance, to 450 m seen from the airfield. Nobody shoots before the troops set off.
+- *Soldiers on foot* with shoulder-fired missiles hide 380 to 800 m beside a line (`ADVANCE.team`, model in `src/render/ambush.ts`): one team with one missile on Cadet, one with two on Pilot, two with one each on Veteran. They follow heat, reach 3 km from behind (4.2 km with the afterburner lit) but only 40% of that from ahead, and must see you for 20, 17 or 14.5 seconds in all. They forget slowly, so one fast pass is safe and a second is not.
+  Only the smoke gives them away, or a look from within 700 m. After that they can be chosen, and Two protects you from them on request. Troops that pass them take them prisoner. They have dice of their own, so a seed is otherwise the same as before.
+- *Balance with the soldiers*, simulated pilot: Cadet 22 of 24 won, Pilot 23 of 24, Veteran 48 of 96. The same battles without them: 23, 23 and 45. With two missiles each on Veteran it was 36.
+- **Balance**, simulated pilot, 24 seeds, soldiers included: Cadet 23 won, Pilot 19 (8 without Two), Veteran 15. Staying at home lost all 24 on every level.
+- The enemy guns hit the troops less often on Cadet (20%) than on Pilot and Veteran (24%). It used to be 30% on Cadet by mistake.
 
 ### The Border campaign (built)
 
@@ -889,7 +897,8 @@ A single mission over the Sumy border (`src/sim/rooks.ts`, model in `src/render/
 - *The Su-25* swerves low when it sees you, hears your lock or has a missile near, and drops flares. The one you do not chase may turn on you with heat seekers and cannon. Armour weakens hits. One that is badly hit, or chased for 80 seconds in all, drops its bombs in a field and goes home, which counts as stopped. For the last 5.5 km it no longer turns away.
 - *Veteran*: one of our own Su-25s may be about, sometimes with a broken transponder. The radar cannot tell the two apart. Shooting it down loses the mission.
 - *Won* when nobody comes any more and the troops were bombed once at most.
-- **Balance**, simulated pilot, 48 seeds: Cadet 48 won (48 without Two), Pilot 43 (35), Veteran 35 (24). Staying at home never won. First contact came 101 to 159 seconds after take-off, usually after about 135. `ROOKS='pilot|plan' SEEDS=24 OUT=file npx vitest run tests/rooksBalance.test.ts` repeats this.
+- *Speed*: they come in at 195 m/s (700 km/h) with bombs. It was 215, which left hardly any time between finding them and the bombs.
+- **Balance**, simulated pilot, 48 seeds, flights won, and in brackets those without a single bomb on the troops: Pilot 48 (42), Veteran 47 (38). A slow pilot, 35 seconds late and never sending Two: Cadet 48 (48), Pilot 44 (36), Veteran 38 (29). At the old speed: Pilot 45 (33), Veteran 39 (31), slow pilot 38 (27) and 35 (26). Staying at home never won on Pilot. `ROOKS='pilot|plan' SEEDS=24 OUT=file npx vitest run tests/rooksBalance.test.ts` repeats this.
 
 ### The owl (built)
 
@@ -1076,7 +1085,7 @@ Each part works, is damaged, or has failed.
 
 - `src/sim/scars.ts` keeps every impact for the rest of the mission, `src/render/scars.ts` draws it. A crashed aircraft leaves burnt ground, broken parts
   and a column of smoke: it burns fiercely for 2 to 10 minutes by size, then smoulders until you leave. Far away the smoke is drawn up to three times larger.
-- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. Trees are gone from the spot.
+- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. The blast fells the trees around it, over four times the radius of the hole, so that you can look into the crater in a dense wood. Burnt stumps stay close to the hole, and broken trunks lie further out, pointing away from it (`src/render/timber.ts`). An aircraft that crashes in a wood does the same, and throws the trunks the way it was going.
 - An enemy aircraft with a crew always leaves a wreck, even if it blows up in the air. A drone or cruise missile whose warhead goes off leaves only its scattered pieces.
 - The sea and lakes close over everything. Not more than 80 marks are kept; craters go first.
 - Large aircraft fall slowly and heavily: a Tu-95 without a wing rolls at about 25 degrees a second, a small drone at nearly 200 (`NIMBLE` in `src/sim/wreck.ts`).

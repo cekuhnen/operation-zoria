@@ -24,7 +24,7 @@ export const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String
 export const count = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 export const big = (t: string) => t.replace(/^./, c => c.toUpperCase());
 
-export type What = 'gun' | 'radar' | 'bunker' | 'bay' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower';
+export type What = 'gun' | 'radar' | 'bunker' | 'bay' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower' | 'team';
 interface Kind {
   name: string; long: string; plan: Plan; /** What one cannon round does to the part it meets, where 1 destroys it. 0: it bounces off. */ round: number; reach: number; tall: number; blast: number;
   /** Ground missiles needed, for what is not soft. A large bomb does the work of 1.6 of them. */ hard?: number;
@@ -40,6 +40,8 @@ export const PARTS: Record<What, Kind> = {
   runway: { name: 'RUNWAY', long: 'Runway', round: 0, reach: 20, tall: 0.4, blast: 20, hard: 1.5, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
   bridge: { name: 'BRIDGE', long: 'Bridge', round: 0, reach: 20, tall: 0, blast: 34, hard: 3, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
   lorry: VEHICLES.truck, flak: VEHICLES.flak, pickup: VEHICLES.pickup, apc: VEHICLES.apc,
+  // A few soldiers in a hole in the ground, with shoulder-fired missiles.
+  team: { name: 'TEAM', long: 'Missile team', round: 0.6, reach: 5, tall: 0.8, blast: 9, plan: [{ part: 'warhead', at: [0, 0, 0], r: 1.3 }] },
   gun: { name: 'GUN', long: 'Anti-aircraft gun', round: 0.45, reach: 5, tall: 1.5, blast: 18, plan: [{ part: 'guns', at: [0, 1, 0.5], r: 1.4 }, { part: 'warhead', at: [0, 0.2, -1.8], r: 1 }, { part: 'engine', at: [0, -0.4, 3], r: 1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.3 }] },
   radar: { name: 'RADAR', long: 'Air defence radar', round: 0.3, reach: 6, tall: 1.8, blast: 30, plan: [{ part: 'radar', at: [0, 1.8, -1.6], r: 1.3 }, { part: 'warhead', at: [0, 0.8, 0.8], r: 1.3 }, { part: 'engine', at: [0, -0.4, 2.9], r: 1.1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.5 }] },
   bunker: { name: 'BUNKER', long: 'Bunker', round: 0, reach: 13, tall: 2.5, blast: 60, hard: 1.5, plan: [{ part: 'warhead', at: [0, -1, 0], r: 5 }, { part: 'fuselage', at: [0, 1.5, 0], r: 8 }] },
@@ -136,6 +138,8 @@ export abstract class BorderRaid extends Allied {
   /** Do you know where it is? Nothing shows a target to you before you have found it, or somebody has told you. */
   located(t: Mark) { return this.spotted.has(t.id) || this.mapped(t); }
   private readonly spotted = new Set<number>();
+  /** The pilot has pointed at it. */
+  protected pinpoint(t: Mark) { this.spotted.add(t.id); }
   private glance = 0;
   private reached = false;
   /** Known without looking: from pictures taken before, or because somebody else has marked it. */
@@ -219,13 +223,15 @@ export abstract class BorderRaid extends Allied {
     for (const t of this.targets) {
       if (!this.unsure(t)) continue;
       const d = sub(t.pos, s.pos), range = len(d), { camera, eyes } = this.tells(t);
-      const sees = t.id === this.selected && range < camera && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
+      const sees = this.filmed(t) && range < camera && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
       t.looked = sees ? t.looked + dt : Math.max(0, t.looked - dt);
       if (t.looked < this.tells(t).time) continue;
       t.looked = 0;
       this.recognise(t);
     }
   }
+  /** Is this what the camera shows? It follows the chosen target. */
+  protected filmed(t: Mark) { return t.id === this.selected; }
   /** From how far the camera, and your own eyes, can tell what this is, and how many seconds that takes. */
   protected tells(_t: Mark) { return { camera: this.weapons.load.pod ? TELL.pod : TELL.camera, eyes: TELL.eyes, time: TELL.time }; }
   protected unsure(t: Mark) { return this.maybe(t); }

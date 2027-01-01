@@ -1,13 +1,15 @@
 import { Airframe, type Part } from './airframe';
+import type { Blast } from './armed';
 import { type Edge, type Mark, type Spot, type What, big, clock, count, sub, radarsLeft } from './border';
-import { VEHICLES } from './column';
+import { COLUMN, VEHICLES } from './column';
 import type { Flight } from './flight';
 import { Flown, type Flyer, HUNTER } from './flyers';
-import type { Fix, Other } from './intercept';
+import { type Fix, type Other, random } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
-import { type Vec3, clamp, len, norm, scale, v3 } from './math';
+import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
 import { Pair, YAVIR } from './pair';
+import { clearLine } from './radar';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
 import type { Hunt } from './wingman';
@@ -33,19 +35,32 @@ export const ADVANCE = {
   wait: 90, near: 17000,
   /** What one hit does to a vehicle, and the chance of a hit for your own side while you are near: alone they only keep their heads down, or time would win the battle for them. */
   hurt: 0.5, ours: 0.06,
+  /**
+   * What you see of the fight on the ground. `tank`, `apc`: how fast a round flies, how many follow each other, seconds between two, and metres they spread.
+   * `most`: how many times larger than life a burst is drawn from far away, so that nobody sees it from the airfield. `smoke`: seconds the smoke at the muzzle stays.
+   */
+  guns: { tank: { speed: 1500, rounds: 1, gap: 0, spread: 0 }, apc: { speed: 950, rounds: 7, gap: 0.16, spread: 9 }, most: 3, smoke: 5 },
   /** Attack helicopters: from how far they shoot, seconds between two missiles, how many they have, and the chance of a hit. */
   helo: { stand: 3600, rest: 21, load: 6, hit: 0.42, ...HUNTER },
   /** Bombers that fly in low. `spread`: how near a vehicle must be to be hit by its bombs. */
   raider: { speed: 245, height: 260, from: 30000, spread: 110, hit: 0.4 },
+  /**
+   * Soldiers on foot with shoulder-fired missiles, hidden beside a line. `along`, `side`: metres from the middle of the line. They need your hot
+   * exhaust: from ahead they reach only the share `ahead` of their range. `forget`: how fast they lose what they have seen of you, compared with how
+   * fast they gain it, so a second pass is worse than the first. `eyes`: how near you must be to notice them yourself. `passed`: metres behind the
+   * first vehicle at which the troops have taken them prisoner.
+   */
+  team: { along: [-150, 350], side: [380, 800], ahead: 0.4, forget: 0.12, eyes: 700, passed: 250, danger: 25, ...COLUMN.shoulderFired },
 };
 /**
  * `armour`: dug-in vehicles in each of the three lines. `helos`: helicopters in each wave, `raiders`: bombers, one after the other. `troops`: vehicles, of which `need` have to arrive.
  * `start`: seconds until they are ready. There is no time limit. `hit`: chance that a dug-in gun hits.
+ * `teams`: hidden missile teams on foot, each at another line, `stings`: missiles each of them has, `wary`: seconds they must see you before they fire.
  */
-export const ADVANCE_LEVELS: Record<Level, { armour: number[]; helos: number[]; raiders: number; radars: number; guns: number; troops: number; need: number; start: number; hit: number; reload: number; flares: number }> = {
-  cadet: { armour: [1, 2, 2], helos: [1], raiders: 1, radars: 1, guns: 1, troops: 7, need: 4, start: 300, hit: 0.2, reload: 14, flares: 0.1 },
-  pilot: { armour: [2, 2, 2], helos: [2], raiders: 1, radars: 1, guns: 1, troops: 8, need: 4, start: 270, hit: 0.24, reload: 13, flares: 0.2 },
-  veteran: { armour: [2, 2, 2], helos: [2, 1], raiders: 1, radars: 1, guns: 2, troops: 9, need: 4, start: 250, hit: 0.24, reload: 12, flares: 0.25 },
+export const ADVANCE_LEVELS: Record<Level, { armour: number[]; helos: number[]; raiders: number; radars: number; guns: number; troops: number; need: number; start: number; hit: number; reload: number; flares: number; teams: number; stings: number; wary: number }> = {
+  cadet: { armour: [1, 2, 2], helos: [1], raiders: 1, radars: 1, guns: 1, troops: 7, need: 4, start: 300, hit: 0.2, reload: 14, flares: 0.1, teams: 1, stings: 1, wary: 20 },
+  pilot: { armour: [2, 2, 2], helos: [2], raiders: 1, radars: 1, guns: 1, troops: 8, need: 4, start: 270, hit: 0.24, reload: 13, flares: 0.2, teams: 1, stings: 2, wary: 17 },
+  veteran: { armour: [2, 2, 2], helos: [2, 1], raiders: 1, radars: 1, guns: 2, troops: 9, need: 4, start: 250, hit: 0.24, reload: 12, flares: 0.25, teams: 2, stings: 1, wary: 14.5 },
 };
 /** So many vehicles more or fewer, spread over the lines from the last one back. A line never falls below one. */
 const dugIn = (lines: number[], more: number) => { const out = [...lines]; for (let i = 0; i < Math.abs(more); i++) { const at = out.length - 1 - i % out.length; out[at] = clamp(out[at] + Math.sign(more), 1, 4); } return out; };
@@ -59,6 +74,10 @@ const WAVES = [0.2, 0.62], RAIDS = [0.42, 0.75];
 
 /** One vehicle of the Ukrainian troops. It breaks part by part, like every other. */
 export interface Troop { id: number; what: 'tank' | 'apc'; pos: Vec3; vel: Vec3; heading: number; road: number; side: number; frame: Airframe; /** Destroyed, or stopped for good. */ gone: boolean; goneAt: number; ready: number }
+/** A hidden missile team: the line it guards, missiles left, seconds it has seen you and Two, seconds until it can fire again, and when it last fired. */
+export interface Team { mark: Mark; line: number; left: number; aim: number; aimTwo: number; wait: number; firedAt: number }
+/** A round of a tank or a carrier on its way. `age` is below zero until it is fired, `left`: seconds until it lands. `from` is the muzzle. */
+export interface Shell { id: number; what: 'tank' | 'apc'; from: Vec3; pos: Vec3; vel: Vec3; age: number; left: number; land: (() => void) | null }
 /** A missile from a helicopter against a vehicle. It needs its helicopter all the way. */
 export interface Dart { id: number; by: Flyer; at: Troop; pos: Vec3; vel: Vec3; age: number; good: boolean }
 
@@ -72,6 +91,10 @@ export class Advance extends Flown {
   /** Radians clockwise from north, the way they drive. */ readonly lie: number;
   readonly troops: Troop[] = [];
   readonly darts: Dart[] = [];
+  readonly teams: Team[] = [];
+  /** Rounds in the air, and for a while the smoke where they were fired. */
+  readonly shells: Shell[] = [];
+  private shellId = 0;
   /** Seconds until the troops are ready, and whether they have set off. */ due: number;
   rolling = false;
   /** They are standing in front of a line that still fires. */ held = false;
@@ -96,6 +119,9 @@ export class Advance extends Flown {
     });
     for (let i = 0; i < r.guns; i++) this.put('gun', this.on([4250, 2950][i], [-330, 360][i]));
     for (const p of place.radars.slice(0, r.radars)) this.put('radar', p);
+    // They have dice of their own, so the rest of the mission stays as it was without them.
+    const dice = random(seed * 31 + 7), k = ADVANCE.team, between = ([a, b]: number[]) => a + dice() * (b - a), lines = ADVANCE.lines.map((_, i) => ({ i, d: dice() })).sort((a, b) => a.d - b.d).slice(0, r.teams);
+    for (const { i } of lines) this.teams.push({ mark: this.put('team', this.on(ADVANCE.lines[i] + between(k.along), between(k.side) * (dice() < 0.5 ? -1 : 1)), a + Math.PI, false), line: i, left: r.stings, aim: 0, aimTwo: 0, wait: 0, firedAt: -Infinity });
     for (let i = 0; i < r.troops; i++) {
       const what = i % 3 === 0 ? 'tank' : 'apc', t: Troop = { id: i, what, pos: v3(), vel: v3(), heading: a, road: -Math.floor(i / 2) * ADVANCE.gap - (i % 2) * 30, side: (i % 2 ? 1 : -1) * ADVANCE.side, frame: new Airframe(VEHICLES[what].plan), gone: false, goneAt: 0, ready: this.roll() * 14 };
       this.troops.push(t);
@@ -167,30 +193,60 @@ export class Advance extends Flown {
       if (all.length && !this.picked) this.select(all[0].id);
     });
   }
-  /** Both sides shoot at each other whenever they are near enough. */
+  /** Once the troops are on their way, both sides shoot at each other whenever they are near enough. */
   private duel(s: Flight, dt: number) {
     const r = this.rules, covered = !s.onGround && flat(s.pos, this.lead.pos) < ADVANCE.near;
+    if (!this.rolling) return;
     for (const t of this.dug) {
       const to = this.able.filter(q => flat(q.pos, t.pos) < ADVANCE.fire);
       if (!to.length || (t.ready -= dt) > 0) continue;
       t.ready = r.reload * (0.8 + this.roll() * 0.4) * (t.frame.faults.length ? 1.5 : 1);
-      this.shell(to[Math.floor(this.roll() * to.length)], this.roll() < r.hit);
+      const at = to[Math.floor(this.roll() * to.length)], hit = this.roll() < r.hit;
+      this.fire(t.what === 'dugtank' ? 'tank' : 'apc', t.pos, at.pos, () => this.shell(at, hit, ADVANCE.hurt, true));
     }
     for (const t of this.able) {
       if ((t.ready -= dt) > 0) continue;
       const at = this.dug.filter(q => flat(q.pos, t.pos) < ADVANCE.fire)[0];
       if (!at) continue;
       t.ready = 14;
-      const [x, z] = [at.pos.x + (this.roll() - 0.5) * 40, at.pos.z + (this.roll() - 0.5) * 40];
-      this.blast(v3(x, groundHeight(x, z), z), 5);
-      if (this.roll() < ADVANCE.ours && covered && at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) this.lose(at, 'the troops');
+      const [x, z] = [at.pos.x + (this.roll() - 0.5) * 40, at.pos.z + (this.roll() - 0.5) * 40], beside = v3(x, groundHeight(x, z), z), hit = this.roll() < ADVANCE.ours && covered;
+      this.fire(t.what, t.pos, hit ? at.pos : beside, () => {
+        if (!hit || at.gone) { this.blast(beside, 5, undefined, { shell: 'earth', most: ADVANCE.guns.most }); return; }
+        this.blast(at.pos, 5, undefined, { shell: 'metal', most: ADVANCE.guns.most });
+        if (at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) { this.theirs = true; this.lose(at, 'the troops'); this.theirs = false; }
+      });
+    }
+  }
+  /** What the troops destroy is not drawn larger from far away, as your own hits are. */
+  private theirs = false;
+  protected blast(pos: Vec3, size: number, vel?: Vec3, more: Pick<Blast, 'shell' | 'most'> = {}) { super.blast(pos, size, vel, this.theirs ? { most: ADVANCE.guns.most, ...more } : more); }
+  /** A tank fires one shell, a carrier a burst. `land` happens when the last round is there. */
+  private fire(what: 'tank' | 'apc', by: Vec3, at: Vec3, land: () => void) {
+    const k = ADVANCE.guns[what], way = norm(v3(at.x - by.x, 0, at.z - by.z));
+    for (let i = 0; i < k.rounds; i++) {
+      // The spread is only for the eye, so it does not use up the dice of the mission.
+      const id = this.shellId++, off = (n: number) => (((id * n) % 1) - 0.5) * k.spread, last = i === k.rounds - 1;
+      const from = v3(by.x + way.x * 5, by.y + 0.4, by.z + way.z * 5), to = v3(at.x + off(0.618034), 0, at.z + off(0.754878)), y = last ? at.y : groundHeight(to.x, to.z), gap = v3(to.x - from.x, y - from.y, to.z - from.z), left = len(gap) / k.speed;
+      this.shells.push({ id, what, from, pos: { ...from }, vel: scale(gap, 1 / left), age: -i * k.gap, left, land: last ? land : null });
+    }
+  }
+  private shoot(dt: number) {
+    for (const q of this.shells.splice(0)) {
+      q.age += dt;
+      if (q.age > 0 && q.left > 0) {
+        q.left -= dt;
+        q.pos = add(q.pos, scale(q.vel, dt));
+        if (q.left <= 0) { if (q.land) q.land(); else this.weapons.impacts.push({ pos: v3(q.pos.x, groundHeight(q.pos.x, q.pos.z), q.pos.z), vel: q.vel, age: 0 }); }
+      }
+      if (q.left > 0 || q.age < ADVANCE.guns.smoke) this.shells.push(q);
     }
   }
   /** A shell or a missile lands on a vehicle, or beside it. */
-  private shell(t: Troop, hit: boolean, power = ADVANCE.hurt) {
+  private shell(t: Troop, hit: boolean, power = ADVANCE.hurt, gun = false) {
+    const most = ADVANCE.guns.most;
     this.shotsAtTroops++;
-    if (!hit || t.gone) { const [x, z] = [t.pos.x + (this.roll() < 0.5 ? -1 : 1) * (12 + this.roll() * 20), t.pos.z + (this.roll() - 0.5) * 40]; this.blast(v3(x, groundHeight(x, z), z), 6); return; }
-    this.blast(t.pos, 8);
+    if (!hit || t.gone) { const [x, z] = [t.pos.x + (this.roll() < 0.5 ? -1 : 1) * (12 + this.roll() * 20), t.pos.z + (this.roll() - 0.5) * 40]; this.blast(v3(x, groundHeight(x, z), z), 6, undefined, gun ? { shell: 'earth', most } : { most }); return; }
+    this.blast(t.pos, 8, undefined, gun ? { shell: 'metal', most } : { most });
     const parts = t.frame.plan.map(p => p.part), at: Part = parts[Math.floor(this.roll() * parts.length)];
     t.frame.harm(at, power);
     if (at !== 'fuselage') t.frame.harm('fuselage', power * 0.6);
@@ -198,10 +254,50 @@ export class Advance extends Flown {
     t.gone = true;
     t.goneAt = this.time;
     t.vel = v3();
-    this.blast(t.pos, 20);
+    this.blast(t.pos, 20, undefined, { most });
     this.log.push(`The troops lost ${t.what === 'tank' ? 'a tank' : 'a carrier'}`);
     this.calls.push({ from: 'TROOPS', text: `We lost a vehicle. ${big(count(this.able.length))} left`, urgent: true });
   }
+
+  // ---- Soldiers with shoulder-fired missiles ----
+  /** They follow the heat of an engine and send nothing out, so only the smoke gives them away. One missile at a time is in the air. */
+  private ambush(s: Flight, dt: number) {
+    const k = ADVANCE.team, two = this.wing && !this.wing.down ? this.wing : null;
+    for (const t of this.teams) {
+      const { mark } = t;
+      if (!this.there(mark)) continue;
+      if (this.lead.road > ADVANCE.lines[t.line] + k.along[1] + k.passed) {
+        mark.away = true;
+        this.calls.push({ from: 'TROOPS', text: 'We have taken a missile team prisoner', urgent: false });
+        continue;
+      }
+      t.wait -= dt;
+      const eye = add(mark.pos, v3(0, 1, 0));
+      const sees = (p: Flight) => {
+        const d = sub(p.pos, mark.pos), range = len(d), away = dot(d, p.vel) / (range * len(p.vel) || 1);
+        return !p.onGround && t.left > 0 && range > k.near && range < (p.burning ? k.lit : k.far) * (k.ahead + (1 - k.ahead) * (away + 1) / 2) && d.y > k.low && clearLine(eye, p.pos);
+      };
+      const watch = (had: number, on: boolean) => clamp(had + (on ? dt : -dt * k.forget), 0, this.rules.wary);
+      t.aim = watch(t.aim, sees(s));
+      // They watch one jet at a time, and you first.
+      t.aimTwo = watch(t.aimTwo, !t.aim && !!two && sees(two.body));
+      if (t.wait > 0 || this.missiles.some(m => !m.spent && m.target >= 0)) continue;
+      const at = t.aim >= this.rules.wary && sees(s) ? s : two && t.aimTwo >= this.rules.wary && sees(two.body) ? two.body : null;
+      if (!at) continue;
+      t.left--;
+      t.wait = k.reload;
+      t.aim = t.aimTwo = 0;
+      t.firedAt = this.time;
+      // The smoke shows where they are.
+      this.pinpoint(mark);
+      this.launchAtYou(add(mark.pos, v3(0, 1, 0)), scale(norm(add(norm(sub(at.pos, mark.pos)), v3(0, 0.25, 0))), 80), at === s ? 0 : 1, k.own);
+      this.news = at === s ? 'Smoke trail! Shoulder-fired missile' : 'A missile team fired at Two';
+      // Two calls out missiles at you. Alone, you hear it from the troops.
+      if (at === s && !two) this.calls.push({ from: 'TROOPS', text: 'Missile from the ground! Break!', urgent: true });
+    }
+  }
+  /** Whoever has just fired at you is somebody Two may protect you from. */
+  protected menaces(s: Flight) { return [...super.menaces(s), ...this.teams.filter(t => this.there(t.mark) && this.time - t.firedAt < ADVANCE.team.danger).map(t => t.mark.id)]; }
 
   // ---- Helicopters and bombers ----
   private come(f: Flyer) {
@@ -275,9 +371,13 @@ export class Advance extends Flown {
   protected maybe(t: Mark) { return this.line.has(t.id) && !t.gone && !t.known; }
   /** The troops have marked it for you. */
   protected mapped(t: Mark) { return this.line.has(t.id) && t.known; }
-  protected covert(t: Mark) { return this.maybe(t); }
+  protected covert(t: Mark) { return t.what === 'team' || this.maybe(t); }
   protected get destination(): Fix { return { source: 'FLY TO', name: 'TROOPS', pos: { ...this.lead.pos }, vel: { ...this.lead.vel } }; }
-  protected recognise(t: Mark) { t.known = true; this.news = `${PART[t.what] ?? 'Vehicle'} under a net. It is on your displays now`; }
+  protected recognise(t: Mark) {
+    t.known = true;
+    if (t.what === 'team') { this.pinpoint(t); this.news = 'Missile team on the ground! You have seen it in time'; return; }
+    this.news = `${PART[t.what] ?? 'Vehicle'} under a net. It is on your displays now`;
+  }
   protected get idle() { return 'Nothing marked yet. Staying with you'; }
   protected free(t: Mark) { return t.what !== 'gun' && super.free(t); }
   get hunt(): Hunt { const h = super.hunt, theirs = !!this.pair && (this.pair as Pair).working && this.up.length > 0; return { ...h, targets: h.targets.map((t, i) => theirs && this.targets[i]?.radar ? null : t) }; }
@@ -304,14 +404,18 @@ export class Advance extends Flown {
       { name: 'TROOPS', side: 'friend' as const, pos: this.lead.pos, vel: this.lead.vel, group: this.able.map(t => ({ pos: t.pos, vel: t.vel, faces: t.heading })) }];
   }
   /** Your eyes find what lies under a net only from close by; the rest is up to the troops. */
-  protected unsure(t: Mark) { return this.maybe(t); }
+  protected unsure(t: Mark) { return this.maybe(t) || t.what === 'team' && this.there(t) && !this.located(t); }
+  /** Two or three people are hard to see. */
+  protected tells(t: Mark) { return t.what === 'team' ? { camera: 0, eyes: ADVANCE.team.eyes, time: 0.7 } : super.tells(t); }
 
   // ---- What happens ----
   protected events(s: Flight, dt: number) {
     this.drive(s, dt);
     this.pointOut();
     if (this.phase === 'strike') this.duel(s, dt);
+    this.shoot(dt);
     this.air(s, dt);
+    if (this.phase === 'strike') this.ambush(s, dt);
     this.lure();
     const now = this.flyers[this.selected - this.targets.length];
     // Something new in the air comes first, unless you chose your target yourself.
@@ -332,7 +436,7 @@ export class Advance extends Flown {
   get burning() { return [...super.burning, ...this.troops.filter(t => t.gone).map(t => ({ ...t.pos, size: 0.45 }))]; }
   alert(s: Flight): string {
     const m = this.threat(s);
-    if (!this.crew && m?.heat) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, 'Turn hard and drop flares (H)')}`;
+    if (!this.crew && m?.heat) return `Missile, ${said(m)}, ${(m.range / 1000).toFixed(1)} km. ${escape(m, s.burning ? 'Afterburner off, drop flares (H), turn hard' : 'Turn hard and drop flares (H)')}`;
     return super.alert(s);
   }
   objective(s: Flight): string {

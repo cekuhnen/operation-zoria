@@ -3,7 +3,10 @@ import type { Scar } from '../sim/scars';
 import { fragile } from '../sim/breakup';
 import { groundHeight, hash2 } from '../sim/terrain';
 import type { Surface } from './fire';
+import { felled, swept } from './clearings';
+import type { Planted } from './cover';
 import { type P, type Paint, Shape, placed } from './shape';
+import { timber } from './timber';
 
 /** For each kind of ground: fresh earth thrown out of a hole, the inside of the hole, and ground that has burnt. */
 const SOIL: Record<Exclude<Surface, 'water' | 'metal' | 'wall'>, [thrown: number, inside: number, burnt: number]> = { earth: [0x5f4c38, 0x3a2e23, 0x17130f], rock: [0x77726a, 0x4a4742, 0x1d1b19], snow: [0x5d5146, 0x3b322a, 0x1d1a18] };
@@ -96,9 +99,17 @@ function wreckage(s: Scar) {
 /** Craters, burnt ground and wrecks. Each is built once, when it appears. */
 export class Scars {
   readonly group = new THREE.Group();
-  private made = new Map<Scar, { mark: THREE.Mesh | null; wreck: THREE.Mesh | null }>();
-  /** `paved`: how high a road or the runway lies above the ground at a point. */
-  constructor(private surface: (x: number, z: number) => Surface, private paved: (x: number, z: number) => number) {}
+  private made = new Map<Scar, { mark: THREE.Mesh | null; wreck: THREE.Mesh | null; trees: readonly Planted[]; timber: THREE.Mesh | null }>();
+  /** `paved`: how high a road or the runway lies above the ground at a point. `trees`: those a new crater or wreck has felled, where the earlier ones left any. */
+  constructor(private surface: (x: number, z: number) => Surface, private paved: (x: number, z: number) => number, private trees: (s: Scar, before: readonly Scar[]) => readonly Planted[] = () => []) {}
+  /** Trunks and stumps around a crater or a wreck. A later hole close by swallows what lay there. */
+  private lay(s: Scar) {
+    const m = this.made.get(s)!;
+    if (m.timber) { this.remove(m.timber); m.timber = null; }
+    const b = m.trees.length ? timber(s, m.trees, [...this.made.keys()].filter(o => swept(o))) : null;
+    if (b) { m.timber = b.mesh(); m.timber.castShadow = m.timber.receiveShadow = true; this.group.add(m.timber); }
+  }
+  private remove(o: THREE.Mesh) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   /** High enough to lie on top of the highest road that crosses it. */
   private over(s: Scar) {
     let high = 0;
@@ -109,13 +120,15 @@ export class Scars {
   /** True if something was added or taken away. */
   update(list: readonly Scar[], eye: THREE.Vector3): boolean {
     let changed = false;
-    if (this.made.size) { const now = new Set(list); for (const [s, m] of this.made) if (!now.has(s)) { for (const o of [m.mark, m.wreck]) if (o) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.made.delete(s); changed = true; } }
-    for (const s of list) {
+    if (this.made.size) { const now = new Set(list); for (const [s, m] of this.made) if (!now.has(s)) { for (const o of [m.mark, m.wreck, m.timber]) if (o) this.remove(o); this.made.delete(s); changed = true; } }
+    for (const [i, s] of list.entries()) {
       let m = this.made.get(s);
       if (!m) {
         const on = this.surface(s.pos.x, s.pos.z), dry = on !== 'water' && on !== 'metal' && on !== 'wall';
         // A lake or river closes over it.
-        this.made.set(s, m = { mark: dry ? mark(s, on, this.over(s)) : null, wreck: dry && s.of ? wreckage(s) : null });
+        this.made.set(s, m = { mark: dry ? mark(s, on, this.over(s)) : null, wreck: dry && s.of ? wreckage(s) : null, trees: dry && swept(s) ? this.trees(s, list.slice(0, i)) : [], timber: null });
+        // Trunks reach some 25 m beyond the trees that fell.
+        if (swept(s)) for (const o of this.made.keys()) if (o === s || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < felled(o).r + swept(s) + 25) this.lay(o);
         // Later marks lie over earlier ones.
         if (m.mark) { m.mark.renderOrder = -5; this.group.add(m.mark); }
         if (m.wreck) this.group.add(m.wreck);
@@ -124,7 +137,7 @@ export class Scars {
       const x = s.pos.x - eye.x, y = s.pos.y - eye.y, z = s.pos.z - eye.z, far = Math.hypot(x, y, z);
       // Far away the ground is drawn more coarsely, so the mark is raised a little to stay above it.
       if (m.mark) { m.mark.visible = far < FAR; m.mark.position.set(x, y + Math.max(0, far - 5000) * 0.0012, z); }
-      if (m.wreck) { m.wreck.visible = far < NEAR; m.wreck.position.set(x, y, z); }
+      for (const o of [m.wreck, m.timber]) if (o) { o.visible = far < NEAR; o.position.set(x, y, z); }
     }
     return changed;
   }

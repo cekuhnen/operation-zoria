@@ -10,14 +10,14 @@ import { useRegion } from './heights';
 import { refit, swap } from './fitting';
 
 const sub = (a: Vec3, b: Vec3) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
-export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Never sends Two anywhere. */ idle?: boolean; /** Height above the ground while searching. */ high?: number; /** Fires at whatever it finds. */ rash?: boolean; each?: (m: Rooks, s: Flight, run: Sortie) => void }
+export interface How { load?: string; two?: boolean; /** Stays over the airfield. */ home?: boolean; /** Never sends Two anywhere. */ idle?: boolean; /** Height above the ground while searching. */ high?: number; /** Fires at whatever it finds. */ rash?: boolean; /** Seconds lost before it gets going. */ late?: number; each?: (m: Rooks, s: Flight, run: Sortie) => void }
 /** A fair pilot with the real controls, who knows only what the displays show: flies to the reported area, searches it in wide turns, and shoots at what it finds. */
 export function chase(seed: number, level: Level, o: How = {}) {
   useRegion('border');
   const preset = PRESETS.rooks!, load = { rails: [...(preset.find(p => p.name === o.load) ?? preset[0]).rails], pod: false };
   const run = new Sortie({ kind: 'rooks', seed, level, wing: o.two ?? true }, load), m = run.mission as Rooks, s = createFlight('air'), h = 0.7;
   // Take-off and the first climb take about 40 seconds.
-  m.prepare(40);
+  m.prepare(40 + (o.late ?? 0));
   s.pos = v3(1500, 1000, -1500); s.vel = v3(Math.sin(h) * 210, 20, -Math.cos(h) * 210); s.att = { x: 0, y: -Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; s.fuel = run.fuel; s.flown = true;
   const c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 1, burner: false, brake: false, gear: false };
   let i = 0, fired = -999, extend = 0, searched = 0;

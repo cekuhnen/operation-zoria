@@ -37,7 +37,7 @@ function spur(t: Mark, tracks: Spot[][]): Spot[] {
 }
 
 /** What the camera's check of a bay has come to, for its window. */
-export type Check = { /** 0 to 1. */ share: number; /** Metres still to go until the camera can tell. */ closer: number; word: 'CHECK' | 'FULL' | 'EMPTY' };
+export type Check = { /** 0 to 1. */ share: number; /** Metres still to go until the camera can tell. */ closer: number; word: string };
 /** Things that stand around and are no targets. */
 export interface Prop { kind: 'crane' | 'shelters'; pos: Vec3; heading: number }
 

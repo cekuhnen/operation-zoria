@@ -210,7 +210,7 @@ describe('the command post', () => {
   it('keeps what you have found on the map, by name, wherever you turn', () => {
     const m = new Command(3, undefined, 'veteran'), s = hover(m.post, 0, 0), old = m.camps.find(t => t !== m.post)!; s.pos = v3(m.post.pos.x + Math.sin(m.post.heading) * 1900, m.post.pos.y + 600, m.post.pos.z - Math.cos(m.post.heading) * 1900); s.att = fromHeadingPitch(m.post.heading + Math.PI, 0);
     expect(m.places).toEqual([]); expect(m.circles.length).toBe(1);
-    m['watch'](s, 0.2); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'CAMP?', over: false });
+    m.mark(m.post.pos); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'CAMP?', over: false });
     m['recognise'](m.post); expect(m.places.find(p => p.pos.x === m.post.pos.x)).toMatchObject({ name: 'POST', over: false }); expect(m.circles).toEqual([]);
     // Far away and facing the other way, it is still there and can be chosen.
     const away = hover(m.post, 30000, 900); away.att = fromHeadingPitch(Math.PI, 0);
@@ -234,11 +234,9 @@ describe('the command post', () => {
     for (let i = 0; i < 50; i++) m['watch'](s, 0.2);
     expect(m.located(m.post)).toBe(false); expect(m.post.known).toBe(false);
   });
-  it('is noticed late, later still from behind the wood, and never behind you', () => {
-    const at = (m: Command, far: number, turn = 0) => { const h = m.post.heading, k = far < 0 ? -1 : 1, s = hover(m.post, 0, 0); s.pos = v3(m.post.pos.x + Math.sin(h) * far, m.post.pos.y + Math.abs(far) * 0.3, m.post.pos.z - Math.cos(h) * far); s.att = fromHeadingPitch(h + (k > 0 ? Math.PI : 0) + turn, 0); return s; };
-    const sees = (far: number, turn = 0) => { const m = new Command(1); m['watch'](at(m, far, turn), 0.2); return m.located(m.post); };
+  it('shows its guns late, and never behind you', () => {
+    const sees = (far: number, turn = 0) => { const m = new Command(1), g = m.targets.find(t => t.what === 'gun')!, s = hover(g, far, far * 0.3); s.att = fromHeadingPitch(turn, 0); m['watch'](s, 0.2); return m.located(g); };
     expect(sees(NOTICE.eyes * 0.9)).toBe(true); expect(sees(NOTICE.eyes * 1.05)).toBe(false); expect(sees(NOTICE.eyes * 0.9, Math.PI)).toBe(false);
-    expect(sees(-NOTICE.eyes * 0.9)).toBe(false); expect(sees(-NOTICE.eyes * 0.35)).toBe(true);
   });
   it('gives itself away by radio to whoever is high enough, and always lies inside the circle', () => {
     for (let seed = 1; seed <= 6; seed++) {

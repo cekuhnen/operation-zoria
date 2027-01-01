@@ -1,9 +1,9 @@
 import { ADVANCE, Advance } from './advance';
 import { Airfield } from './airfield';
 import { Boats } from './boats';
-import { big, clock, count } from './border';
+import { big, clock, count, TELL } from './border';
 import { Bridge } from './bridge';
-import { Command, NOTICE, SMOKE } from './command';
+import { Command, SMOKE } from './command';
 import { Corridor } from './corridor';
 import { Depot, HIDDEN } from './depot';
 import { Defection } from './defection';
@@ -104,8 +104,8 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     foe('DEPOT', !seen.length ? 'Not found yet' : m.exploding ? 'Burning. Keep away' : `${m.total - m.standing} of ${m.total} full bays gone`, false, m.site);
   } else if (m instanceof Command) {
     const open = m.camps.filter(t => !t.known && m.located(t)), old = m.camps.filter(t => t !== m.post && t.known).length;
-    drafts.push(['find', 'Find the camp', `It hides at the edge of a wood inside the circle on the map. Fly along the open side of the trees, and follow the dirt tracks. Nets show from about ${NOTICE.eyes / 1000} km, with the sensor pod from ${NOTICE.pod / 1000} km. High up you hear its radio and the circle gets smaller.${old ? ` Abandoned camps found: ${old}.` : ''}`],
-      ['look', 'Look at it', 'Nets alone prove nothing. Keep them in the camera picture, or fly past. What you have found stays on your map.'],
+    drafts.push(['find', 'Find the camp', `It hides at the edge of a wood inside the circle on the map. Shift+F gives you the camera while the jet circles by itself. Move it along the trees and the dirt tracks, look for warm spots and nets, and mark them with Space. High up you hear the radio of the post, and the circle gets smaller.${old ? ` Abandoned camps found: ${old}.` : ''}`],
+      ['look', 'Look at it', `A mark proves nothing. Keep the camera on it from less than ${TELL.camera / 1000} km, with the sensor pod ${TELL.pod / 1000} km, or fly past. If trees are in the way, look from the open side. Marks stay on your map.`],
       ['job', 'Destroy the post', 'It is soft: a bomb, a good burst of rockets or a missile. J sends Two.'],
       ['again', 'Look again', `Smoke hides it for ${SMOKE} seconds after a hit. Then look through the camera or fly past.`]);
     now = m.unclear ? 'again' : m.post.known ? 'job' : open.length ? 'look' : 'find';
@@ -130,6 +130,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     add('TROOPS', plural(m.able.length, 'vehicle'), !m.rolling ? m.due > 0 ? `Ready in ${clock(m.due)}` : 'Waiting for you' : m.held ? 'Held up by armour' : `${Math.max(0, (ADVANCE.long - m.lead.road) / 1000).toFixed(1)} km to go`, m.lead.pos, m.held || hurt <= 0);
     foe('ARMOUR', marked ? `${marked} marked for you` : m.dug.length ? 'Nothing marked yet' : 'All destroyed', marked > 0);
     if (air.length) foe('AIRCRAFT', `${air.length} going for the troops`, true, air[0].pos);
+    for (const t of m.teams) if (!t.mark.gone && !t.mark.away && m.located(t.mark)) foe('MISSILE TEAM', 'Found. Stay 3 km away', true, t.mark.pos);
   } else if (m instanceof Rescue) {
     const h = m.helo, air = m.flown.filter(f => f.state !== 'home'), n = m.searchers.length;
     drafts.push(['meet', 'Meet Leleka', 'The rescue helicopter waits behind our lines and does not go in without you.'],

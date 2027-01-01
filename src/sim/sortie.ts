@@ -13,12 +13,12 @@ import { RADAR_LEVELS, RadarHunt } from './radarHunt';
 import { Beachhead } from './beachhead';
 import { CORRIDOR_LEVELS, Corridor } from './corridor';
 import { FOUR_LEVELS, Four } from './four';
-import { BorderRaid, big, count } from './border';
+import { BorderRaid, big, count, TELL } from './border';
 import { PAIR } from './pair';
 import { depotRules, Depot, HIDDEN } from './depot';
 import { trainRules, Train } from './train';
 import { GHOST_LEVELS, Ghost } from './ghost';
-import { commandRules, Command, NOTICE, RADIO, SMOKE } from './command';
+import { commandRules, Command, RADIO, SMOKE } from './command';
 import { Airfield, fieldRules } from './airfield';
 import { GLIDE, glideRules, GlideHunt } from './glideHunt';
 import { GEESE, WildGeese, geeseRules } from './geese';
@@ -772,7 +772,7 @@ export class Sortie {
         const { need } = m.rules, down = m.felled.gun + m.felled.missile, helos = m.flyers.filter(f => f.what === 'helo'), dug = Object.values(m.shot).reduce((a, b) => a + b, 0);
         add(success ? `${m.able.length} of ${m.troops.length} vehicles came through` : `${m.arrived} vehicles came through, ${need} needed`, success ? 20 + m.able.length / m.troops.length * 25 : 0);
         add(m.met ? 'You were there when they set off' : 'They had to set off without you', m.met && success ? 5 : 0);
-        facts.push(['Dug-in vehicles left', String(m.dug.length)], ['Aircraft shot down', String(down + m.felled.wing + m.felled.pair)], ['Attack helicopters', helos.length ? `${helos.filter(f => f.gone !== 'later').length} came, ${helos.filter(f => f.gone === 'shot').length} shot down` : 'None today'], ['Targets on the ground', `${dug} destroyed`]);
+        facts.push(['Dug-in vehicles left', String(m.dug.length)], ['Aircraft shot down', String(down + m.felled.wing + m.felled.pair)], ['Attack helicopters', helos.length ? `${helos.filter(f => f.gone !== 'later').length} came, ${helos.filter(f => f.gone === 'shot').length} shot down` : 'None today'], ['Missile teams', `${big(count(m.teams.reduce((n, t) => n + m.rules.stings - t.left, 0)))} missiles fired, ${m.teams.filter(t => t.mark.gone).length} of ${m.teams.length} destroyed`], ['Targets on the ground', `${dug} destroyed`]);
       }
       if (m instanceof Bridge) {
         const all = m.rules.first + m.rules.second, held = m.stuck + m.burnt;
@@ -1047,13 +1047,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'command') {
-    const { old, tracks, radars, guns } = commandRules(level, setup?.edge);
+    const { old, tracks, radars, guns, warm } = commandRules(level, setup?.edge);
     return {
       title: 'The command post', place,
       situation: `A field command post across the border directs the radars and guns in front of Sumy. It hides where vans can hide: backed into the edge of a wood, under nets. Nobody knows which wood. All we have is a circle ${(RADIO.wide * 2 / 1000).toFixed(0)} km wide. There is no time limit.`,
-      task: ['Take off and follow STEER to the circle on your map', 'Search the edges of the woods there. Follow the dirt tracks, and look for nets and aerials under the trees', 'Look at what you find, through the camera or close by. It is marked on your map from then on', 'Attack the post with a bomb, rockets or a missile, then look again: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
+      task: ['Take off and follow STEER to the circle on your map', 'Shift+F gives you the camera, and the jet circles by itself. Search the edges of the woods and the dirt tracks for warm spots and nets', 'Mark what you find with Space, and keep the camera on it until you know what it is. Marks stay on your map', 'Attack the post with a bomb, rockets or a missile, then look again: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: `The woods are more than a kilometre from any house. Attack only the post.${old ? ' A hit on a camp they have left costs you points.' : ''}`,
-      expect: `You notice nets under the trees from about ${NOTICE.eyes / 1000} km, with the sensor pod from ${NOTICE.pod / 1000} km, but only half as far off to the side or from behind the wood. So point the nose along the open side of the trees. ${big(count(tracks))} dirt track${tracks === 1 ? ' leads' : 's lead'} to nothing.${old ? ` They have also left ${old === 1 ? 'an old camp' : `${count(old)} old camps`} behind, with nets on the ground.` : ''} The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. High up you hear it and the circle gets smaller, but then the radars see you too. Vans and tents are soft: one plain bomb or a good burst of rockets is enough. After a hit, smoke hides them for ${SMOKE} seconds. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it, and the gun${guns === 1 ? ' stands' : 's stand'} near the post: if you are fired at, it is not far. Two (J) attacks the post once you have found it.`,
+      expect: `Nobody points the post out to you: it is on your map only when you have marked it. In the heat picture its generator and running engines are bright, the vans are lukewarm, and the nets are nearly as cool as the trees. The camera cannot see through leaves: look from the open side of the wood, or steeply from above. ${warm > 1 ? `${big(count(warm))} other things are warm too` : 'Something else is warm too'}: a rock in the sun, deer or a burnt-out truck. The camera can tell from ${TELL.camera / 1000} km, with the sensor pod from ${TELL.pod / 1000} km, and then you can circle out of reach of the radars. ${big(count(tracks))} dirt track${tracks === 1 ? ' leads' : 's lead'} to nothing.${old ? ` They have also left ${old === 1 ? 'an old camp' : `${count(old)} old camps`} behind, with nets on the ground. ${old === 1 ? 'It is' : 'They are'} cold.` : ''} The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. High up you hear it and the circle gets smaller, but then the radars see you too. Vans and tents are soft: one plain bomb or a good burst of rockets is enough. After a hit, smoke hides them for ${SMOKE} seconds. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it, and the gun${guns === 1 ? ' stands' : 's stand'} near the post: if you are fired at, it is not far. Two (J) attacks the post once you have found it.`,
     };
   }
   if (kind === 'bridge') {
@@ -1167,13 +1167,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'advance') {
-    const { helos: waves, raiders, radars, guns, troops, need, armour } = advanceRules(level, setup?.edge), last = !!setup?.edge?.last, dug = armour.reduce((a, b) => a + b, 0), n = waves.reduce((a, b) => a + b, 0);
+    const { helos: waves, raiders, radars, guns, troops, need, armour, teams } = advanceRules(level, setup?.edge), last = !!setup?.edge?.last, dug = armour.reduce((a, b) => a + b, 0), n = waves.reduce((a, b) => a + b, 0);
     return {
       title: 'Cover the advance', place,
       situation: `Ukrainian troops are going to free a piece of occupied land near the border. ${big(count(troops))} vehicles have to cross ${(ADVANCE.long / 1000).toFixed(1)} km of open fields, and about ${count(dug)} tanks and carriers are dug in across their way, in three lines. There is no time limit.${last && setup?.edge?.jets ? ` ${setup.edge.jets > 1 ? 'The MiG-29s of Yavir come' : 'A MiG-29 of Yavir comes'} too and ${setup.edge.jets > 1 ? 'take' : 'takes'} on the radars.` : ''}`,
       task: [`Take off and follow STEER to ${last && setup?.edge?.jets ? 'the meeting point, then to ' : ''}the troops. They wait for you ${ADVANCE.wait} seconds once they are ready`, 'Destroy the armour that the troops mark for you. They stop in front of each line until it is silent', n ? 'Keep the attack helicopters and the bombers off them' : 'Keep the bombers off them', `At least ${count(need)} vehicles have to get through`, 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: 'No house stands within 1,500 m of these fields. The troops are green on your displays, and your weapons cannot be pointed at them.',
-      expect: `${UNSEEN}Each line lies under nets. You see it only from close by, so wait until the troops mark it. Without you near them, the troops cannot break a line. ${n ? `${big(count(n))} helicopter${n > 1 ? 's' : ''} will come in very low from the far side${waves.length > 1 ? ', in two waves' : ''}. They stop about ${(ADVANCE.helo.stand / 1000).toFixed(1)} km away and fire missiles that need them all the way: if a helicopter has to run, its missile misses. Each has one heat seeker for you, so do not fly straight at it from the front. Heat seekers and the cannon work well against them. ` : ''}${raiders > 1 ? 'Two bombers come' : 'A bomber comes'} in low and fast. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the lines, so stay low until you attack, or destroy the radar first. The cannon does nothing to a dug-in tank. Two (J) attacks marked armour and leaves the aircraft to you.`,
+      expect: `${UNSEEN}Each line lies under nets. You see it only from close by, so wait until the troops mark it. Without you near them, the troops cannot break a line. ${n ? `${big(count(n))} helicopter${n > 1 ? 's' : ''} will come in very low from the far side${waves.length > 1 ? ', in two waves' : ''}. They stop about ${(ADVANCE.helo.stand / 1000).toFixed(1)} km away and fire missiles that need them all the way: if a helicopter has to run, its missile misses. Each has one heat seeker for you, so do not fly straight at it from the front. Heat seekers and the cannon work well against them. ` : ''}${raiders > 1 ? 'Two bombers come' : 'A bomber comes'} in low and fast. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the lines, so stay low until you attack, or destroy the radar first. ${teams > 1 ? `${big(count(teams))} teams of soldiers with shoulder-fired missiles hide` : 'A team of soldiers with shoulder-fired missiles hides'} beside the lines. Only the smoke warns you. They need time to aim, so pass fast, and not twice over the same place. The cannon does nothing to a dug-in tank. Two (J) attacks marked armour and leaves the aircraft to you.`,
     };
   }
   if (kind === 'sub') return {

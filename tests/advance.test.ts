@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { type Bang, shellburst } from '../src/render/fire';
 import { Dug, Gunship } from '../src/render/gunship';
 import { ADVANCE, ADVANCE_LEVELS, Advance, LANES } from '../src/sim/advance';
 import { STEP, createFlight } from '../src/sim/flight';
@@ -74,6 +75,75 @@ describe('the troops', () => {
     const m = new Advance(1); off(m); for (let i = 0; i < 60; i++) for (const t of m.able) m['shell'](t, true);
     step(m, 0.1); expect(m.phase).toBe('failed'); expect(m.failure).toMatch(/lost too many/);
     const late = new Advance(1); step(late, 1800); expect(late.failure).not.toMatch(/reserves/);
+  });
+});
+
+describe('the fight on the ground', () => {
+  it('starts only when the troops set off, and nobody is hit before', () => {
+    for (const seed of [1, 3, 6, 7]) { const m = new Advance(seed); step(m, 200); expect(m.rolling).toBe(false); expect([m.blasts.length, m.shells.length, m.scars.length, m.lost]).toEqual([0, 0, 0, 0]); }
+  });
+  it('is shells and bursts that take their time to land, never a ball of fire unless a vehicle is destroyed', () => {
+    const m = new Advance(1), seen = new Map<number, (typeof m.blasts)[number]>(), fired = new Set<string>(); m['air'] = () => {}; off(m);
+    let flew = 0;
+    for (let i = 0; i < 900; i++) { step(m, 0.1); for (const b of m.blasts) seen.set(b.id, b); for (const q of m.shells) { fired.add(q.what); if (q.age > 0 && q.left > 0) flew++; } }
+    expect([...fired].sort()).toEqual(['apc', 'tank']); expect(flew).toBeGreaterThan(20); expect(seen.size).toBeGreaterThan(5);
+    for (const b of seen.values()) { expect(b.most).toBe(ADVANCE.guns.most); if (b.size < 20) expect(b.shell).toMatch(/earth|metal/); }
+    expect(m.shells.length).toBeLessThan(200);
+  });
+  it('stays small from the airfield: nothing is drawn more than a few times its size', () => {
+    const far = { x: 50000, y: 0, z: 0 }, widest = (b: Bang) => { let most = 0; for (let t = 0.02; t < 9; t += 0.1) shellburst({ ...b, age: t }, far, (x, y, z, r) => { most = Math.max(most, Math.hypot(x + far.x, y, z) + r); }, () => {}); return most; };
+    for (const shell of ['earth', 'metal'] as const) expect(widest({ id: 3, pos: v3(), age: 0, size: 6, ground: true, shell, most: 3 })).toBeLessThan(65);
+  });
+});
+
+describe('soldiers with shoulder-fired missiles', () => {
+  const quiet = (m: Advance) => { m['air'] = () => {}; m['shell'] = () => {}; for (const t of m.targets) if (t.what !== 'team') t.gone = true; return m; };
+  /** Flies past a team in a straight line: metres to the side, metres above it, metres a second. Ends 6 km behind it. */
+  const pass = (m: Advance, side: number, high: number, speed: number, more: { burning?: boolean } = {}) => {
+    const s = createFlight('air'), at = m.teams[0].mark.pos; s.flown = true; s.burning = !!more.burning;
+    for (let z = 6000; z > -6000; z -= speed / 60) { s.pos = v3(at.x + side, at.y + high, at.z + z); s.vel = v3(0, 0, -speed); s.att = { x: 0, y: 0, z: 0, w: 1 }; m['ambush'](s, STEP); m.time += STEP; }
+    return m.missiles.length;
+  };
+  it('hide beside different lines, away from houses, and nothing shows them', () => {
+    for (const level of levels) for (let seed = 1; seed < 12; seed++) {
+      const m = new Advance(seed, undefined, level), r = ADVANCE_LEVELS[level];
+      expect(m.teams.length).toBe(r.teams); expect(new Set(m.teams.map(t => t.line)).size).toBe(r.teams);
+      step(m, 20);
+      for (const { mark } of m.teams) { expect(m.located(mark)).toBe(false); expect(m.offers(mark.id)).toBe(false); expect(m.hunt.targets[mark.id]).toBeNull(); for (const d of m.dug) expect(Math.hypot(d.pos.x - mark.pos.x, d.pos.z - mark.pos.z)).toBeGreaterThan(100); }
+    }
+  });
+  it('leave the rest of the mission as it was: they have dice of their own', () => {
+    const was = ADVANCE_LEVELS.pilot.teams, spots = (m: Advance) => [...m.targets.filter(t => t.what !== 'team').map(t => [t.what, t.pos]), ...m.troops.map(t => t.ready)];
+    const all = spots(new Advance(5)); ADVANCE_LEVELS.pilot.teams = 0;
+    try { expect(spots(new Advance(5))).toEqual(all); } finally { ADVANCE_LEVELS.pilot.teams = was; }
+  });
+  it('do not get a shot at one fast pass, but at a slow one or a second one', () => {
+    for (const level of levels) {
+      expect(pass(quiet(new Advance(2, undefined, level)), 600, 300, 300), level).toBe(0);
+      expect(pass(quiet(new Advance(2, undefined, level)), 600, 300, 130), level).toBe(1);
+      const m = quiet(new Advance(2, undefined, level)); pass(m, 600, 300, 300); expect(pass(m, 600, 300, 300), level).toBe(1);
+    }
+  });
+  it('cannot reach you high up, and see a lit afterburner from further away', () => {
+    for (const level of levels) expect(pass(quiet(new Advance(2, undefined, level)), 0, 3000, 130)).toBe(0);
+    expect(pass(quiet(new Advance(2)), 0, 2600, 150)).toBe(0);
+    expect(pass(quiet(new Advance(2)), 0, 2600, 150, { burning: true })).toBe(1);
+  });
+  it('warn you by smoke and radio, can be chosen after that, and run out of missiles', () => {
+    const m = quiet(new Advance(2)), [t] = m.teams; expect(pass(m, 600, 300, 130)).toBe(1);
+    expect(m.missiles[0].own?.heat).toBe(true); expect(m.news).toMatch(/Smoke trail/); expect(m.calls.some(c => c.urgent && /Missile from the ground/.test(c.text))).toBe(true);
+    expect(m.located(t.mark)).toBe(true); expect(m.pick(t.mark.id)).toBe(true);
+    for (let i = 0; i < 6; i++) { for (const q of m.missiles) q.spent = true; pass(m, 600, 300, 130); }
+    expect(m.missiles.length).toBe(m.rules.stings);
+  });
+  it('can be destroyed with the cannon, and then never fire', () => {
+    const m = quiet(new Advance(2)), { mark } = m.teams[0];
+    for (let i = 0; i < 3; i++) m['wound']({ target: mark.id, by: 'gun', pos: v3(), off: v3(), way: v3(0, -1, 0) } as Parameters<Advance['wound']>[0]);
+    expect(mark.gone).toBe(true); expect(pass(m, 600, 300, 130)).toBe(0);
+  });
+  it('are taken prisoner once the troops have passed them', () => {
+    const m = quiet(new Advance(2)), { mark } = m.teams[0]; for (const t of m.troops) t.road = ADVANCE.long - 100;
+    pass(m, 20000, 300, 200); expect(mark.away).toBe(true); expect(m.offers(mark.id)).toBe(false);
   });
 });
 

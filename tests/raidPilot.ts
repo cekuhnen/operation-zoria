@@ -11,6 +11,7 @@ import { clamp, len, norm, v3 } from '../src/sim/math';
 import { Sortie } from '../src/sim/sortie';
 import { groundHeight } from '../src/sim/terrain';
 import { cue } from '../src/sim/toss';
+import { lookThrough } from '../src/sim/lens';
 import { rocketMark } from '../src/sim/weapons';
 import { Ghost } from '../src/sim/ghost';
 import { Train } from '../src/sim/train';
@@ -68,10 +69,24 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     if (Math.hypot(spot().x - s.pos.x, spot().z - s.pos.z) < 1100) lap++;
     return spot();
   }
+  /** What is warm shows in the camera on the open side of the trees. After three seconds the pilot has the cross on it and marks it, camp or not. */
+  const stared = new Map<object, number>();
+  function spy(m: Command) {
+    const { fwd } = axes(s.att);
+    for (const q of [...m.camps.filter(t => !m.located(t)), ...m.warm.filter(q => !m.places.some(p => Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 30))]) {
+      const d = v3(q.pos.x - s.pos.x, q.pos.y - s.pos.y, q.pos.z - s.pos.z), far = len(d);
+      // A deserted camp is cold: only its nets and its clearing show, from close by.
+      const reach = q.what === 'camp' ? 2200 : 5000;
+      if (far > reach || (d.x * fwd.x + d.z * fwd.z) / far < 0.3 || 'frame' in q && m.screened(q, s.pos) || lookThrough(s, q.pos, 30).blind) continue;
+      const n = (stared.get(q) ?? 0) + 1; stared.set(q, n);
+      if (n === 6) { m.mark(q.pos); job = plan(); return; }
+    }
+  }
   let job = plan();
   for (; i < 3600 * (o.minutes ?? 18) && !s.crashed && m.phase === 'strike'; i++) {
     const { right, up, fwd } = axes(s.att), missile = m.threat(s), danger = m.up.length > 0 && !m.silent;
     o.each?.(m, s, run);
+    if (m instanceof Command && i % 30 === 0) spy(m);
     if (m.sees) seen += STEP;
     if (i % 20 === 0 && !w.toss) { job = plan(); if (job.t && m.selected !== job.t.id) m.pick(job.t.id); if (job.do !== 'wait' && job.do !== 'meet' && !w.empty) for (let q = 0; q < 3 && (job.do === 'hunt') !== (w.kind === 'arm'); q++) swap(m); }
     const t = job.t ?? main[0], goal = job.do === 'search' ? m instanceof Command ? sweep(m) : m['destination']!.pos : job.do === 'meet' ? (m as unknown as Airfield).pair.meet : t.pos, to = v3(goal.x - s.pos.x, 0, goal.z - s.pos.z), flat = Math.hypot(to.x, to.z) || 1, ahead = (to.x * fwd.x + to.z * fwd.z) / flat, l = Math.hypot(s.vel.x, s.vel.z), bombs = !!w.seeker.glide;
