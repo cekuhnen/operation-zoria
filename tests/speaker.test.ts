@@ -35,13 +35,15 @@ describe('the voice', () => {
 });
 
 describe('the name first', () => {
-  it('is said by everybody but you', () => {
-    expect(called('TOWER', 'Runway 36, cleared to land')).toBe('Tower. Runway three six, cleared to land');
-    expect(called('TWO', 'On your left wing. Press J for my orders')).toBe('Two. On your left wing');
-    expect(called('TROOPS', 'We are moving on')).toBe('Troops. We are moving on');
-    expect(called('YOU', 'Ready for take-off')).toBe('Ready for take-off');
-    expect(Object.entries(CALLED).filter(([, name]) => !name).map(([who]) => who)).toEqual(['YOU']);
+  it('is said by everybody, you too', () => {
+    expect(called('TOWER', 'Runway 36, cleared to land')).toBe('This is Tower. Runway three six, cleared to land');
+    expect(called('TWO', 'On your left wing. Press J for my orders')).toBe('This is Two. On your left wing');
+    expect(called('TROOPS', 'We are moving on')).toBe('This is the troops. We are moving on');
+    expect(called('YOU', 'Ready for take-off')).toBe('This is Lead. Ready for take-off');
+    expect(called('YOU', 'Ready for take-off', CALLED.TWO)).toBe('This is Two. Ready for take-off');
+    expect(Object.values(CALLED).every(Boolean)).toBe(true);
   });
+  it('is not said twice by a ship that gives its own', () => { expect(called('SHIP', 'This is Marta. Our transmitter is broken')).toBe('This is Marta. Our transmitter is broken'); });
   it('is not said alone, when nothing is left to say', () => { expect(called('TWO', 'Press J for my orders')).toBe(''); });
 });
 
@@ -51,7 +53,7 @@ describe('speaking', () => {
   it('tells once when it is over', () => {
     const d = device(), s = speaker(d), over = vi.fn();
     expect(s.say('TWO', 'Missile away', over)).toBe(true);
-    expect(d.said[0].text).toBe('Two. Missile away'); expect(s.talking).toBe(true); expect(over).not.toHaveBeenCalled();
+    expect(d.said[0].text).toBe('This is Two. Missile away'); expect(s.talking).toBe(true); expect(over).not.toHaveBeenCalled();
     d.said[0].onstart!(); d.said[0].onend!(); d.said[0].onend!(); vi.runAllTimers();
     expect(s.talking).toBe(false); expect(over).toHaveBeenCalledTimes(1);
   });
@@ -91,6 +93,17 @@ describe('the radio with a voice', () => {
     r.say('GROUND', 'one'); r.step(0.05); talks = true;
     r.say('TWO', 'Missile on me, breaking', true); r.step(0.05);
     expect(r.calls.at(-1)!.text).toBe('Missile on me, breaking');
+  });
+  it('lets you finish, and then brings the answer, however urgent', () => {
+    const r = new Radio(); let talks = true; r.busy = () => talks;
+    r.say('GROUND', 'old'); r.say('YOU', 'Two, protect me', true, 0); r.say('TWO', 'I keep them off you', true, 1);
+    r.step(0.05); expect(r.calls.map(c => c.text)).toEqual(['Two, protect me']);
+    run(r, 2); r.say('TWO', 'Missile on me, breaking', true); run(r, 1); expect(r.sent).toBe(1);
+    talks = false; r.step(0.05); expect(r.calls.at(-1)!.text).toBe('Missile on me, breaking');
+  });
+  it('answers you soon where no voice speaks', () => {
+    const r = new Radio(); r.say('YOU', 'Two, protect me', true, 0); r.say('TWO', 'I keep them off you', true, 1);
+    r.step(0.05); expect(r.sent).toBe(1); run(r, 1.4); expect(r.calls.at(-1)!.text).toBe('I keep them off you');
   });
   it('still drops old news', () => {
     const r = new Radio(); let talks = false; r.busy = () => talks;

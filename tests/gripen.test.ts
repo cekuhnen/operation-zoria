@@ -51,7 +51,11 @@ it('folds the landing gear into the body and shuts the doors over it', () => {
   // Just before the end the legs are in and only the doors still move.
   jet.update(0.001, false, 0);
   jet.group.updateMatrixWorld(true);
-  const skin = [jet.group.children[0], ...doors.map(d => d.part.mesh)], ray = new THREE.Raycaster(), p = new THREE.Vector3(), seen = new Set<string>(), out: string[] = [];
+  // The rays go straight down or sideways, so of the body only what lies beside the legs can stop them.
+  const legs = box(gear), whole = (jet.group.children[0] as THREE.Mesh).geometry.getAttribute('position').array, beside: number[] = [];
+  for (let i = 0; i < whole.length; i += 9) { const z = [whole[i + 2], whole[i + 5], whole[i + 8]]; if (Math.max(...z) >= legs.min.z - 0.01 && Math.min(...z) <= legs.max.z + 0.01) for (let k = i; k < i + 9; k++) beside.push(whole[k]); }
+  const body = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(beside, 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const skin = [body, ...doors.map(d => d.part.mesh)], ray = new THREE.Raycaster(), p = new THREE.Vector3(), seen = new Set<string>(), out: string[] = [];
   gear.traverse(o => {
     const g = (o as THREE.Mesh).geometry?.getAttribute('position');
     for (let i = 0; g && i < g.count; i++) {

@@ -19,6 +19,11 @@ export const DETAILS = ['auto', 'sharp', 'medium', 'light'] as const;
 export type Detail = typeof DETAILS[number];
 export const linesOf = (d: Detail, tablet: boolean) => ({ auto: tablet ? 1080 : 1440, sharp: 1440, medium: 1080, light: 720 })[d];
 
+/** How fine the trees near you are. The automatic choice stays with the simple ones on a tablet, because its speed with fine ones has not been measured. */
+export const SCENERIES = ['auto', 'fine', 'simple'] as const;
+export type Scenery = typeof SCENERIES[number];
+export const sceneryOf = (s: Scenery, tablet: boolean): Scenery => s === 'auto' && tablet ? 'simple' : s;
+
 let groups: Group[] = [];
 export function setUpPreferences(all: Group[], keeper: Keeper, act: { handOver(): Promise<string>; load(file: File): Promise<string>; pilots(): number }) {
   groups = all;

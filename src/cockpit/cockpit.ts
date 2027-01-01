@@ -140,7 +140,7 @@ export interface CockpitState { /** The covered buttons. */ switches?: Switches;
   /** Where a plain bomb or rocket would land, while one is selected, and for a rocket when. */
   bomb?: Vec3 & { time?: number } | null;
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
-  lens?: { wide: number; blind: string | null; late: boolean } | null;
+  lens?: { wide: number; blind: string | null; late: boolean; /** The heat picture, not the colours. */ heat: boolean } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
   /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean; /** The target under the helmet's cross, which Q would choose. */ under?: Vec3 | null;
   /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
@@ -242,6 +242,8 @@ export class Cockpit {
   /** Where the panel is open for the target camera's picture, on the 1920x1080 stage. */
   picture: { x: number; y: number; w: number; h: number } | null = null;
   private lens: CockpitState['lens'] = null;
+  /** The word in the camera window that changes between heat and colour. */
+  private kind: Pane | null = null;
   /** Nobody knows yet whose the chosen target is. */
   private unknown = false;
   private lock = 0;
@@ -344,6 +346,8 @@ export class Cockpit {
   lidAt(x: number, y: number) { return this.within(this.room.hatch, x, y); }
   /** A hand on that lid. Returns whether it is open now. */
   lift() { return this.room.lift(); }
+  /** Is the handle of the canopy at this point of the stage? */
+  canopyAt(x: number, y: number) { return this.within(this.room.release, x, y); }
   /** A hand on that switch: it opens the cover, and only then presses the button. */
   press(k: Switch) { return this.room.touch(k); }
   /** The window whose inner edge is at this point on the 1920x1080 stage, if any. */
@@ -380,6 +384,7 @@ export class Cockpit {
     ({ x, y } = glass);
     const at = this.windowAt(x, y), inPage = at === 'page', tab = inPage && this.pages.tabAt(this.panes.page!, x, y);
     if (tab) return { page: tab };
+    if (at === 'camera' && this.kind && within(this.kind, x, y)) return { lens: true };
     if (at && !inPage) return null;
     if (inPage) this.called = true;
     const hit = under(inPage ? this.pages.spots : this.onMap, x, y);
@@ -489,7 +494,7 @@ export class Cockpit {
       this.seen = { zoom, middle, q: o.head.q };
       style.transform = o.head.resting && zoom === 1 ? '' : turned(o.head.q, FOCAL, layout.hud.center[0], layout.hud.center[1], middle, FOCAL * zoom);
       style.opacity = String(1 - helmet);
-      const marks = helmet * (1 - o.head.inside);
+      const marks = power.hud ? helmet * (1 - o.head.inside) : 0;
       if (marks && o.gaze) { this.marked = true; this.front.globalAlpha = marks; this.helmet(this.front, s, o, o.gaze, middle, FOCAL * zoom); this.front.globalAlpha = 1; }
     } else if (c.canvas.style.transform || c.canvas.style.opacity) c.canvas.style.transform = c.canvas.style.opacity = '';
     // The head sinks a little under G. The marks at infinity stay where they are; only the cockpit around them moves.
@@ -592,7 +597,7 @@ export class Cockpit {
       page.h = low;
     }
     const data = now.steer.on ? onGlass(now.steer) : null, camera = now.camera.on && (arranging || this.lens || land) ? onGlass(now.camera) : null;
-    this.panes = { page, steer: data, camera };
+    this.panes = { page, steer: data, camera }; this.kind = null;
     bigger = 1 + 0.2 * back;
     this.zone(c, { x: BOX.x, y: BOX.top, w: BOX.w, h: BOX.bottom - BOX.top }, () => this.mapZone(c, s, onGlass(roomFor(now)), heading, nav.bearing));
     bigger = 1 + 0.06 * back;
@@ -1460,6 +1465,10 @@ export class Cockpit {
       this.picture = { x, y, w, h };
       const label = (text: string, at: number, color: string) => { c.fillStyle = '#0b1a18b0'; const wide = c.measureText(text).width + 12, left = at < 0 ? x + 2 : x + w - wide - 2; c.fillRect(left, y + 2, wide, 26); c.textAlign = 'left'; c.fillStyle = color; c.fillText(text, left + 6, y + 16); };
       label(`${Math.max(1, Math.round(w / 2 / Math.tan(lens.wide / 2) / FOCAL))}X`, -1, MINT);
+      const word = lens.heat ? 'HEAT' : 'COLOUR', wide = c.measureText(word).width + 12;
+      c.fillStyle = '#0b1a18b0'; c.fillRect(x + 2, y + h - 28, wide, 26); c.fillStyle = MINT; c.fillText(word, x + 8, y + h - 14);
+      // A finger needs more room than the word takes.
+      this.kind = { x, y: y + h - 48, w: wide + 24, h: 48 };
       if (lens.late) label('LAST TARGET', 1, AMBER);
       else {
         // Four corners close in while the weapon locks on, then turn amber.

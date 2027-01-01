@@ -22,11 +22,11 @@ export const MANNER: Record<Voice, { pitch: number; rate: number }> = {
   BOMBER: { pitch: 0.72, rate: 0.95 }, TRANSPORT: { pitch: 0.9, rate: 1 }, UGGLA: { pitch: 1.03, rate: 1.02 }, CARGO: { pitch: 0.78, rate: 1.08 }, TROOPS: { pitch: 0.82, rate: 1.12 }, PILOT: { pitch: 1.1, rate: 1 }, GUEST: { pitch: 0.9, rate: 1.02 },
   LELEKA: { pitch: 1.02, rate: 1.06 }, SHERSHEN: { pitch: 0.86, rate: 1.08 },
 };
-/** The name each one gives before the message. You know your own voice. */
+/** The name each one gives before the message, after "This is". You are Lead, unless you fly as Two with a friend: see `Speaker.you`. */
 export const CALLED: Record<Voice, string> = {
-  TOWER: 'Tower', GROUND: 'Ground', SHIP: 'Ship', YOU: '', TWO: 'Two', THREE: 'Three', LEAD: 'Lead',
+  TOWER: 'Tower', GROUND: 'Ground', SHIP: 'the ship', YOU: 'Lead', TWO: 'Two', THREE: 'Three', LEAD: 'Lead',
   FALK: 'Falk', HAUKKA: 'Haukka', KORP: 'Korp', KALYNA: 'Kalyna', YAVIR: 'Yavir', LELEKA: 'Leleka', SHERSHEN: 'Shershen',
-  BOMBER: 'Bomber', TRANSPORT: 'Transport', UGGLA: 'Uggla', CARGO: 'Cargo seven one', TROOPS: 'Troops', PILOT: 'Pilot', GUEST: 'Guest',
+  BOMBER: 'the bomber', TRANSPORT: 'the transport', UGGLA: 'Uggla', CARGO: 'Cargo seven one', TROOPS: 'the troops', PILOT: 'the pilot', GUEST: 'your guest',
 };
 /** Clear above the engine. */
 const LOUD = 0.95;
@@ -45,9 +45,10 @@ export function aloud(text: string): string {
     .replace(/[\s.]+$/, '').trim();
 }
 /** The whole call: first who speaks, then a short stop, then the message. */
-export function called(from: Voice, text: string): string {
-  const words = aloud(text), name = CALLED[from];
-  return words && name ? `${name}. ${words}` : words;
+export function called(from: Voice, text: string, name = CALLED[from]): string {
+  const words = aloud(text);
+  // A ship that gives its own name has said it.
+  return words && !words.startsWith('This is ') ? `This is ${name}. ${words}` : words;
 }
 /** About how long he talks, in seconds. */
 export const lasts = (words: string) => 0.6 + words.length * 0.07;
@@ -58,6 +59,8 @@ export class Speaker {
   on = true;
   /** Nothing is to be heard at all just now. */
   muted = false;
+  /** Your own name on the radio. */
+  you = CALLED.YOU;
   /** The device has told which voices it has. */
   changed: (() => void) | null = null;
   private voice: SpeechSynthesisVoice | null = null;
@@ -83,7 +86,7 @@ export class Speaker {
   }
   /** Says it, and cuts off whatever is still being said. False if he cannot; `over` comes once in any case where he can. */
   say(from: Voice, text: string, over: () => void, hearing = 1): boolean {
-    const words = called(from, text);
+    const words = called(from, text, from === 'YOU' ? this.you : undefined);
     this.stop();
     if (!this.ready || !words) return false;
     const u = new SpeechSynthesisUtterance(words), { pitch, rate } = MANNER[from];

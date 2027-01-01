@@ -70,7 +70,7 @@ function headed(s: Flight, { at, what }: Step) {
 /** The way to your place, in one line. */
 export function wayIn(s: Flight): string {
   const p = placeOf(s);
-  if (inPlace(s)) return s.awake <= 0 ? 'Parked, and everything is off. Well done' : running(s) ? `You are in ${p.name}. Press Shift+S to switch everything off` : 'The engine is off. POWER goes off last';
+  if (inPlace(s)) return s.awake <= 0 ? 'Parked, and everything is off. Well done\nPress O to open the canopy, or look right (3) and pull the handle' : running(s) ? `You are in ${p.name}. Press Shift+S to switch everything off` : 'The engine is off. POWER goes off last';
   const { at, what } = next(s), { fwd } = axes(s.att), dx = at.x - s.pos.x, dz = at.z - s.pos.z, off = wrap(Math.atan2(dx, -dz) - Math.atan2(fwd.x, -fwd.z));
   if (what === p.name && Math.abs(off) < 0.2) return `Straight on into ${p.name}, ${Math.round(p.x - s.pos.x)} m. Slowly, and stop at the red lamp`;
   return headed(s, { at, what, sign: '' });

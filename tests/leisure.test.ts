@@ -10,7 +10,7 @@ function struggle(l: Leisure, seconds: number) {
 }
 
 // Patience and first wait as the game uses them.
-for (const [what, patience, first] of [['mirrors', 2, 3], ['fine shadows', 5, 5]] as const) describe(what, () => {
+for (const [what, patience, first] of [['mirrors', 2, 3], ['fine trees', 3.5, 8], ['fine shadows', 5, 5]] as const) describe(what, () => {
   const make = () => new Leisure(patience, first);
   it('are all drawn while the computer keeps up', () => {
     expect(run(make(), 60, 60).full).toBe(true);

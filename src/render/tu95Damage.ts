@@ -88,13 +88,13 @@ function bones(): Record<'wing' | 'stub' | 'body' | 'fin', THREE.Mesh> {
 }
 
 /** A hole with its edges bent outwards, one metre in size and facing along z, and the soot around it. */
-function hole() {
+export function hole() {
   const b = new Shape(), n = 11, r = (k: number) => 0.75 + 0.5 * hash2(k % n * 7, 3);
   const p = (k: number, f: number, z: number): P => { const a = k / n * Math.PI * 2; return [Math.cos(a) * f, Math.sin(a) * f, z]; };
   for (let k = 0; k < n; k++) { b.tri([0, 0, 0], p(k, r(k), 0), p(k + 1, r(k + 1), 0), 0x0b0b0b); b.tri(p(k, r(k), 0), p(k + 1, r(k + 1), 0), p(k + 0.5, 1.12 + 0.3 * hash2(k, 9), 0.22), k % 3 ? 0x8d9294 : 0x4a4d4e); }
   return b.geometry();
 }
-function soot() {
+export function soot() {
   const n = 18, pos: number[] = [], col: number[] = [], put = (k: number, r: number, a: number) => { const t = k / n * Math.PI * 2, f = r * (0.7 + 0.5 * hash2(k % n, 5)); pos.push(Math.cos(t) * f, Math.sin(t) * f, 0); col.push(0.05, 0.045, 0.04, a); };
   for (let k = 0; k < n; k++) { put(k, 0, 0.9); put(k, 4.5, 0); put(k + 1, 4.5, 0); }
   const g = new THREE.BufferGeometry();

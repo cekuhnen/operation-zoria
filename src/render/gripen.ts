@@ -8,8 +8,10 @@ import { storeMesh } from './stores';
 import { Hinged, type Pair, both } from './hinged';
 import { type Hole, type P, type Paint, type Row, Shape, type Surface, placed } from './shape';
 import { curve } from './shape';
+import type { Airframe } from '../sim/airframe';
 import { type Nation, home } from '../sim/nation';
 import { flag } from './flags';
+import { GripenDamage } from './gripenDamage';
 import { NEUTRAL, type Surfaces, gearStages, moveSurfaces } from './surfaces';
 
 const UPPER = 0x87929b, LOWER = 0xa4adb3, PANEL = 0x5b646c, DARK = 0x15181c, METAL = 0x4b4e55, GLASS = 0x2d4a5c;
@@ -19,8 +21,8 @@ const BLUE = 0x2f6fc4, YELLOW = 0xf2cf3a, JOINT = 0x6b757e, RADOME = 0x949da4, T
 /** The canopy: place along z, half width, top, bottom, squareness. It is widest halfway up, and there it meets the body in its frame. */
 const GLAZING: Row[] = [[-5.5, 0.04, 0.24, 0.1, 2.2], [-5.0, 0.38, 0.54, 0.12, 2.2], [-4.5, 0.48, 0.87, -0.03, 2.2], [-3.85, 0.52, 0.94, -0.1, 2.2], [-3.1, 0.44, 0.82, 0.02, 2.3], [-2.55, 0.335, 0.69, 0.15, 2.4]];
 const CANOPY = curve(GLAZING as number[][]);
-/** The opening the pilot sits in, on whole sides of the skin, and how deep it is. Behind it lies the flat deck. */
-const WELL = { z0: -4.95, z1: -3.35, v: 6 / 32, deep: 0.42 };
+/** The opening the pilot sits in, on whole sides of the skin, and how deep it is. Behind it lies the flat deck, as far back as `end`. The skin itself is open from `side` on and all the way back, so that nothing of it stands in the 3D cockpit. */
+const WELL = { z0: -4.95, z1: -3.35, end: -2.6, v: 6 / 32, side: 5 / 32, deep: 0.42 };
 /** The air brakes: a piece of the fuselage side itself, from and to along z, and half its height in turns. */
 const BRAKE = { z0: 4.3, z1: 5.4, v: 2 / 32, gap: 0.012, thick: 0.045, well: 0.14 };
 /** The openings for the landing gear on whole sides of the skin: from and to along z, and round the belly in turns. The left main one is the mirror image of the right one. */
@@ -110,6 +112,21 @@ export class Gripen {
       this.hung[i] = w;
     });
     this.pod.visible = l.pod;
+    if (this.damage.lost) this.drop();
+  }
+  /** Holes, torn skin and soot. */
+  private damage!: GripenDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { if (this.damage.show(f)) { this.nozzle.mesh.material.color.setScalar(f ? [1, 0.6, 0.35][f.state('engine')] : 1); this.nozzle.mesh.visible = this.damage.lost !== 'fuselage'; this.drop(); } }
+  /** Work out ahead of time how its skin can tear. */
+  prepare() { this.damage.prepare(); }
+  /** What hung on a wing goes with it. */
+  private drop() {
+    const { lost } = this.damage;
+    this.pistons.slice(0, 2).forEach(p => { p.group.visible = lost !== 'fuselage'; });
+    this.hung.forEach((w, i) => { const m = w && this.stores[i].get(w); if (m) m.visible = !(lost === 'left' && m.position.x < -1.7 || lost === 'right' && m.position.x > 1.7); });
   }
   /** Seen from the seat, the glass around you is left out. */
   set fromSeat(on: boolean) { this.glass.visible = !on && !this.gone; }
@@ -135,7 +152,7 @@ export class Gripen {
     const upper: Paint = p => p[2] < -6.8 ? RADOME : UPPER, lower: Paint = p => p[2] < -6.8 ? RADOME : LOWER;
     // Fuselage: z, half width, top, bottom, squareness
     const hull = b.skin([[-8.6, 0.015, -0.435, -0.465, 2], [-7.75, 0.045, -0.39, -0.49, 2], [-7.6, 0.09, -0.34, -0.53, 2], [-6.8, 0.34, -0.12, -0.8, 2], [-5.7, 0.5, 0.12, -1.0, 2.2],
-      [-5, 0.61, 0.34, -1.09, 3.4], [-4.4, 0.69, 0.42, -1.14, 4.2], [-3.6, 0.73, 0.43, -1.19, 3.6], [-3, 0.76, 0.43, -1.22, 3.5], [-1, 0.98, 0.41, -1.27, 3.2], [2.2, 1.04, 0.42, -1.22, 3], [4.6, 0.8, 0.32, -1.02, 2.5], [5.75, 0.62, 0.2, -0.88, 2]], [upper, lower], { sides: 32, back: false, holes: [...[0, 0.5].map((v): Hole => [BRAKE.z0, BRAKE.z1, v - BRAKE.v, v + BRAKE.v]), [WELL.z0, WELL.z1, WELL.v, 0.5 - WELL.v], [BAY.nose.z0, BAY.nose.z1, BAY.nose.v0, BAY.nose.v1], [GUN_BAY.z0, GUN_BAY.z1, GUN_BAY.v0, GUN_BAY.v1], ...[-1, 1].map((s): Hole => [BAY.main.z0, BAY.main.z1, ...mainBay(s)])] });
+      [-5, 0.61, 0.34, -1.09, 3.4], [-4.4, 0.69, 0.42, -1.14, 4.2], [-3.6, 0.73, 0.43, -1.19, 3.6], [-3, 0.76, 0.43, -1.22, 3.5], [-1, 0.98, 0.41, -1.27, 3.2], [2.2, 1.04, 0.42, -1.22, 3], [4.6, 0.8, 0.32, -1.02, 2.5], [5.75, 0.62, 0.2, -0.88, 2]], [upper, lower], { sides: 32, back: false, holes: [...[0, 0.5].map((v): Hole => [BRAKE.z0, BRAKE.z1, v - BRAKE.v, v + BRAKE.v]), [WELL.z0, WELL.end, WELL.side, 0.5 - WELL.side], [BAY.nose.z0, BAY.nose.z1, BAY.nose.v0, BAY.nose.v1], [GUN_BAY.z0, GUN_BAY.z1, GUN_BAY.v0, GUN_BAY.v1], ...[-1, 1].map((s): Hole => [BAY.main.z0, BAY.main.z1, ...mainBay(s)])] });
     // The joints between its panels, all round and lengthwise
     // They leave out the openings for the landing gear.
     const [left, right] = [mainBay(-1), mainBay(1)];
@@ -158,15 +175,17 @@ export class Gripen {
     gearBay(b, hull, BAY.nose.z0, BAY.nose.z1, BAY.nose.v0, BAY.nose.v1); for (const v of [left, right]) gearBay(b, hull, BAY.main.z0, BAY.main.z1, ...v);
     gunBay(b, hull);
     // The dark tray the pilot sits in, as wide as the canopy over it
-    const tray = (z: number) => { const x = CANOPY(z)[0] - 0.02; let a = 0, b = 0.25; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (hull(z, m)[0] > x) a = m; else b = m; } return a; };
+    const across = (z: number, x: number) => { let a = 0, b = 0.25; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (hull(z, m)[0] > x) a = m; else b = m; } return a; }, tray = (z: number) => across(z, CANOPY(z)[0] - 0.02), rim = (z: number) => across(z, CANOPY(z)[0]);
     const deck = (z: number, v: number, lift?: number) => { const t = tray(z); return hull(z, t + (0.5 - 2 * t) * v, lift); };
-    b.patch(deck, -5.15, WELL.z0, 0, 1, TUB, { nu: 3, nv: 10, lift: 0.008 }); b.patch(deck, WELL.z1, -2.6, 0, 1, TUB, { nu: 8, nv: 10, lift: 0.008 });
-    // Beside the opening a dark sill, then its walls and floor. The 3D cockpit takes the place of these when you climb in.
+    b.patch(deck, -5.15, WELL.z0, 0, 1, TUB, { nu: 3, nv: 10, lift: 0.008 });
+    // The skin goes on up to the frame of the canopy. Inside it a dark sill, then the walls and floor of the opening, and the deck behind it. The 3D cockpit takes the place of these when you climb in.
     const well = new Shape();
-    const down = (z: number, v: number, d: number): P => { const [x, y] = hull(z, v); return [x, y - d, z]; }, { z0, z1, v: edge, deep } = WELL;
+    const down = (z: number, v: number, d: number): P => { const [x, y] = hull(z, v); return [x, y - d, z]; }, { z0, z1, end, v: edge, side: low, deep } = WELL;
+    well.patch(deck, z1, end, 0, 1, TUB, { nu: 8, nv: 10, lift: 0.008 });
     for (const s of [0, 1]) {
-      const v = (q: number) => s ? 0.5 - q : q;
-      b.patch((z, k, lift) => hull(z, v(tray(z) + (edge - tray(z)) * (s ? 1 - k : k)), lift), z0, z1, 0, 1, TUB, { nu: 12, nv: 2, lift: 0.008 });
+      const v = (q: number) => s ? 0.5 - q : q, strip = (from: (z: number) => number, to: (z: number) => number): Surface => (z, k, lift) => hull(z, v(from(z) + (to(z) - from(z)) * (s ? 1 - k : k)), lift);
+      b.patch(strip(() => low - 0.003, rim), z0, end, 0, 1, UPPER, { nu: 18, nv: 4, lift: 0.001 }); well.patch(strip(rim, tray), z0, end, 0, 1, UPPER, { nu: 18, lift: 0.001 });
+      well.patch((z, k, lift) => hull(z, v(tray(z) + (edge - tray(z)) * (s ? 1 - k : k)), lift), z0, z1, 0, 1, TUB, { nu: 12, nv: 2, lift: 0.008 });
       well.patch((z, k) => down(z, v(edge), (s ? 1 - k : k) * deep), z0, z1, 0, 1, TUB, { nu: 12, lift: 0 }); well.patch((z, k) => down(z, v(edge), (s ? k : 1 - k) * deep), z0, z1, 0, 1, TUB, { nu: 12, lift: 0 });
     }
     well.patch((z, v) => down(z, v, deep), z0, z1, edge, 0.5 - edge, TUB, { nu: 8, nv: 6, lift: 0 });
@@ -284,6 +303,8 @@ export class Gripen {
 
     this.flame = new Afterburner([[0, ENGINE, 6.58]], 0.44);
     this.group.add(this.gear, this.nozzle.mesh, this.flame.group);
+    this.damage = new GripenDamage([this.group.children[0], this.flags.ukraine, this.flags.sweden, ...Object.values(this.parts).flat().map(h => h.mesh)] as THREE.Mesh[], hull);
+    this.group.add(this.damage.group);
   }
 
   /** Canopy, frame, seat and pilot: left out when you sit there yourself. */
@@ -395,7 +416,7 @@ export class Gripen {
   update(wheels: number, burning: boolean, time: number, power: number | null = null) {
     this.setWheels(wheels);
     this.nozzle.update(power, burning, time);
-    this.flame.update(burning, time);
+    this.flame.update(burning && this.damage.lost !== 'fuselage', time);
   }
 
   /**

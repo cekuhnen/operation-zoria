@@ -180,6 +180,25 @@ def stick(p):
     return np.minimum(d, box(p, V(0, .245, -.036), (.0045, .013, .0045), .003))
 
 
+def handle_line(m):
+    """The middle of the mug's handle, from its upper end on the mug to its lower one."""
+    a, c, far = m['arm'], m['corner'], -m['gap'] - .003
+    up = [V(0, a, far)] + [V(0, a - c + c * np.sin(q), c * np.cos(q) - c) for q in np.linspace(np.pi / 2, 0, 5)]
+    return up + [p * V(1, -1, 1) for p in up[::-1]]
+
+
+def mug_handle(m):
+    line = handle_line(m)
+    return lambda p: np.min([cone(p, a, b, m['bar'], m['bar'])[0] for a, b in zip(line, line[1:])], 0)
+
+
+def mug_body(m):
+    def f(p):
+        d, h = np.hypot(p[:, 0], p[:, 2] + m['gap'] + m['radius']) - m['radius'], np.abs(p[:, 1]) - m['half']
+        return np.minimum(np.maximum(d, h), 0) + np.hypot(np.maximum(d, 0), np.maximum(h, 0))
+    return f
+
+
 def lever(p):
     """The grip of the throttle."""
     return box(p, V(.006, .071, 0), (.023, .023, .047), .015, turn(V(0, 0, 1), .22))

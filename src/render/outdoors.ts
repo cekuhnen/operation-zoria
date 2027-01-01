@@ -243,7 +243,7 @@ export class Outdoors extends THREE.Group {
     const sets = new Map<string, typeof spots>(); spots.forEach((s, i) => { const key = `${s.kind} ${i % (s.kind === 'spruce' ? 3 : 2)} ${s.near}`; const l = sets.get(key); if (l) l.push(s); else sets.set(key, [s]); });
     const o = new THREE.Object3D(), hue = new THREE.Color();
     for (const [key, list] of sets) {
-      const [kind, form] = key.split(' '), i = new THREE.InstancedMesh(tree(kind as Tree, +form, list[0].near), m, list.length); i.frustumCulled = false;
+      const [kind, form] = key.split(' '), i = new THREE.InstancedMesh(tree(kind as Tree, +form, list[0].near ? 2 : 1), m, list.length); i.frustumCulled = false;
       list.forEach((s, k) => { o.position.set(s.x, s.y, s.z); o.rotation.set((r() - 0.5) * 0.05, r() * 6.283, (r() - 0.5) * 0.05); const w = s.size * (0.88 + r() * 0.24); o.scale.set(w, s.size, w); o.updateMatrix(); i.setMatrixAt(k, o.matrix); i.setColorAt(k, hue.setHex(GREEN[s.kind][k % 3]).multiplyScalar(0.85 + r() * 0.35)); });
       this.own.push(i); this.add(i);
     }

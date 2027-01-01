@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createFlight } from '../src/sim/flight';
-import { LENS, lookThrough, worthShowing } from '../src/sim/lens';
+import { LENS, lookThrough, showsHeat, worthShowing } from '../src/sim/lens';
 import { v3 } from '../src/sim/math';
 import { cloudTop } from '../src/sim/skies';
 import { groundHeight } from '../src/sim/terrain';
@@ -29,6 +29,9 @@ describe('the target camera', () => {
     const s = jet(), ahead = lookThrough(s, v3(0, 3000, -3000), 10), back = lookThrough(s, v3(0, 3000, 5000), 10);
     expect([worthShowing(ahead, false), worthShowing(ahead, true)]).toEqual([true, true]);
     expect([worthShowing(back, false), worthShowing(back, true)]).toEqual([false, true]);
+  });
+  it('shows colour by day and heat at night, unless the pilot chose', () => {
+    expect([showsHeat(null, false), showsHeat(null, true), showsHeat(true, false), showsHeat(false, true)]).toEqual([false, true, true, false]);
   });
   it('does not see through a closed layer of cloud', () => {
     const s = jet(), y = groundHeight(0, -6000) + 5;

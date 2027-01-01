@@ -141,6 +141,10 @@ const LEAK = { fuel: [0, 6, 14], wing: [0, 3, 7] };
 const TWIN: [number, number, number][] = [[Infinity, 0, 0], [250, 225, 0], [210, 180, 150]];
 export const twinTop = (f: Airframe, whole: number) => { const a = f.state('engine'), b = f.state('engine2'); return Math.min(whole, TWIN[Math.max(a, b)][Math.min(a, b)]); };
 
+/** Jets whose skin shows where rounds and splinters went in. A Tu-95 keeps account of its own holes. */
+const SKINNED = new Set<Plan>([GRIPEN, SU35, MIG29, MIG31, SU34, SU25, SU24]);
+/** Holes that are kept at most, and those that one warhead leaves. */
+const HOLES = { most: 60, burst: 14 };
 /** A world direction or offset as the aircraft itself sees it: right, up, ahead. */
 export function inside(att: Quat, d: Vec3): Vec3 { const { right, up, fwd } = axes(att); return v3(dot(d, right), dot(d, up), dot(d, fwd)); }
 
@@ -201,7 +205,9 @@ export class Airframe {
    * It spends most of its force on the first part in its path, and some on the next.
    */
   round(off: Vec3, dir: Vec3, power: number, /** On something tiny, parts this much further away are as good as the nearest: the round meets the first of them. */ loose = 0): Part[] {
-    return this.pierce(this.path(off, dir, loose).map(s => s.part), power);
+    const worse = this.pierce(this.path(off, dir, loose).map(s => s.part), power), at = SKINNED.has(this.plan) && this.skin(off, dir);
+    if (at) this.pit([{ at, way: norm(dir) }]);
+    return worse;
   }
   /** The parts a round meets, in this order. */
   private path(off: Vec3, dir: Vec3, loose: number): Spot[] {
@@ -234,13 +240,28 @@ export class Airframe {
     return worse.filter(p => !!p) as Part[];
   }
 
+  /** A warhead goes off outside, on the side it came from, never in the middle. */
+  private outside(off: Vec3) { return len(off) < 3 ? scale(norm(len(off) > 0.01 ? off : v3(0, 0, -1)), 3) : off; }
   /** A warhead that goes off beside the aircraft. Fragments reach what is near; `shock` strains the fuselage wherever it was, or on something very large the part named in `strained`. */
   burst(off: Vec3, power: number, shock: number, strained: Part = 'fuselage'): Part[] {
-    // It goes off outside, on the side it came from, never in the middle.
-    const at = len(off) < 3 ? scale(norm(len(off) > 0.01 ? off : v3(0, 0, -1)), 3) : off;
+    const at = this.outside(off);
     const near = this.plan.map(s => ({ part: s.part, k: Math.exp(-len(v3(s.at[0] - at.x, s.at[1] - at.y, s.at[2] - at.z)) / 2.2) })), all = near.reduce((n, s) => n + s.k, 0);
-    return near.filter(s => this.harm(s.part, power * s.k / all + (s.part === strained ? shock : 0))).map(s => s.part);
+    const worse = near.filter(s => this.harm(s.part, power * s.k / all + (s.part === strained ? shock : 0))).map(s => s.part);
+    if (SKINNED.has(this.plan)) this.pit(this.splinters(off));
+    return worse;
   }
+  /** Where the splinters of such a warhead go in. They change nothing about the flight, and take no dice from it. */
+  private splinters(off: Vec3): Mark[] {
+    const from = this.outside(off), odd = (k: number) => { const s = Math.sin(k * 12.9898 + off.x * 7.13 + off.y * 3.71 + off.z * 5.37) * 43758.5453; return s - Math.floor(s) - 0.5; };
+    const far = (s: Spot) => len(v3(s.at[0] - from.x, s.at[1] - from.y, s.at[2] - from.z)), near = [...this.plan].sort((a, b) => far(a) - far(b));
+    return Array.from({ length: HOLES.burst }, (_, k) => {
+      // Most splinters go into what is nearest.
+      const s = near[[0, 0, 0, 1, 1, 2, 3][k % 7]], reach = s.r * 1.5, at = v3(s.at[0] + odd(k * 3 + 1) * reach, s.at[1] + odd(k * 3 + 2) * reach * 0.5, s.at[2] + odd(k * 3 + 3) * reach);
+      return { at, way: norm(v3(at.x - from.x, at.y - from.y, at.z - from.z)) };
+    });
+  }
+  /** The oldest holes go first. A jet that nothing can harm gets none. */
+  private pit(marks: Mark[]) { if (!this.whole) { this.marks.push(...marks); this.marks.splice(0, this.marks.length - HOLES.most); } }
 
   /** Where a heat seeker goes off: at the exhaust of the nearest engine that still runs. Null without one. */
   exhaust(off: Vec3): Vec3 | null {

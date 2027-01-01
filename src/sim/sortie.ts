@@ -91,7 +91,7 @@ export const crewTime = (task: Pick<Task, 'setup'> & { level?: Level }, load: Lo
 /** Lead stands no further south than this when Two comes onto the runway behind it. */
 const ROOM = 1118;
 /** How long the end waits for wingmen: seconds while you stand on the runway, at the end when all are down, and at most, and how near they must be in metres. */
-const LINGER = { runway: 15, /** With everything off. */ after: 4, /** Standing about somewhere, or in your own place with the engine running. */ still: 25, place: 90, most: 420, near: 40000 };
+const LINGER = { runway: 15, /** With everything off, and in your own place, where you may want to climb out first. */ after: 4, off: 45, /** Standing about somewhere, or in your own place with the engine running. */ still: 25, place: 90, most: 420, near: 40000 };
 
 /** Who flies with you. Against this many bombers Three comes too. */
 export const crews = (kind: Kind) => kind === 'geese' ? [TWO, THREE] : [TWO];
@@ -249,9 +249,26 @@ export class Sortie {
     const state = (q: Wingman) => `${q.doing}${q.down || !q.armed ? '' : `. ${q.missiles ? inWords(q.left) : 'No missiles'} left${!q.missiles && q.rounds > 0 && spare ? ', but the cannon' : ''}`}`;
     return { title: all.length ? `Orders for ${all.map(q => q.who.name).join(' and ')}` : 'Orders', state: !w ? this.party ? 'Your friend decides alone' : 'You are flying alone' : both ? all.map(q => `${q.who.name}: ${state(q)}`).join('\n') : state(w), choices, usual };
   }
+  /** Say an order from the menu aloud, before anybody answers: who is meant, then the words of the menu. */
+  private speak(order: Bidding) {
+    const c = this.orders(this.last).choices.find(c => c.order === order);
+    if (!c?.can || order === 'whom') return;
+    // The lines for the helicopters and Korp name them already.
+    const text = c.text.includes(': ') ? c.text.replace(': ', ', ') : `${this.called.map(w => w.who.name).join(' and ')}, ${c.text[0].toLowerCase()}${c.text.slice(1)}`;
+    this.radio.say('YOU', text, true, 0);
+  }
+  /** Mark a spot for the helicopters of the submarine hunt, and tell them. Says why not, if that cannot be. */
+  mark(s: Flight): string {
+    const m = this.mission;
+    if (!(m instanceof SubHunt)) return '';
+    const what = m.store, had = m.stock[what], no = m.launch(s);
+    if (m.stock[what] < had) this.radio.say('YOU', `Helicopters, drop a ${what} on my mark`, true, 0);
+    return no;
+  }
   /** Carry out an order from the menu. */
   give(order: Bidding) {
     const m = this.mission;
+    this.speak(order);
     if (order === 'helos') { if (m instanceof Hornets) m.shelter(); return; }
     if (order === 'korp') { if (m instanceof Northwester) m.summon(); return; }
     if (order === 'ask') { this.order(); return; }
@@ -390,6 +407,8 @@ export class Sortie {
   private safe = false;
   /** What to read while the end waits, or nothing. */
   ending = '';
+  /** You are climbing out of the jet. That is not interrupted. */
+  climbing = false;
   /** You have seen enough. */
   leave() { this.enough = true; }
   /** Everything is done and you are down at home: does the mission wait for the others? Standing on the runway you keep them in the air, so there it soon ends. */
@@ -404,7 +423,8 @@ export class Sortie {
     this.waited += dt;
     this.dark = off ? this.dark + dt : 0;
     this.idle = still && (!late.length || blocks) ? this.idle + dt : 0;
-    if (this.waited > W.most || (late.length ? this.idle > W.runway : this.dark > W.after || this.idle > (there ? W.place : W.still))) return false;
+    if (this.climbing) return true;
+    if (this.waited > W.most || (late.length ? this.idle > W.runway : this.dark > (there ? W.off : W.after) || this.idle > (there ? W.place : W.still))) return false;
     const names = late.map(w => w.who.name).join(' and ');
     const way = off && !there ? 'Everything is off' : wayIn(s);
     this.ending = !late.length ? `${way}\nPress Enter for the debriefing`

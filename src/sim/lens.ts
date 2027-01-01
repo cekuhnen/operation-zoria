@@ -17,6 +17,9 @@ export type Blind = 'NO CONTACT' | 'TOO FAR' | 'BEHIND YOU' | 'HIDDEN' | 'CLOUD'
 /** Width of the picture as an angle, or why there is none. */
 export type Look = { wide: number; blind: null } | { wide: 0; blind: Blind };
 
+/** Heat or colour: as the pilot chose, and otherwise colour by day and heat in the dark. */
+export const showsHeat = (chosen: boolean | null, dark: boolean) => chosen ?? dark;
+
 /** Steering to the target, the window also says why it has no picture. Steering elsewhere, such as home after the job is done, it is only there while the target can be seen. */
 export const worthShowing = (look: Look, steering: boolean) => steering || look.blind === null;
 

@@ -205,6 +205,17 @@ export class Sound {
     this.play(this.another('blast'), { gain: 0.8, rate: 1.25, wait: 0.35 });
     this.play(this.another('rocket'), { gain: 0.8, wait: 0.38 });
   }
+  /** What you hear as the canopy opens and you climb out. While `motor` is on, a pump lifts the canopy. */
+  private lifting = false;
+  climb(what: 'latch' | 'motor' | 'open' | 'ladder' | 'step') {
+    this.lifting = what === 'motor' || what === 'ladder' && this.lifting;
+    if (what === 'latch') { this.shutter(); this.play('thump', { gain: 0.3, rate: 1.7, dull: 900 }); }
+    else if (what === 'open') this.play('thump', { gain: 0.35, rate: 1.3, dull: 800 });
+    else if (what === 'ladder') { this.play('own1', { gain: OWN, rate: 0.7, pan: 0.4 }); this.play('thump', { gain: 0.25, rate: 1.9, pan: 0.4, dull: 1200 }); }
+    else if (what === 'step') this.play('thump', { gain: 0.16, rate: 2.1, dull: 900 });
+  }
+  /** Nothing moves any more. */
+  climbed() { this.lifting = false; }
   /** The parachute fills with a dull flap. */
   billow() { this.play('thump', { gain: 0.5, rate: 0.6, dull: 700 }); }
   /** Something explodes this many metres away. Far off it is late, dull and soft, and in the cockpit it is only a thud, or nothing at all. `size` as the simulation gives it, 9 for a missile. */
@@ -391,7 +402,7 @@ export class Sound {
       this.play(this.another('squeak'), { gain: near * (0.1 + Math.random() * 0.1) * (0.4 + 0.6 * fresh), rate: 0.85 + Math.random() * 0.35, pan: Math.random() < 0.5 ? -0.4 : 0.4 });
     }
     this.run('brake', s.onGround && (ear.brake || s.broken) ? near * BRAKES * (s.broken ? 2 : 1) * smooth(1, 25, speed) : 0, 0.75 + 0.3 * rolling, 0.15);
-    this.run('pump', !s.onGround && s.wheels > 0 && s.wheels < 1 ? near * 0.105 : 0, 1, 0.12);
+    this.run('pump', this.lifting ? 0.12 : !s.onGround && s.wheels > 0 && s.wheels < 1 ? near * 0.105 : 0, 1, 0.12);
     this.cannon(!!arms?.firing && !paused && !s.crashed);
 
     const quiet = !!s.crashed;

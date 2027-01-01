@@ -30,7 +30,7 @@ export const PAGES: { id: Page; tab: string; name: string }[] = [
   { id: 'weapons', tab: 'WPN', name: 'Weapons' }, { id: 'jet', tab: 'JET', name: 'Your jet' }, { id: 'ahead', tab: 'FWD', name: 'Ground ahead' }, { id: 'plan', tab: 'PLN', name: 'Mission plan' },
 ];
 /** What a tap on the display does. */
-export type Tap = { page: Page } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { /** Fire the extinguisher. */ extinguish: true } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 } | { /** Let the range fit the target, or stop that. */ auto: true };
+export type Tap = { page: Page } | { /** The other picture of the target camera: heat or colour. */ lens: true } | { target: number } | { /** One of your own, to find it. */ ally: string } | { weapon: Store } | { /** Fire the extinguisher. */ extinguish: true } | { expand: true } | { search: true } | { /** The range of the radar page: 1 further, -1 closer. */ range: 1 | -1 } | { /** Let the range fit the target, or stop that. */ auto: true };
 export interface Box { x: number; y: number; w: number; h: number }
 export const TABS = 32;
 /** Height of a page without its tabs, for a window of this width, or null for all there is. */

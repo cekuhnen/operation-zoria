@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import { enemyDamage } from './enemyDamage';
+import type { JetDamage } from './jetDamage';
 import { Afterburner } from './afterburner';
 import { type Pair, both } from './hinged';
 import { type P, Shape, camouflage } from './shape';
@@ -33,6 +36,11 @@ export class Mig31 {
   private readonly flame: Afterburner;
   private readonly tail: Pair;
   private angle: [number, number] = [0, 0];
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
 
   constructor() {
     const b = new Shape(), top = camouflage([UPPER, PATCH, UPPER, UPPER], 3.4), under = LOWER;
@@ -108,7 +116,9 @@ export class Mig31 {
     }
     this.gear = g.mesh(); this.flame = new Afterburner([[-0.98, -0.2, 11.28], [0.98, -0.2, 11.28]], 0.7);
     this.gear.visible = false;
-    this.body.add(b.mesh(), ...this.tail.map(h => h.mesh));
+    const shell = b.mesh(), moving = this.tail.map(h => h.mesh);
+    this.damage = enemyDamage('mig31', [shell, ...moving], { flame: this.flame });
+    this.body.add(shell, ...moving, this.damage.group);
     this.group.add(this.body, ...this.load, this.gear, this.flame.group);
   }
 
