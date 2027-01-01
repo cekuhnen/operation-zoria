@@ -6,13 +6,13 @@ import type { Store } from '../sim/loadout';
  */
 export interface Form {
   long: number; r: number; /** Radius of the tip: small is pointed, large is blunt. */ nose: number;
-  /** Sets of four fins: where the root starts, how long it is, how far the tip is from the middle. */
-  fins: [z: number, deep: number, span: number][];
+  /** Sets of four fins: where the root starts, how long it is, how far the tip is from the middle, and how far back along the root the tip starts. */
+  fins: [z: number, deep: number, span: number, sweep?: number][];
   /** How much longer than usual the nose is. */ slim?: number;
   /** A tail that gets thinner, as on a bomb: how long, and the radius at its end. */ tail?: [long: number, r: number];
 }
 export const FORMS: Record<Exclude<Store, 'ir' | 'ffar'>, Form> = {
-  rdr: { long: 3.65, r: 0.1, nose: 0.01, fins: [[1.3, 0.45, 0.3]] },
+  rdr: { long: 3.65, r: 0.09, nose: 0.012, fins: [[1.515, 0.29, 0.35, 0.77]], slim: 2.6 },
   ag: { long: 2.5, r: 0.16, nose: 0.1, fins: [[-0.2, 1.35, 0.36]] },
   arm: { long: 4.1, r: 0.14, nose: 0.01, fins: [[-0.35, 0.65, 0.5], [1.55, 0.45, 0.33]] },
   gbu: { long: 3.1, r: 0.15, nose: 0.05, fins: [[-1.35, 0.3, 0.3], [0.95, 0.55, 0.42]] },
@@ -20,6 +20,13 @@ export const FORMS: Record<Exclude<Store, 'ir' | 'ffar'>, Form> = {
   mk: { long: 2.2, r: 0.15, nose: 0.03, fins: [[0.75, 0.34, 0.26]], slim: 1.5, tail: [0.7, 0.07] },
   asm: { long: 4.3, r: 0.25, nose: 0.06, fins: [[0.2, 0.7, 0.7], [1.6, 0.4, 0.45]] },
 };
+/**
+ * The two air ducts of the radar missile, after photos of the real one: long boxes low on each side, 45 degrees below level.
+ * `rows` from front to back: how far the outer face is from the middle of the missile, and half the width of the duct.
+ * The mouth is cut at a slant, from `lip` beside the body back to the first row at the outer face. `cut` is the bevel
+ * along the outer edges, `root` where the inner side is hidden in the body, `fin` where the lower fins stand on the duct.
+ */
+export const DUCT = { lip: -0.095, root: 0.05, cut: 0.012, fin: 0.135, rows: [[0.06, 0.2, 0.06], [1.195, 0.2, 0.06], [1.52, 0.165, 0.055], [1.815, 0.14, 0.05]] as [z: number, out: number, half: number][] };
 /** One rocket in flight, with its fins folded out. Before that it sits in a pod of 19. */
 export const ROCKET: Form = { long: 1.4, r: 0.035, nose: 0.004, fins: [[0.5, 0.19, 0.13]], slim: 2 };
 /** The rocket pod from front to back: a flat face full of tubes, and a tail that gets a little thinner. */
@@ -36,6 +43,11 @@ export const rootOf = ({ r, tail }: Form) => tail ? tail[1] * 0.9 : r * 0.85;
 /** Fins stand in an X, so from above they look shorter than they are. */
 const X = Math.SQRT1_2;
 const fin = (root: number, z0: number, z1: number, tip: number, t0: number, t1 = z1): Line => [[z0, root * X], [t0, tip * X], [t1, tip * X], [z1, root * X]];
+/** The outer edge of a duct from above. */
+const ducts = (): Line => {
+  const { lip, root, cut, rows } = DUCT, [z, out, half] = rows[0];
+  return [[lip, (root + half) * X], [z - (z - lip) * cut / (out - root), (out - cut + half) * X], ...rows.slice(1).map(([at, o, h]): [number, number] => [at, (o - cut + h) * X])];
+};
 /** The parts of one weapon seen from above, each as its right-hand edge from front to back. */
 function edges(w: Store): Line[] {
   if (w === 'ir') return [
@@ -46,9 +58,9 @@ function edges(w: Store): Line[] {
   const f = FORMS[w];
   return [
     [...noseOf(f), ...tailOf(f)],
-    ...f.fins.map(([z, deep, span]) => fin(rootOf(f), z, z + deep, span, z + deep * 0.45)),
-    // The air intakes of the radar missile, and the ring round the eye of the guided bomb
-    ...(w === 'rdr' ? [[[-0.1, 0.17], [0.05, 0.18], [1.4, 0.175], [1.62, 0.11]] as Line] : w === 'gbu' ? [[[-1.6, 0.05], [-1.5, 0.09]] as Line] : []),
+    ...f.fins.map(([z, deep, span, sweep = 0.45]) => fin(rootOf(f), z, z + deep, span, z + deep * sweep)),
+    // The air ducts of the radar missile with the fins on them, and the ring round the eye of the guided bomb
+    ...(w === 'rdr' ? [ducts(), ...f.fins.map(([z, deep, span, sweep = 0.45]) => fin(DUCT.fin, z, z + deep, span, z + deep * sweep))] : w === 'gbu' ? [[[-1.6, 0.05], [-1.5, 0.09]] as Line] : []),
   ];
 }
 /** Half the width of one part at this place; just before it where it jumps, if `before`. */
