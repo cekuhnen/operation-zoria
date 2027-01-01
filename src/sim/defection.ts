@@ -257,7 +257,7 @@ export class Defection extends Escort {
 
   // What you see and hear
 
-  fix(s: Flight): Fix | null { return this.phase === 'home' ? null : super.fix(s); }
+  fix(s: Flight): Fix | null { return this.phase === 'home' ? this.afterwards(s) : super.fix(s); }
   others(s: Flight): Other[] { return super.others(s).filter(o => o.id !== undefined).map(o => o.side === 'friend' ? { ...o, type: 'MIG-31' } : o); }
   get hunt() { const h = super.hunt; return h.targets.some(Boolean) ? h : { ...h, none: this.waiting ? 'No fighters yet. Staying with you' : 'The sky is clear. Staying with you' }; }
   /** Seconds until he is under the cover of the airfield. */

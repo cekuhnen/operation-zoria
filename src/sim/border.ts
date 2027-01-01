@@ -173,7 +173,7 @@ export abstract class BorderRaid extends Allied {
   get hunt(): Hunt {
     const h = super.hunt;
     // After everything on the ground come those in the air.
-    return { ...h, none: this.phase === 'strike' ? this.idle : undefined, targets: h.targets.map((t, i) => t && (!this.targets[i] || this.located(this.targets[i]) && this.free(this.targets[i]) && !this.enough(this.targets[i])) ? t : null) };
+    return { ...h, none: this.phase === 'strike' ? this.idle : undefined, tough: i => !!this.targets[i] && !PARTS[this.targets[i].what].round, targets: h.targets.map((t, i) => t && (!this.targets[i] || this.located(this.targets[i]) && this.free(this.targets[i]) && !this.enough(this.targets[i])) ? t : null) };
   }
   /** What is on its way will finish it. */
   enough(t: Mark) {

@@ -176,7 +176,7 @@ export class Shadow extends Duel {
   protected shown(i: number) { return this.recent(i) ? super.shown(i) : null; }
   /** What to do before there is a contact: the newest report, or a place to wait. */
   fix(s: Flight): Fix | null {
-    if (this.phase !== 'defend') return null;
+    if (this.phase !== 'defend') return this.afterwards(s);
     const own = this.locate(s, this.selected);
     if (own) return own;
     const c = this.circles[0];

@@ -259,7 +259,7 @@ export class GlideHunt extends Joint {
 
   // What you see and hear
   fix(s: Flight): Fix | null {
-    if (this.phase !== 'defend') return null;
+    if (this.phase !== 'defend') return this.afterwards(s);
     if (this.awaited) return { source: 'FLY TO', name: 'MEET', pos: { ...this.cover.meet }, vel: v3() };
     return super.fix(s);
   }

@@ -374,7 +374,7 @@ export class Owl extends Escort {
   launch(s: Flight) { const no = super.launch(s); if (!no) this.picked = true; return no; }
   /** While the bait plays, STEER leads to the radar plane: going out is your own decision. */
   fix(s: Flight): Fix | null {
-    if (this.phase === 'home') return null;
+    if (this.phase === 'home') return this.afterwards(s);
     if (this.sprungAt || this.picked && this.flying()[this.selected]) return super.fix(s);
     const b = this.owl;
     return { source: 'FLY TO', name: 'UGGLA', pos: { ...b.pos }, vel: { ...b.vel } };

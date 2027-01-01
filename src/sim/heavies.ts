@@ -464,9 +464,8 @@ export abstract class Heavies extends Joint {
 
   // What you see and hear
   fix(s: Flight): Fix | null {
-    if (this.phase !== 'defend') return null;
-    if (this.awaited) return { source: 'FLY TO', name: 'MEET', pos: { ...this.cover.meet }, vel: v3() };
-    const f = super.fix(s);
+    if (this.phase === 'defend' && this.awaited) return { source: 'FLY TO', name: 'MEET', pos: { ...this.cover.meet }, vel: v3() };
+    const f = this.phase === 'defend' ? super.fix(s) : this.afterwards(s);
     return f && this.bears[this.selected - this.prize] ? { ...f, reach: 13 } : f;
   }
   alert(s: Flight): string {

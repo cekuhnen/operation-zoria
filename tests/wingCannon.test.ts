@@ -55,10 +55,10 @@ describe('a wingman without missiles', () => {
     fly(60, () => said('Going on with the cannon')); expect(said('Going on with the cannon')).toBe(true); expect(two.order).toBe('attack');
     fly(1); expect(two.target).toBeGreaterThanOrEqual(m.first);
   });
-  it('leaves bombers and fighters alone', () => {
+  it('leaves bombers and fighters alone, unless you give it one as your target', () => {
     const { run, m, two, choice } = dry(1);
-    m.pick(m.prize); expect(choice('target').can).toBe(false);
-    run.give('target'); expect(two.order).toBe('join');
+    m.pick(m.prize); expect(choice('target').can).toBe(true); expect(two.order).toBe('join');
+    run.give('target'); expect(two.order).toBe('target');
     expect(m.hunt.gun!(m.prize)).toBe(false); expect(m.hunt.gun!(0)).toBe(false); expect(m.hunt.gun!(m.first)).toBe(true);
   });
   it('comes back once the cannon is empty too', () => {

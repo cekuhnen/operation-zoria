@@ -27,12 +27,12 @@ export function fighterAttitude(f: Fighter): Quat {
 }
 
 /** Fly towards a moving slot within a fighter's limits, keeping clear of other aircraft and the ground. */
-export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150) {
+export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150, /** How many seconds ahead it looks for that. Less lets it dive at something on the ground. */ ahead = 8) {
   const gap = sub(slot, f.pos), d = len(gap);
   const want = add(slotVel, scale(gap, Math.min(d * 0.6, Math.sqrt(d * 40), 150) / (d || 1)));
-  // Climb early enough to clear the ground over the next eight seconds; this outranks the chase.
+  // Climb early enough to clear the ground over the next seconds, usually eight; this outranks the chase.
   let climb = -Infinity;
-  for (let t = 0.5; t <= 8; t += 0.5) climb = Math.max(climb, (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) + floor - f.pos.y) / t);
+  for (let t = 0.5; t <= ahead; t += 0.5) climb = Math.max(climb, (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) + floor - f.pos.y) / t);
   const terrain = climb > want.y;
   if (terrain) want.y = Math.min(climb, 250);
   let pull = scale(sub(want, f.vel), 1.5);
@@ -55,7 +55,7 @@ export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who:
 }
 
 /** Reach a moving spot, turning in an arc whenever that means going back the other way. */
-export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number]) {
+export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number, ahead?: number]) {
   const gap = sub(slot, f.pos), want = add(slotVel, scale(norm(gap), Math.min(len(gap) * 0.6, 150))), v = f.vel;
   const turn = Math.atan2(v.x * want.z - v.z * want.x, v.x * want.x + v.z * want.z);
   if (Math.abs(turn) < 0.9) { stepFighter(f, slot, slotVel, clear, dt, ...limits); return; }

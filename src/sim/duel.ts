@@ -291,6 +291,8 @@ export class Duel extends UnderFire {
     return this.flying().flatMap((up, i) => up ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
   }
   fix(s: Flight): Fix | null { return this.locate(s, this.selected); }
+  /** Once the fight is over STEER leads nowhere by itself, but whoever is still in the air can be chosen, and then you know as much about it as before. */
+  protected afterwards(s: Flight): Fix | null { return this.phase === 'home' && this.flying()[this.selected] ? this.locate(s, this.selected) : null; }
   /** What you know about where this contact is. */
   locate(s: Flight, i: number): Fix | null {
     const p = this.plane(i), n = this.trackOf(i);

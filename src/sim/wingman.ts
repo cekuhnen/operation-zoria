@@ -31,6 +31,9 @@ export const WING = {
 /** Two's cannon, for cruise missiles once the rails are empty. Two flies in behind one, `behind` metres back and as low as it is, and never lower than `floor` metres above the ground. */
 export const CANNON = { /** Opens fire from here, with the nose this near to the lead, in radians. */ range: 800, cone: 0.05, /** How far a round may leave the nose. */ fixed: 0.026, /** Aiming error in radians. */ aim: 0.019, /** Seconds of a burst, and between two. */ burst: 0.6, rest: 1.6, behind: 400, floor: 60, /** Metres a second on the way there. */ dash: 320 };
 
+/** The same cannon against what stands on the ground or flies slower than `slow`. Two dives at them from `height` metres above, turns in from `from` metres away at least, fires between `range` and `stop`, then pulls up and flies out for `out` seconds. */
+export const STRAFE = { height: 450, from: 2600, range: 1250, stop: 650, /** Metres above the ground at least, and how many seconds ahead Two looks for that in the dive. */ floor: 40, ahead: 2.5, speed: 190, cone: 0.04, aim: 0.007, burst: 0.8, out: 11, slow: 90 };
+
 /** Something is there, but nothing on board is made for it. */
 const UNFIT = 'I have nothing left that fits those targets';
 /** Is this weapon made for this target? */
@@ -61,7 +64,7 @@ export interface Brief { hunt: Hunt | null; /** Your target, or -1. */ mark: num
 export interface Hunt {
   /** This one target, if Two can attack it on your word, also where Two would not choose it freely. */ one(i: number): Target | null;
   /** Who is attacking you now. */ menaces(s: Flight): number[];
-  /** Two's cannon is good enough for this one. Without it, nothing here is for the cannon. */ gun?(i: number): boolean; /** Rounds in the air, Two's among them. */ rounds: Bullet[];
+  /** Two chooses this one for its cannon when it attacks at will. On your word it uses the cannon on anything that is not `tough`. */ gun?(i: number): boolean; /** What the cannon is for, if not cruise missiles. */ soft?: string; /** So hard that cannon rounds bounce off. */ tough?(i: number): boolean; /** Which way this one faces, if the cannon only hurts it from behind. */ rear?(i: number): number | null; /** Rounds in the air, Two's among them. */ rounds: Bullet[];
   targets: (Target | null)[]; yours: number; /** What your other wingman is going for. */ taken?: number[];
   /** Lower comes first. */
   worth(i: number): number;
@@ -71,7 +74,7 @@ export interface Hunt {
 
 /**
  * Your wingman, "Two", in a second Gripen, who follows the orders above. Where there is much to do, "Three" flies on your other side by the same rules.
- * What Two carries depends on the mission, see WING_LOADS, and nobody rearms Two on the way. After that the cannon is left, for cruise missiles only. Two's jet breaks part by part like yours: light damage makes it slower or lose fuel,
+ * What Two carries depends on the mission, see WING_LOADS, and nobody rearms Two on the way. For what none of that fits the cannon is left, against cruise missiles and, where the mission allows it, soft vehicles. On your word Two uses it on anything that it can hurt. Two's jet breaks part by part like yours: light damage makes it slower or lose fuel,
  * serious damage sends Two home, and a broken wing or fuselage or a fire that wins ends its flight. Two always ejects in time.
  */
 export class Wingman implements Fighter {
@@ -217,8 +220,8 @@ export class Wingman implements Fighter {
     this.vel = v3(this.way.x * speed, 2, this.way.z * speed);
   }
 
-  /** Out of missiles, but not out of rounds: does the cannon do for this one? */
-  private guns(h: Hunt | null, i: number) { return this.rounds > 0 && !!h?.gun?.(i); }
+  /** Not out of rounds: does the cannon do for this one, if nothing better is left? For your own target it does wherever it can hurt it. */
+  private guns(h: Hunt | null, i: number, yours = false) { return this.rounds > 0 && !!h && (yours ? !!h.one(i) && !h.tough?.(i) : !!h.gun?.(i)); }
   /** The best of what is left for this target, or nothing. */
   private fit(h: Hunt, t: Target | null, i: number): Store | null {
     if (!t) return null;
@@ -228,11 +231,13 @@ export class Wingman implements Fighter {
     return (['arm', 'asm', 'ag', 'gbu'] as const).find(has) ?? null;
   }
   /** Something is there that Two can attack with what is left. */
-  able(h: Hunt | null) { return !!h?.targets.some((t, i) => t && (this.fit(h, t, i) || !this.missiles && this.guns(h, i))); }
+  able(h: Hunt | null) { return !!h?.targets.some((t, i) => t && (this.fit(h, t, i) || this.guns(h, i))); }
   /** The same for one target. */
-  takes(h: Hunt | null, i: number) { const t = h?.one(i); return !!t && (!!this.fit(h!, t, i) || !this.missiles && this.guns(h!, i)); }
+  takes(h: Hunt | null, i: number) { const t = h?.one(i); return !!t && (!!this.fit(h!, t, i) || this.guns(h!, i, true)); }
+  /** Nothing but the cannon fits what this order is about. */
+  private bare(h: Hunt | null, mark = -1) { return !!h && (mark < 0 ? !h.targets.some((t, i) => this.fit(h, t, i)) : !this.fit(h, h.one(mark), mark)); }
   /** What Two says without missiles. */
-  private empty(h: Hunt | null, more = '') { return ['My rails are empty', this.rounds > 0 && h?.gun ? 'I keep the cannon for cruise missiles' : '', more].filter(Boolean).join('. '); }
+  private empty(h: Hunt | null, more = '') { return ['My rails are empty', this.rounds > 0 && h?.gun ? `I keep the cannon for ${h.soft ?? 'cruise missiles'}` : '', more].filter(Boolean).join('. '); }
 
   /** The one key: attack, or come back. */
   command(any: boolean, none = 'Nothing left to attack. Staying with you', after = false, hunt: Hunt | null = null) {
@@ -244,7 +249,7 @@ export class Wingman implements Fighter {
     else if (!this.missiles && !this.able(hunt)) say(this.empty(hunt, 'Staying with you'));
     else if (!any) say(none);
     else if (hunt?.targets.some(Boolean) && !this.able(hunt)) say(`${UNFIT}. Staying with you`);
-    else { this.join(); this.order = 'attack'; say(`${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`); }
+    else { this.join(); this.order = 'attack'; say(`${this.who.name} is attacking${this.bare(hunt) ? ' with the cannon' : ''}`); }
   }
   private join() { this.gunning = null; this.order = 'join'; this.target = -1; this.lock = 0; this.look = null; }
   /** Fighting, or close to something that shoots. On your wing, waiting or going home Two keeps out of it. */
@@ -267,10 +272,10 @@ export class Wingman implements Fighter {
     if (this.down || this.landed) return;
     if (this.hurt) { say('Sorry, I am out of this one'); return; }
     if (armed && !this.armed) { say('We are unarmed on this one. Staying on your wing'); return; }
-    if (armed && !this.missiles && !(order === 'attack' && this.able(hunt) || order === 'target' && this.takes(hunt, mark))) { say(this.empty(hunt, 'I cannot do that')); return; }
+    if (armed && !this.missiles && !(order === 'target' && this.rounds > 0 && mark >= 0) && !(order === 'attack' && this.able(hunt) || order === 'target' && this.takes(hunt, mark))) { say(this.empty(hunt, 'I cannot do that')); return; }
     if (order === 'attack' && !hunt?.targets.some(Boolean)) { say(hunt?.none ?? 'Nothing left to attack. Staying with you'); return; }
     if (order === 'attack' && !this.able(hunt)) { say(`${UNFIT}. Staying with you`); return; }
-    if (order === 'target' && !look && !this.takes(hunt, mark)) { say('I cannot attack that one'); return; }
+    if (order === 'target' && !look && !this.takes(hunt, mark)) { say(hunt?.one(mark) && hunt.tough?.(mark) ? 'I need a missile or a bomb for that one, and I have none left' : hunt?.one(mark) ? 'I cannot attack that one' : 'I have no contact with that one'); return; }
     if (order === 'look' && !look) { say('There is nothing to identify there'); return; }
     this.join();
     this.order = order;
@@ -278,7 +283,7 @@ export class Wingman implements Fighter {
     if (order === 'target') { this.target = look ? -1 : mark; this.mark = mark; }
     if (order === 'target' || order === 'look') this.look = look;
     if (order === 'hold') this.anchor = { ...this.pos };
-    say({ attack: `${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`, target: look ? 'Going for your target. I look at it before I fire' : 'Going for your target', look: look?.words?.goes ?? 'Going to take a look', cover: 'I keep them off you', hold: 'Waiting here', join: 'Coming back to you', home: 'Understood, going home. Good luck' }[order]);
+    say({ attack: `${this.who.name} is attacking${this.bare(hunt) ? ' with the cannon' : ''}`, target: look ? 'Going for your target. I look at it before I fire' : `Going for your target${order === 'target' && this.bare(hunt, mark) ? ' with the cannon' : ''}`, look: look?.words?.goes ?? 'Going to take a look', cover: 'I keep them off you', hold: 'Waiting here', join: 'Coming back to you', home: 'Understood, going home. Good luck' }[order]);
   }
   private mark = -1;
 
@@ -350,11 +355,11 @@ export class Wingman implements Fighter {
     this.mirror();
   }
   /** Fly in a direction at a speed. */
-  private go(dir: Vec3, speed: number, near: { who: Mover; radius: number }[], dt: number, floor?: number) { this.steer(this.pos, scale(dir, speed), near, dt, floor); }
+  private go(dir: Vec3, speed: number, near: { who: Mover; radius: number }[], dt: number, floor?: number, ahead?: number) { this.steer(this.pos, scale(dir, speed), near, dt, floor, ahead); }
   /** Reach a moving spot, turning in an arc whenever that means going back the other way. */
-  private steer(slot: Vec3, slotVel: Vec3, near: { who: Mover; radius: number }[], dt: number, floor?: number) {
+  private steer(slot: Vec3, slotVel: Vec3, near: { who: Mover; radius: number }[], dt: number, floor?: number, ahead?: number) {
     const { x, y, z } = this.vel, [pull, top] = this.limits;
-    steerFighter(this, slot, slotVel, near, dt, [eased(this.strain, pull / G) * G, top, floor]);
+    steerFighter(this, slot, slotVel, near, dt, [eased(this.strain, pull / G) * G, top, floor, ahead]);
     endure(this.strain, Math.hypot(this.vel.x - x, this.vel.y - y + G * dt, this.vel.z - z) / dt / G, dt);
   }
 
@@ -394,7 +399,7 @@ export class Wingman implements Fighter {
       if (!t || len(sub(t.pos, s.pos)) > WING.leash) { this.target = -1; this.lock = 0; }
     }
     if (this.target < 0 && !s.onGround && !this.shot) {
-      const far = (i: number) => len(sub(h.one(i)!.pos, s.pos)), i = h.menaces(s).filter(i => h.one(i) && !h.taken?.includes(i) && far(i) < WING.guard).sort((a, b) => far(a) - far(b))[0];
+      const far = (i: number) => len(sub(h.one(i)!.pos, s.pos)), i = h.menaces(s).filter(i => h.one(i) && (this.fit(h, h.one(i), i) || this.guns(h, i)) && !h.taken?.includes(i) && far(i) < WING.guard).sort((a, b) => far(a) - far(b))[0];
       if (i !== undefined) { this.target = i; this.lock = 0; this.radio.say(this.who.voice, 'I see who is after you. Going for it', true, 20); }
     }
     if (this.target >= 0) this.attack(h, near, dt); else this.follow(s, near, dt);
@@ -475,33 +480,33 @@ export class Wingman implements Fighter {
   }
 
   /** The most useful target nobody else is dealing with, or yours if it is the last one. */
-  private pick(h: Hunt, /** With the cannon only. */ guns: boolean) {
+  private pick(h: Hunt, /** The cannon may be used too. */ guns: boolean) {
     // A radar hunter goes first, so that the radar is silent for what comes after it.
     const first = (i: number) => this.fit(h, h.targets[i], i) === 'arm' ? WING.hunter : 1;
     const chased = new Set(h.flying.filter(m => !m.spent).map(m => m.target));
     const cost = (i: number) => len(sub(h.targets[i]!.pos, this.pos)) * h.worth(i) * first(i) * (i === h.yours ? 20 : 1) * (chased.has(i) ? 20 : 1) * (h.taken?.includes(i) ? 8 : 1);
-    return h.targets.flatMap((t, i) => t && (guns ? this.guns(h, i) : this.fit(h, t, i)) ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
+    return h.targets.flatMap((t, i) => t && (this.fit(h, t, i) || guns && this.guns(h, i)) ? [i] : []).sort((a, b) => cost(a) - cost(b))[0] ?? -1;
   }
 
   private attack(h: Hunt, near: { who: Mover; radius: number }[], dt: number) {
     this.rest -= dt;
     this.extend -= dt;
     // The last missile is still on its way: Two watches it before the cannon has its turn.
-    const guns = !this.missiles && !this.shot;
-    const free = this.order === 'attack', at = (i: number) => { const t = (free ? h.targets[i] : h.one(i)) ?? null; return (guns ? this.guns(h, i) : this.shot || this.fit(h, t, i)) ? t : null; };
+    const guns = !this.shot;
+    const free = this.order === 'attack', at = (i: number) => { const t = (free ? h.targets[i] : h.one(i)) ?? null; return (this.shot || this.fit(h, t, i) || this.guns(h, i, this.order === 'target')) ? t : null; };
     if (guns && this.gunning && !at(this.gunning.target)) {
-      if (this.kills > this.gunning.kills) this.radio.say(this.who.voice, 'Cruise missile down, with the cannon', false, 3);
+      if (this.kills > this.gunning.kills) this.radio.say(this.who.voice, !this.gunning.cruise ? 'Good hits, target destroyed' : 'Cruise missile down, with the cannon', false, 3);
       this.gunning = null;
     }
-    if (guns && !this.rounds) { this.join(); this.radio.say(this.who.voice, 'Rails and cannon are empty. Coming back to you'); return; }
+    if (guns && !this.missiles && !this.rounds) { this.join(); this.radio.say(this.who.voice, 'Rails and cannon are empty. Coming back to you'); return; }
     const any = h.targets.some(Boolean);
     if (free && !(this.shot ? any : this.able(h))) { this.join(); this.radio.say(this.who.voice, any ? `${UNFIT}. Coming back to you` : h.none ?? 'All clear. Coming back to you'); return; }
     if (!at(this.target)) {
       if (!free) { this.join(); this.radio.say(this.who.voice, 'Nothing left there for me. Coming back to you'); return; }
       this.target = this.pick(h, guns); this.lock = 0;
     }
-    if (guns) { this.strafe(at(this.target)!, h, near, dt); return; }
     const t = at(this.target), f = norm(this.vel);
+    if (guns && t && !this.fit(h, t, this.target)) { if (t.is || len(t.vel) < STRAFE.slow) this.rake(t, h, near, dt); else this.strafe(t, h, near, dt); return; }
     // Nothing else is there for what is left, and the last shot is still on its way.
     if (!t) { this.go(norm(v3(f.x, 0.05, f.z)), WING.speed, near, dt); return; }
     const last = this.shot?.missile.kind, kind = last && made(last, t) ? last : this.fit(h, t, this.target) ?? this.kind, by = SEEKERS[kind];
@@ -534,15 +539,15 @@ export class Wingman implements Fighter {
     this.radio.say(this.who.voice, bombs ? 'Bomb away' : 'Missile away', false, 3);
   }
 
-  /** The cruise missile Two is after with the cannon, and Two's kills before that. */
-  private gunning: { target: number; kills: number } | null = null;
+  /** What Two is after with the cannon, and Two's kills before that. */
+  private gunning: { target: number; kills: number; cruise: boolean } | null = null;
   private burst = 0;
   private owed = 0;
   private wobble = v3();
   /** In behind a cruise missile, and short bursts from there. */
   private strafe(t: Target, h: Hunt, near: { who: Mover; radius: number }[], dt: number) {
     const K = CANNON, to = sub(t.pos, this.pos), d = len(to) || 1, way = norm(t.vel), f = norm(this.vel), chase = dot(way, to) / d;
-    if (this.gunning?.target !== this.target) { this.gunning = { target: this.target, kills: this.kills }; this.burst = this.owed = 0; }
+    if (this.gunning?.target !== this.target) { this.gunning = { target: this.target, kills: this.kills, cruise: !!h.gun?.(this.target) && !h.soft }; this.burst = this.owed = 0; }
     // The round flies on with the speed of the jet, and falls a little on its way.
     const time = d / GUN.speed, lead = norm(add(add(to, scale(sub(t.vel, this.vel), time)), v3(0, G / 2 * time * time, 0)));
     if (chase > 0.7 && d < 2500) this.go(d < K.range * 1.3 ? lead : norm(add(to, scale(t.vel, 1))), clamp(len(t.vel) + (d - K.behind) * 0.12, 110, K.dash), near, dt, K.floor);
@@ -554,10 +559,42 @@ export class Wingman implements Fighter {
       this.wobble = this.scatter(K.aim);
       this.radio.say(this.who.voice, 'Guns, guns', false, 8);
     }
+    this.shoot(lead, f, K.aim, h, dt);
+  }
+  /** Something on the ground, or slow in the air: a shallow dive, one burst, up and away over it, and round again. */
+  private rake(t: Target, h: Hunt, near: { who: Mover; radius: number }[], dt: number) {
+    const K = STRAFE, to = sub(t.pos, this.pos), d = len(to) || 1, flat = Math.hypot(to.x, to.z) || 1, f = norm(this.vel);
+    if (this.gunning?.target !== this.target) { this.gunning = { target: this.target, kills: this.kills, cruise: false }; this.burst = this.owed = 0; }
+    const time = d / GUN.speed, lead = norm(add(add(to, scale(sub(t.vel, this.vel), time)), v3(0, G / 2 * time * time, 0))), ahead = (f.x * to.x + f.z * to.z) / flat;
+    // Past it, too near, or beside it without the room to turn in: out, and back from further away.
+    if (this.extend <= 0 && (d < K.stop || d < K.from * 0.8 && ahead < 0.8)) { this.extend = K.out; this.burst = 0; }
+    if (this.extend > 0) { const l = Math.hypot(f.x, f.z) || 1; this.go(norm(v3(f.x / l, clamp((t.pos.y + K.height - this.pos.y) / 600, -0.1, 0.4), f.z / l)), WING.speed, near, dt); return; }
+    // Some can only be hurt from behind: first to a place behind them.
+    const faces = h.rear?.(this.target) ?? null;
+    if (faces !== null && (to.x * Math.sin(faces) - to.z * Math.cos(faces)) / flat < 0.75) {
+      const x = t.pos.x - Math.sin(faces) * K.from * 1.3, z = t.pos.z + Math.cos(faces) * K.from * 1.3, side = v3(x - this.pos.x, 0, z - this.pos.z), far = len(side) || 1;
+      this.go(norm(v3(side.x / far, clamp((Math.max(t.pos.y, groundHeight(this.pos.x, this.pos.z)) + K.height - this.pos.y) / 1000, -0.25, 0.35), side.z / far)), WING.speed, near, dt);
+      this.burst = 0;
+      return;
+    }
+    // Level until the dive begins, then straight down the line to it.
+    if (d > K.from) this.go(norm(v3(to.x / flat, clamp((Math.max(t.pos.y, groundHeight(this.pos.x, this.pos.z)) + K.height - this.pos.y) / 1000, -0.25, 0.35), to.z / flat)), WING.speed, near, dt);
+    else this.go(lead, K.speed, near, dt, K.floor, K.ahead);
+    if (this.burst <= 0 && this.rest <= 0 && d < K.range && dot(f, lead) > Math.cos(K.cone) && clearLine(this.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z))) {
+      this.burst = K.burst;
+      this.rest = K.burst + CANNON.rest * this.damage.lockDelay;
+      this.wobble = this.scatter(K.aim);
+      this.radio.say(this.who.voice, 'Guns, guns', false, 8);
+    }
+    this.shoot(lead, f, K.aim, h, dt);
+  }
+  /** The rounds of a burst, as far towards `lead` as the cannon can point. */
+  private shoot(lead: Vec3, f: Vec3, aim: number, h: Hunt, dt: number) {
+    const K = CANNON;
     if (this.burst <= 0) return;
     this.burst -= dt;
     for (this.owed += dt * GUN.perSecond; this.owed >= 1 && this.rounds > 0; this.owed--) {
-      const q = norm(add(add(lead, this.wobble), this.scatter(K.aim / 2))), off = dot(q, f);
+      const q = norm(add(add(lead, this.wobble), this.scatter(aim / 2))), off = dot(q, f);
       const dir = off >= Math.cos(K.fixed) ? q : norm(add(scale(f, Math.cos(K.fixed)), scale(norm(sub(q, scale(f, off))), Math.sin(K.fixed))));
       this.rounds--;
       h.rounds.push({ pos: muzzle(this), vel: add(this.vel, scale(dir, GUN.speed)), age: 0, mate: this.who.mark });

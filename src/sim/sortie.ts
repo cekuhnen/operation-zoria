@@ -53,7 +53,7 @@ import { OUT, inPlace, linedUp, outbound, wayIn } from './parking';
 import { NEAR, SHELTER, covered, slide, stand } from './shelter';
 import { FORM, obstructed } from './taxi';
 import { LANDING } from './landing';
-import { type Order, THREE, TWO, Wingman } from './wingman';
+import { type Hunt, type Order, THREE, TWO, Wingman } from './wingman';
 import type { Outcome, Setup, Story } from './campaign';
 import { type Orders, type Stock, afterLoading, withinStock } from './valley';
 import type { Result } from './pilots';
@@ -237,7 +237,7 @@ export class Sortie {
     if (this.placing && w && !w.down && m instanceof Shadow && m.phase === 'defend') return this.places(w);
     const rails = w && !fit.some(q => q.missiles) ? 'No missiles left' : '', spare = !(m instanceof Intercept) && !!m.hunt.gun && fit.some(q => q.rounds > 0);
     /** Without missiles the cannon is left, where there is something for it. */
-    const cannon = (can: boolean) => !rails || can ? '' : spare ? 'Only the cannon left, for cruise missiles' : rails;
+    const cannon = (can: boolean) => !rails || can ? '' : spare ? `Only the cannon left, for ${(m as { hunt: Hunt }).hunt.soft ?? 'cruise missiles'}` : rails;
     const add = (key: number, order: Bidding, text: string, no = '', note = '') => { const free = order === 'helos' || order === 'korp' || order === 'whom'; choices.push({ key, order, text, note: hurt && !free ? 'Too badly damaged' : no || note, can: !no && (!hurt || free), now: fit.length > 0 && fit.every(q => q.order === order) }); };
     let usual: Bidding = m instanceof Northwester ? 'korp' : 'helos', ask = false;
     if (w && !w.down) {
@@ -246,7 +246,7 @@ export class Sortie {
       if (w.armed && hunt) {
         const mark = m instanceof Intercept ? -1 : m.selected;
         add(1, 'attack', 'Attack at will', cannon(fit.some(q => q.able(hunt))) || (!hunt.targets.some(Boolean) ? 'Nothing to attack yet' : fit.some(q => q.able(hunt)) || !fit.length ? '' : 'Nothing left that fits these targets'), both ? 'They choose the targets' : `${name} chooses the targets`);
-        add(2, 'target', 'Attack my target', cannon(fit.some(q => q.takes(hunt, mark))) || (look || fit.some(q => q.takes(hunt, mark)) ? '' : target ? `${name} cannot attack that one` : 'You have no target'), look ? `${target}. ${both ? 'One of them' : name} looks first` : target);
+        add(2, 'target', 'Attack my target', fit.some(q => q.takes(hunt, mark)) ? '' : target && hunt.tough?.(mark) ? 'That takes a missile or a bomb, and none is left' : target && !look && fit.some(q => q.rounds > 0) && !hunt.one(mark) ? `${name} ${both ? 'have' : 'has'} no contact with it` : cannon(false) || (look ? '' : target ? `${name} cannot attack that one` : 'You have no target'), look ? `${target}. ${both ? 'One of them' : name} looks first` : target);
       }
       if (!(m instanceof SubHunt || m instanceof SilentShip)) add(3, 'look', 'Identify my target', look ? '' : target ? 'Nothing unknown about it' : 'You have no target', target);
       if (w.armed && m instanceof UnderFire) add(4, 'cover', 'Protect me', rails, both ? 'They attack whoever attacks you' : `${name} attacks whoever attacks you`);
@@ -265,7 +265,8 @@ export class Sortie {
     }
     if (m instanceof Hornets && m.phase === 'strike') add(9, 'helos', m.down ? 'Helicopters: go on' : 'Helicopters: land and wait', '', m.down ? 'They stand on the ground' : 'Hidden from fighters');
     if (m instanceof Northwester && m.korp.sent) add(9, 'korp', m.korp.forward ? 'Korp: back to the coast' : 'Korp: come forward to me', m.onCall ? '' : 'Korp is out of the fight', m.korp.forward ? 'It guards the coast again' : 'Then nobody guards the coast');
-    const state = (q: Wingman) => `${q.doing}${q.down || !q.armed ? '' : `. ${q.missiles ? inWords(q.left) : 'No missiles'} left${!q.missiles && q.rounds > 0 && spare ? ', but the cannon' : ''}`}`;
+    const hunted = !(m instanceof Intercept);
+    const state = (q: Wingman) => `${q.doing}${q.down || !q.armed ? '' : `. ${q.missiles ? inWords(q.left) : 'No missiles'} left${!q.missiles && q.rounds > 0 && hunted ? ', but the cannon' : ''}`}`;
     return { title: all.length ? `Orders for ${all.map(q => q.who.name).join(' and ')}` : 'Orders', state: !w ? this.party ? 'Your friend decides alone' : 'You are flying alone' : both ? all.map(q => `${q.who.name}: ${state(q)}`).join('\n') : state(w), choices, usual };
   }
   /** Say an order from the menu aloud, before anybody answers: who is meant, then the words of the menu. */
@@ -325,13 +326,13 @@ export class Sortie {
     }
   }
   private offered = false;
-  /** Cruise missiles are flying, and whoever is on your wing has only the cannon left: you hear once that this is enough for them. */
+  /** Something for the cannon is there, and whoever is on your wing has only the cannon left: you hear once that this is enough for them. */
   private offer(m: Sortie['mission']) {
     if (this.offered || m instanceof Intercept || !this.wings.some(w => !w.missiles && w.rounds > 0)) return;
     const h = m.hunt, w = this.wings.find(q => !q.hurt && !q.missiles && q.order === 'join' && q.able(h));
     if (!w) return;
     this.offered = true;
-    this.radio.say(w.who.voice, 'I still have my cannon. Give me the word (J) and I go for the cruise missiles', true, 60);
+    this.radio.say(w.who.voice, 'I still have my cannon. Give me the word (J) and I go for the ' + (h.soft ?? 'cruise missiles'), true, 60);
   }
   /** In a submarine hunt Two suggests the next spot, twice. */
   private suggest(m: SubHunt) {

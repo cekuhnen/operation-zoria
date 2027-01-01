@@ -112,7 +112,8 @@ export class Hornets extends Shershen {
   protected get idle() { return 'No fighter that I can reach outside the circles. Staying with you'; }
   /** Two does not follow a fighter into a circle. */
   get hunt(): Hunt { const h = super.hunt; return { ...h, targets: this.alive().map((t, i) => t && i >= this.targets.length && !this.inside(t.pos) ? t : null), none: this.phase === 'strike' ? this.idle : undefined }; }
-  protected one(i: number) { return this.hunt.targets[i] ?? null; }
+  /** On its own it does not follow them into the circles. On your word it does. */
+  protected menaces(s: Flight) { return super.menaces(s).filter(i => !this.inside(this.alive()[i]?.pos ?? s.pos)); }
   protected best(s: Flight) {
     const foe = super.best(s), g = this.gun;
     return foe >= 0 ? foe : g && this.seen(g) && this.held > 0 ? g.id : this.empty && this.up[0] ? this.up[0].id : -1;

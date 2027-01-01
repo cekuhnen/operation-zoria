@@ -4,6 +4,7 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { v3 } from './math';
 import { groundHeight } from './terrain';
+import type { Hunt } from './wingman';
 
 /**
  * Three real places on the Seim in Russia with open water between the banks and no mapped house within 2.3 km. No bridge stands there: the army's floating
@@ -146,9 +147,11 @@ export class Bridge extends BorderRaid {
   protected mapped(t: Mark) { return t === this.bridge; }
   protected maybe() { return false; }
   protected recognise() {}
-  /** Two has only heavy bombs, and the bridge needs them. */
-  protected worth(i: number) { return this.targets[i] === this.bridge ? 0.1 : 6; }
-  protected free(t: Mark) { return t === this.bridge && !t.gone; }
+  /** Two has only heavy bombs, and the bridge needs them. Once it is down, the lorries are next. */
+  protected worth(i: number) { return this.targets[i] === this.bridge ? 0.1 : this.bridge.gone && this.targets[i]?.what === 'lorry' ? 1 : 6; }
+  protected free(t: Mark) { return !t.gone && (t === this.bridge || this.bridge.gone && (t.what === 'lorry' || t.radar)); }
+  /** Two's cannon does for everything on wheels here, and for the guns. */
+  get hunt(): Hunt { return { ...super.hunt, gun: i => ['lorry', 'flak', 'gun'].includes(this.targets[i]?.what), soft: 'trucks and guns' }; }
   protected get idle() { return 'The bridge is down. Staying with you'; }
   protected get centre() { return this.bridge.pos; }
   protected best(s: Flight) {

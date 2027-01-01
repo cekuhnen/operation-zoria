@@ -345,7 +345,7 @@ export class Escort extends Duel {
   // What you see and hear
 
   fix(s: Flight): Fix | null {
-    const f = this.phase === 'defend' ? super.fix(s) : null, b = this.lead1;
+    const f = this.phase === 'defend' ? super.fix(s) : this.afterwards(s), b = this.lead1;
     return f ?? (this.out.length ? { source: 'FLY TO', name: this.job.label, pos: { ...b.pos }, vel: { ...b.vel } } : null);
   }
   others(s: Flight): Other[] { return [...super.others(s), ...this.bombers.filter(b => b.state !== 'lost').map(b => ({ pos: b.pos, vel: b.vel, name: b.name, type: TYPES[this.job.kind], side: 'friend' as const }))]; }
