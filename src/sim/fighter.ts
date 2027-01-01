@@ -10,6 +10,14 @@ const limit = (a: Vec3, most: number) => { const l = len(a); return l > most ? s
 export interface Mover { pos: Vec3; vel: Vec3 }
 export interface Fighter extends Mover { bank: number }
 
+/** A turn that builds up and ends over time, as when a pilot rolls in and pulls: `now` is the pull at this moment in m/s², `onset` and `release` how fast it grows and fades, in m/s² each second. */
+export interface Ease { now: Vec3; onset: number; release: number }
+/** The pull a moment later, on its way to `want`. Whatever points the old way fades first, so a turn to the other side starts from nothing. */
+function eased(e: Ease, want: Vec3, dt: number): Vec3 {
+  const l = len(e.now), on = l > 1e-3 ? scale(e.now, 1 / l) : norm(want), along = dot(want, on), across = sub(want, scale(on, along));
+  return add(scale(on, l + clamp(along - l, -e.release * dt, e.onset * dt)), limit(across, e.onset * dt));
+}
+
 /** A point beside a moving aircraft, measured along its track: ahead, right, above. */
 export function beside(m: Mover, ahead: number, right: number, above: number): Vec3 {
   const h = Math.atan2(m.vel.x, -m.vel.z), s = Math.sin(h), c = Math.cos(h);
@@ -27,7 +35,7 @@ export function fighterAttitude(f: Fighter): Quat {
 }
 
 /** Fly towards a moving slot within a fighter's limits, keeping clear of other aircraft and the ground. */
-export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150, /** How many seconds ahead it looks for that. Less lets it dive at something on the ground. */ ahead = 8) {
+export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150, /** How many seconds ahead it looks for that. Less lets it dive at something on the ground. */ ahead = 8, ease?: Ease) {
   const gap = sub(slot, f.pos), d = len(gap);
   const want = add(slotVel, scale(gap, Math.min(d * 0.6, Math.sqrt(d * 40), 150) / (d || 1)));
   // Climb early enough to clear the ground over the next seconds, usually eight; this outranks the chase.
@@ -44,6 +52,7 @@ export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who:
     if (near < radius) pull = add(pull, scale(norm(away), (1 - near / radius) * 150));
   }
   pull = limit(pull, most);
+  if (ease) pull = ease.now = eased(ease, pull, dt);
   f.vel = add(f.vel, scale(pull, dt));
   const speed = len(f.vel);
   f.vel = scale(f.vel, clamp(speed, SLOW, fast) / (speed || 1));
@@ -55,7 +64,7 @@ export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who:
 }
 
 /** Reach a moving spot, turning in an arc whenever that means going back the other way. */
-export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number, ahead?: number]) {
+export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number, ahead?: number, ease?: Ease]) {
   const gap = sub(slot, f.pos), want = add(slotVel, scale(norm(gap), Math.min(len(gap) * 0.6, 150))), v = f.vel;
   const turn = Math.atan2(v.x * want.z - v.z * want.x, v.x * want.x + v.z * want.z);
   if (Math.abs(turn) < 0.9) { stepFighter(f, slot, slotVel, clear, dt, ...limits); return; }

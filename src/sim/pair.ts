@@ -3,7 +3,7 @@ import { type Bandit, banditAttitude, climbNeeded } from './bandit';
 import { Airframe, F16, F35, GRIPEN, MIG29, type Part, type Plan, twinTop } from './airframe';
 import { falcon, fulcrum, gripenWith, laden, lightning } from './burden';
 import { NAME } from './damage';
-import { type Fighter, type Mover, fighterAttitude, steerFighter } from './fighter';
+import { type Ease, type Fighter, type Mover, fighterAttitude, steerFighter } from './fighter';
 import type { Heft } from './flight';
 import type { Post } from './groundFire';
 import { type Quat, type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
@@ -26,7 +26,9 @@ export const PAIR = {
   /** Metres from the landing site where they keep watch, and where one without hunters waits. */ watch: 6500, back: 17000,
   /** Their hunters find a silent radar more often than yours. */ better: 0.25,
   gone: 42000,
-  /** Away from the enemy they turn gently: the hardest sideways pull in m/s², which is about 2.7 G, and how fast it builds up, in m/s² each second. */ cruise: { pull: 25, onset: 12 },
+  /** Away from the enemy they turn gently: the hardest sideways pull in m/s², which is about 2.7 G, and how fast it builds up and fades, in m/s² each second. */ cruise: { pull: 25, onset: 12, release: 50 },
+  /** The same near the enemy, up to all they have, */ firm: { pull: Infinity, onset: 90, release: 180 },
+  /** and for all they have, away from a missile, a hillside or another jet. */ hard: { pull: Infinity, onset: 90, release: 180 },
 };
 
 /** Everything that makes one group of allies different from another: who they are, what they fly, and what they say. */
@@ -70,7 +72,7 @@ export class Friend implements Fighter {
   evading: Missile | null = null;
   lock = 0;
   extend = 0;
-  /** How hard it pulls at this moment, in m/s². */ pull = 0;
+  /** Its pull at this moment, in m/s². */ pull: Vec3 = v3();
   private doomed = false;
   constructor(readonly id: number, readonly squad: Squad, public pos: Vec3, public vel: Vec3, /** The number that enemy missiles at this jet carry. You are 0, Two is 1 and Three is 2. */ readonly mark = FIRST_MARK + id) { this.frame = new Airframe(squad.plan); this.weapons = squad.load; this.fuel = squad.fuel; }
   get flying() { return !this.lost && !this.away; }
@@ -173,19 +175,19 @@ export abstract class Group<T extends Task = Task> {
   /** Fight close in, for those who do. True if that moved the jet. */
   protected close(_j: Friend, _o: T, _near: { who: Mover; radius: number }[], _dt: number) { return false; }
 
-  /** Nobody to fight and nobody to flee from: this one flies its turns gently. */
-  protected cruising(_j: Friend, _o: T) { return this.stage === 'inbound' || this.stage === 'wait'; }
-  /** The hardest pull and top speed for getting from place to place. Close to the ground or to another jet it may use all it has. */
-  private transit(j: Friend, o: T, near: { who: Mover; radius: number }[]): [number, number] {
-    const [most, fast] = j.limits;
-    if (!this.cruising(j, o) || climbNeeded(j.pos, j.vel) > 0 || near.some(n => len(sub(n.who.pos, j.pos)) < n.radius)) return [most, fast];
-    return [Math.min(most, PAIR.cruise.pull, j.pull), fast];
+  /** Nobody to fight and nobody to flee from: this one flies its turns gently. That goes for the way in as well, until it turns away after a shot. */
+  protected cruising(j: Friend, _o: T) { return j.extend <= 0; }
+  /** The hardest pull and top speed for getting from place to place, and how fast a turn builds up. Close to the ground or to another jet, or with a missile behind it, it may use all it has. */
+  private transit(j: Friend, o: T, near: { who: Mover; radius: number }[]): [number, number, undefined, undefined, Ease] {
+    const [most, fast] = j.limits, hard = j.evading || climbNeeded(j.pos, j.vel) > 0 || near.some(n => len(sub(n.who.pos, j.pos)) < n.radius);
+    const { pull, onset, release } = hard ? PAIR.hard : this.cruising(j, o) ? PAIR.cruise : PAIR.firm;
+    return [Math.min(most, pull), fast, undefined, undefined, { now: j.pull, onset, release }];
   }
 
   private fly(j: Friend, o: T, dt: number) {
     const was = j.vel;
     this.move(j, o, dt);
-    j.pull = len(sub(j.vel, was)) / dt + PAIR.cruise.onset * dt;
+    j.pull = scale(sub(j.vel, was), 1 / dt);
   }
   private move(j: Friend, o: T, dt: number) {
     const near = [...o.clear, ...this.jets.filter(q => q !== j && q.flying).map(q => ({ who: q as Mover, radius: 60 }))], high = o.site.y + this.squad.height;
@@ -196,7 +198,7 @@ export abstract class Group<T extends Task = Task> {
     if (j.evading && (j.evading.spent || j.evading.target !== j.mark)) j.evading = null;
     if (j.shot?.missile.spent) { if (!j.shot.at.gone && j.able) this.say(this.missed); j.shot = null; }
     if (this.close(j, o, near, dt)) return;
-    if (j.evading) { const a = norm(sub(j.pos, j.evading.pos)); steerFighter(j, j.pos, scale(norm(v3(-a.z, -0.25, a.x)), 300), near, dt, j.limits); return; }
+    if (j.evading) { const a = norm(sub(j.pos, j.evading.pos)); steerFighter(j, j.pos, scale(norm(v3(-a.z, -0.25, a.x)), 300), near, dt, this.transit(j, o, near)); return; }
     if (j.hurt || this.stage === 'home') { to(v3(this.from.x, high + 1500, this.from.z), 260); if (flat(j.pos, o.site) > PAIR.gone) j.away = true; return; }
     if (this.stage === 'inbound') { to(v3(this.meet.x, this.meet.y + j.id * 60, this.meet.z)); return; }
     if (this.stage === 'wait') { circle(this.meet, 2600); return; }
@@ -234,6 +236,8 @@ export interface Chase extends Task { foes: { id: number; pos: Vec3; vel: Vec3; 
 export const COVER = { /** From how far they fire, from how near they turn away, and how long they do. */ fire: 21000, near: 7000, away: 16, lock: 3, speed: 260 };
 /** Two jets with two long-range missiles each, for the enemy's fighters. They cannot win a dogfight, and do not start one. */
 export class Cover extends Group<Chase> {
+  /** Hard turns only where their fighters are in reach. */
+  protected cruising(j: Friend, o: Chase) { return super.cruising(j, o) && !o.foes.some(f => len(sub(f.pos, j.pos)) < COVER.fire); }
   protected review(o: Chase) {
     if (o.foes.length && !this.weapons && !this.jets.some(j => j.shot)) this.leave(`We have no missiles left. ${o.foes.length === 1 ? 'One fighter is' : `${o.foes.length} fighters are`} still there. Good luck`);
   }

@@ -9,7 +9,7 @@ import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
 import { Melee } from './melee';
-import { type Chase, Cover, FALK, type Friend, HAUKKA, KORP, type Squad } from './pair';
+import { PAIR, type Chase, Cover, FALK, type Friend, HAUKKA, KORP, type Squad } from './pair';
 import type { Voice } from './radio';
 import { SWEEP, Sweep } from './sweep';
 import { REGIONS, base, groundHeight } from './terrain';
@@ -60,7 +60,7 @@ const escort = (j: Friend, spot: Vec3, leader: Mover, near: { who: Mover; radius
   let t = 0;
   for (let i = 0; i < 6; i++) t = Math.min(90, flat(j.pos, ahead(t)) / fast);
   const to = ahead(t), x = to.x - j.pos.x, z = to.z - j.pos.z, l = Math.hypot(x, z) || 1, way = norm(v3(x / l, Math.max(-0.25, Math.min(0.3, (to.y - j.pos.y) / 1500)), z / l));
-  steerFighter(j, j.pos, v3(way.x * fast, way.y * fast, way.z * fast), near, dt, j.limits);
+  steerFighter(j, j.pos, v3(way.x * fast, way.y * fast, way.z * fast), near, dt, [...j.limits, undefined, undefined, { now: j.pull, onset: PAIR.firm.onset, release: PAIR.firm.release }]);
   return true;
 };
 
@@ -106,6 +106,8 @@ export class Guard extends Cover {
   /** They are there from the start. */
   prepare() {}
   say(text: string, urgent = false) { if (urgent) super.say(`${this.forward ? 'Middle' : 'Coast'}: ${text}`, true); }
+  /** A missile on its way to the coast leaves no time for gentle turns. */
+  protected cruising(j: Friend, o: Chase) { return super.cruising(j, o) && !o.foes.some(f => flat(f.pos, this.station) < K.korp.leash); }
   /** The other pairs fly beside you on the way home, these two behind. */
   protected close(j: Friend, _o: Chase, near: { who: Mover; radius: number }[], dt: number) {
     return this.stage === 'home' && j.able && !!this.leader && !j.evading && escort(j, beside(this.leader, -480 - j.id * 60, j.id ? 130 : -130, -50), this.leader, near, dt);
