@@ -514,6 +514,230 @@ Rules in `src/sim/northwester.ts`, and what it shares with *Wild geese* in `src/
 
 **Left out on purpose:** Danish jets, a tanker, a radar aircraft, orders for each single pair, and fighters that are your task. Each would add something to watch without a new decision.
 
+## Next idea: Shadow in the fjord, a search for a Su-57 (steps 1 to 4 of 6 built, playable)
+
+Plan of 31 December 2026. Working title. The crisis, the command post and the reports are invented; the fjords are real. **The rules are built and tested by a simulated pilot; the numbers that count are under *As built*.** The jet itself and the mission around it are built too: it is in the Lofoten list, after *Northwester*. Ranges and times marked "first estimate" are for the game, not facts about the real jet.
+
+### In short
+
+- **One Su-57 comes in low through the fjords** to destroy an air defence command post at Kanstadfjorden, 56 km south-east of your airfield.
+- **You must find it first.** No single sensor shows it for long. You collect clues, rule fjords out, and choose where to wait.
+- **It reacts to you.** It hears your radar and may take another fjord. That is the difference from *Rooks*, where the Su-25s keep to their way.
+- **You and Two share the search.** You can watch one part of the islands, Two another.
+
+### Why a stealth jet flies low
+
+A real Su-57 would rather fire from far away and high up: its Kh-69 missile is said to reach 290 to 400 km [14]. The mission needs a reason for it to come close:
+
+- The Kh-69 is reported to find its way by satellite and inertial navigation [14]. Satellite navigation is often jammed in northern Norway [16]. In the story **our side jams it around the command post**, so the crew must see the target and fire from 12 km.
+- Long-wave radars on the coast can notice even a stealth jet roughly. Low between the mountains they lose it.
+
+This is a reason for the game. I found no report of a Su-57 attacking this way.
+
+### The four ways in
+
+Measured in the game's terrain on 31 December 2026, 60 m above the ground at 240 m/s.
+
+| Way | Length | Time | Airfield radar sees it |
+|---|---|---|---|
+| **West:** Hadselfjord and Raftsund | 98 km | 6:50 | 13% of the way |
+| **Middle:** Sortlandsund | 84 km | 5:50 | Never |
+| **North:** Andfjord and Gullesfjord | 96 km | 6:40 | Never |
+| **East:** Tjeldsund | 123 km | 8:35 | Never |
+
+**From high up, mountains hide little.** From 6,000 m near Sortland you could look into all four ways more than 90% of the time. So distance and angle must hide the jet as well. This leads to three rules:
+
+1. Its echo is small from the front and larger from the side and behind.
+2. **No GlobalEye.** From 8,500 m it would look into 67 to 95% of the way to Kanstadfjorden and end the search.
+3. Where you wait matters more than how high you fly.
+
+**How early you could find it with radar**, from 4,000 m, in seconds before it reaches the command post. Calculated with the first estimates below and a radar that looks in every direction. Yours looks only ahead, so you will really have less time.
+
+| You wait over | West | Middle | North | East |
+|---|---|---|---|---|
+| Raftsund | **256** | 99, for a moment | never | never |
+| Sortland | 189 | **170** | 140 | never |
+| Gullesfjord | 149 | 110 | 108 | 74 |
+| Tjeldsund | too late | 44 | 27 | **230** |
+| The command post itself | 74 | 99 | 92 | 176 |
+
+Waiting over the command post is possible but late. Sortland is the strongest place, perhaps too strong: see *Risks*.
+
+### How you find it
+
+| Clue | What you get | Weakness |
+|---|---|---|
+| **Coast radar** | A large circle on the map, for a few seconds, before it enters the islands | Rough, and then gone |
+| **People on the ground** | "Loud jet over Sortland, going south", as a circle with its age | Late. Some reports are about our own jets |
+| **Your radar** | An exact place | It hears you, and sees little of it from the front |
+| **Your infrared sensor** | An exact direction, but only a guess at the distance | Short range, blocked by mountains and cloud. It does not warn the Su-57 |
+| **Two** | What Two sees, from another place | Two is then far away when the fight begins |
+| **Weapon doors** | A strong echo for about 6 seconds | It is firing at that moment |
+
+**First estimates:** radar 10 km from the front, 24 from the side, 30 from behind (a normal fighter: 90). Infrared 14, 21 and 28 km.
+Published estimates agree only that a Su-57 is weakest from the side and behind [15]. Nobody outside has measured it.
+
+**What the map shows:** the four ways as broad bands. A band fades when you or Two have watched it long enough, and grows strong again after a while, because the jet may have changed its way. The map never says which way is right.
+
+### How it runs, on Pilot
+
+Times are first estimates.
+
+| Time | The Su-57 | You |
+|---|---|---|
+| 0:00 | Far out over the Norwegian Sea | Alarm. Load and start |
+| 4:00 | The coast radar sees it for a few seconds, then loses it | In the air. Choose a place, and send Two to another |
+| 6:30 | Enters one of the four ways | Search with radar, or silently with infrared |
+| 7:30 | The first report from the ground, 30 seconds old | Believe it, or check it? |
+| 8:00 to 11:00 | If it hears your radar near its way, it may change to the next fjord, or turn back and come again | Close in, or hold your place |
+| about 12:30 | Climbs, opens its doors and fires two missiles from 12 km | Last chance. After that, hunt the two missiles for about 45 seconds |
+| afterwards | Runs for the sea, or turns on you if you are close | Fight it, or protect the post |
+
+**Won:** the command post still works, and the Su-57 is shot down or driven off. Shooting it down gives a better result than driving it off.
+**Lost:** the post is destroyed, or you are shot down. There is no other clock: only the jet itself sets the time.
+
+### Your decisions
+
+1. **Radar or silence.** Radar finds it from further away, but can push it into another fjord. You can use that: **drive it towards Two.**
+2. **Where you wait,** and where Two waits.
+3. **Which report you believe.**
+4. **When you fire.** Early from the front, a radar missile hardly holds it. From behind, a heat seeker works well.
+5. **After it fires:** the jet or its missiles.
+
+### How the Su-57 thinks
+
+- It picks its way at the start, different on every flight.
+- It hears a radar that points at it. After some seconds it changes its way, but only where two fjords really meet.
+- It changes at most once on Pilot. So the search always comes to an end.
+- It never knows more than it could hear or see. Silent and behind it, you are a surprise.
+- When you are close and it still has its missiles, it first tries to reach the target. Only if you are on its tail does it drop the attack and fight.
+
+### Levels
+
+| | Cadet | Pilot | Veteran |
+|---|---|---|---|
+| Su-57s | 1 | 1 | 2, by different ways |
+| Possible ways | 2, named in the briefing | 4 | 4 |
+| Changes its way | Never | Once | Once each |
+| Radar range, front / side / behind | 15 / 32 / 40 km | 10 / 24 / 30 km | 8 / 20 / 26 km |
+| Age of reports | 10 seconds | 30 seconds | 45 seconds |
+| Wrong reports | None | 1 | 2 |
+| Hits the post survives | 2 | 1 | 1 |
+| In a dogfight | Breaks off early | Fights | Fights well |
+| Weather | Clear | Some cloud | Low cloud over some fjords |
+
+### What the game needs
+
+I read the code for this.
+
+| Needed | Today | Work |
+|---|---|---|
+| Ways through the fjords | `valley` and `Route` already find and fly them | Small: four ways, and places to change between them |
+| Stealth by angle | Each target already has its own radar range and heat (`Echo` in `radar.ts`). Heat already depends on the angle | Small: work the radar range out from the angle, and the same for missile locks |
+| Hearing your radar | Enemy fighters already notice a radar lock | Medium: also notice a search, and decide on a way |
+| Reports and circles | *Rooks* has both | Small |
+| Bands on the map | New. `listening.ts` only narrows down things that stand still | Medium |
+| Two watches a fjord | Two can be sent to look at something | Medium: "watch there" for a place, in the J menu |
+| Missiles and the post | Cruise missiles and places that can be hit exist | Small |
+| The Su-57 itself | Nothing | **Large:** a true model with moving doors, parts that fail, torn skin, trails, symbol and sound |
+
+### As built: steps 1 and 2
+
+Built on 31 December 2026 in `src/sim/fjords.ts` (the ways) and `src/sim/shadow.ts` (the rules). Step 4 changed some numbers and measured again: **the table of wins under *As built: step 4* is the one that counts.**
+
+**The ways.** All four stay below 270 m in the real terrain. They can change at six places: between West and Middle at Hadselfjord, between Middle and North at Andoya, and between North and East north of Harstad, in both directions each. The airfield radar sees less than 15% of any way between the islands.
+
+**What came out differently from the plan, and why:**
+
+| Plan | Built | Reason |
+|---|---|---|
+| Post at Kanstadfjorden | 9 km further north, between Gullesfjord and Kanstadfjorden | The first place lay in the water. This one is open land, 2 km from the nearest mapped house, and can be seen from every way |
+| Radar 10 / 24 / 30 km on Pilot | 7 / 13 / 18 km, and 5 km if it crosses in front of you low over the ground | With the first numbers it was found and shot down in 24 of 24 |
+| Two missiles | 3 on Pilot, 2 on Cadet, 2 from each jet on Veteran. They are hard to see | With two, circling over the post won 16 of 24 |
+| Post survives 2 / 1 / 1 hits | 1 / 0 / 0 | A post that survives two hits cannot fall to two missiles |
+| Wrong reports 0 / 1 / 2 | 0 / 3 / 3, each corrected after 45 seconds | The strongest way to make the search matter |
+| Reports 10 / 30 / 45 seconds old | 10 / 40 / 45 | Balance |
+| It may turn back and come again | Not built | Changing its way was enough |
+| Something new every 60 seconds | At the latest after two minutes | Nobody lives along the open water south of Hinnoya |
+| Cloud on Pilot and Veteran | Only a shorter infrared range. The sky is the one you choose in the briefing | Clouds over single fjords are not built |
+
+**New:** on Pilot and Veteran it fires a radar missile at whoever is in front of it with the radar on, from up to 15 and 18 km. Silent, you are safe from that. With you close behind it, it first flies faster towards the post, and gives up after 8 to 15 seconds on Pilot.
+
+**Missions won of 24, as the average of 72 flights, before step 4:**
+
+| How you search | Cadet | Pilot | Veteran |
+|---|---|---|---|
+| Follow the reports, radar on | 24 | **18** | 10 |
+| The same with late, key-like input | 23 | 17 | 6 |
+| Follow the reports, infrared only | 24 | 17 | 5 |
+| Circle over the post | 24 | 9 | 6 |
+| Wait over one fjord | not flown | 2 to 7 | not flown |
+| Stay at home | 0 | 0 | 0 |
+
+- **The goals are met, except one:** infrared alone on Veteran wins 5, not 8.
+- **Once it has fired, the post is nearly always lost** unless you are close to it. Slower missiles would change that, but then circling over the post wins again.
+- **Two hardly mattered.** Without Two the simulated pilot won just as often (18). Solved in step 4.
+- The simulated pilot works out from each report where the jet must be by now. A person with a map needs longer, so for you it will be harder than the table says.
+
+### As built: step 3
+
+Built on 31 December 2026: `src/render/su57.ts` (the jet and its doors), `src/render/enemyDamage.ts` (torn skin) and `src/audio/rival.ts` (its sound). Since step 4 it flies in *Shadow in the fjord*.
+
+- **Shape:** after photographs from above, below, the side and behind, 20.1 m long and 14.1 m across. Square camouflage, flat body, engines far apart, tail sting. The fins turn as a whole, and the front of the wing roots bends down in hard turns.
+- **Doors:** two bays in the belly and one under each wing root. The belly opens when it fires at the command post, and shows as many cruise missiles as it still has. The small bays open while a heat seeker aims at you. Only the doors for the attack make it visible to radar, as in the rules of step 2. How the real belly doors move is not published; here two leaves swing down and out, as the photographs suggest.
+- **Damage:** its own parts, torn wings, fins, nose and engines, and it can lose a wing or its tail. Before, the rules used the parts of an Su-35.
+- **Sound:** two engines that never run quite alike, deeper than yours. You hear it only within 2.5 km, and after it has passed. `/sounds.html` has a button for it. The other enemy jets still have no engine sound.
+
+### As built: step 4
+
+Built on 1 January 2027. The mission can be played from the menu to the debriefing.
+
+- **Briefing:** the terrain table shows the ways it may take as bands, two on Cadet and four otherwise, with a place to watch each of them.
+- **Map in the cockpit:** the same bands. A stretch fades while you or Two look into it, and comes back within two and a half minutes. Circles show where somebody heard a jet, from the moment the call reaches you.
+- **PLN page:** choose a fjord, follow the reports, get behind it, go home. It counts down to the earliest possible attack, and after the shot to the hit.
+- **Two's new order:** J, then 8, then one of five places. Two flies there, calls a contact and stays behind the jet. After that, J and 1 lets Two attack.
+- **Debriefing:** the real way of each Su-57 on the table and in words, with any change after it heard your radar, and its missiles.
+
+**Two was useless, and why:** in 72 flights Two never fired once. When Two was told to attack while watching a fjord, it went on watching. Two also watched with the radar on, so the Su-57 shot first. Now the order to attack really counts, and while watching Two uses only eyes and infrared sensor.
+
+With a useful Two the mission became too easy, above all by circling over the post (15 of 24). So the Su-57 now flies 260 m/s in place of 240, fires from 16 km in place of 11, and its missiles fly 300 m/s in place of 260.
+
+**Missions won of 24, as the average of 72 flights. These numbers count:**
+
+| How you search | Cadet | Pilot | Veteran |
+|---|---|---|---|
+| Follow the reports, radar on, with Two | 24 | **21** | 11 |
+| The same without Two | not flown | 19 | 8 |
+| The same with late, key-like input | not flown | 19 | not flown |
+| Follow the reports, infrared only | 24 | 19 | 9 |
+| Circle over the post | not flown | 6 | not flown |
+| Wait over Sortland | not flown | 5 | not flown |
+| Stay at home | 0 | 0 | 0 |
+
+- **Pilot is a little easier than planned** (21, the goal was 14 to 19). The simulated pilot reckons faster than a person, so this waits for your own flight.
+
+### Risks
+
+- **One place watches too much.** With you over Sortland and Two over Tjeldsund, all four ways are covered in the table above. If that always wins, the search is dead. First remedies: shorter range from the side, or a jet that hears you there and waits until you turn away.
+- **It feels like luck.** Every flight must give at least two true clues before the jet fires, and the debrief must show its real way beside your search.
+- **Nothing happens for minutes.** There should be something new at least every 60 seconds: a report, a short contact or a call from Two.
+- **Too like *Rooks*.** If changing its way is not noticeable, this is *Rooks* with another jet. The radio must say when it has turned away.
+- **The dogfight decides everything.** You fly with the keyboard, so a Su-57 found early and from behind must be much easier than one that has seen you.
+
+### Order
+
+1. **The ways.** Built. The four routes and the places where the jet can change between them, tested in the real terrain.
+2. **The mission without pictures.** Built, see *As built*. Stealth by angle, clues, reactions, missiles and the post. The simulated pilot flies 24 missions for each level and each way of searching.
+   Goal: Cadet at least 20 won, Pilot 14 to 19, Veteran 8 to 12, and at home none. On Pilot, waiting over one place all the time must win clearly less often than following the clues. With late, key-like input: at least 8 on Pilot.
+3. **The Su-57.** Built, see *As built: step 3*. Model from photographs, doors, damage, sound.
+4. **The mission to play.** Built, see *As built: step 4*. Briefing, bands on the map, PLN page, Two's new order, radio, debrief with the real way.
+5. **You fly it.** Your verdict decides about ranges, reports and how often it changes its way.
+6. **The campaign *The North*,** only if you like the single mission.
+
+Steps 1 and 2 show whether the search is fun enough before the large work on the model begins.
+
+**Left out on purpose:** GlobalEye, allied pairs and escort fighters. Each would make the search easier or draw attention away from it. An allied pair could come later if you miss company.
+
 ## Sources
 
 Ukrainian and Russian figures are claims unless stated otherwise. Entries marked * were read only as search summaries, not in full.
@@ -531,3 +755,6 @@ Ukrainian and Russian figures are claims unless stated otherwise. Entries marked
 11. *https://defence-industry.eu/f-35-meets-gripen-denmark-and-sweden-practise-joint-quick-reaction-alert-and-cross-border-basing/ and *https://www.janes.com/defence-news/nordic-exercise-sees-f-35a-conduct-first-roadway-operations
 12. *https://www.airandspaceforces.com/article/1091apache/
 13. *https://www.voanews.com/amp/ukrainian-helicopter-pilots-fly-low-run-risks-/7292288.html
+14. *https://en.wikipedia.org/wiki/Kh-69 and *https://www.eurasiantimes.com/?p=114356
+15. *https://engrxiv.org/preprint/download/7660/12478/10772 and *https://nationalinterest.org/node/186900
+16. *https://www.thebarentsobserver.com/news/jamming-now-occurring-at-lower-altitudes/446780 (East Finnmark, not Lofoten)

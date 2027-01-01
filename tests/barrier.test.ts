@@ -48,7 +48,7 @@ function cone(height: number, damp: number, more: Partial<Flyer> = {}) {
 }
 describe('the cloud at the speed of sound', () => {
   it('is full in damp air and still there in dry air', () => { expect(cone(300, 1).top).toBeGreaterThan(0.9); expect(cone(9000, 0).top).toBeGreaterThan(0.4); expect(cone(9000, 0).top).toBeLessThan(0.6); });
-  it('holds for other fighters too, but not for wrecks', () => { for (const kind of ['su35', 'mig29', 'redmig29', 'mig31', 'su34']) expect(cone(300, 1, { key: 'x', kind }).top, kind).toBeGreaterThan(0.9); expect(cone(300, 1, { dead: true }).top).toBe(0); });
+  it('holds for other fighters too, but not for wrecks', () => { for (const kind of ['su35', 'su57', 'mig29', 'redmig29', 'mig31', 'su34']) expect(cone(300, 1, { key: 'x', kind }).top, kind).toBeGreaterThan(0.9); expect(cone(300, 1, { dead: true }).top).toBe(0); });
 });
 
 describe('the boom from the ground', () => {

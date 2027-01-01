@@ -51,6 +51,7 @@ export interface Look {
   /** Nobody has recognised it yet. */ open(): boolean;
   /** How near Two must be, and for how many seconds. */ near: number; time: number;
   /** On the ground, so Two flies over it and not beside it. */ ground?: boolean;
+  /** Not something to recognise but a place to watch: what Two says when it sets off and when that is over, and what it is doing now. */ words?: { goes: string; over: string; doing(): string };
   /** Two has recognised it. Returns what Two says, if the mission does not say it already. */ seen(): string;
 }
 /** What Two has to know to carry out an order about your target. */
@@ -243,7 +244,7 @@ export class Wingman implements Fighter {
     else if (!this.missiles && !this.able(hunt)) say(this.empty(hunt, 'Staying with you'));
     else if (!any) say(none);
     else if (hunt?.targets.some(Boolean) && !this.able(hunt)) say(`${UNFIT}. Staying with you`);
-    else { this.order = 'attack'; this.target = -1; say(`${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`); }
+    else { this.join(); this.order = 'attack'; say(`${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`); }
   }
   private join() { this.gunning = null; this.order = 'join'; this.target = -1; this.lock = 0; this.look = null; }
   /** Fighting, or close to something that shoots. On your wing, waiting or going home Two keeps out of it. */
@@ -254,6 +255,7 @@ export class Wingman implements Fighter {
     if (this.landing) return this.landing.words;
     if (this.taxi) return this.taxi.words;
     if (this.hurt) return 'Damaged, going home';
+    if (this.order === 'look' && this.look?.words) return this.look.words.doing();
     return { attack: 'Attacking', target: this.look ? 'Looking at your target' : 'Attacking your target', look: 'Looking at your target', cover: this.target >= 0 ? 'Fighting off your attacker' : 'Protecting you', hold: 'Waiting', join: 'On your wing', home: 'Going home' }[this.order];
   }
 
@@ -276,7 +278,7 @@ export class Wingman implements Fighter {
     if (order === 'target') { this.target = look ? -1 : mark; this.mark = mark; }
     if (order === 'target' || order === 'look') this.look = look;
     if (order === 'hold') this.anchor = { ...this.pos };
-    say({ attack: `${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`, target: look ? 'Going for your target. I look at it before I fire' : 'Going for your target', look: 'Going to take a look', cover: 'I keep them off you', hold: 'Waiting here', join: 'Coming back to you', home: 'Understood, going home. Good luck' }[order]);
+    say({ attack: `${this.who.name} is attacking${this.missiles ? '' : ' with the cannon'}`, target: look ? 'Going for your target. I look at it before I fire' : 'Going for your target', look: look?.words?.goes ?? 'Going to take a look', cover: 'I keep them off you', hold: 'Waiting here', join: 'Coming back to you', home: 'Understood, going home. Good luck' }[order]);
   }
   private mark = -1;
 
@@ -367,8 +369,9 @@ export class Wingman implements Fighter {
     const t = l.spot(), say = (text: string) => this.radio.say(this.who.voice, text);
     if (!t) { this.join(); say('It is gone. Coming back to you'); return; }
     if (!l.open()) {
-      const go = this.order === 'target';
+      const go = this.order === 'target', over = l.words?.over;
       this.look = null;
+      if (over) { this.join(); say(over); return; }
       if (go && h?.one(this.mark)) { this.target = this.mark; this.lock = 0; say('I know what it is. Attacking'); }
       else { this.join(); say(go ? 'I leave that one alone. Coming back to you' : 'I have seen it. Coming back to you'); }
       return;

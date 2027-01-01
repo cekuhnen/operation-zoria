@@ -19,7 +19,7 @@ export const log = new PilotLog(storage());
 export const currentLevel = (): Level => log.current?.level ?? 'pilot';
 const title = (kind: Kind, place?: Region) => briefing({ kind, place, level: 'pilot' }).title;
 
-const MISSIONS: Partial<Record<Place['id'], Kind[]>> = { lofoten: ['intercept', 'escorts', 'bear', 'geese', 'northwester', 'corridor', 'four'], carpathians: ['raid', 'low', 'duel', 'strike', 'radars'], gotland: ['ships', 'boats', 'column', 'sub', 'transport', 'owl'], baltic: ['intercept', 'escorts', 'silent'], lapland: ['intercept', 'duel', 'defector', 'road', 'night'], odesa: ['raid', 'low', 'boats', 'duel', 'bombers'], border: ['depot', 'train', 'ghost', 'command', 'airfield', 'glide', 'advance', 'bridge', 'rescue', 'hornets', 'rooks'] };
+const MISSIONS: Partial<Record<Place['id'], Kind[]>> = { lofoten: ['intercept', 'escorts', 'bear', 'geese', 'northwester', 'shadow', 'corridor', 'four'], carpathians: ['raid', 'low', 'duel', 'strike', 'radars'], gotland: ['ships', 'boats', 'column', 'sub', 'transport', 'owl'], baltic: ['intercept', 'escorts', 'silent'], lapland: ['intercept', 'duel', 'defector', 'road', 'night'], odesa: ['raid', 'low', 'boats', 'duel', 'bombers'], border: ['depot', 'train', 'ghost', 'command', 'airfield', 'glide', 'advance', 'bridge', 'rescue', 'hornets', 'rooks'] };
 type Region = Area['id'];
 interface Actions { mission(kind: Kind, where: Region): void }
 /** Where and under which sky free flights go, remembered until the page is closed. They start over Gotland, like the lessons. */

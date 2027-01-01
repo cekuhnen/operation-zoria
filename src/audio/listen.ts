@@ -2,6 +2,7 @@ import { GEAR_TIME, createFlight, running, spool } from '../sim/flight';
 import { fromHeadingPitch, v3 } from '../sim/math';
 import type { Voice } from '../sim/radio';
 import { Sound } from './engine';
+import { NEAR_BY, Rival } from './rival';
 import { Speaker } from './speaker';
 
 /** /sounds.html: every sound of the jet at the press of a button, through the mix of the game. Not part of the built game. */
@@ -21,6 +22,10 @@ press('rounds', () => { for (let i = 0; i < 7; i++) setTimeout(() => sound.hit('
 for (const m of [200, 1500, 5000]) press(`b${m}`, () => sound.explosion(m));
 press('sonic', () => sound.sonic());
 press('pass', () => { passing = -900; });
+/** You stand still on the ground, 60 m beside its path, and your own engine is off. It flies as fast as the slider says. */
+const rival = new Rival();
+let felon: number | null = null;
+press('felon', () => { rival.clear(); felon = -1400; });
 press('crash', () => { flight.crashed = 'You flew into terrain'; setTimeout(() => { flight = createFlight('air'); }, 5500); });
 /** Lift off first, if the wheels still roll from the last time. */
 const land = (hard: number) => () => { down = 0; setTimeout(() => { sink = hard; down = 6; }, 200); };
@@ -44,7 +49,7 @@ function frame(now: number) {
   last = now;
   $('power-now').textContent = `${power}%`; $('speed-now').textContent = `${Math.round(speed * 1.944)} knots`;
   flight.time += dt; down = Math.max(0, down - dt);
-  const landed = down > 0, silent = on.has('silent');
+  const landed = down > 0, silent = on.has('silent') || felon !== null;
   flight.spin = spool(flight.spin, !silent, 0, true, dt); flight.starting = !silent && flight.spin < 1;
   flight.power += Math.max(-dt / 2, Math.min(dt / 2, (landed || !running(flight) ? 0 : power / 100) - flight.power));
   flight.burning = on.has('burner') && running(flight) && !landed;
@@ -56,7 +61,9 @@ function frame(now: number) {
   flight.alpha = on.has('turn') ? 0.34 : 0.05;
   flight.wheels = landed ? 1 : Math.max(0, Math.min(1, flight.wheels + (flight.gear ? dt : -dt) / GEAR_TIME));
   if (passing !== null) { passing += Math.max(120, speed) * dt; if (passing > 1100) passing = null; }
-  sound.update(flight, false, false, { firing, lock: 0 }, false, null, { inside: passing === null && !on.has('outside'), metres: passing === null ? 30 : Math.hypot(passing, 35), brake: landed && down < 4,
+  if (felon !== null) { felon += Math.max(120, speed) * dt; if (felon > NEAR_BY) felon = null; }
+  sound.rival(felon === null ? null : rival.hear(flight.time, { pos: v3(felon, 60, -60), vel: v3(Math.max(120, speed), 0, 0), power: power / 100, flame: on.has('burner') }, v3(), v3(), v3(1, 0, 0)));
+  sound.update(flight, false, false, { firing, lock: 0 }, false, null, { inside: passing === null && felon === null && !on.has('outside'), metres: passing === null ? 30 : Math.hypot(passing, 35), brake: landed && down < 4,
     post: passing === null ? undefined : { time: flight.time, jet: v3(0, 1000, -passing), vel: v3(0, 0, -Math.max(120, speed)), ear: v3(28, 1008, 0) } });
 }
 requestAnimationFrame(frame);

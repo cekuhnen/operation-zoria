@@ -10,6 +10,7 @@ import { Su24 } from '../src/render/su24';
 import { Su25 } from '../src/render/su25';
 import { Su34 } from '../src/render/su34';
 import { Su35 } from '../src/render/su35';
+import { Su57 } from '../src/render/su57';
 import type { Shed } from '../src/render/debris';
 import { Airframe, type Part, type State } from '../src/sim/airframe';
 import { v3 } from '../src/sim/math';
@@ -17,7 +18,7 @@ import { airframe } from '../src/sim/tu95';
 
 interface Jet { group: THREE.Group; shed: Shed[]; hurt(f?: Airframe): void }
 interface Inner { damage: { meshes: THREE.Mesh[]; hung: THREE.Object3D[]; holes: THREE.InstancedMesh } }
-const JETS: Record<Enemy, () => Jet> = { su35: () => new Su35(), mig29: () => new Mig29(true), mig31: () => new Mig31(), su34: () => new Su34(), su25: () => new Su25(true), su24: () => new Su24(), f16: () => new F16(), f35: () => new F35() };
+const JETS: Record<Enemy, () => Jet> = { su35: () => new Su35(), su57: () => new Su57(), mig29: () => new Mig29(true), mig31: () => new Mig31(), su34: () => new Su34(), su25: () => new Su25(true), su24: () => new Su24(), f16: () => new F16(), f35: () => new F35() };
 const HARM = [0, 0.45, 0.75];
 
 describe.each(Object.keys(JETS) as Enemy[])('damage to a %s', kind => {

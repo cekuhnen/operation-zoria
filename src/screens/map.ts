@@ -312,6 +312,17 @@ export function drawPosts(canvas: HTMLCanvasElement, posts: { name: string; at: 
   for (const p of posts) { const [x, y] = at(p.at); c.fillStyle = '#7cc4ff'; c.strokeStyle = '#0b1a18'; c.lineWidth = 2; c.fillRect(x - 7, y - 7, 14, 14); c.strokeRect(x - 7, y - 7, 14, 14); label(c, p.name, x, y + 22, '#7cc4ff', 'center', [x, y]); }
 }
 
+/** The ways somebody may come through, as broad bands, with a place to watch each of them, and what they are after. */
+export function drawWays(canvas: HTMLCanvasElement, ways: { name: string; at: Spot; line: Spot[] }[], goal: { name: string; at: Spot }) {
+  const { c, at } = start(canvas, [{ x: 0, z: 0 }, goal.at, ...ways.flatMap(w => w.line)]), [gx, gy] = at(goal.at);
+  c.lineCap = 'round';
+  for (const [width, color] of [[16, '#ff6a4d55'], [3, '#ff6a4d']] as const) for (const w of ways) { c.strokeStyle = color; c.lineWidth = width; c.setLineDash(width > 3 ? [] : [10, 9]); c.beginPath(); w.line.forEach((p, i) => { if (i) c.lineTo(...at(p)); else c.moveTo(...at(p)); }); c.stroke(); }
+  c.setLineDash([]); c.lineCap = 'butt';
+  for (const w of ways) { const [x, y] = at(w.line[0]), [nx, ny] = at(w.line[2] ?? w.line[1]); arrow(c, x, y, Math.atan2(nx - x, y - ny), '#ff6a4d', 1.3, 'SU-57'); }
+  for (const w of ways) { const [x, y] = at(w.at); c.fillStyle = '#8ff0c4'; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); label(c, w.name, x, y - 18, '#8ff0c4', 'center', [x, y]); }
+  c.fillStyle = '#7cc4ff'; c.strokeStyle = '#0b1a18'; c.lineWidth = 2; c.fillRect(gx - 8, gy - 8, 16, 16); c.strokeRect(gx - 8, gy - 8, 16, 16); label(c, goal.name, gx, gy + 24, '#7cc4ff', 'center', [gx, gy]);
+}
+
 /** One of our own aircraft that circles over a place. */
 export function drawPost(canvas: HTMLCanvasElement, o: { name: string; at: Spot; reach: number; what: string }) {
   const r = o.reach * 1.4, { c, at } = start(canvas, [{ x: 0, z: 0 }, { x: o.at.x - r, z: o.at.z - r }, { x: o.at.x + r, z: o.at.z + r }]), blue = '#7cc4ff';

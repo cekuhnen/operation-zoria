@@ -131,7 +131,7 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 const jamHue = (j: Jam) => j.state === 'out' ? RED : j.state === 'rest' || j.state === 'weak' ? AMBER : MINT;
 
-export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Ways somebody may come through, and how well each point of them has been searched, 0 to 1. */ bands?: { line: { x: number; z: number }[]; searched: number[] }[]; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -255,6 +255,7 @@ export class Cockpit {
   /** A hidden way in to the target. */
   private lane: { x: number; z: number }[] | null = null;
   private rail: { x: number; z: number; done: boolean }[] | null = null;
+  private bands: NonNullable<CockpitState['bands']> = [];
   private incoming: Threat[] = [];
   private sea: NonNullable<CockpitState['sea']> | null = null;
   private wings: { who: { voice: string }; pos: Vec3; vel: Vec3 }[] = [];
@@ -511,7 +512,7 @@ export class Cockpit {
     this.contact = contact;
     this.contacts = gather(o.radar, o.others, o.fix, o.selected, o.offers);
     this.circles = o.circles ?? []; this.memory = o.memory ?? null;
-    this.lane = o.lane ?? null; this.rail = o.rail ?? null;
+    this.lane = o.lane ?? null; this.rail = o.rail ?? null; this.bands = o.bands ?? [];
     this.incoming = o.fight?.threats ?? [];
     this.lens = land ? null : o.lens ?? null; this.unknown = o.fix?.side === 'unknown';
     this.lock = o.arms?.lock ?? 0; this.held = o.switches?.weapons === 0;
@@ -940,6 +941,8 @@ export class Cockpit {
       const [x, y] = at(px, pz);
       if (size > (this.mapScale >= 2 ? 1 : 0) || x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) continue;
       c.fillStyle = '#fff'; c.fillRect(x - 3, y - 3, 6, 6);
+      // A place to fly to may have the name of the town beside it. Once is enough.
+      if (this.contact?.source === 'FLY TO' && this.contact.name === name.toUpperCase()) continue;
       if (this.mapScale === 0 || taken.some(([a, b]) => Math.abs(a - x) < 110 && Math.abs(b - y + 13) < 24) || waypoints().some(p => Math.hypot(p.x - px, p.z - pz) < 2500)) continue;
       taken.push([x, y - 13]);
       c.fillStyle = '#e9e4d4'; label(name.toUpperCase(), x, y - 13);
@@ -968,6 +971,17 @@ export class Cockpit {
         c.fillStyle = c.strokeStyle = b.heard === null ? '#9fb3ad' : MINT; c.lineWidth = 3;
         c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill();
         if (b.heard !== null) { c.beginPath(); c.arc(x, y, b.heard * k, 0, 7); c.stroke(); }
+      }
+    }
+    // Ways to search: a band fades as you look into it, and comes back when that was long ago.
+    for (const b of this.bands) {
+      c.lineJoin = 'round'; c.lineWidth = Math.max(9, 2600 * k);
+      // Stretches that look the same are one stroke, so their joints do not show.
+      const tone = (i: number) => Math.round((1 - b.searched[i]) * 5);
+      for (let i = 0; i < b.line.length - 1;) {
+        const now = tone(i); c.strokeStyle = `rgba(255, 184, 77, ${(0.06 + 0.072 * now).toFixed(2)})`; c.beginPath(); c.moveTo(...at(b.line[i].x, b.line[i].z));
+        do { i++; c.lineTo(...at(b.line[i].x, b.line[i].z)); } while (i < b.line.length - 1 && tone(i) === now);
+        c.stroke();
       }
     }
     // Railway to search: what has been looked at is thin and grey.
