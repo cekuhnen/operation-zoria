@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import type { JetDamage } from './jetDamage';
+import { largeDamage } from './largeDamage';
 import { hatch, lamp } from './kit';
 import { type P, type Paint, Shape, curve, placed } from './shape';
 
@@ -327,6 +330,11 @@ export class Helicopter {
   readonly group = new THREE.Group();
   private rotor: THREE.Mesh;
   private tail: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   constructor() {
     const b = new Shape();
     const JOINT = 0x6f7a80, hull = b.skin([[-7, 0.2, -0.6, -1.0, 2], [-6.6, 0.7, 0.0, -1.35, 2.2], [-6, 1.02, 0.55, -1.52, 2.4], [-4.6, 1.25, 1.3, -1.7, 2.8], [-2, 1.28, 1.42, -1.7, 3.2], [2, 1.25, 1.4, -1.6, 3], [4.5, 0.62, 1.22, -0.35, 2.4], [7, 0.36, 1.14, 0.25, 2], [9.2, 0.22, 1.05, 0.55, 2]], [HOUSE, HULL2], { sides: 28, steps: 5 });
@@ -359,7 +367,9 @@ export class Helicopter {
     r.lathe('y', [0, 0, 0], [[-0.15, 0.2], [0, 0.26], [0.12, 0.2], [0.2, 0.08], [0.22, 0]], 0x5c666e, 16); t.drum('x', [0, 0, 0], -0.08, 0.1, 0.13, 0x5c666e, 12);
     this.rotor = r.mesh(); this.rotor.position.set(0, 2.75, -0.6);
     this.tail = t.mesh(); this.tail.position.set(0.25, 2.7, 9.6);
-    this.group.add(b.mesh(), this.rotor, this.tail);
+    const body = b.mesh();
+    this.damage = largeDamage('helo', [body, this.tail]);
+    this.group.add(body, this.rotor, this.tail, this.damage.group);
   }
   update(time: number) { this.rotor.rotation.y = time * 27; this.tail.rotation.x = time * 60; }
 }

@@ -1,3 +1,4 @@
+import type { Airframe } from './airframe';
 import { Duel, type Fighter } from './duel';
 import type { Flight } from './flight';
 import type { Level } from './levels';
@@ -34,8 +35,9 @@ export class Scramble extends Duel {
   /** Those that are after you now, by their numbers in the mission. */
   after(s: Flight) { return this.up.length ? this.menaces(s) : []; }
   /** One leaves the runway. */
-  off(i: number, pos: Vec3, vel: Vec3) {
+  off(i: number, pos: Vec3, vel: Vec3, /** What it was hit with before that goes with it. */ hurt?: Airframe) {
     const b = this.fighters[i];
+    if (hurt && !hurt.whole) { b.frame.wearAs(b.frame.plan.map(s => hurt.condition(s.part)), false); b.frame.marks = [...hurt.marks]; }
     b.pos = v3(pos.x, pos.y + 4, pos.z);
     b.vel = v3(vel.x, 12, vel.z);
     b.gone = '';

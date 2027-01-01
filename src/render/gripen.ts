@@ -119,7 +119,7 @@ export class Gripen {
   /** What has just come off it, for the world to let fall. */
   get shed() { return this.damage.shed; }
   /** Show what hits have done to it. Without an airframe it is whole. */
-  hurt(f?: Airframe) { if (this.damage.show(f)) { this.nozzle.mesh.material.color.setScalar(f ? [1, 0.6, 0.35][f.state('engine')] : 1); this.nozzle.mesh.visible = this.damage.lost !== 'fuselage'; this.drop(); } }
+  hurt(f?: Airframe, burnt = false) { if (this.damage.show(f, burnt)) { this.nozzle.mesh.material.color.setScalar(f ? [1, 0.6, 0.35][f.state('engine')] : 1); this.nozzle.mesh.visible = this.damage.lost !== 'fuselage'; this.drop(); } }
   /** Work out ahead of time how its skin can tear. */
   prepare() { this.damage.prepare(); }
   /** What hung on a wing goes with it. */

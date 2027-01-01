@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
 import { PARTS } from '../sim/border';
 import { Armour, HEIGHTS } from './armour';
+import type { JetDamage } from './jetDamage';
+import { largeDamage } from './largeDamage';
 import { type P, Shape, camouflage, placed } from './shape';
 
 const GREEN = 0x555f4a, DARK = 0x3d4538, BELLY = 0x7d8a8c, GLASS = 0x263236, BLACK = 0x191b1a, METAL = 0x70766f, JOINT = 0x333a30, BLADE = 0x2c302e, TIP = 0xc9a13a;
@@ -15,6 +18,11 @@ export const ROTORS = { reach: 7.25, low: 2.15, high: 3.35 };
 export class Gunship {
   readonly group = new THREE.Group();
   private readonly rotors: THREE.Mesh[] = [];
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   constructor() {
     const b = new Shape();
     // Body: a blunt nose, a wide cabin, then a long tapering tail with a flat keel
@@ -49,7 +57,9 @@ export class Gunship {
     // Gearbox fairing and the mast between the rotors
     b.skin([[-1.9, 0.2, 1.4, 1.1], [-1.2, 0.5, 1.75, 1.05, 2.8], [0.9, 0.5, 1.75, 1.05, 2.8], [2.6, 0.2, 1.3, 0.95]], CAMO, { sides: 20 });
     b.lathe('y', [0, 0, 0], [[1.7, 0.42, DARK], [1.95, 0.24, METAL], [2.1, 0.17], [ROTORS.high, 0.15], [ROTORS.high + 0.3, 0.1], [ROTORS.high + 0.32, 0]], METAL, 14);
-    this.group.add(b.mesh());
+    const body = b.mesh();
+    this.damage = largeDamage('gunship', [body]);
+    this.group.add(body, this.damage.group);
     for (const [i, y] of [ROTORS.low, ROTORS.high].entries()) {
       const r = new Shape();
       r.lathe('y', [0, 0, 0], [[-0.16, 0.24], [0, 0.32], [0.14, 0.24], [0.16, 0]], METAL, 14);

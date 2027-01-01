@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { Airframe } from '../sim/airframe';
+import type { JetDamage } from './jetDamage';
+import { largeDamage } from './largeDamage';
 import { type P, Shape, camouflage, placed } from './shape';
 
 const GREEN = 0x5b6650, OLIVE = 0x7b7a58, DARK = 0x3c4437, BELLY = 0x8fa3ab, GLASS = 0x2a3b42, BLACK = 0x191b1a, METAL = 0x767b75, JOINT = 0x39402f, BLADE = 0x2c302e, TIP = 0xc9a13a;
@@ -14,6 +17,11 @@ export class Hind {
   readonly group = new THREE.Group();
   private readonly rotor: THREE.Mesh;
   private readonly tail: THREE.Mesh;
+  private damage: JetDamage;
+  /** What has just come off it, for the world to let fall. */
+  get shed() { return this.damage.shed; }
+  /** Show what hits have done to it. Without an airframe it is whole. */
+  hurt(f?: Airframe) { this.damage.show(f); }
   constructor() {
     const b = new Shape();
     // Body: a slim nose under the front seat, a deep cabin, then a thin round tail that rises a little
@@ -63,7 +71,8 @@ export class Hind {
     b.drum('x', [0, HIND_ROTORS.at[1], HIND_ROTORS.at[2]], HIND_ROTORS.at[0], 0.12, 0.16, DARK, 14); b.rod([0, 0.35, 8.0], [0, -0.45, 8.7], 0.035, METAL, 6);
     // Gearbox and mast
     b.lathe('y', [0, 0, 0], [[1.7, 0.45, DARK], [1.95, 0.26, METAL], [2.05, 0.17], [HIND_ROTORS.high, 0.15]], METAL, 16);
-    this.group.add(b.mesh());
+    const body = b.mesh();
+    this.group.add(body);
     const r = new Shape(), t = new Shape();
     r.lathe('y', [0, 0, 0], [[-0.18, 0.28], [0, 0.4], [0.14, 0.3], [0.3, 0.14], [0.32, 0]], METAL, 18);
     const blade = (s: Shape, at: (u: number, v: number, up?: number) => P, rows: [number, number, number, number, number][]) => { for (const [u0, u1, w0, w1, hue] of rows) for (const h of [0, 0.045]) s.quad(at(u0, -w0, h), at(u1, -w1, h), at(u1, w1), at(u0, w0), hue); };
@@ -80,7 +89,8 @@ export class Hind {
     this.rotor = r.mesh(); this.tail = t.mesh();
     for (const m of [this.rotor, this.tail]) (m.material as THREE.Material).side = THREE.DoubleSide;
     this.rotor.position.set(0, HIND_ROTORS.high, 0); this.tail.position.set(...HIND_ROTORS.at);
-    this.group.add(this.rotor, this.tail);
+    this.damage = largeDamage('hind', [body, this.tail]);
+    this.group.add(this.rotor, this.tail, this.damage.group);
   }
   update(time: number) { this.rotor.rotation.y = -time * 25; this.tail.rotation.x = time * 70; }
   size() { return new THREE.Box3().setFromObject(this.group).getSize(new THREE.Vector3()); }

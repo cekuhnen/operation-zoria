@@ -119,6 +119,11 @@ export const TU95: Plan = [
   { part: 'engine', at: [-13, -0.4, -2.5], r: 1.7 }, { part: 'engine2', at: [-6.4, -0.1, 0.5], r: 1.9 }, { part: 'engine3', at: [6.4, -0.1, 0.5], r: 1.9 }, { part: 'engine4', at: [13, -0.4, -2.5], r: 1.7 },
 ];
 
+/** A fighter or bomber of 22 m on its wheels, or one made of wood, as a target on the ground: its bombs and its body, its wings, its engines and its nose. */
+export const PARKED: Plan = [
+  { part: 'warhead', at: [0, -0.4, 0], r: 2.6 }, { part: 'left', at: [-4.4, 0, -2], r: 2.4 }, { part: 'right', at: [4.4, 0, -2], r: 2.4 }, { part: 'engine', at: [0, -0.2, -7.2], r: 2.2 }, { part: 'electrics', at: [0, 0.3, 6.5], r: 2 },
+];
+
 /** Attack drone: 3.5 m long, 2.5 m across. The warhead sits in the nose and the engine at the back. */
 export const DRONE: Plan = [
   { part: 'warhead', at: [0, 0, 1.1], r: 0.35 }, { part: 'electrics', at: [0, 0, 0.4], r: 0.3 }, { part: 'fuel', at: [0, 0, -0.3], r: 0.35 }, { part: 'fuselage', at: [0, 0, -0.9], r: 0.3 },
@@ -141,8 +146,8 @@ const LEAK = { fuel: [0, 6, 14], wing: [0, 3, 7] };
 const TWIN: [number, number, number][] = [[Infinity, 0, 0], [250, 225, 0], [210, 180, 150]];
 export const twinTop = (f: Airframe, whole: number) => { const a = f.state('engine'), b = f.state('engine2'); return Math.min(whole, TWIN[Math.max(a, b)][Math.min(a, b)]); };
 
-/** Jets whose skin shows where rounds and splinters went in. A Tu-95 keeps account of its own holes. */
-const SKINNED = new Set<Plan>([GRIPEN, SU35, MIG29, MIG31, SU34, SU25, SU24]);
+/** Aircraft whose skin shows where rounds and splinters went in. A Tu-95 keeps account of its own holes. */
+const SKINNED = new Set<Plan>([GRIPEN, SU35, MIG29, MIG31, SU34, SU25, SU24, F16, F35, HELO, HIND, TP84, GLOBALEYE, CARGOJET, PARKED]);
 /** Holes that are kept at most, and those that one warhead leaves. */
 const HOLES = { most: 60, burst: 14 };
 /** A world direction or offset as the aircraft itself sees it: right, up, ahead. */
@@ -247,9 +252,11 @@ export class Airframe {
     const at = this.outside(off);
     const near = this.plan.map(s => ({ part: s.part, k: Math.exp(-len(v3(s.at[0] - at.x, s.at[1] - at.y, s.at[2] - at.z)) / 2.2) })), all = near.reduce((n, s) => n + s.k, 0);
     const worse = near.filter(s => this.harm(s.part, power * s.k / all + (s.part === strained ? shock : 0))).map(s => s.part);
-    if (SKINNED.has(this.plan)) this.pit(this.splinters(off));
+    this.pepper(off);
     return worse;
   }
+  /** The holes of a warhead that has already done its damage in another way. */
+  pepper(off: Vec3) { if (SKINNED.has(this.plan)) this.pit(this.splinters(off)); }
   /** Where the splinters of such a warhead go in. They change nothing about the flight, and take no dice from it. */
   private splinters(off: Vec3): Mark[] {
     const from = this.outside(off), odd = (k: number) => { const s = Math.sin(k * 12.9898 + off.x * 7.13 + off.y * 3.71 + off.z * 5.37) * 43758.5453; return s - Math.floor(s) - 0.5; };

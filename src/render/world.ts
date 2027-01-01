@@ -62,7 +62,7 @@ import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
 import type { Shot } from '../sim/follow';
 import { TerrainMesh, airfieldLamps } from './terrainMesh';
-import { buildAirfield, burnJets, buildStation, openShelter, signal } from './base';
+import { buildAirfield, buildStation, hurtJets, openShelter, signal } from './base';
 import { SHELTER, SHELTERS, covered, inShelter } from '../sim/shelter';
 
 export type View = 'front' | 'left' | 'right' | 'rear' | 'down' | 'track' | 'chase' | 'tactical' | 'flyby' | 'weapon';
@@ -76,7 +76,7 @@ export interface Scene { planes: Plane[]; /** What the tactical view shows toget
   /** A film camera for the 'chase' view instead of the one behind the jet. */ film?: { eye: Vec3; look: Vec3; fov: number; /** From the seat: the way the head points, in the jet's own axes. */ head?: Quat; /** You climb out of the jet: the height on the stage of what is level with the eye. The camera comes very close to things. */ middle?: number; /** Light of your own flame on the ground. */ flare?: number; /** Falling snow. */ snow?: boolean } }
 /** What the target camera shows: where on the 1920x1080 stage, which place, and how wide an angle. */
 export interface Zoom { x: number; y: number; w: number; h: number; at: Vec3; wide: number; /** The heat picture, not the colours. */ heat: boolean }
-interface Model { group: THREE.Object3D; update?: (time: number, dead?: boolean, still?: boolean, empty?: boolean, wheels?: boolean, left?: number, down?: boolean) => void; /** Shows damage. */ hurt?: (f?: Airframe) => void; /** What has just come off it. */ shed?: Shed[]; /** Hides what has come off a drone. */ tear?: (torn?: readonly Chunk[]) => void; /** A MiG-31 steers with its tail alone. */ heavy?: Mig31; steer?: Su35['steer']; /** Another Gripen moves its own way. */ jet?: Gripen; /** An F-35 carries the flag of its country. */ wear?: F35['wear'] }
+interface Model { group: THREE.Object3D; update?: (time: number, dead?: boolean, still?: boolean, empty?: boolean, wheels?: boolean, left?: number, down?: boolean) => void; /** Shows damage. */ hurt?: (f?: Airframe, burnt?: boolean) => void; /** What has just come off it. */ shed?: Shed[]; /** Hides what has come off a drone. */ tear?: (torn?: readonly Chunk[]) => void; /** A MiG-31 steers with its tail alone. */ heavy?: Mig31; steer?: Su35['steer']; /** Another Gripen moves its own way. */ jet?: Gripen; /** An F-35 carries the flag of its country. */ wear?: F35['wear'] }
 const SHOTS: Exclude<Store, 'ir'>[] = ['rdr', 'ag', 'arm', 'gbu', 'sdb', 'mk', 'asm', 'ffar'];
 export const MODELS: Record<Kind, () => Model> = {
   tu95: () => new Tu95(), su35: () => new Su35(), f35: () => new F35(), su34: () => new Su34(), mocksu34: () => new MockSu34(), su25: () => new Su25(), redsu25: () => new Su25(true), mig29: () => new Mig29(), redmig29: () => new Mig29(true), f16: () => new F16(), fuelstore: () => new FuelStore(), tower: () => new Watchtower(), mig31: () => { const m = new Mig31(); return { group: m.group, update: (t, dead, still, empty, wheels, left) => m.update(t, dead, still, empty, wheels, left), heavy: m, hurt: f => m.hurt(f), shed: m.shed }; }, su24: () => new Su24(), tp84: () => new Tp84(), globaleye: () => new GlobalEye(), cargojet: () => new CargoJet(), pallet: () => new Pallet(), gripen: () => { const jet = new Gripen(); jet.update(0, false, 0); return { group: jet.group, jet, hurt: f => jet.hurt(f), shed: jet.shed }; }, drone: () => new DroneModel(), decoy: () => new DroneModel('decoy'), jet: () => new DroneModel('jet'), cruise: () => new CruiseModel(), missile: () => ({ group: missileMesh() }), long: () => ({ group: longMissile() }),
@@ -592,9 +592,11 @@ export class World {
         if (kind in HEIGHTS) m.group.position.y += HEIGHTS[kind as keyof typeof HEIGHTS] * (m.group.scale.x - 1);
         m.jet?.wear(p.nation ?? home());
         m.wear?.(p.nation ?? host());
-        m.hurt?.(p.frame);
+        m.hurt?.(p.frame, !!p.dead && (p.wheels || kind === 'mocksu34'));
         m.tear?.(p.torn);
-        if (m.shed) this.debris.take(p.key, p.pos, m.group.quaternion, m.shed, time);
+        // What falls off a jet on the ground stays there.
+        const stands = p.wheels || kind === 'mocksu34' ? { y: m.group.position.y + eye.y - 2.4, burnt: !!p.dead } : undefined;
+        if (m.shed) this.debris.take(p.key, p.pos, m.group.quaternion, m.shed, time, stands);
         m.update?.(time, p.dead, p.still, p.empty, p.wheels, p.left, p.down);
         m.jet?.update(p.gear ?? 0, !!p.burning, time, p.power ?? null);
         m.jet?.roll(p.pos, standing(p.pos), dt);
@@ -617,7 +619,7 @@ export class World {
     const built = scene.effects?.buildings ?? NONE, bays = region.road && this.airfield.getObjectByName('road base') as THREE.Mesh | undefined;
     this.terrain.map?.hurt(built);
     this.rubble.update(built, eye);
-    burnJets(built.filter(b => b.jet !== undefined).map(b => b.since !== null));
+    hurtJets(built.filter(b => b.jet !== undefined), (key, pos, turn, shed, burnt) => this.debris.take(key, pos, turn, shed, time, { y: FIELD.elevation, burnt }));
     this.ruins.update(built, [
       ...(bays ? [{ mesh: bays, at: bays.position, turn: bays.rotation.y }] : []),
       { mesh: near[0] as THREE.Mesh, at: { x: 0, y: 0, z: 0 } }, { mesh: this.station.children[0] as THREE.Mesh, at: { x: STATION.x, y: y0, z: STATION.z } },

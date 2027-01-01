@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildAirfield, buildStation, burnJets } from '../src/render/base';
+import { buildAirfield, buildStation, hurtJets } from '../src/render/base';
 import { type MapData, RealMap } from '../src/render/realMap';
 import { buildRoadBase } from '../src/render/roadStrip';
 import { Rubble, Ruins } from '../src/render/ruins';
@@ -66,7 +66,12 @@ describe('what is parked', () => {
   it('is drawn burnt out, and whole again on the next flight', () => {
     useRegion('gotland');
     const o = buildAirfield(), jet = o.children[2].children[0];
-    burnJets([true, false]); expect(jet.scale.y).toBe(0.6); burnJets([]); expect([jet.scale.y, jet.position.y]).toEqual([1, 2.45]);
+    const s = new Structures(none), jets = s.list.filter(b => b.jet !== undefined), fell: string[] = [], show = (list: typeof jets) => hurtJets(list, (key, _, __, shed) => { if (shed.splice(0).length) fell.push(key); });
+    show(jets); expect(fell).toEqual([]);
+    for (let i = 0; i < 20; i++) { const { x, y, z } = jets[0].pos; s.meet(v3(x, y + 9, z), v3(x, y, z))?.hit!(v3(x, y + 2.5, z)); }
+    expect(jets[0].since).not.toBeNull(); expect(jets[1].since).toBeNull();
+    show(jets); expect(jet.scale.y).toBe(0.6); expect(fell).toEqual(['parked0']);
+    show([]); expect([jet.scale.y, jet.position.y]).toEqual([1, 2.45]);
   });
 });
 

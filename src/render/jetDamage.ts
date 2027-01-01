@@ -165,7 +165,7 @@ export class JetDamage {
   private clean: THREE.BufferGeometry[];
   /** The finer skin as it looks now, made at the first hit, and the state of the parts that it shows. */
   private worn: THREE.BufferGeometry[] = [];
-  private drawn: { states: string; lost: Part | null };
+  private drawn: { states: string; lost: Part | null; burnt?: boolean };
   private inner: Bone[] | null = null;
   private holes!: THREE.InstancedMesh;
   private burns!: THREE.InstancedMesh;
@@ -196,9 +196,9 @@ export class JetDamage {
   }
   private get skins() { return SKINS.get(this.kin)!.map(c => c.skin!); }
 
-  /** True if something about it changed. An undamaged jet costs nothing. */
-  show(f?: Airframe): boolean {
-    const hurt = !!f && !f.whole, key = hurt ? this.states(f) + (f.lost ?? '') : '', other = f !== this.frame, changed = key !== this.shown, last = hurt ? f.marks.at(-1) : undefined;
+  /** True if something about it changed. An undamaged jet costs nothing. `burnt`: it will be black all over, so only what is missing counts. */
+  show(f?: Airframe, burnt = false): boolean {
+    const hurt = !!f && !f.whole, key = hurt ? this.states(f) + (f.lost ?? '') + (burnt ? ' burnt' : '') : '', other = f !== this.frame, changed = key !== this.shown, last = hurt ? f.marks.at(-1) : undefined;
     this.frame = f;
     if (f && !hurt) {
       KNOWN.set(f, { states: this.fresh, lost: null, mark: undefined });
@@ -208,7 +208,7 @@ export class JetDamage {
     if (!changed && !other && last === this.last) { if (this.waiting) this.pierce(f); return false; }
     if (hurt) { this.prepare(); this.build(); }
     this.lost = hurt ? f.lost : null;
-    if (changed || other) this.tear(hurt ? f : undefined);
+    if (changed || other) this.tear(hurt ? f : undefined, burnt);
     this.shown = key; this.last = last;
     if (changed || other) this.drop(f);
     if (hurt) this.scatter(f);
@@ -233,13 +233,15 @@ export class JetDamage {
     this.group.add(...this.inner.map(b => b.mesh), this.burns, this.holes);
   }
 
-  private tear(f?: Airframe) {
+  private tear(f?: Airframe, burnt = false) {
     const { look, parts: names } = this, states = f ? this.states(f) : this.fresh, lost = f?.lost ?? null, now = this.as(states, lost), k: P = [1, 1, 1];
     for (const b of this.inner ?? []) b.mesh.visible = !!f && b.seen(now);
     if (!f || states === this.fresh) { this.meshes.forEach((m, k) => { m.geometry = this.clean[k]; }); return; }
     if (!this.worn.length) this.worn = this.skins.map((s, n) => {
       const g = new THREE.BufferGeometry(), at = this.meshes[n].position.toArray();
       g.setAttribute('position', new THREE.BufferAttribute(s.pos.map((v, c) => v - at[c % 3]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(s.col.slice(), 3));
+      // As large as the whole jet, whatever is missing when it is first drawn.
+      if (!this.clean[n].boundingSphere) this.clean[n].computeBoundingSphere(); g.boundingSphere = this.clean[n].boundingSphere!.clone();
       return g;
     });
     // Only what a changed part has to do with is worked out again: this happens in the middle of a fight.
@@ -247,7 +249,8 @@ export class JetDamage {
     let changed = 0;
     names.forEach((_, n) => { if (states[n] !== was.states[n] || known && states[n] !== known.states[n]) changed |= 1 << n; });
     if (lost !== was.lost || known && lost !== known.lost) for (const p of [lost, was.lost, known?.lost]) if (p) changed |= 1 << names.indexOf(p);
-    this.drawn = { states, lost };
+    if (burnt !== !!was.burnt) changed = ~0;
+    this.drawn = { states, lost, burnt };
     this.meshes.forEach((mesh, index) => {
       const { pos, nor, col, parts } = skins[index], g = this.worn[index], P = g.getAttribute('position') as THREE.BufferAttribute, C = g.getAttribute('color') as THREE.BufferAttribute, to = P.array as Float32Array, hue = C.array as Float32Array, at = mesh.position;
       let touched = false;
@@ -260,6 +263,7 @@ export class JetDamage {
           for (let c = i; c < i + 9; c += 3) { to[c] = x - at.x; to[c + 1] = y - at.y; to[c + 2] = z - at.z; }
           continue;
         }
+        if (burnt) { for (let c = i; c < i + 9; c += 3) for (let q = 0; q < 3; q++) { to[c + q] = pos[c + q] - at.getComponent(q); hue[c + q] = col[c + q]; } continue; }
         const wide = gash(tears, x, y, z, now);
         // Below the torn skin: frames across, a stringer here and there, and darkness between them. Bent bare metal along the edge.
         const below = wide > 0.2 ? ((z + 20) % 0.3 < 0.07 || (y + x * 0.7 + 20) % 0.34 < 0.05 ? TONE.primer : TONE.inside) : wide > 0.05 ? TONE.bare : null;
@@ -281,7 +285,9 @@ export class JetDamage {
   private loosen(name: string, list: [mesh: number, triangle: number][]) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [];
     const { skins } = this;
-    for (const [mesh, t] of list) { const s = skins[mesh]; for (let c = t * 9; c < t * 9 + 9; c++) { pos.push(s.pos[c]); nor.push(s.nor[c]); col.push(s.col[c]); } }
+    // A flag that is not worn does not fall either.
+    for (const [mesh, t] of list) { if (!this.meshes[mesh].visible) continue; const s = skins[mesh]; for (let c = t * 9; c < t * 9 + 9; c++) { pos.push(s.pos[c]); nor.push(s.nor[c]); col.push(s.col[c]); } }
+    if (!pos.length) return;
     const box = new THREE.Box3().setFromArray(pos), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
     if (size < 0.2) return;
     const g = new THREE.BufferGeometry(), odd = (k: number) => hash2(name.length * 17 + list.length, k * 11 + 60) - 0.5;
