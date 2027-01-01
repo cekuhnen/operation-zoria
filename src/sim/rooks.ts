@@ -46,7 +46,7 @@ export const ROOKS = {
   /** How many positions there are on one flight. */ positions: 3,
   /** They come from between these bearings, in degrees, this far away, with a bend on the way. */ from: [15, 68], start: 44000, bend: [5000, 13000],
   /** Seconds from the order to load until the first pair is heard, and until the second after that. The usual load takes 90 of them. */ first: [122, 148], second: [60, 140], /** A finished pair brings the next one within this. */ soon: 20,
-  speed: 215, /** Without bombs and damage, metres a second. The book says 975 km/h. */ top: 270, pull: 58, height: 55, low: 38,
+  /** On the way in with bombs, metres a second: 700 km/h. At 215 a pilot who was a little slow had no time left after finding them. */ speed: 195, /** Without bombs and damage, metres a second. The book says 975 km/h. */ top: 270, pull: 58, height: 55, low: 38,
   /** Between the two of a pair. */ beside: 420, behind: 500,
   /** How far each of them sees you: ahead and to the sides, and behind, where they see badly. Their warning receiver hears your lock after `felt` seconds. */
   notice: { front: 5000, back: 1600, lock: 16000, felt: 3, missile: 3500 },

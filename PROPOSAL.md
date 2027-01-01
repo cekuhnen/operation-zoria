@@ -893,7 +893,8 @@ A single mission over the Sumy border (`src/sim/rooks.ts`, model in `src/render/
 - *The Su-25* swerves low when it sees you, hears your lock or has a missile near, and drops flares. The one you do not chase may turn on you with heat seekers and cannon. Armour weakens hits. One that is badly hit, or chased for 80 seconds in all, drops its bombs in a field and goes home, which counts as stopped. For the last 5.5 km it no longer turns away.
 - *Veteran*: one of our own Su-25s may be about, sometimes with a broken transponder. The radar cannot tell the two apart. Shooting it down loses the mission.
 - *Won* when nobody comes any more and the troops were bombed once at most.
-- **Balance**, simulated pilot, 48 seeds: Cadet 48 won (48 without Two), Pilot 43 (35), Veteran 35 (24). Staying at home never won. First contact came 101 to 159 seconds after take-off, usually after about 135. `ROOKS='pilot|plan' SEEDS=24 OUT=file npx vitest run tests/rooksBalance.test.ts` repeats this.
+- *Speed*: they come in at 195 m/s (700 km/h) with bombs. It was 215, which left hardly any time between finding them and the bombs.
+- **Balance**, simulated pilot, 48 seeds, flights won, and in brackets those without a single bomb on the troops: Pilot 48 (42), Veteran 47 (38). A slow pilot, 35 seconds late and never sending Two: Cadet 48 (48), Pilot 44 (36), Veteran 38 (29). At the old speed: Pilot 45 (33), Veteran 39 (31), slow pilot 38 (27) and 35 (26). Staying at home never won on Pilot. `ROOKS='pilot|plan' SEEDS=24 OUT=file npx vitest run tests/rooksBalance.test.ts` repeats this.
 
 ### The owl (built)
 
