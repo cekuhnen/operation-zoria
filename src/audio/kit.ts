@@ -175,6 +175,33 @@ const burner = () => endless(4.7, (s, e) => {
   }
   return drive(mix(b, filter(crackle, 'high', 60), 0.8), 1.7);
 });
+/**
+ * The Su-57 from outside: two large engines far apart that never run quite alike, so the roar throbs slowly and wanders between the ears.
+ * It lies deeper than the one engine of a Gripen, and its edge tears like cloth.
+ */
+const twin = () => endless(5.1, (s, e) => {
+  const b = silence(s);
+  for (const n of [0, 1]) {
+    // One engine is a little nearer to each ear.
+    const own = shape(mix(filter(noise(s, 701 + n * 7, 'brown'), 'low', n ? 150 : 128), filter(noise(s, 703 + n * 7, 'pink'), 'band', n ? 236 : 198, 0.9), 1.5), gusts(s, n ? 2.3 : 1.7, 0.34, 705 + n * 7));
+    mix(b, own, n === e ? 1 : 0.62);
+  }
+  mix(b, shape(filter(noise(s, 721 + e, 'pink'), 'band', 760, 0.5), gusts(s, 21, 0.55, 723 + e)), 0.55);
+  const tear = silence(s), roll = dice(727 + e);
+  for (let t = 0; t < s; t += 0.006 + (roll() + 1) ** 2 * 0.016) {
+    const o = samples(t), amp = 0.2 + (roll() + 1) ** 3 * 0.15, long = 90 + (roll() + 1) * 150;
+    for (let i = 0; i < long * 5 && o + i < tear.length; i++) tear[o + i] += amp * Math.exp(-i / long) * (1 - i / long * 0.8);
+  }
+  return drive(mix(b, filter(tear, 'high', 45), 0.6), 1.5);
+});
+/** What sings ahead of it: two fans of one kind, a hair apart, deep in their wide ducts. Mostly breath, with little tone. */
+const howl = () => {
+  const seconds = 3, b = silence(seconds), roll = dice(731);
+  // Whole numbers of turns in the loop, so it closes without a blend.
+  for (const [hz, amp] of [[286, 0.5], [287, 0.45], [858, 0.5], [861, 0.5], [1144, 0.16], [1716, 0.2], [1722, 0.18]]) { const w = 2 * Math.PI * hz / RATE, p = roll() * 3, slow = 2 * Math.PI / (seconds * RATE) * (1 + Math.floor((roll() + 1) * 2)), q = roll() * 3; for (let i = 0; i < b.length; i++) b[i] += amp * Math.sin(w * i + p + 0.7 * Math.sin(slow * i + q)); }
+  const [breath] = endless(seconds, s => mix(filter(noise(s, 741), 'band', 860, 5), filter(noise(s, 742, 'pink'), 'band', 430, 1.6), 1.4), 1);
+  return level([mix(b, breath, 3.4)], 0.9);
+};
 /** Air over the canopy. */
 const air = () => endless(5.3, (s, e) => {
   const b = filter(filter(noise(s, 61 + e), 'band', 900, 0.45), 'low', 4200, 0.6), g = gusts(s, 1.6, 0.14, 63 + e);
@@ -532,7 +559,7 @@ const radios = Object.fromEntries(MANNERS.flatMap(m => [
 
 /** Everything that can be heard in the jet. `loop` runs on without an end. */
 export const KIT = {
-  rumble: { make: rumble, loop: true }, roar: { make: roar, loop: true }, whine: { make: whine, loop: true }, burner: { make: burner, loop: true },
+  rumble: { make: rumble, loop: true }, roar: { make: roar, loop: true }, whine: { make: whine, loop: true }, burner: { make: burner, loop: true }, twin: { make: twin, loop: true }, howl: { make: howl, loop: true },
   air: { make: air, loop: true }, buffet: { make: buffet, loop: true }, roll: { make: roll, loop: true }, brake: { make: brake, loop: true }, pump: { make: pump, loop: true },
   gun: { make: gun, loop: true }, gunEnd: { make: gunEnd, loop: false },
   launch0: { make: () => launch(0), loop: false }, launch1: { make: () => launch(1), loop: false }, rocket0: { make: () => rocket(0), loop: false }, rocket1: { make: () => rocket(1), loop: false }, rocket2: { make: () => rocket(2), loop: false }, rocket3: { make: () => rocket(3), loop: false }, flare: { make: flare, loop: false },

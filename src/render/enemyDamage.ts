@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { F16, F35, MIG29, MIG31, type Part, type Plan, SU24, SU25, SU34, SU35 } from '../sim/airframe';
+import { F16, F35, MIG29, MIG31, type Part, type Plan, SU24, SU25, SU34, SU35, SU57 } from '../sim/airframe';
 import { hash2 } from '../sim/terrain';
 import type { Afterburner } from './afterburner';
 import { type Bone, type Hurt, INSIDE, JetDamage, type Look, METAL, type Mix, PRIMER, STAIN, type Tear, clamp, rag } from './jetDamage';
@@ -26,7 +26,7 @@ interface Shapes {
   tears: [part: Exclude<Part, 'engine2'>, from: 1 | 2, at: P, r: P][];
 }
 /** Every jet but the Gripen, which has its own account. The F-16 and the F-35 are on our side. */
-export type Enemy = 'su35' | 'mig29' | 'mig31' | 'su34' | 'su25' | 'su24' | 'f16' | 'f35';
+export type Enemy = 'su35' | 'su57' | 'mig29' | 'mig31' | 'su34' | 'su25' | 'su24' | 'f16' | 'f35';
 
 export const SHAPES: Record<Enemy, Shapes> = {
   su35: {
@@ -37,6 +37,16 @@ export const SHAPES: Record<Enemy, Shapes> = {
       ['electrics', 1, [0.9, -0.4, -6], [0.3, 0.28, 0.5]], ['electrics', 2, [-0.92, -0.45, -5.6], [0.3, 0.34, 0.65]], ['fuselage', 1, [-0.4, 0.85, -1.2], [0.36, 0.34, 0.5]], ['fuselage', 2, [0, -0.92, -3], [0.5, 0.3, 0.7]], ['fuselage', 2, [2.15, -0.95, 0.2], [0.3, 0.38, 0.75]],
       ['fuel', 1, [0.75, 0.5, 1.2], [0.34, 0.3, 0.46]], ['fuel', 2, [-0.75, 0.5, 1.6], [0.38, 0.32, 0.85]], ['hydraulics', 1, [0.5, 0.42, 4.1], [0.32, 0.3, 0.42]], ['hydraulics', 2, [-0.5, 0.4, 4.3], [0.34, 0.3, 0.55]],
       ['engine', 1, [2.2, -0.95, 6.3], [0.3, 0.34, 0.5]], ['engine', 2, [1.55, -1.5, 6], [0.45, 0.32, 0.85]],
+    ],
+  },
+  su57: {
+    plan: SU57, nose: { from: -8.1, to: -10.05, plate: [0, 0, 0.48, 0.41] },
+    wing: { x: [3.05, 7.05], y: [0, -0.11], lead: [0.15, 4.95], trail: [6.75, 5.9], skin: 3.3, root: 3.4 }, fin: { x: [2.5, 3.5], y: [0.02, 2.1], lead: [3.3, 4.9], trail: [6.45, 5.5] },
+    stern: { z: 5.8, wide: 5.15, ends: [[1.5, -0.05, 0.6, 0.62], [-1.5, -0.05, 0.6, 0.62], [0, -0.1, 0.92, 0.48]] }, engine: { x: 1.5, y: -0.04, r: 0.68, soot: [5, 7.6] },
+    tears: [
+      ['electrics', 1, [0.84, 0, -5.9], [0.3, 0.28, 0.5]], ['electrics', 2, [-0.88, -0.05, -5.4], [0.3, 0.32, 0.62]], ['fuselage', 1, [-0.4, 1.02, -2.2], [0.36, 0.3, 0.5]], ['fuselage', 2, [0, -0.78, -3.4], [0.5, 0.3, 0.7]], ['fuselage', 2, [1.52, -1.42, 1], [0.42, 0.3, 0.75]],
+      ['fuel', 1, [0.75, 0.68, 1.6], [0.36, 0.3, 0.46]], ['fuel', 2, [-0.75, 0.66, 2], [0.4, 0.32, 0.85]], ['hydraulics', 1, [0.5, 0.44, 4.6], [0.32, 0.3, 0.42]], ['hydraulics', 2, [-0.5, 0.42, 4.8], [0.34, 0.3, 0.55]],
+      ['engine', 1, [1.5, 0.6, 5.9], [0.34, 0.3, 0.5]], ['engine', 2, [1.5, -0.68, 5.7], [0.45, 0.32, 0.85]],
     ],
   },
   mig29: {

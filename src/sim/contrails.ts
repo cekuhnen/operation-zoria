@@ -13,7 +13,7 @@ interface Engine { at: readonly [number, number, number]; to: number }
 const one = (back: number): Engine[] => [{ at: [0, 0, back], to: 0 }];
 const BEAR: Engine[] = [-13, -6.4, 6.4, 13].map(x => ({ at: [x, -0.2, 6], to: Math.sign(x) * 8 }));
 const ENGINES: Record<string, Engine[] | undefined> = {
-  gripen: one(6.5), f16: one(6.5), f35: one(6.5), mig29: one(7.5), redmig29: one(7.5), su35: one(9.5), su34: one(10), su25: one(4.6), redsu25: one(4.6), su24: one(10), mig31: one(10), tu95: BEAR,
+  gripen: one(6.5), f16: one(6.5), f35: one(6.5), mig29: one(7.5), redmig29: one(7.5), su35: one(9.5), su57: one(8.75), su34: one(10), su25: one(4.6), redsu25: one(4.6), su24: one(10), mig31: one(10), tu95: BEAR,
   tp84: [-7.3, 7.3].map(x => ({ at: [x, 1.7, 0], to: x })), globaleye: [-2.46, 2.46].map(x => ({ at: [x, 0.28, 9.3], to: x })), cargojet: [-7.9, 7.9].map(x => ({ at: [x, -2.75, 0], to: x })),
 };
 export const coldness = (y: number) => clamp((y - CONTRAIL.cold[0]) / (CONTRAIL.cold[1] - CONTRAIL.cold[0]), 0, 1);

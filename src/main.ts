@@ -2,6 +2,8 @@ import { backHome, inPlace, lamp, outbound, wayIn, wayOut } from './sim/parking'
 import { SHELTER, inShelter, slide, berthOf } from './sim/shelter';
 import { press, settle, shown, shutDown } from './sim/startup';
 import { Sound } from './audio/engine';
+import { Rival } from './audio/rival';
+import { soundSpeed } from './sim/barrier';
 import { CALLED, Speaker } from './audio/speaker';
 import { strikeFilm } from './render/film';
 import { paintedMemory } from './render/release';
@@ -82,6 +84,7 @@ import { Depot } from './sim/depot';
 import { Airfield } from './sim/airfield';
 import { GlideHunt } from './sim/glideHunt';
 import { Rooks } from './sim/rooks';
+import { Shadow } from './sim/shadow';
 import { Heavies } from './sim/heavies';
 import { Northwester } from './sim/northwester';
 import { LongNight } from './sim/longNight';
@@ -100,7 +103,7 @@ import { Boats } from './sim/boats';
 import { Radio, type Voice } from './sim/radio';
 import { Tower } from './sim/tower';
 import { UnderFire, clockTo } from './sim/underFire';
-import { Sortie, type Task, crewTime, placeOf } from './sim/sortie';
+import { Sortie, type Task, crewTime, placeOf, leadsOn } from './sim/sortie';
 import { SKY_NAMES, nextSky, usualSky } from './sim/skies';
 import { ArmingBay } from './render/bay';
 import { BriefingRoom } from './render/briefing';
@@ -137,7 +140,7 @@ const cockpit = new Cockpit(canvas('behind'), canvas('panel'), canvas('front'));
 world.room = cockpit.room;
 const input = new Input();
 const touch = new Touch($('touch'), input);
-const sound = new Sound();
+const sound = new Sound(), rival = new Rival();
 /** Reads the radio calls aloud, on devices that have his voice. */
 const speaker = new Speaker();
 const hear = (from: Voice, words: string) => { const text = inUnits(words), voice = speaker.say(from, text, () => sound.over(), sound.hearing); sound.radio(from, text, voice); };
@@ -221,7 +224,7 @@ let heard = 0;
 /** What a parked jet really consists of, for showing its damage. */
 const PARKS: Partial<Record<What, Plan>> = { bomber: SU34, alert: SU35, mock: PARKED };
 /** Length in metres of everything the target camera can look at. */
-const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, launchcar: 14, sheetcar: 14, emptycar: 14, pantsircar: 15, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
+const SIZES: Partial<Record<Plane['kind'], number>> = { drone: 3.5, decoy: 3, jet: 3.5, cruise: 7.5, su35: 22, su57: 20, mig31: 22, su24: 22, su34: 23, su25: 15, redsu25: 15, mocksu34: 23, mig29: 17, redmig29: 17, f16: 15, fuelstore: 28, tower: 18, tp84: 32, globaleye: 30, cargojet: 55, gripen: 15, f35: 16, tu95: 50, launcher: 10, truck: 10, tank: 9, apc: 8, dugtank: 10, dugapc: 10, gunship: 15, hind: 17, cargo: 9, sam: 9, mast: 9, flak: 8, pickup: 6, radar: 10, gun: 8, depot: 26, bunker: 26, fullbunker: 26, post: 34, camp: 30, locomotive: 17, boxcar: 14, tankcar: 13, flatcar: 14, dummycar: 14, launchcar: 14, sheetcar: 14, emptycar: 14, pantsircar: 15, flakcar: 14, bridge: 60, longbridge: 90, landing: 112, warship: 130, submarine: 74, boat: 8, missileboat: 8, freighter: 145, silent: 145, tanker: 175, ferry: 122, trawler: 28 };
 const BODY = { tank: 'tank', apc: 'apc', truck: 'cargo', sam: 'sam', flak: 'flak', pickup: 'pickup' } as const satisfies Record<Vehicle['what'], Plane['kind']>;
 const RANGE_BODY = { drone: 'drone', bomber: 'tu95', boat: 'boat', landing: 'landing', warship: 'warship', tank: 'tank', apc: 'apc', truck: 'cargo', bunker: 'bunker', fuel: 'fuelstore', gun: 'gun', radar: 'mast', sam: 'sam', flak: 'flak', tower: 'tower' } as const satisfies Record<Range['things'][number]['what'], Plane['kind']>;
 /** The camera picture the pilot chose for this flight: heat or colour. Null follows the light. */
@@ -478,8 +481,12 @@ function enemies(): Seen[] {
   }
   const job = mission instanceof Escort ? mission.job : null;
   if (mission instanceof Duel) return [
-    ...mission.fighters.filter(b => !b.gone && (mission as Duel).present(b)).map(b => ({ key: `fighter${b.id}`, kind: (mission as Duel).flies, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })),
+    ...mission.fighters.filter(b => !b.gone && (mission as Duel).present(b)).map(b => ({ key: `fighter${b.id}`, kind: (mission as Duel).flies, hatches: (mission as Duel).hatches(b), pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })),
     ...(mission.ally.gone ? [] : [{ key: 'ally', kind: mission.allyFlies, pos: { ...mission.ally.pos }, att: fighterAttitude(mission.ally), power: CRUISE, frame: mission.ally.frame }]),
+    ...(mission instanceof Shadow ? [
+      ...(near(mission.command.pos) ? [{ key: 'post', kind: 'post' as const, pos: { ...mission.command.pos, y: mission.command.pos.y + tallOf('post') }, att: fromHeadingPitch(0.6, 0), dead: mission.command.hits > mission.rules.stands, still: true }] : []),
+      ...mission.inbound.map(d => ({ key: `dart57${d.id}`, kind: 'cruise' as const, pos: { ...d.pos }, att: fighterAttitude(d) })),
+    ] : []),
     ...(mission instanceof BearHunt ? [
       ...(mission.bear.gone ? [] : [{ key: 'bear', kind: 'tu95' as const, pos: { ...mission.bear.pos }, att: bomberAttitude(mission.bear.body), frame: mission.bear.frame }]),
       ...mission.inbound.map(c => ({ key: `cruise${c.id}`, kind: 'cruise' as const, pos: { ...c.pos }, att: fighterAttitude(c) })),
@@ -963,7 +970,7 @@ function layout() {
   world.setPixelated(pixels, h * devicePixelRatio);
 }
 
-const orders = new OrderMenu($('orders'), order => { sortie?.give(order); if (order === 'whom') askOrders(); });
+const orders = new OrderMenu($('orders'), order => { sortie?.give(order); if (leadsOn(order)) askOrders(); });
 /** Open the menu of orders, if there is anybody to give them to. */
 function askOrders() {
   const list = sortie?.orders(flight);
@@ -1063,7 +1070,7 @@ input.onKey = code => {
   }
   if (code === 'KeyJ') {
     if (mission instanceof Range) { mission.cycle(flight); impact.clear(); cockpit.fresh(onSurface() ? 'ground' : 'air'); cockpit.follow = true; }
-    else { askOrders(); if (mission instanceof Hornets && mission.phase === 'strike' || mission instanceof Northwester && mission.phase === 'defend') ordering = performance.now(); }
+    else { sortie?.first(); askOrders(); if (mission instanceof Hornets && mission.phase === 'strike' || mission instanceof Northwester && mission.phase === 'defend') ordering = performance.now(); }
   }
   // Your wingmen are still coming in, but you have seen enough. On a touch screen the button of the tower does it.
   if (sortie?.ending && (code === 'Enter' || code === 'NumpadEnter')) { sortie.leave(); return; }
@@ -1720,7 +1727,7 @@ function frame(now: number) {
   const pos = v3(lerp(a.pos.x, b.pos.x, t) + lifted.x, lerp(a.pos.y, b.pos.y, t) + lifted.y, lerp(a.pos.z, b.pos.z, t) + lifted.z);
   const att = nose || nod.lean ? qnorm(qmul(flat, { x: Math.sin(nose / 2), y: 0, z: Math.sin(nod.lean / 2), w: Math.cos(nose / 2) })) : flat;
   const planes = traffic().map(n => ({ n, p: a.planes.find(q => q.key === n.key) ?? n })).map(({ n, p }) => ({
-    key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, torn: n.torn, frame: n.frame, stores: n.stores, stick: n.kind === 'su35' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
+    key: n.key, kind: n.kind, nation: nationOf(n.key), burning: n.burning, power: n.power, dead: n.dead, still: n.still, empty: n.empty, wheels: n.wheels, gear: n.gear, left: n.left, down: n.down, torn: n.torn, frame: n.frame, stores: n.stores, hatches: n.hatches, stick: n.kind === 'su35' || n.kind === 'su57' || n.kind === 'mig31' || n.kind === 'gripen' ? stickFrom(p.att, n.att, STEP, n.brake) : undefined,
     pos: v3(lerp(p.pos.x, n.pos.x, t), lerp(p.pos.y, n.pos.y, t), lerp(p.pos.z, n.pos.z, t)),
     att: qnorm({ x: lerp(p.att.x, n.att.x, t), y: lerp(p.att.y, n.att.y, t), z: lerp(p.att.z, n.att.z, t), w: lerp(p.att.w, n.att.w, t) }),
   }));
@@ -1793,7 +1800,7 @@ function frame(now: number) {
     world.mirrors(cockpit.mirrors);
     if (cockpit.picture && lens?.at) world.closeUp({ ...cockpit.picture, at: lens.at, wide: lens.wide, heat: showsHeat(heat, world.dark) });
   };
-  world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : SHUT);
+  world.clearing(mission instanceof Bridge || mission instanceof Rescue ? mission.open : mission instanceof Shadow ? mission.glade : SHUT);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
   const host = watching();
   world.parking(host ? null : lamp(flight), berthOf(flight)); world.shelter(host ? host.door : flight.door, pos, host?.berth ?? berthOf(flight), sortie?.wings);
@@ -1817,7 +1824,7 @@ function frame(now: number) {
   if (!still.matches && mode === 'flying') cockpit.kick = Math.max(cockpit.kick, legs.shaking * 0.3);
   if (!inside) cockpit.sight = null;
   const under = inside ? underCross() : null;
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens: lens && { ...lens, heat: showsHeat(heat, world.dark) }, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Strike || mission instanceof Ghost ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, rail: mission instanceof Ghost ? mission.stretch : null, convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: c, lens: lens && { ...lens, heat: showsHeat(heat, world.dark) }, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Shadow || mission instanceof Strike || mission instanceof Ghost ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, rail: mission instanceof Ghost ? mission.stretch : null, bands: mission instanceof Shadow ? mission.bands : [], convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });
@@ -1827,6 +1834,9 @@ function frame(now: number) {
   if (handheld && mode === 'flying' && isCockpit(view)) { const f = cockpit.tend(world.renderer.domElement, dt); if (f) { keepCheck(f); say('A display was empty and has been drawn again', 4); } }
   sound.update(exit?.heard ?? flight, exit ? false : fight && fight.damage.fire !== null && !watching() ? 'fire' : (isCockpit(view) || view === 'weapon') && (warn.stall || warn.terrain || warn.gear), mode !== 'flying', sea || silent || exit ? null : armed?.weapons ?? null, !exit && !!fight?.threat(flight), exit ? null : defended?.watched(flight) ? defended.aimed : duel?.held && duel.watched(flight) ? 0.15 : null, { inside: isCockpit(view), metres: world.metres(pos), brake: input.controls.brake,
     post: view === 'flyby' ? { time: flight.time - (1 - t) * STEP, jet: pos, vel: watching()?.vel ?? flight.vel, ear: world.place } : undefined });
+  const far = (p: Vec3) => len(v3(p.x - pos.x, p.y - pos.y, p.z - pos.z));
+  const felon = mode === 'flying' && !exit && duel?.flies === 'su57' ? duel.fighters.filter(b => !b.gone && duel.present(b)).sort((a, b) => far(a.pos) - far(b.pos))[0] : undefined, post = view === 'flyby';
+  if (felon) sound.rival(rival.hear(flight.time, { pos: felon.pos, vel: felon.vel, power: felon.throttle, flame: felon.throttle > 0.95 && len(felon.vel) < 240 }, post ? world.place : pos, post ? v3() : flight.vel, axes(flight.att).right, soundSpeed(pos.y))); else { rival.clear(); sound.rival(null); }
   if (now > placeAt) {
     placeAt = now + 500;
     const low = flight.pos.y - groundHeight(flight.pos.x, flight.pos.z) < 2500;

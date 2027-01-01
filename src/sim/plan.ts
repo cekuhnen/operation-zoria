@@ -26,6 +26,7 @@ import { RadarHunt } from './radarHunt';
 import { RESCUE, Rescue } from './rescue';
 import { RoadBase } from './roadBase';
 import { Rooks } from './rooks';
+import { SHADOW, Shadow } from './shadow';
 import { type Sortie, briefing } from './sortie';
 import { ROAD, base } from './terrain';
 import { clockTo } from './underFire';
@@ -162,6 +163,16 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
       const t = u.gone ? null : m.trace(u);
       foe(u.name, u.gone ? 'Out of action' : !t ? 'Not found yet' : t.live ? t.reach > 1000 ? 'Heard now, place unsure' : 'Heard now' : `Last known ${ago(t).toLowerCase()}`, !u.gone, t?.pos ?? null);
     }
+  } else if (m instanceof Shadow) {
+    const all = m.fighters.filter(b => !b.gone), seen = all.filter(b => m.present(b) && m.placed(b.id)), heard = m.circles[0], n = m.inbound.length, post = m.command, many = m.fighters.length > 1, told = m.reports.some(r => r.told <= m.clock) || m.found !== null;
+    drafts.push(['wait', 'Choose a fjord to watch', 'The bands on the map are the ways it may take. They fade while you or Two look into them, and come back later. J, then 8 sends Two to another fjord.'],
+      ['hunt', 'Follow the reports', 'Each call says where it was heard, and which way it went. It is further on by now: cut it off. It hears your radar and may change its way. The infrared sensor does not give you away.'],
+      ['job', n ? 'Stop its missiles' : 'Get behind it', 'From the front your missiles hardly hold it. J, then 1 lets Two attack as well. Driving it away is enough. Once it has fired, its missiles come first: the cannon can stop them too.']);
+    now = seen.length || n ? 'job' : told ? 'hunt' : 'wait';
+    add('POST', 'our command post', post.hits > m.rules.stands ? 'Destroyed' : post.hits ? 'Hit, but it still works' : 'Not hit', post.pos, post.hits > 0); Object.assign(parties.at(-1)!, { place: true, brief: true });
+    foe(many ? 'SU-57S' : 'SU-57', seen.length ? seen.length > 1 ? 'Both in contact' : 'In contact' : !all.length ? 'Gone' : heard ? `Heard near ${heard.report.place}` : told ? 'Lost again' : 'Not heard yet', seen.length > 0, seen[0]?.pos ?? (all.length ? heard?.pos : null) ?? null);
+    if (n) { foe('MISSILES', `${n} flying at the post`, true, m.inbound[0].pos); limit = { text: 'Missiles hit', seconds: Math.min(...m.inbound.map(d => Math.hypot(d.pos.x - post.pos.x, d.pos.z - post.pos.z))) / SHADOW.missile.speed }; }
+    else if (m.coming.length) limit = { text: 'Earliest attack', seconds: m.soonest };
   } else if (m instanceof Rooks) {
     const near = m.coming.filter(b => m.found(b.id) || m.shared(b.id)), areas = m.circles.length, more = m.rules.allow - m.drops;
     drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines. Two or three minutes may pass.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);

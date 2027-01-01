@@ -22,7 +22,7 @@ describe('condensation trails', () => {
     expect(most(4500)).toBeCloseTo(0.5); expect(most(6000)).toBe(1);
   });
   it('come from jets, the Bears and transports, not from drones, missiles or helicopters', () => {
-    for (const kind of ['gripen', 'f35', 'f16', 'su35', 'su34', 'su24', 'mig31', 'mig29', 'redmig29', 'su25', 'redsu25']) expect(fly(2, { kind }).shown).toHaveLength(1);
+    for (const kind of ['gripen', 'f35', 'f16', 'su35', 'su57', 'su34', 'su24', 'mig31', 'mig29', 'redmig29', 'su25', 'redsu25']) expect(fly(2, { kind }).shown).toHaveLength(1);
     expect(fly(2, { kind: 'tu95' }).shown).toHaveLength(4); expect(fly(2, { kind: 'tp84' }).shown).toHaveLength(2);
     for (const kind of ['drone', 'cruise', 'missile', 'helo', 'long']) expect(fly(2, { kind }).shown).toEqual([]);
   });

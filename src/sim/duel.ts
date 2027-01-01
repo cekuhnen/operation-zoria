@@ -141,7 +141,9 @@ export class Duel extends UnderFire {
   sideOf(i: number): Side { return this.known[i]?.side ?? 'unknown'; }
   protected get sides(): Sides { return USUAL; }
   /** The fighters' type, for the picture and for what is left of them. */
-  get flies(): 'su35' | 'mig29' | 'redmig29' { return 'su35'; }
+  get flies(): 'su35' | 'su57' | 'mig29' | 'redmig29' { return 'su35'; }
+  /** Which weapon doors it has open, if it has any, and how many cruise missiles are still inside. */
+  hatches(_: Fighter): { main: boolean; side: boolean; left: number } | undefined { return undefined; }
   /** The type of the one aircraft that is no enemy. */
   get allyFlies(): 'gripen' | 'cargojet' { return 'gripen'; }
   /** Friend and foe fly the same type, so the radar cannot tell them apart. */
@@ -342,7 +344,7 @@ export class Duel extends UnderFire {
 
     const alive = this.alive();
     this.radar.primary = this.selected;
-    this.radar.step(s, this.known.map((_, i) => { const b = this.contact(i); return !b || b.gone ? null : b; }).map(b => b && !('plan' in b) ? { pos: b.pos, vel: b.vel, ...('heat' in b ? { heat: b.heat } : {}), ...('range' in b ? { range: b.range } : {}) } : b && { pos: b.pos, vel: b.vel, heat: b.throttle > 0.95 ? 1.3 : 1, ...(this.drowned(s, b) ? { range: DUEL.hide.range } : {}) }), dt);
+    this.radar.step(s, this.known.map((_, i) => { const b = this.contact(i); return !b || b.gone ? null : b; }).map(b => b && !('plan' in b) ? { pos: b.pos, vel: b.vel, ...('heat' in b ? { heat: b.heat } : {}), ...('range' in b ? { range: b.range } : {}) } : b && { pos: b.pos, vel: b.vel, heat: b.throttle > 0.95 ? 1.3 : 1, ...this.echo(s, b) }), dt);
     this.observe(s, dt);
     for (const h of this.weapons.step(s, alive, this.selected, dt)) { this.flash(h); if (leads) this.wound(h); else this.link!.hit(h); }
     if (this.phase !== 'defend' && this.phase !== 'home') return;
@@ -419,7 +421,9 @@ export class Duel extends UnderFire {
   protected numberFor(s: Flight) { return this.markOf(s); }
 
   /** Is it flying across your beam, below you? Then its echo looks like the ground's. */
-  private drowned(s: Flight, b: Fighter) { return b.pos.y < s.pos.y && Math.abs(dot(norm(b.vel), norm(sub(b.pos, s.pos)))) < DUEL.hide.across; }
+  protected drowned(s: Flight, b: Fighter) { return b.pos.y < s.pos.y && Math.abs(dot(norm(b.vel), norm(sub(b.pos, s.pos)))) < DUEL.hide.across; }
+  /** What is unusual about how your radar and your infrared sensor see it. */
+  protected echo(s: Flight, b: Fighter): { range?: number; heat?: number } { return this.drowned(s, b) ? { range: DUEL.hide.range } : {}; }
   /** Your radar is locked on this fighter, or guides a missile to it. A missile near its target uses its own radar. */
   lockedOn(b: Fighter) { return this.locks(b) || !!this.partner?.locks.includes(this.numberOf(b)); }
   /** The same for your own radar alone. */
@@ -744,7 +748,7 @@ export class Duel extends UnderFire {
   protected get radarShots(): Reach | null { return null; }
   /** Radar missiles left under each fighter, how long each has aimed, and when the next one may be fired. */
   readonly darts: number[] = [];
-  private aiming: number[] = [];
+  protected readonly aiming: number[] = [];
   private nextDart = 0;
   /** Whoever comes straight at them gets a radar missile, one at a time. */
   protected dart(s: { pos: Vec3 }, dt: number, mark = 0) {

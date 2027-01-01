@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 
 type Spot = readonly [number, number];
-/** Metres to the nearest mapped house near the border. */
-export function houses() {
-  const file = readFileSync('public/terrain/border-houses.bin'), h = new Uint32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
-  const map = JSON.parse(readFileSync('public/terrain/border-map.json', 'utf8')) as { buildings?: number[][] };
+/** Metres to the nearest mapped house of a region. */
+export function houses(id = 'border') {
+  const file = readFileSync(`public/terrain/${id}-houses.bin`), h = new Uint32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  const map = JSON.parse(readFileSync(`public/terrain/${id}-map.json`, 'utf8')) as { buildings?: number[][] };
   return ([x, z]: Spot) => { let m = Infinity; for (let j = 0; j < h.length; j += 2) m = Math.min(m, Math.hypot((h[j] & 0x3ffff) - 1e5 - x, (h[j + 1] & 0x3ffff) - 1e5 - z)); for (const q of map.buildings ?? []) m = Math.min(m, Math.hypot(q[3] / 10 - x, q[4] / 10 - z)); return m; };
 }
 let frontier: number[][] | null = null;

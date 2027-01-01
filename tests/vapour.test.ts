@@ -47,7 +47,7 @@ describe('vapour in hard turns', () => {
     expect(v.show([g], 1).lines).toHaveLength(0);
   });
   it('holds for enemies too, but not for wrecks and drones', () => {
-    for (const kind of ['su35', 'mig29', 'redmig29', 'f35', 'f16', 'su34', 'su25', 'redsu25']) expect(turn(8, wet, { key: 'x', kind }).shown.lines).toHaveLength(2);
+    for (const kind of ['su35', 'su57', 'mig29', 'redmig29', 'f35', 'f16', 'su34', 'su25', 'redsu25']) expect(turn(8, wet, { key: 'x', kind }).shown.lines).toHaveLength(2);
     expect(turn(8, wet, { dead: true }).shown.lines).toHaveLength(0); expect(turn(8, wet, { kind: 'drone' }).shown.lines).toHaveLength(0);
   });
   it('needs damp air: low over the sea or beside clouds', () => {

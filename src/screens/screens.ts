@@ -18,6 +18,8 @@ import { Ghost } from '../sim/ghost';
 import { Airfield } from '../sim/airfield';
 import { GLIDE, GlideHunt } from '../sim/glideHunt';
 import { Rooks } from '../sim/rooks';
+import { Shadow } from '../sim/shadow';
+import { POST, STATIONS, WATCH, WATCHED, bandOf } from '../sim/fjords';
 import { GEESE } from '../sim/geese';
 import { Heavies } from '../sim/heavies';
 import { Northwester } from '../sim/northwester';
@@ -43,7 +45,7 @@ import { POD_AT } from '../render/bay';
 import { chiefSays } from './chief';
 import { paint, paired } from './friend';
 import { Signs } from './signs';
-import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawStretch, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPost, drawPosts } from './map';
+import { type Table, onTable, trackNames, drawHeard, drawGlide, drawJoint, drawPlan, drawRaid, drawStretch, drawTargets, drawTracks, drawAdvance, drawFlanks, drawPost, drawPosts, drawWays } from './map';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
@@ -72,6 +74,7 @@ export function showBriefing(task: Task) {
   if (m instanceof SubHunt) { drawTargets($<HTMLCanvasElement>('brief-map'), [], { at: m.area.pos, range: m.area.reach, name: 'SEARCH AREA' }); return; }
   if (m instanceof SilentShip) { drawTargets($<HTMLCanvasElement>('brief-map'), [], { at: m.area.pos, range: m.area.reach, name: 'SEARCH AREA' }, { ...CABLE, name: 'POWER CABLE' }); return; }
   if (m instanceof LowRaid) { drawHeard($<HTMLCanvasElement>('brief-map'), m.circles.map((o, i) => ({ name: `GROUP ${i + 1}`, at: o.pos, reach: o.reach }))); return; }
+  if (m instanceof Shadow) { drawWays($<HTMLCanvasElement>('brief-map'), m.open.map(w => ({ name: WATCHED[WATCH[w]].toUpperCase(), at: STATIONS[WATCH[w]].at, line: bandOf(w) })), { name: 'COMMAND POST', at: POST }); return; }
   if (m instanceof Rooks) { drawPosts($<HTMLCanvasElement>('brief-map'), m.positions.map(p => ({ name: p.name.toUpperCase(), at: p.pos }))); return; }
   if (m instanceof Boats) { drawHeard($<HTMLCanvasElement>('brief-map'), m.circles.map((o, i) => ({ name: `GROUP ${i + 1}`, at: o.pos, reach: o.reach })), { name: m.ship.name.toUpperCase(), at: m.ship.pos }); return; }
   if (m instanceof Column) {
@@ -169,7 +172,7 @@ export function showArming(task: Task) {
   paintArming();
 }
 const spot = ([x, z]: readonly [number, number]) => ({ x, z });
-const enemies = (kind: Kind) => ({ raid: 'drones do', low: 'drones do', strike: 'launchers do', ships: 'ships do', boats: 'boats do', column: 'vehicles do', radars: 'clock does', corridor: 'F-35s do', four: 'Gripens do', road: 'bombers do', depot: 'lorries do', train: 'train does', ghost: 'fighters do', command: 'post does', airfield: 'bombers do', glide: 'bombers do', geese: 'bombers do', northwester: 'bombers do', night: 'drones do', advance: 'troops do', bridge: 'convoys do', rescue: 'searchers do', hornets: 'fighters do', rooks: 'Su-25s do', bear: 'bomber does' }[kind as string] ?? 'fighters do');
+const enemies = (kind: Kind) => ({ raid: 'drones do', low: 'drones do', strike: 'launchers do', ships: 'ships do', boats: 'boats do', column: 'vehicles do', radars: 'clock does', corridor: 'F-35s do', four: 'Gripens do', road: 'bombers do', depot: 'lorries do', train: 'train does', ghost: 'fighters do', command: 'post does', airfield: 'bombers do', glide: 'bombers do', geese: 'bombers do', northwester: 'bombers do', night: 'drones do', advance: 'troops do', bridge: 'convoys do', rescue: 'searchers do', hornets: 'fighters do', rooks: 'Su-25s do', shadow: 'Su-57 does', bear: 'bomber does' }[kind as string] ?? 'fighters do');
 function change(edit: (l: Loadout) => void) { if (!armingTask) return; edit(loads[armingTask.kind]); paintArming(); changed(); }
 /** Rails with this store on one station, or null if the campaign's stock does not have it. */
 function fitted(task: Task, i: number, w: Store | null) {

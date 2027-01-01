@@ -26,6 +26,13 @@ export const SU35: Plan = [
   { part: 'fuel', at: [0, 0.3, -1.2], r: 1.4 }, { part: 'hydraulics', at: [0, -0.2, -4], r: 0.9 },
   { part: 'tail', at: [0, 2.4, -8], r: 1.5 }, { part: 'engine', at: [-1.3, -0.3, -7.2], r: 1.1 }, { part: 'engine2', at: [1.3, -0.3, -7.2], r: 1.1 },
 ];
+/** Su-57: 20.1 m long, 14.1 m across, a flat body with two engines far apart and two small fins. */
+export const SU57: Plan = [
+  { part: 'radar', at: [0, 0, 8.4], r: 0.9 }, { part: 'electrics', at: [0, 0.3, 5.6], r: 1.1 }, { part: 'fuselage', at: [0, 0, 2], r: 1.5 },
+  { part: 'left', at: [-4.5, 0, -3.4], r: 2.2 }, { part: 'right', at: [4.5, 0, -3.4], r: 2.2 },
+  { part: 'fuel', at: [0, 0.3, -1.6], r: 1.4 }, { part: 'hydraulics', at: [0, 0, -4.6], r: 0.9 },
+  { part: 'tail', at: [0, 1.3, -5.6], r: 1.5 }, { part: 'engine', at: [-1.5, -0.2, -5.6], r: 1.1 }, { part: 'engine2', at: [1.5, -0.2, -5.6], r: 1.1 },
+];
 /** MiG-31: 22.7 m long, 13.5 m across, two very large engines close together and two fins. */
 export const MIG31: Plan = [
   { part: 'radar', at: [0, 0, 9.2], r: 1 }, { part: 'electrics', at: [0, 0.4, 5.8], r: 1.2 }, { part: 'fuselage', at: [0, 0, 2], r: 1.7 },
@@ -147,7 +154,7 @@ const TWIN: [number, number, number][] = [[Infinity, 0, 0], [250, 225, 0], [210,
 export const twinTop = (f: Airframe, whole: number) => { const a = f.state('engine'), b = f.state('engine2'); return Math.min(whole, TWIN[Math.max(a, b)][Math.min(a, b)]); };
 
 /** Aircraft whose skin shows where rounds and splinters went in. A Tu-95 keeps account of its own holes. */
-const SKINNED = new Set<Plan>([GRIPEN, SU35, MIG29, MIG31, SU34, SU25, SU24, F16, F35, HELO, HIND, TP84, GLOBALEYE, CARGOJET, PARKED]);
+const SKINNED = new Set<Plan>([GRIPEN, SU35, SU57, MIG29, MIG31, SU34, SU25, SU24, F16, F35, HELO, HIND, TP84, GLOBALEYE, CARGOJET, PARKED]);
 /** Holes that are kept at most, and those that one warhead leaves. */
 const HOLES = { most: 60, burst: 14 };
 /** A world direction or offset as the aircraft itself sees it: right, up, ahead. */

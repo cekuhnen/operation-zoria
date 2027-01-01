@@ -40,7 +40,7 @@ describe('the flight over the table', () => {
   });
   it('has a model for everyone in every mission', () => {
     const who: Path['who'][] = ['you', 'wing', 'bomber', 'fighter', 'drone', 'decoy', 'jet', 'cruise', 'ship', 'sub', 'boat', 'convoy', 'vehicle', 'friend'];
-    for (const kind of ['duel', 'ships', 'silent', 'column', 'radars', 'train', 'bombers', 'transport', 'defector', 'corridor', 'airfield', 'glide', 'geese', 'northwester', 'night', 'road', 'four', 'advance', 'rooks', 'owl'] as Kind[]) for (const w of who) expect(MODELS, `${w} in ${kind}`).toHaveProperty(modelFor(w, kind)[0]);
+    for (const kind of ['duel', 'ships', 'silent', 'column', 'radars', 'train', 'bombers', 'transport', 'defector', 'corridor', 'airfield', 'glide', 'geese', 'northwester', 'night', 'road', 'four', 'advance', 'rooks', 'owl', 'shadow'] as Kind[]) for (const w of who) expect(MODELS, `${w} in ${kind}`).toHaveProperty(modelFor(w, kind)[0]);
   });
   it('remembers how high everyone flew', () => {
     const run = new Sortie({ kind: 'duel', seed: 1, level: 'pilot' }, loadout(4)), s = createFlight('runway');

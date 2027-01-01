@@ -12,7 +12,7 @@ const MODEL: Record<Path['who'], [Kind, number]> = { you: ['gripen', 0.25], wing
 const IN: Partial<Record<Mission, Partial<Record<Path['who'], [Kind, number]>>>> = {
   ships: { ship: ['landing', 0.24] }, silent: { ship: ['silent', 0.24], convoy: ['freighter', 0.24] }, column: { vehicle: ['tank', 0.12] }, radars: { vehicle: ['radar', 0.17] }, train: { vehicle: ['locomotive', 0.18], fighter: ['gunship', 0.2] }, ghost: { vehicle: ['locomotive', 0.18] },
   bombers: { convoy: ['su24', 0.26] }, transport: { convoy: ['tp84', 0.34] }, defector: { convoy: ['mig31', 0.27] }, owl: { convoy: ['globaleye', 0.32], friend: ['cargojet', 0.4] }, corridor: { friend: ['f35', 0.2] }, airfield: { friend: ['mig29', 0.21] },
-  glide: { bomber: ['su34', 0.27] }, geese: { friend: ['f35', 0.2] }, northwester: { friend: ['f35', 0.2] }, night: { friend: ['f35', 0.2] }, four: { friend: ['gripen', 0.2] }, advance: { bomber: ['su34', 0.27], fighter: ['helo', 0.2], convoy: ['apc', 0.12] }, bridge: { vehicle: ['cargo', 0.12] }, rescue: { friend: ['helo', 0.2], fighter: ['gunship', 0.2] }, hornets: { friend: ['hind', 0.2] }, rooks: { bomber: ['redsu25', 0.24], friend: ['su25', 0.22] },
+  glide: { bomber: ['su34', 0.27] }, geese: { friend: ['f35', 0.2] }, northwester: { friend: ['f35', 0.2] }, night: { friend: ['f35', 0.2] }, four: { friend: ['gripen', 0.2] }, advance: { bomber: ['su34', 0.27], fighter: ['helo', 0.2], convoy: ['apc', 0.12] }, bridge: { vehicle: ['cargo', 0.12] }, rescue: { friend: ['helo', 0.2], fighter: ['gunship', 0.2] }, hornets: { friend: ['hind', 0.2] }, shadow: { fighter: ['su57', 0.24] }, rooks: { bomber: ['redsu25', 0.24], friend: ['su25', 0.22] },
 };
 export const modelFor = (who: Path['who'], mission: Mission) => IN[mission]?.[who] ?? MODEL[who];
 

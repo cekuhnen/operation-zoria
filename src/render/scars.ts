@@ -11,7 +11,7 @@ const SOIL: Record<Exclude<Surface, 'water' | 'metal' | 'wall'>, [thrown: number
 const FRAMES: Record<NonNullable<Scar['of']>, [long: number, span: number, chord: number, fin: number, body: number, hue: number]> = {
   drone: [3.5, 2.5, 1.6, 0.5, 0.25, 0x6d7072], decoy: [3, 2.4, 1.2, 0.4, 0.2, 0xb9b5a8], jet: [3.5, 3, 1.6, 0.6, 0.28, 0x4d5052], cruise: [7.4, 3, 0.7, 0.7, 0.32, 0x8b9195],
   helo: [14.4, 7.2, 1.4, 2.2, 1, 0x555f4a], hind: [17.5, 6.6, 1.6, 2.4, 1, 0x5b6650],
-  su35: [22, 15.3, 6, 4, 1.1, 0x71828f], f35: [15.7, 10.7, 5.5, 3, 1.2, 0x6e767c], f16: [15, 10, 4.6, 3.2, 0.95, 0x8d979d], mig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], redmig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], su34: [23.3, 14.7, 6, 4, 1.4, 0x5d7f92], su25: [14.4, 14.4, 3, 2.6, 0.95, 0x8a9698], redsu25: [14.4, 14.4, 3, 2.6, 0.95, 0x6f6a4c], mig31: [22.7, 13.5, 6, 4, 1.3, 0x7f878c], su24: [22.5, 17.6, 4.5, 4, 1.2, 0x8f979a], gripen: [15.2, 8.6, 4.6, 3, 0.75, 0x87929b], tp84: [29.8, 40.4, 4.6, 9, 2, 0x6f7a70], globaleye: [30.3, 28.7, 5, 4.6, 1.35, 0xa3adb2], cargojet: [54.9, 47.6, 9, 8.5, 2.55, 0xe3e5e4], tu95: [46, 50, 8, 7, 1.45, 0xa7afb5],
+  su57: [20.1, 14.1, 7, 2.1, 1.1, 0x566c78], su35: [22, 15.3, 6, 4, 1.1, 0x71828f], f35: [15.7, 10.7, 5.5, 3, 1.2, 0x6e767c], f16: [15, 10, 4.6, 3.2, 0.95, 0x8d979d], mig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], redmig29: [17.3, 11.4, 5, 3, 1.1, 0x8b9599], su34: [23.3, 14.7, 6, 4, 1.4, 0x5d7f92], su25: [14.4, 14.4, 3, 2.6, 0.95, 0x8a9698], redsu25: [14.4, 14.4, 3, 2.6, 0.95, 0x6f6a4c], mig31: [22.7, 13.5, 6, 4, 1.3, 0x7f878c], su24: [22.5, 17.6, 4.5, 4, 1.2, 0x8f979a], gripen: [15.2, 8.6, 4.6, 3, 0.75, 0x87929b], tp84: [29.8, 40.4, 4.6, 9, 2, 0x6f7a70], globaleye: [30.3, 28.7, 5, 4.6, 1.35, 0xa3adb2], cargojet: [54.9, 47.6, 9, 8.5, 2.55, 0xe3e5e4], tu95: [46, 50, 8, 7, 1.45, 0xa7afb5],
 };
 const NEAR = 6000, FAR = 16000;
 /** What makes this one differ from the next: its number and where it is, so that the first of each flight is another one too. */
@@ -81,7 +81,7 @@ function wreckage(s: Scar) {
   });
   if (!loose) for (const e of [-1, 1]) lay(long * (0.1 + rnd(4, e + 2) * 0.35), e * span * (0.2 + rnd(5, e + 2) * 0.12), chord * 0.05, e * (0.5 + rnd(6, e + 2) * 0.8), 0.03, e * 0.09, () =>
     b.foil([[0, 0, -chord * 0.45], [0, 0, chord * 0.45]], [[e * span * 0.33, 0, chord * 0.1], [e * span * 0.3, 0, chord * 0.5]], [chord * 0.06, chord * 0.03], paint, { chord: 12, span: 16 }));
-  const engines = loose ? 0 : s.of === 'tu95' || s.of === 'tp84' ? 4 : ['su35', 'mig31', 'su24', 'su34', 'mig29', 'redmig29', 'su25', 'redsu25', 'globaleye', 'cargojet'].includes(s.of!) ? 2 : 1;
+  const engines = loose ? 0 : s.of === 'tu95' || s.of === 'tp84' ? 4 : ['su35', 'su57', 'mig31', 'su24', 'su34', 'mig29', 'redmig29', 'su25', 'redsu25', 'globaleye', 'cargojet'].includes(s.of!) ? 2 : 1;
   for (let k = 0; k < engines; k++) lay(long * (0.5 + rnd(k, 7) * 0.7), span * (rnd(k, 8) - 0.5) * 0.7, body * 0.3, rnd(k, 9) * 6, 0, 0, () => b.drum('z', [0, 0, 0], -body * 1.2, body * 1.2, body * 0.42, 0x2b2724, 12, 0x14120f));
   // Torn sheets
   for (let k = 0; k < 34; k++) {

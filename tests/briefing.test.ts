@@ -5,7 +5,7 @@ import { across } from '../src/screens/map';
 
 describe('terrain table', () => {
   it('shows aircraft you know about as models, and unknown ones as plain arrows', () => {
-    for (const [name, kind] of [['TU-95', 'tu95'], ['SU-34s', 'su34'], ['SU-25S', 'redsu25'], ['MiG-29s', 'mig29'], ['F-35s', 'f35'], ['F-16s', 'f16'], ['TRANSPORT', 'tp84'], ['FIGHTERS', 'su35']]) expect(pieceFor(name, true)?.[1]).toBe(kind);
+    for (const [name, kind] of [['TU-95', 'tu95'], ['SU-34s', 'su34'], ['SU-57', 'su57'], ['SU-25S', 'redsu25'], ['MiG-29s', 'mig29'], ['F-35s', 'f35'], ['F-16s', 'f16'], ['TRANSPORT', 'tp84'], ['FIGHTERS', 'su35']]) expect(pieceFor(name, true)?.[1]).toBe(kind);
     for (const name of ['UNKNOWN', 'FROM THE EAST', 'FROM THE NORTH']) expect(pieceFor(name, true)).toBeNull();
     // A place on the ground never gets an aircraft on a stand by accident.
     expect(pieceFor('SEARCH AREA', false)).toBeNull(); expect(MODELS[pieceFor('HOME', false)![1]]).toBeTypeOf('function');

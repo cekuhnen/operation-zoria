@@ -6,11 +6,12 @@ import type { Voice } from '../sim/radio';
 import { radarBeat } from '../sim/underFire';
 import { BURST, type Name, RATE } from './kit';
 import { type Heard, Passing } from './passing';
+import { type Mixed } from './rival';
 import { CROWD, LOUD, OWN, SPEAKS, talking } from './radio';
 import { climb, flameout, rundown, rushing, spoolGain, swell, turning } from './starting';
 import { Theme } from './theme';
 
-const LOOPS = ['rumble', 'roar', 'whine', 'burner', 'air', 'buffet', 'roll', 'brake', 'pump'] as const satisfies readonly Name[];
+const LOOPS = ['rumble', 'roar', 'whine', 'burner', 'air', 'buffet', 'roll', 'brake', 'pump', 'twin', 'howl'] as const satisfies readonly Name[];
 type Loop = typeof LOOPS[number];
 /** Where the ear is: in the cockpit, or outside this many metres from the jet. */
 export interface Ear { inside: boolean; metres: number; /** The brakes are on. */ brake?: boolean; /** The listener stands still while the jet flies past: both places, and the time in seconds. */ post?: { time: number; jet: Vec3; vel: Vec3; ear: Vec3 } }
@@ -46,7 +47,7 @@ export class Sound {
   private theme: Theme | null = null;
   private musicLevel = 0;
   private musicCalm = false;
-  private nodes!: { master: GainNode; /** All that is not a warning. */ bed: GainNode; pushed: GainNode; events: GainNode; canopy: BiquadFilterNode; /** Two filters each, one after the other: they cut twice as steeply. */ world: BiquadFilterNode[]; wind: BiquadFilterNode[]; frame: BiquadFilterNode[]; muffle: BiquadFilterNode; hum: OscillatorNode; humGain: GainNode; beep: GainNode; seeker: GainNode; seekerTone: OscillatorNode; tone: OscillatorNode; noise: AudioBuffer };
+  private nodes!: { /** Where the other jet is, left or right. */ beside: StereoPannerNode; master: GainNode; /** All that is not a warning. */ bed: GainNode; pushed: GainNode; events: GainNode; canopy: BiquadFilterNode; /** Two filters each, one after the other: they cut twice as steeply. */ world: BiquadFilterNode[]; wind: BiquadFilterNode[]; frame: BiquadFilterNode[]; muffle: BiquadFilterNode; hum: OscillatorNode; humGain: GainNode; beep: GainNode; seeker: GainNode; seekerTone: OscillatorNode; tone: OscillatorNode; noise: AudioBuffer };
   private readonly kit = new Map<Name, AudioBuffer>();
   private readonly loops = new Map<Loop, { gain: GainNode; source: AudioBufferSourceNode | null; rate: number }>();
 
@@ -74,7 +75,8 @@ export class Sound {
     const press = ctx.createDynamicsCompressor(); press.threshold.value = -4; press.knee.value = 4; press.ratio.value = 12; press.attack.value = 0.002; press.release.value = 0.12; press.connect(gain(1.2, master));
     const events = gain(1, press), pushed = gain(1, press), bed = gain(BED, pushed), canopy = filter('lowpass', HEARD.gun, events), muffle = filter('lowpass', 1200, bed);
     const steep = (f: number, to: AudioNode) => { const last = filter('lowpass', f, to); return [filter('lowpass', f, last), last]; }, world = steep(HEARD.world, events), frame = steep(HEARD.frame, events), wind = steep(HEARD.wind, bed);
-    for (const name of LOOPS) this.loops.set(name, { gain: gain(0, ['rumble', 'roar', 'whine', 'burner'].includes(name) ? muffle : name === 'air' || name === 'buffet' ? wind[0] : bed), source: null, rate: 1 });
+    const beside = ctx.createStereoPanner(); beside.connect(world[0]);
+    for (const name of LOOPS) this.loops.set(name, { gain: gain(0, name === 'twin' || name === 'howl' ? beside : ['rumble', 'roar', 'whine', 'burner'].includes(name) ? muffle : name === 'air' || name === 'buffet' ? wind[0] : bed), source: null, rate: 1 });
     this.spin();
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -82,7 +84,7 @@ export class Sound {
     const beep = gain(0, master), tone = ctx.createOscillator(); tone.type = 'square'; tone.frequency.value = 720; tone.connect(beep); tone.start();
     // Seeker: a growl that turns into a steady tone.
     const seeker = gain(0, master), seekerTone = ctx.createOscillator(); seekerTone.type = 'triangle'; seekerTone.connect(seeker); seekerTone.start();
-    this.nodes = { master, bed, pushed, events, canopy, world, wind, frame, muffle, hum, humGain, beep, seeker, seekerTone, tone, noise };
+    this.nodes = { beside, master, bed, pushed, events, canopy, world, wind, frame, muffle, hum, humGain, beep, seeker, seekerTone, tone, noise };
   }
 
   /** Start the loops whose recordings are ready. */
@@ -170,7 +172,7 @@ export class Sound {
     this.engine(engine, Math.max(0, engine - 0.9) * 10 * engine, { inside: false, metres: 45 }, engine ? 1 : 0, 0.25);
     this.run('rumble', (engine ? 0.3 * engine : 0) + 0.12 * bomber * (1 - dark), 1, 0.25);
     this.run('air', 0.11 * wind + 0.045 * Math.sin(t * 0.7) + 0.025 * Math.sin(t * 1.9), 0.62, 0.25);
-    for (const quiet of ['buffet', 'roll', 'brake', 'pump'] as const) this.run(quiet, 0);
+    for (const quiet of ['buffet', 'roll', 'brake', 'pump', 'twin', 'howl'] as const) this.run(quiet, 0);
   }
 
   /** Metres to the ear a moment ago, and the pitch that follows from how fast that changes. */
@@ -188,6 +190,15 @@ export class Sound {
     // Spools are heard best at low power: later the jet drowns them.
     this.run('whine', sings * whir.gain * (inside ? spoolGain(power) : 0.07 - 0.035 * power), (0.5 + 0.5 * power) * whir.rate * this.shift, settle);
     this.run('burner', loud * 0.9 * flame, (0.92 + 0.08 * power) * this.shift, settle);
+  }
+
+  /** Another jet close by, or nothing. In the cockpit only its deep part gets through, so there it is louder than it would be alone. */
+  rival(m: Mixed | null) {
+    if (!this.ctx) return;
+    const much = this.inside ? 1.15 : 0.95;
+    if (m) this.nodes.beside.pan.setTargetAtTime(m.side, this.ctx.currentTime, 0.08);
+    this.run('twin', m ? much * (0.62 * m.roar + 0.4 * m.flame) : 0, m ? (0.9 + 0.12 * m.flame) * m.pitch : 1);
+    this.run('howl', m ? much * 0.2 * m.howl : 0, m ? m.pitch : 1);
   }
 
   private pod = 0;
