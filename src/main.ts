@@ -372,7 +372,7 @@ function landedAlone() {
   if (sortie) { exit.out.finish(flight); toDebrief(); } else setMode('over', `${EJECTED}. Try again?`);
 }
 function traffic(): Seen[] {
-  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.thrusts, power: w.landing?.stage === 'parked' || w.taxi && !w.taxi.awake ? undefined : w.grounded ? 0 : CRUISE, stores: twoLoad(w.missiles), frame: w.damage, ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
+  return [...enemies(), ...leaving(), ...wrecks(), ...(sortie?.wings ?? []).filter(w => !w.down && w !== watching()).map((w): Plane => ({ key: w.who.name.toLowerCase(), kind: 'gripen', pos: { ...w.pos }, att: w.att, gear: w.gear, burning: w.thrusts, power: w.landing?.stage === 'parked' || w.taxi && !w.taxi.awake ? undefined : w.grounded ? 0 : w.engine.power, stores: twoLoad(w.missiles), frame: w.damage, ...(w instanceof Partner && w.human ? { burning: w.burning, power: w.power, stores: w.stores ?? twoLoad(w.missiles) } : {}) }))];
 }
 const near = (p: Vec3) => Math.hypot(p.x - flight.pos.x, p.z - flight.pos.z) < 30000;
 /** Two's missiles hang on the wingtips, or under the wings when they are ground missiles. */
@@ -413,7 +413,7 @@ function enemies(): Seen[] {
     ...shots([...mission.weapons.flying, ...mission.missiles]),
   ];
   if (mission instanceof Corridor || mission instanceof Four) { const m = mission; return [
-    ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `${j.squad.key}${j.id}`, kind: m instanceof Four ? 'gripen' as const : 'f35' as const, pos: { ...j.pos }, att: j.att, frame: j.frame, burning: false, power: CRUISE, ...(m instanceof Four ? { stores: loadout(j.weapons, false, 'gbu') } : {}) })),
+    ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `${j.squad.key}${j.id}`, kind: m instanceof Four ? 'gripen' as const : 'f35' as const, pos: { ...j.pos }, att: j.att, frame: j.frame, burning: j.burning, power: CRUISE, ...(m instanceof Four ? { stores: loadout(j.weapons, false, 'gbu') } : {}) })),
     // A radar nobody knows of stands there with its antenna folded. From 30 km nothing here covers a pixel, and it is a lot to draw.
     ...m.targets.filter(t => Math.hypot(t.pos.x - flight.pos.x, t.pos.z - flight.pos.z) < 30000).map(t => { const down = t.what === 'ship' && t.gone ? m.time - t.goneAt : 0; return { key: `target${t.id}`, kind: ({ dump: 'depot', gun: 'gun', radar: 'mast', ship: 'landing' } as const)[t.what], pos: { ...t.pos, y: t.pos.y - Math.min(60, (down / 7) ** 2) }, att: fromHeadingPitch(t.heading, Math.min(0.5, down / 80)), dead: t.gone, still: t.what === 'ship' || !t.radar }; }),
     ...shots([...m.weapons.flying, ...m.missiles]),
@@ -422,7 +422,7 @@ function enemies(): Seen[] {
     // From 30 km nothing here covers a pixel, and it is a lot to draw.
     ...(m instanceof Ghost ? m.scramble.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })) : []),
     ...(m instanceof Airfield ? [
-      ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `yavir${j.id}`, kind: 'mig29' as const, pos: { ...j.pos }, att: j.att, frame: j.frame })),
+      ...m.pair.jets.filter(j => j.flying).map(j => ({ key: `yavir${j.id}`, kind: 'mig29' as const, pos: { ...j.pos }, att: j.att, frame: j.frame, burning: j.burning })),
       ...m.scramble.up.map(b => ({ key: `fighter${b.id}`, kind: 'su35' as const, pos: { ...b.pos }, att: banditAttitude(b), burning: b.throttle > 0.95 && len(b.vel) < 240, brake: b.brake, frame: b.frame })),
     ] : []),
     ...(m instanceof Hornets ? [
@@ -438,7 +438,7 @@ function enemies(): Seen[] {
       ...m.bolts.map(d => ({ key: `bolt${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
     ] : []),
     ...(m instanceof Advance ? [
-      ...(m.pair?.jets ?? []).filter(j => j.flying).map(j => ({ key: `yavir${j.id}`, kind: 'mig29' as const, pos: { ...j.pos }, att: j.att, frame: j.frame })),
+      ...(m.pair?.jets ?? []).filter(j => j.flying).map(j => ({ key: `yavir${j.id}`, kind: 'mig29' as const, pos: { ...j.pos }, att: j.att, frame: j.frame, burning: j.burning })),
       ...m.flown.map(f => ({ key: `${f.what}${f.id}`, kind: f.what === 'helo' ? 'gunship' as const : 'su24' as const, pos: { ...f.pos }, att: m.attitude(f), frame: f.frame })),
       ...m.darts.map(d => ({ key: `dart${d.id}`, kind: 'ag' as const, pos: { ...d.pos }, att: fighterAttitude({ ...d, bank: 0 }) })),
       ...m.troops.filter(t => near(t.pos)).map(t => ({ key: `troop${t.id}`, kind: t.what, pos: { ...t.pos }, att: fromHeadingPitch(t.heading, 0), dead: t.gone, still: !len(t.vel) })),
@@ -496,7 +496,7 @@ function enemies(): Seen[] {
     ] : []),
     ...(mission instanceof GlideHunt ? [
       ...mission.covers.flatMap(g => g.jets).filter(j => j.flying).map(j => ({ key: `${j.squad.key}${j.id}`, kind: j.squad.kind, pos: { ...j.pos }, att: j.att, frame: j.frame })),
-      ...mission.bombers.filter(b => !b.gone).map(b => ({ key: `bomber${b.id}`, kind: 'su34' as const, pos: { ...b.pos }, att: fighterAttitude(b), empty: b.state === 'home', frame: b.frame })),
+      ...mission.bombers.filter(b => !b.gone).map(b => ({ key: `bomber${b.id}`, kind: 'su34' as const, pos: { ...b.pos }, att: fighterAttitude(b), empty: b.state === 'home', burning: b.engine.burning, frame: b.frame })),
       ...mission.falling.map(f => ({ key: `glide${f.id}`, kind: 'gbu' as const, pos: { ...f.pos }, att: fighterAttitude(f) })),
       ...(near(mission.battery.pos) ? [{ key: 'battery', kind: 'sam' as const, pos: { ...mission.battery.pos, y: mission.battery.pos.y + tall('sam') }, att: fromHeadingPitch(0.9, 0), still: true }] : []),
     ] : []),

@@ -897,7 +897,7 @@ export class Weapons {
       if (!t) return;
       const d = Math.max(0, Math.min(Math.hypot(t.pos.x - pos.x, t.pos.z - pos.z) - (t.reach ?? 0), t.solid ? beside(sub(pos, t.pos), t.solid) : Infinity)), size = k.wide ?? 1;
       if (i === m.target) off = d;
-      if (d < SPLASH.half * size) hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), part: d < SPLASH.full * size ? 1 : 0.4, pos: { ...t.pos } });
+      if (d < SPLASH.half * size) hits.push({ target: i, by: 'missile', kind, ...(m.wing ? { wing: true } : {}), ...(m.mate ? { mate: m.mate } : {}), ...(m.pair ? { pair: true, ...(m.squad ? { squad: m.squad } : {}) } : {}), part: d < SPLASH.full * size ? 1 : 0.4, pos: { ...t.pos } });
     });
     // A plain bomb far from the selected target was meant for something else.
     if (k.glide !== undefined && hits.length === before && off < (k.free ? ASTRAY : Infinity) && !m.wing && !m.pair && !m.post && !m.far) this.astray = off;

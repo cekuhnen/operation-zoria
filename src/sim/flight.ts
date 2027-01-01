@@ -25,7 +25,10 @@ export function spool(spin: number, on: boolean, speed: number, onGround: boolea
   const mill = onGround ? 0 : SPOOL.mill * clamp(speed / SPOOL.fast, 0, 1);
   return spin > mill ? Math.max(mill, spin - dt / SPOOL.stop) : Math.min(mill, spin + dt / SPOOL.stop);
 }
-const WING = 50, LIFT_SLOPE = 4.5, ALPHA_MAX = 0.4;
+export const WING = 50;
+const LIFT_SLOPE = 4.5, ALPHA_MAX = 0.4;
+/** The most lift the wing gives, and the drag of the air brakes. */
+export const FULL_LIFT = LIFT_SLOPE * ALPHA_MAX, AIRBRAKE = 0.07;
 /** How high the middle of the jet is when it stands on its wheels. */
 export const GEAR_HEIGHT = 2.4;
 /** Landing flaps come out by themselves with the gear, below about 270 knots: more lift at the same angle, a little more drag. */
@@ -43,6 +46,12 @@ export const defaultTuning = {
   rollRate: 3.2, maxG: 9, response: 3, dryThrust: 100, burnerThrust: 175, drag: 0.022, turnAssist: 1,
 };
 export type Tuning = typeof defaultTuning;
+/** How thick the air is at this height. */
+export const density = (y: number) => 1.225 * Math.exp(-Math.max(y, 0) / 9000);
+/** Newtons the engine gives. */
+export const thrust = (power: number, burning: boolean, rho: number, tune: Tuning = defaultTuning) => (burning ? tune.burnerThrust : power * tune.dryThrust) * 1000 * Math.pow(rho / 1.225, 0.7);
+/** Drag in the air with the wheels in: of the jet, of its `load`, near the speed of sound, and of the lift `cl`. */
+export const upDrag = (load: number, speed: number, cl: number, tune: Tuning = defaultTuning) => tune.drag * (1 + load) + smooth(0.9, 1.15, speed / 320) * 0.026 + 0.14 * cl * cl;
 
 export interface Controls {
   pitch: number; roll: number; yaw: number; throttle: number;
@@ -119,7 +128,7 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
 
   const { right, up, fwd } = axes(s.att);
   const speed = len(s.vel);
-  const rho = 1.225 * Math.exp(-Math.max(s.pos.y, 0) / 9000);
+  const rho = density(s.pos.y);
   const qS = 0.5 * rho * speed * speed * WING;
   const forward = dot(s.vel, fwd);
   const flapGoal = s.gear && !s.onGround && speed < FLAP_SPEED ? 1 : 0;
@@ -130,18 +139,16 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
   const over = Math.abs(s.alpha) - ALPHA_MAX;
   const cl = FLAP_LIFT * s.flaps + (over <= 0 ? LIFT_SLOPE * s.alpha
     : Math.sign(s.alpha) * LIFT_SLOPE * ALPHA_MAX * Math.max(0.3, 1 - over * 2.5));
-  const mach = speed / 320;
-  const cd = tune.drag * (1 + (s.load?.drag ?? 0)) + smooth(0.9, 1.15, mach) * 0.026 + 0.14 * cl * cl
-    + 0.025 * s.wheels + FLAP_DRAG * s.flaps + (c.brake && !s.onGround ? 0.07 : 0);
-  const thrust = lit
-    ? (s.burning ? tune.burnerThrust : s.power * tune.dryThrust) * 1000 * Math.pow(rho / 1.225, 0.7) : 0;
+  const cd = upDrag(s.load?.drag ?? 0, speed, cl, tune)
+    + 0.025 * s.wheels + FLAP_DRAG * s.flaps + (c.brake && !s.onGround ? AIRBRAKE : 0);
+  const pushes = lit ? thrust(s.power, s.burning, rho, tune) : 0;
 
   const dir = speed > 0.5 ? scale(s.vel, 1 / speed) : fwd;
   const liftDir = norm(cross(right, dir));
   const lift = qS * cl, side = -beta * qS;
   const acc = v3();
   for (const k of ['x', 'y', 'z'] as const) {
-    acc[k] = (liftDir[k] * lift + right[k] * side - dir[k] * qS * cd + fwd[k] * thrust) / mass;
+    acc[k] = (liftDir[k] * lift + right[k] * side - dir[k] * qS * cd + fwd[k] * pushes) / mass;
   }
   s.g = s.onGround ? 1 : dot(acc, up) / G;
   acc.y -= G;
@@ -154,7 +161,7 @@ export function step(s: Flight, c: Controls, tune: Tuning = defaultTuning, dt = 
   const neutral = neutralG(s, c.pitch, tune);
   // Full stick is the full limit at any bank: in a steep turn the wing holds up little of the weight, and that must not cost a whole G.
   const wantG = neutral + c.pitch * (c.pitch > 0 ? Math.max(0, tune.maxG / Math.max(1, heavy) - neutral) : 3);
-  const wantAlpha = (wantG * mass * G - qS * FLAP_LIFT * s.flaps) / Math.max(qS * LIFT_SLOPE + thrust, 1);
+  const wantAlpha = (wantG * mass * G - qS * FLAP_LIFT * s.flaps) / Math.max(qS * LIFT_SLOPE + pushes, 1);
   const alphaCmd = clamp(wantAlpha, -0.15, ALPHA_MAX - 0.02);
   s.stalled = speed < (58 - 4 * s.flaps) * Math.sqrt(heavy) || (wantAlpha > ALPHA_MAX * 1.02 && c.pitch < 0.3);
 

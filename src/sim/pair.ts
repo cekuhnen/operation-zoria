@@ -3,6 +3,7 @@ import { type Bandit, banditAttitude, climbNeeded } from './bandit';
 import { Airframe, F16, F35, GRIPEN, MIG29, type Part, type Plan, twinTop } from './airframe';
 import { falcon, fulcrum, gripenWith, laden, lightning } from './burden';
 import { NAME } from './damage';
+import { Engine, PLANTS } from './engine';
 import { type Ease, type Fighter, type Mover, fighterAttitude, steerFighter } from './fighter';
 import type { Heft } from './flight';
 import type { Post } from './groundFire';
@@ -27,8 +28,8 @@ export const PAIR = {
   /** Their hunters find a silent radar more often than yours. */ better: 0.25,
   gone: 42000,
   /** Away from the enemy they turn gently: the hardest sideways pull in m/s², which is about 2.7 G, and how fast it builds up and fades, in m/s² each second. */ cruise: { pull: 25, onset: 12, release: 50 },
-  /** The same near the enemy, up to all they have, */ firm: { pull: Infinity, onset: 90, release: 180 },
-  /** and for all they have, away from a missile, a hillside or another jet. */ hard: { pull: Infinity, onset: 90, release: 180 },
+  /** Near the enemy they turn as hard as the engine can hold without losing much speed, about 3.7 G: a harder turn would leave them slow in front of his fighters. */ firm: { pull: 36, onset: 90, release: 180 },
+  /** All they have, away from a missile, a hillside or another jet. */ hard: { pull: Infinity, onset: 90, release: 180 },
 };
 
 /** Everything that makes one group of allies different from another: who they are, what they fly, and what they say. */
@@ -73,8 +74,9 @@ export class Friend implements Fighter {
   lock = 0;
   extend = 0;
   /** Its pull at this moment, in m/s². */ pull: Vec3 = v3();
+  /** Its engine and wing, by the numbers of its type. */ readonly engine: Engine;
   private doomed = false;
-  constructor(readonly id: number, readonly squad: Squad, public pos: Vec3, public vel: Vec3, /** The number that enemy missiles at this jet carry. You are 0, Two is 1 and Three is 2. */ readonly mark = FIRST_MARK + id) { this.frame = new Airframe(squad.plan); this.weapons = squad.load; this.fuel = squad.fuel; }
+  constructor(readonly id: number, readonly squad: Squad, public pos: Vec3, public vel: Vec3, /** The number that enemy missiles at this jet carry. You are 0, Two is 1 and Three is 2. */ readonly mark = FIRST_MARK + id) { this.frame = new Airframe(squad.plan); this.weapons = squad.load; this.fuel = squad.fuel; this.engine = new Engine(PLANTS[squad.kind]); }
   get flying() { return !this.lost && !this.away; }
   get able() { return this.flying && !this.hurt; }
   /** In a turning fight it flies by lift, like the enemy's fighters. Otherwise this is empty. */
@@ -92,6 +94,13 @@ export class Friend implements Fighter {
     const fast = [420, 240, 180];
     return laden(this.squad.weigh(this.weapons, this.fuel), [88, 66, 44][worst], f.fire !== null ? 200 : f.has('engine2') ? twinTop(f, fast[0]) : fast[f.state('engine')]);
   }
+  /** What `steerFighter` needs after the limits: how its turns build up and fade, and its engine as load and damage leave it. */
+  turning({ onset, release }: { onset: number; release: number }): [undefined, undefined, Ease, Engine] {
+    const f = this.frame;
+    return [undefined, undefined, { now: this.pull, onset, release }, this.engine.set(this.squad.weigh(this.weapons, this.fuel), f.state('engine'), ...(f.has('engine2') ? [f.state('engine2')] : []))];
+  }
+  /** Its afterburner is lit. */
+  get burning() { return this.lift ? this.lift.throttle > 0.95 && len(this.vel) < 240 : this.engine.burning; }
   /** Enemy fire has damaged these parts. Returns what it says on the radio. */
   hit(worse: Part[], chance: number): string {
     const f = this.frame;
@@ -178,10 +187,10 @@ export abstract class Group<T extends Task = Task> {
   /** Nobody to fight and nobody to flee from: this one flies its turns gently. That goes for the way in as well, until it turns away after a shot. */
   protected cruising(j: Friend, _o: T) { return j.extend <= 0; }
   /** The hardest pull and top speed for getting from place to place, and how fast a turn builds up. Close to the ground or to another jet, or with a missile behind it, it may use all it has. */
-  private transit(j: Friend, o: T, near: { who: Mover; radius: number }[]): [number, number, undefined, undefined, Ease] {
+  private transit(j: Friend, o: T, near: { who: Mover; radius: number }[]): [number, number, undefined, undefined, Ease, Engine] {
     const [most, fast] = j.limits, hard = j.evading || climbNeeded(j.pos, j.vel) > 0 || near.some(n => len(sub(n.who.pos, j.pos)) < n.radius);
-    const { pull, onset, release } = hard ? PAIR.hard : this.cruising(j, o) ? PAIR.cruise : PAIR.firm;
-    return [Math.min(most, pull), fast, undefined, undefined, { now: j.pull, onset, release }];
+    const how = hard ? PAIR.hard : this.cruising(j, o) ? PAIR.cruise : PAIR.firm;
+    return [Math.min(most, how.pull), fast, ...j.turning(how)];
   }
 
   private fly(j: Friend, o: T, dt: number) {

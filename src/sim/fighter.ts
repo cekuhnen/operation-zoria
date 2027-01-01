@@ -1,4 +1,5 @@
 import { JETS, laden, russian } from './burden';
+import type { Engine } from './engine';
 import { type Flight, axes } from './flight';
 import { type Quat, type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, qmul, scale, v3 } from './math';
 import { groundHeight } from './terrain';
@@ -34,17 +35,32 @@ export function fighterAttitude(f: Fighter): Quat {
   return qmul(fromHeadingPitch(heading, pitch), { x: 0, y: 0, z: -Math.sin(f.bank / 2), w: Math.cos(f.bank / 2) });
 }
 
+/** Twice the braking, in m/s², that a pilot with a real engine counts on when closing in on a place. */
+const CLOSING = 6;
+/** What the wing and the engine make of the pull a pilot wants: across the path as much as the wing carries, along it what thrust and drag leave. */
+function drive(f: Fighter, pull: Vec3, speed: number, engine: Engine, dt: number, ease?: Ease): Vec3 {
+  const v = len(f.vel) || 1, n = scale(f.vel, 1 / v), hold = v3(-n.x * n.y * G, (1 - n.y * n.y) * G, -n.z * n.y * G);
+  // The wing has to hold the weight as well.
+  let side = sub(limit(add(sub(pull, scale(n, dot(pull, n))), hold), engine.lift(f)), hold);
+  if (ease) { ease.now = sub(ease.now, scale(n, dot(ease.now, n))); side = eased(ease, side, dt); side = ease.now = sub(side, scale(n, dot(side, n))); }
+  const along = engine.along(f, (speed - v) * 1.5, speed - v, len(add(side, hold)), dt);
+  // A turn alone changes no speed.
+  const next = scale(norm(add(f.vel, scale(side, dt))), v + along * dt);
+  return scale(sub(next, f.vel), 1 / dt);
+}
+
 /** Fly towards a moving slot within a fighter's limits, keeping clear of other aircraft and the ground. */
-export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150, /** How many seconds ahead it looks for that. Less lets it dive at something on the ground. */ ahead = 8, ease?: Ease) {
+export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, /** What damage leaves of its pull and its top speed. */ most = MAX_PULL, fast = FAST, /** Metres above the ground it keeps. */ floor = 150, /** How many seconds ahead it looks for that. Less lets it dive at something on the ground. */ ahead = 8, ease?: Ease, /** Its engine and wing. With it, speed is gained and lost only as these allow. Without it, as fast as the jet can turn. */ engine?: Engine) {
   const gap = sub(slot, f.pos), d = len(gap);
-  const want = add(slotVel, scale(gap, Math.min(d * 0.6, Math.sqrt(d * 40), 150) / (d || 1)));
+  const want = add(slotVel, scale(gap, Math.min(d * 0.6, Math.sqrt(d * (engine ? CLOSING : 40)), 150) / (d || 1)));
   // Climb early enough to clear the ground over the next seconds, usually eight; this outranks the chase.
   let climb = -Infinity;
   for (let t = 0.5; t <= ahead; t += 0.5) climb = Math.max(climb, (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) + floor - f.pos.y) / t);
   const terrain = climb > want.y;
   if (terrain) want.y = Math.min(climb, 250);
   let pull = scale(sub(want, f.vel), 1.5);
-  if (terrain) { const flat = limit(v3(pull.x, 0, pull.z), 25); pull = v3(flat.x, clamp(pull.y, -most, most), flat.z); }
+  // With a real wing the turn gets what the climb leaves of it: braking no longer makes up for a wide one.
+  if (terrain) { const up = clamp(pull.y, -most, most), flat = limit(v3(pull.x, 0, pull.z), Math.max(25, Math.sqrt(most * most - up * up) * (engine?.plant.low ?? 0))); pull = v3(flat.x, clamp(pull.y, -most, most), flat.z); }
   pull = limit(pull, most);
   for (const { who, radius } of clear) {
     // Look half a second ahead, so a swerve is answered before it becomes a collision.
@@ -52,10 +68,11 @@ export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who:
     if (near < radius) pull = add(pull, scale(norm(away), (1 - near / radius) * 150));
   }
   pull = limit(pull, most);
-  if (ease) pull = ease.now = eased(ease, pull, dt);
+  if (engine) pull = drive(f, pull, Math.min(len(want), fast), engine, dt, ease);
+  else if (ease) pull = ease.now = eased(ease, pull, dt);
   f.vel = add(f.vel, scale(pull, dt));
   const speed = len(f.vel);
-  f.vel = scale(f.vel, clamp(speed, SLOW, fast) / (speed || 1));
+  f.vel = scale(f.vel, clamp(speed, SLOW, engine ? Infinity : fast) / (speed || 1));
   f.pos = add(f.pos, scale(f.vel, dt));
   // Bank so that lift points where the aircraft is being pulled.
   const fwd = norm(f.vel), right = norm(cross(fwd, v3(0, 1, 0))), up = cross(right, fwd), lift = v3(pull.x, pull.y + G, pull.z);
@@ -64,7 +81,7 @@ export function stepFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who:
 }
 
 /** Reach a moving spot, turning in an arc whenever that means going back the other way. */
-export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number, ahead?: number, ease?: Ease]) {
+export function steerFighter(f: Fighter, slot: Vec3, slotVel: Vec3, clear: { who: Mover; radius: number }[], dt: number, limits: [most: number, fast: number, floor?: number, ahead?: number, ease?: Ease, engine?: Engine]) {
   const gap = sub(slot, f.pos), want = add(slotVel, scale(norm(gap), Math.min(len(gap) * 0.6, 150))), v = f.vel;
   const turn = Math.atan2(v.x * want.z - v.z * want.x, v.x * want.x + v.z * want.z);
   if (Math.abs(turn) < 0.9) { stepFighter(f, slot, slotVel, clear, dt, ...limits); return; }
