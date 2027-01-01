@@ -1,5 +1,6 @@
 import { Airframe, type Part, type Plan, inside } from './airframe';
 import type { Flight } from './flight';
+import type { Hunt } from './wingman';
 import { GroundFire, type Post } from './groundFire';
 import type { Fix } from './intercept';
 import type { Level } from './levels';
@@ -176,6 +177,8 @@ export class Column extends GroundFire {
   get left() { const first = this.up.find(v => armour(v.what)); return first ? Math.max(0, this.length - first.road) / (COLUMN.speed * [1, 0.6, 0.6][first.frame.state('engine')]) + this.halt : 0; }
   protected alive() { return this.vehicles.map(v => v.gone ? null : { pos: v.pos, vel: v.vel, reach: VEHICLES[v.what].reach, is: 'ground' as const, emits: v.radar }); }
   protected flying() { return this.vehicles.map(v => !v.gone); }
+  /** A tank's armour is thin only at the back. */
+  get hunt(): Hunt { return { ...super.hunt, rear: i => this.vehicles[i]?.what === 'tank' ? this.vehicles[i].heading : null }; }
   protected worth(i: number) { return { tank: 0.2, apc: 0.3, sam: 0.8, flak: 1.5, pickup: 1.5, truck: 3 }[this.vehicles[i].what]; }
   /** Nothing left that could stop a tank. A radar hunter cannot. */
   get bare() { return !(['ag', 'gbu', 'sdb', 'mk'] as const).some(w => this.weapons.count(w)); }

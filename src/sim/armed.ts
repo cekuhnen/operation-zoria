@@ -101,8 +101,8 @@ export abstract class Armed {
   /** Is it certain that this one is an enemy? Nobody fires from far away before that. */
   protected certain(_i: number) { return true; }
   get hunt(): Hunt { return { targets: this.alive(), yours: this.selected, one: i => this.one(i), menaces: s => this.menaces(s), worth: i => this.worth(i), flying: this.weapons.flying, rounds: this.weapons.bullets, carries: this.carries, certain: i => this.certain(i) }; }
-  /** Can Two attack this one if you say so? */
-  protected one(i: number): Target | null { const t = this.alive()[i]; return t && (Object.keys(this.carries) as Store[]).some(w => this.weapons.suits(w, t)) ? t : null; }
+  /** What Two may attack if you say so, with whatever it has left. Friends are left out where there are any. */
+  protected one(i: number): Target | null { return this.alive()[i] ?? null; }
   /** Who is attacking you now. */
   protected menaces(_s: Flight): number[] { return []; }
   /** What Two can recognise about your target, if anything is still open. */
