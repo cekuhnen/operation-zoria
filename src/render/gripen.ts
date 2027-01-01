@@ -4,6 +4,7 @@ import { Nozzle } from './nozzle';
 import { solid } from './light';
 import { type Loadout, RAILS, type Store, seat } from '../sim/loadout';
 import { MUZZLE } from '../sim/weapons';
+import { podMesh } from './pod';
 import { storeMesh } from './stores';
 import { Hinged, type Pair, both } from './hinged';
 import { type Hole, type P, type Paint, type Row, Shape, type Surface, placed } from './shape';
@@ -460,22 +461,6 @@ export class Gripen {
 
   /** Outline with the wheels down and no flame, for checking against the real aircraft. */
   size() { return new THREE.Box3().setFromObject(this.group.children[0]).union(new THREE.Box3().setFromObject(this.gear)).union(new THREE.Box3().setFromObject(this.nozzle.mesh)).getSize(new THREE.Vector3()); }
-}
-
-/** Camera pod under the right air intake, where the real jet carries it. */
-export function podMesh() {
-  const p = new Shape();
-  const body = p.skin([[-1.32, 0.1, -1.42, -1.62, 2], [-1.2, 0.18, -1.34, -1.7, 2], [0.6, 0.18, -1.34, -1.7, 2], [1, 0.08, -1.44, -1.6, 2]], PANEL, { sides: 20, steps: 3 });
-  // A turning ball with its window, cooling fins and the foot that holds the pod
-  p.lathe('z', [0, -1.52, -1.4], [[-0.17, 0], [-0.14, 0.08], [-0.06, 0.145], [0.03, 0.16], [0.12, 0.14]], DARK, 18);
-  p.box(0, -1.55, 0.075, -1.59, -1.45, 0.02, GLASS);
-  for (const z of [-1.0, -0.2, 0.45]) p.patch(body, z, z + 0.02, 0, 1, JOINT, { nv: 20 });
-  for (let k = 0; k < 6; k++) p.patch(body, 0.0 + k * 0.06, 0.03 + k * 0.06, 0.9, 1.1, DARK, { nv: 4 });
-  p.box(0, -0.2, 0.05, -1.36, -1.22, 0.4, PANEL);
-  const m = p.mesh();
-  m.position.set(0.95, 0.35, -1);
-  m.visible = false;
-  return m;
 }
 
 /** The canopy in two parts, the windscreen first and then the piece that opens, each as frames and panes. */

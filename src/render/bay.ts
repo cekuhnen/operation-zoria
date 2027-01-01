@@ -7,7 +7,8 @@ import type { Sky } from '../sim/skies';
 import { region } from '../sim/terrain';
 import { home } from '../sim/nation';
 import { RISE, ladder } from './ladder';
-import { Gripen, podMesh } from './gripen';
+import { Gripen } from './gripen';
+import { POD_SEAT as POD, podMesh } from './pod';
 import { develop, echo, settle } from './film';
 import { solid } from './light';
 import { dress as clothe, matter } from './matter';
@@ -24,7 +25,6 @@ import { NEUTRAL } from './surfaces';
 const UP = 2.4;
 /** The station after the eight rails: the sensor pod. */
 export const POD_AT = RAILS.length;
-const POD = { x: 0.95, y: -1.17, z: -1.16 };
 type Thing = Store | 'pod';
 /** Where the middle of what hangs on a station is. */
 const station = (i: number, w: Thing | null = null) => i === POD_AT || w === 'pod' ? { ...POD, roll: 0 } : seat(i, w ?? 'ir');
@@ -192,7 +192,7 @@ export class ArmingBay {
     for (const t of this.teams) this.work(t, dt);
     this.fuel(dt);
   }
-  private make(w: Thing) { const m = w === 'pod' ? podMesh() : storeMesh(w); if (w === 'pod') { m.geometry.translate(0, 1.52, 0.16); m.visible = true; } return clothe(solid(m), this.stuff, { rubber: KINDS.rubber }, 'paint'); }
+  private make(w: Thing) { const m = w === 'pod' ? podMesh() : storeMesh(w); if (w === 'pod') m.visible = true; return clothe(solid(m), this.stuff, { rubber: KINDS.rubber }, 'paint'); }
 
   private work(t: Team, dt: number) {
     const mine = (i: number) => (station(i).x < 0) === (t.side < 0), left = this.on.map((_, i) => i).filter(i => mine(i) && this.busy(i));
