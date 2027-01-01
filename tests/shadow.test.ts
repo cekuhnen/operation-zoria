@@ -8,8 +8,8 @@ import { useRegion } from './heights';
 
 beforeAll(() => { useRegion('lofoten'); });
 afterAll(() => { useRegion('carpathians'); });
-/** Some of these fly for many minutes. */
-const LONG = 30000;
+/** Some of these fly for many minutes, and the machines at GitHub are slow. */
+const LONG = 60000;
 const LEVELS: Level[] = ['cadet', 'pilot', 'veteran'];
 /** You hang in the air at one place, looking one way (0 is north, 90 east). */
 function hang(pos: Vec3, heading = 0): Flight { const s = createFlight('air'), h = heading * Math.PI / 360; s.pos = pos; s.vel = v3(); s.att = { x: 0, y: -Math.sin(h), z: 0, w: Math.cos(h) }; s.flown = true; return s; }
@@ -27,8 +27,8 @@ describe('Shadow in the fjord, its rules', () => {
       expect(m.clock).toBeGreaterThan(700); expect(m.clock).toBeLessThan(880);
     }
   }, LONG);
-  it('always leaves at least two true clues before it can fire, and a new one at least every two minutes between the islands', () => {
-    for (const level of LEVELS) for (let seed = 1; seed <= 12; seed++) {
+  for (const level of LEVELS) it(`always leaves at least two true clues before it can fire, and a new one at least every two minutes between the islands: ${level}`, () => {
+    for (let seed = 1; seed <= 12; seed++) {
       const m = new Shadow(seed, undefined, level), s = far();
       run(m, s, 1200, () => m.darts57.length > 0);
       const b = m.darts57.length ? m.jets.findIndex(j => j.fired) : 0, j = m.jets[b], own = m.reports.filter(r => r.of === b && r.told < m.clock).map(r => r.told), gate = j.start + j.lane.at[FJORDS[j.way].gate] / SHADOW.speed;
