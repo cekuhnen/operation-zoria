@@ -564,7 +564,7 @@ function enemies(): Seen[] {
   ];
   if (!mission) return [];
   return [{ key: 'bomber', kind: 'tu95', pos: { ...mission.bomber.pos }, att: bomberAttitude(mission.bomber) },
-    ...(mission.escorts?.pair ?? []).map((f, i) => ({ key: `fighter${i}`, kind: 'su35' as const, pos: { ...f.pos }, att: fighterAttitude(f) }))];
+    ...(mission.escorts?.pair ?? []).map((f, i) => ({ key: `fighter${i}`, kind: 'su35' as const, pos: { ...f.pos }, att: fighterAttitude(f), burning: f.burning }))];
 }
 /** Where a target is drawn: a sunk ship leans over and goes down within a minute. */
 function afloat(t: Strike['sites'][number], m: Strike) {

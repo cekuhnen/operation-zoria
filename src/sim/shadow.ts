@@ -1,6 +1,7 @@
 import { Airframe, SU57 } from './airframe';
 import { type Credit, Duel, type Fighter, type Reach, type Sides, type Thing } from './duel';
 import { EARS, FJORDS, FORKS, type Lane, POST, STATIONS, type Station, WATCHED, WAYS, type Way, along, bandOf, changed, ground, wayOf } from './fjords';
+import { Engine, PLANTS } from './engine';
 import { type Mover, fighterAttitude, steerFighter } from './fighter';
 import { type Flight, axes } from './flight';
 import { Identity } from './identity';
@@ -56,6 +57,8 @@ export const SHADOW = {
   /** With nobody to fight for this long it goes home. */ bored: 20, gone: 14000,
 };
 const K = SHADOW;
+/** Its few missiles hang inside. */
+const CLEAN = { mass: 1, drag: 0 };
 /** Ready-made loads. The first is the standard one. */
 export const SHADOW_LOADS: { name: string; rails: Rails }[] = [
   { name: 'Near and far', rails: [null, null, 'ir', 'ir', 'rdr', 'rdr', 'ir', 'ir'] }, { name: 'Six missiles', rails: [null, null, 'ir', 'ir', 'ir', 'ir', 'ir', 'ir'] },
@@ -87,6 +90,7 @@ const aspect = (m: Mover, p: Vec3) => { const to = sub(p, m.pos); return Math.ac
 export class Shadow extends Duel {
   readonly rules: (typeof SHADOW_LEVELS)[Level];
   readonly jets: Jet[] = [];
+  /** What they have to gain speed with, as long as they are not in a dogfight, which has its own rules of flight. */ private readonly engines: Engine[] = [];
   readonly darts57: Dart57[] = [];
   readonly command = { pos: v3(POST.x, ground(POST), POST.z), hits: 0 };
   /** No trees stand on it or close around it. */
@@ -122,6 +126,7 @@ export class Shadow extends Duel {
       const way = all[i], lane = wayOf(way), at = lane.route.at(0);
       if (i) due += K.second[0] + this.roll() * (K.second[1] - K.second[0]);
       this.jets.push({ way, ways: [way], lane, along: 0, start: Math.max(0, due - lane.route.length / K.speed), mode: 'later', changes: r.changes, heard: 0, load: r.load, next: 0, doors: 0, belly: 0, flank: 0, bank: 0, shaken: false, seen: -Infinity, twoSaw: -Infinity, since: 0, idle: 0, told: new Set(), word: 0, tailed: 0, fired: false, coast: false });
+      this.engines.push(new Engine(PLANTS.su57));
       b.pos = { ...at.pos }; b.vel = scale(at.dir, K.speed); b.frame = new Airframe(SU57);
     });
     while (this.known.length < this.first + this.fighters.length * r.load) this.known.push(new Identity());
@@ -293,7 +298,7 @@ export class Shadow extends Duel {
   private hug(b: Fighter, j: Jet, way: Vec3, speed: number, height: number, dt: number) {
     const f = b.frame, worst = Math.max(f.state('left'), f.state('right'), f.state('hydraulics'), f.state('fuselage')), l = Math.hypot(way.x, way.z) || 1;
     const here = Math.max(0, groundHeight(b.pos.x, b.pos.z)), body = { pos: b.pos, vel: b.vel, bank: j.bank };
-    steerFighter(body, b.pos, v3(way.x / l * speed, clamp((here + height - b.pos.y) / 2, -35, 70), way.z / l * speed), [], dt, [K.pull * [1, 0.65, 0.4][worst], 340, Math.min(height, K.height) * 0.8]);
+    steerFighter(body, b.pos, v3(way.x / l * speed, clamp((here + height - b.pos.y) / 2, -35, 70), way.z / l * speed), [], dt, [K.pull * [1, 0.65, 0.4][worst], 340, Math.min(height, K.height) * 0.8, undefined, undefined, this.engines[b.id].set(CLEAN, f.state('engine'), f.state('engine2'))]);
     b.pos = body.pos; b.vel = body.vel; j.bank = body.bank;
     // The dogfight goes on from how it lies in the air now.
     b.up = axes(fighterAttitude(body)).up; b.roll = 0; b.g = 1; b.throttle = speed > K.speed ? 1 : 0.8;

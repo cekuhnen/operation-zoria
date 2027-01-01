@@ -1,5 +1,5 @@
 import { JETS, laden, russian } from './burden';
-import type { Engine } from './engine';
+import { Engine, PLANTS } from './engine';
 import { type Flight, axes } from './flight';
 import { type Quat, type Vec3, clamp, cross, dot, fromHeadingPitch, len, norm, qmul, scale, v3 } from './math';
 import { groundHeight } from './terrain';
@@ -98,8 +98,9 @@ export function hitsFighter(f: Fighter, p: Vec3) {
 /** Slots in the bomber's formation. Both fly to its right, away from the visitor's place on the left. */
 type Slot = [ahead: number, right: number, above: number];
 /** They carry their missiles all the way, and never fire. They have come far, so their fuel is about the usual. */
-const LOADED = laden(russian(4, JETS.su35.fuel), MAX_PULL, FAST);
+const HUNG = russian(4, JETS.su35.fuel), LOADED = laden(HUNG, MAX_PULL, FAST);
 const STATIONS: [Slot, Slot] = [[-90, 110, 25], [-170, 190, 45]];
+interface Escorting extends Fighter { /** Its afterburner is lit. */ burning: boolean }
 export const PRESS = { engage: 9000, release: 14000, gap: 28, time: 9, rest: 6 };
 
 /**
@@ -107,7 +108,8 @@ export const PRESS = { engage: 9000, release: 14000, gap: 28, time: 9, rest: 6 }
  * slides in close beside you, holds there, eases off, and then they swap.
  */
 export class Escorts {
-  readonly pair: [Fighter, Fighter];
+  readonly pair: [Escorting, Escorting];
+  /** They gain and lose speed like every other jet. */ readonly engines = [new Engine(PLANTS.su35).set(HUNG), new Engine(PLANTS.su35).set(HUNG)];
   engaged = false;
   stage: 'join' | 'press' | 'rest' = 'join';
   passes = 0;
@@ -117,7 +119,7 @@ export class Escorts {
   private clock = 0;
 
   constructor(bomber: Mover, private gap = PRESS.gap, private pressTime = PRESS.time) {
-    const make = (i: 0 | 1): Fighter => ({ pos: beside(bomber, ...STATIONS[i]), vel: { ...bomber.vel }, bank: 0 });
+    const make = (i: 0 | 1): Escorting => ({ pos: beside(bomber, ...STATIONS[i]), vel: { ...bomber.vel }, bank: 0, burning: false });
     this.pair = [make(0), make(1)];
   }
 
@@ -132,7 +134,8 @@ export class Escorts {
       const f = this.pair[i], base = this.engaged ? s : bomber;
       const slot = beside(base, ...(this.engaged ? this.slot(i) : STATIONS[i]));
       const clear = [{ who: s as Mover, radius: 24 }, { who: bomber, radius: 65 }, { who: i ? a : b, radius: 40 }];
-      stepFighter(f, slot, base.vel, clear, dt, ...LOADED);
+      stepFighter(f, slot, base.vel, clear, dt, ...LOADED, undefined, undefined, undefined, this.engines[i]);
+      f.burning = this.engines[i].burning;
       this.closest = Math.min(this.closest, len(sub(f.pos, s.pos)));
     }
   }

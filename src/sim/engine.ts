@@ -18,6 +18,8 @@ export const PLANTS = {
   f16: { kg: JETS.f16.kg, wing: 27.9, dry: 79, burner: 129, area: 0.85, loads: JETS.f16.area },
   mig29: { kg: JETS.mig29.kg, wing: 38, dry: 99, burner: 163, area: 1.2, loads: JETS.mig29.area },
   su25: { kg: JETS.su25.kg, wing: 33.7, dry: 88, burner: 0, area: 1.9, loads: JETS.su25.area },
+  su35: { kg: JETS.su35.kg, wing: 62, dry: 172, burner: 284, area: 2, loads: JETS.su35.area },
+  /** Its missiles hang inside and make no drag. */ su57: { kg: 25000, wing: 78.8, dry: 176, burner: 284, area: 1.8, loads: 1.8 },
   su34: { kg: 33000, wing: 62, dry: 150, burner: 265, area: 2.4, loads: 2.4 },
 } satisfies Record<string, Plant>;
 
