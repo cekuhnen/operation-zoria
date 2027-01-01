@@ -130,6 +130,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     add('TROOPS', plural(m.able.length, 'vehicle'), !m.rolling ? m.due > 0 ? `Ready in ${clock(m.due)}` : 'Waiting for you' : m.held ? 'Held up by armour' : `${Math.max(0, (ADVANCE.long - m.lead.road) / 1000).toFixed(1)} km to go`, m.lead.pos, m.held || hurt <= 0);
     foe('ARMOUR', marked ? `${marked} marked for you` : m.dug.length ? 'Nothing marked yet' : 'All destroyed', marked > 0);
     if (air.length) foe('AIRCRAFT', `${air.length} going for the troops`, true, air[0].pos);
+    for (const t of m.teams) if (!t.mark.gone && !t.mark.away && m.located(t.mark)) foe('MISSILE TEAM', 'Found. Stay 3 km away', true, t.mark.pos);
   } else if (m instanceof Rescue) {
     const h = m.helo, air = m.flown.filter(f => f.state !== 'home'), n = m.searchers.length;
     drafts.push(['meet', 'Meet Leleka', 'The rescue helicopter waits behind our lines and does not go in without you.'],

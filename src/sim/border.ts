@@ -24,7 +24,7 @@ export const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String
 export const count = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 export const big = (t: string) => t.replace(/^./, c => c.toUpperCase());
 
-export type What = 'gun' | 'radar' | 'bunker' | 'bay' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower';
+export type What = 'gun' | 'radar' | 'bunker' | 'bay' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower' | 'team';
 interface Kind {
   name: string; long: string; plan: Plan; /** What one cannon round does to the part it meets, where 1 destroys it. 0: it bounces off. */ round: number; reach: number; tall: number; blast: number;
   /** Ground missiles needed, for what is not soft. A large bomb does the work of 1.6 of them. */ hard?: number;
@@ -40,6 +40,8 @@ export const PARTS: Record<What, Kind> = {
   runway: { name: 'RUNWAY', long: 'Runway', round: 0, reach: 20, tall: 0.4, blast: 20, hard: 1.5, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
   bridge: { name: 'BRIDGE', long: 'Bridge', round: 0, reach: 20, tall: 0, blast: 34, hard: 3, plan: [{ part: 'fuselage', at: [0, 0, 0], r: 20 }] },
   lorry: VEHICLES.truck, flak: VEHICLES.flak, pickup: VEHICLES.pickup, apc: VEHICLES.apc,
+  // A few soldiers in a hole in the ground, with shoulder-fired missiles.
+  team: { name: 'TEAM', long: 'Missile team', round: 0.6, reach: 5, tall: 0.8, blast: 9, plan: [{ part: 'warhead', at: [0, 0, 0], r: 1.3 }] },
   gun: { name: 'GUN', long: 'Anti-aircraft gun', round: 0.45, reach: 5, tall: 1.5, blast: 18, plan: [{ part: 'guns', at: [0, 1, 0.5], r: 1.4 }, { part: 'warhead', at: [0, 0.2, -1.8], r: 1 }, { part: 'engine', at: [0, -0.4, 3], r: 1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.3 }] },
   radar: { name: 'RADAR', long: 'Air defence radar', round: 0.3, reach: 6, tall: 1.8, blast: 30, plan: [{ part: 'radar', at: [0, 1.8, -1.6], r: 1.3 }, { part: 'warhead', at: [0, 0.8, 0.8], r: 1.3 }, { part: 'engine', at: [0, -0.4, 2.9], r: 1.1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.5 }] },
   bunker: { name: 'BUNKER', long: 'Bunker', round: 0, reach: 13, tall: 2.5, blast: 60, hard: 1.5, plan: [{ part: 'warhead', at: [0, -1, 0], r: 5 }, { part: 'fuselage', at: [0, 1.5, 0], r: 8 }] },

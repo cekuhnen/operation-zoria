@@ -77,6 +77,57 @@ describe('the troops', () => {
   });
 });
 
+describe('soldiers with shoulder-fired missiles', () => {
+  const quiet = (m: Advance) => { m['air'] = () => {}; m['shell'] = () => {}; for (const t of m.targets) if (t.what !== 'team') t.gone = true; return m; };
+  /** Flies past a team in a straight line: metres to the side, metres above it, metres a second. Ends 6 km behind it. */
+  const pass = (m: Advance, side: number, high: number, speed: number, more: { burning?: boolean } = {}) => {
+    const s = createFlight('air'), at = m.teams[0].mark.pos; s.flown = true; s.burning = !!more.burning;
+    for (let z = 6000; z > -6000; z -= speed / 60) { s.pos = v3(at.x + side, at.y + high, at.z + z); s.vel = v3(0, 0, -speed); s.att = { x: 0, y: 0, z: 0, w: 1 }; m['ambush'](s, STEP); m.time += STEP; }
+    return m.missiles.length;
+  };
+  it('hide beside different lines, away from houses, and nothing shows them', () => {
+    for (const level of levels) for (let seed = 1; seed < 12; seed++) {
+      const m = new Advance(seed, undefined, level), r = ADVANCE_LEVELS[level];
+      expect(m.teams.length).toBe(r.teams); expect(new Set(m.teams.map(t => t.line)).size).toBe(r.teams);
+      step(m, 20);
+      for (const { mark } of m.teams) { expect(m.located(mark)).toBe(false); expect(m.offers(mark.id)).toBe(false); expect(m.hunt.targets[mark.id]).toBeNull(); for (const d of m.dug) expect(Math.hypot(d.pos.x - mark.pos.x, d.pos.z - mark.pos.z)).toBeGreaterThan(100); }
+    }
+  });
+  it('leave the rest of the mission as it was: they have dice of their own', () => {
+    const was = ADVANCE_LEVELS.pilot.teams, spots = (m: Advance) => [...m.targets.filter(t => t.what !== 'team').map(t => [t.what, t.pos]), ...m.troops.map(t => t.ready)];
+    const all = spots(new Advance(5)); ADVANCE_LEVELS.pilot.teams = 0;
+    try { expect(spots(new Advance(5))).toEqual(all); } finally { ADVANCE_LEVELS.pilot.teams = was; }
+  });
+  it('do not get a shot at one fast pass, but at a slow one or a second one', () => {
+    for (const level of levels) {
+      expect(pass(quiet(new Advance(2, undefined, level)), 600, 300, 300), level).toBe(0);
+      expect(pass(quiet(new Advance(2, undefined, level)), 600, 300, 130), level).toBe(1);
+      const m = quiet(new Advance(2, undefined, level)); pass(m, 600, 300, 300); expect(pass(m, 600, 300, 300), level).toBe(1);
+    }
+  });
+  it('cannot reach you high up, and see a lit afterburner from further away', () => {
+    for (const level of levels) expect(pass(quiet(new Advance(2, undefined, level)), 0, 3000, 130)).toBe(0);
+    expect(pass(quiet(new Advance(2)), 0, 2600, 150)).toBe(0);
+    expect(pass(quiet(new Advance(2)), 0, 2600, 150, { burning: true })).toBe(1);
+  });
+  it('warn you by smoke and radio, can be chosen after that, and run out of missiles', () => {
+    const m = quiet(new Advance(2)), [t] = m.teams; expect(pass(m, 600, 300, 130)).toBe(1);
+    expect(m.missiles[0].own?.heat).toBe(true); expect(m.news).toMatch(/Smoke trail/); expect(m.calls.some(c => c.urgent && /Missile from the ground/.test(c.text))).toBe(true);
+    expect(m.located(t.mark)).toBe(true); expect(m.pick(t.mark.id)).toBe(true);
+    for (let i = 0; i < 6; i++) { for (const q of m.missiles) q.spent = true; pass(m, 600, 300, 130); }
+    expect(m.missiles.length).toBe(m.rules.stings);
+  });
+  it('can be destroyed with the cannon, and then never fire', () => {
+    const m = quiet(new Advance(2)), { mark } = m.teams[0];
+    for (let i = 0; i < 3; i++) m['wound']({ target: mark.id, by: 'gun', pos: v3(), off: v3(), way: v3(0, -1, 0) } as Parameters<Advance['wound']>[0]);
+    expect(mark.gone).toBe(true); expect(pass(m, 600, 300, 130)).toBe(0);
+  });
+  it('are taken prisoner once the troops have passed them', () => {
+    const m = quiet(new Advance(2)), { mark } = m.teams[0]; for (const t of m.troops) t.road = ADVANCE.long - 100;
+    pass(m, 20000, 300, 200); expect(mark.away).toBe(true); expect(m.offers(mark.id)).toBe(false);
+  });
+});
+
 describe('what flies against them', () => {
   const soon = (m: Advance, what: string) => { off(m); const f = m.flyers.find(q => q.what === what)!; m['come'](f); return f; };
   it('the helicopters stop far away, shoot, and miss when their helicopter is shot down', () => {
