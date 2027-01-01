@@ -1,0 +1,6 @@
+{
+  "about": "The coffee mug and how the standing pilot holds it, in metres. `at`: the middle of the handle's upright bar from the eye; `turn`: how far mug and hand are turned to the left. In the mug's own frame that bar is at zero and the mug lies towards -z. Used by the game and by tools/pilot, which sculpts the hand round this handle. After a change, run tools/pilot/mug.sh.",
+  "at": [0.115, -0.48, -0.3], "turn": 0.6,
+  "radius": 0.046, "half": 0.0565, "gap": 0.037, "arm": 0.05, "bar": 0.0055, "corner": 0.014,
+  "yaw": -5, "lean": 4, "thumb": [0.012, -0.002, -0.018], "wrist": [0.0161, -0.0029, 0.0857], "elbow": [1, -1, 0.5]
+}

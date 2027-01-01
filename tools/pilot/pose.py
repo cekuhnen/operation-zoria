@@ -23,6 +23,15 @@ def throttle(t):
     return turn(V(1, 0, 0), .2 - .4 * t), DESK + V(0, 0, IDLE + (FULL - IDLE) * t)
 
 
+MUG = json.load(open(os.path.join(SRC, '..', 'render', 'mug.json')))
+
+
+def holding():
+    """The frame of the mug's handle, and the right arm of a standing pilot who holds it, as in `coffee.ts`."""
+    r, at = turn(V(0, 1, 0), MUG['turn']), V(*MUG['at']); a, b = V(*P['shoulder']), r @ V(*MUG['wrist']) + at
+    return r, at, (a, bend(a, b, P['upper'], P['fore'], V(*MUG['elbow'])), b)
+
+
 def limb(name, t=None, pitch=0, roll=0, push=0):
     """Root, middle and end of a limb, the lengths of its bones, and the side its middle joint points to."""
     kind, side = name.split('_'); s = 1 if side == 'right' else -1; m = V(s, 1, 1)

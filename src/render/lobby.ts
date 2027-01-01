@@ -3,7 +3,7 @@ import { release } from './release';
 import { Outdoors } from './outdoors';
 import { LIT } from './airbase';
 import { casement } from './casement';
-import { Coffee } from './coffee';
+import { Coffee, FLOOR } from './coffee';
 import { halls } from './halls';
 import { develop, echo } from './film';
 import { home } from '../sim/nation';
@@ -322,7 +322,7 @@ function wings(b: Shape) {
 
 /** Where each thing is, as the corners of a box round it. */
 /** Standing at the window: eyes this high and this far from the glass, what the picture takes in from top to bottom, and how far you step aside to look along the wall. */
-const STAND = { high: 1.62, off: 0.7, tall: 43 * Math.PI / 180, aside: 0.95, near: 0.2 };
+const STAND = { high: -FLOOR, off: 0.7, tall: 43 * Math.PI / 180, aside: 0.95, near: 0.2 };
 const BOXES: Record<Exclude<Spot, 'school' | 'manual'>, [P, P]> = {
   pilots: [[LEFT_DOOR - 0.55, 0, WALL], [LEFT_DOOR + 0.55, 2.17, WALL + 0.06]], europe: [[RIGHT_DOOR - 0.55, 0, WALL], [RIGHT_DOOR + 0.55, 2.17, WALL + 0.06]],
   film: [[SET.x - SET.wide / 2, SET.y - SET.high / 2 - 0.02, SET.z], [SET.x + SET.wide / 2, SET.y + SET.high / 2, SET.z]], help: [[-3.31, 1.28, WALL + 0.04], [-2.19, 2.12, WALL + 0.04]],

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_b
 import bpy
 import numpy as np
 import hands as H
-from pose import P, STICK, limb, throttle
+from pose import MUG, P, STICK, holding, limb, throttle
 from shapes import V, ball, box, cone, mesh, noise, smax, smin, step, turn, unit
 
 BONES = ['torso', 'upper_left', 'fore_left', 'hand_left', 'upper_right', 'fore_right', 'hand_right', 'trigger', 'thigh_left', 'shin_left', 'foot_left', 'thigh_right', 'shin_right', 'foot_right']
@@ -17,8 +17,16 @@ BLUE, YELLOW, NIGHT, BLACK = map(rgb, (0x2f62ad, 0xe3b93c, 0x1d2a44, 0x16181a))
 
 
 # ---- Hands ----
+THUMB_TIP = H.THUMB_THICK[3]
 def hand(side):
-    if side == 'right':  # Made in the mirrored world, so that it is a left hand too.
+    mug = side == 'mug'  # A second right hand, for the pilot who stands at the window with a coffee
+    if mug: side = 'right'
+    if mug:
+        # The bar of the handle lies in the bend under the fingers, the fingers point past the mug, and the thumb rests on the handle's upper arm.
+        yaw, lean, up = np.radians(MUG['yaw']), np.radians(MUG['lean']), V(0, 1, 0); f = V(np.sin(yaw), 0, -np.cos(yaw)); x, y = np.cos(lean) * up - np.sin(lean) * f, np.cos(lean) * f + np.sin(lean) * up; F = np.stack([x, y, np.cross(x, y)], 1); at = -F @ V(-.003, .084, -.0235); handle = H.mug_handle(MUG)
+        target, spreads = V(0, MUG['arm'] + MUG['bar'] + THUMB_TIP, 0) + V(*MUG['thumb']), np.radians([-1, 0, 2, 4]); most = {}
+        whole = lambda p: np.minimum(handle(p), H.mug_body(MUG)(p)); grips = (whole, V(-.06, -.07, -.14), V(.06, .07, .02)); world, place, arm_ = holding()
+    elif side == 'right':  # Made in the mirrored world, so that it is a left hand too.
         yaw, lean, up = np.radians(28), np.radians(14), turn(V(1, 0, 0), -.12) @ V(0, 1, 0)
         f = V(np.sin(yaw), 0, -np.cos(yaw)); f = unit(f - up * (f @ up))
         x, y = np.cos(lean) * up - np.sin(lean) * f, np.cos(lean) * f + np.sin(lean) * up
@@ -32,19 +40,21 @@ def hand(side):
         world, place = throttle(P['rest']['throttle'])
     M = V(-1, 1, 1) if side == 'right' else V(1, 1, 1)
     local = lambda q: handle(q @ F.T + at)
-    bends = H.grasp(spreads, local, most); th = H.reach(F.T @ (target - at), local)
+    bends = H.grasp(spreads, local, most); near = (lambda q: whole(q @ F.T + at)) if mug else local; th = H.reach(F.T @ (target - at), near)
     print('HAND', side, 'wrist', (at * M).round(4).tolist(), 'fingers', np.degrees(np.array(bends)).round().tolist(), 'thumb', np.degrees(th).round().tolist(), 'thumb misses by', np.linalg.norm(H.thumb(th)[0][3] - F.T @ (target - at)).round(4))
-    a, m, b, *_ = limb('arm_' + side)
+    a, m, b, *_ = arm_ if mug else limb('arm_' + side)
     toward = F.T @ ((world.T @ (m - b)) * M); toward = unit(toward)
     print('  wrist bends', np.degrees(np.arccos(-toward[1])).round(1), 'degrees; to the side', np.degrees(np.arctan2(toward[0], -toward[1])).round(1), 'up or down', np.degrees(np.arctan2(toward[2], -toward[1])).round(1))
     field, paint, chain, t = H.sculpt(bends, spreads, th, toward)
     pts = np.array([q for c in chain for q in c[0]] + t + [V(-.045, -.02, -.03), V(.045, -.02, .03), toward * .06])
     v, f = mesh(field, pts.min(0) - .024, pts.max(0) + .024, .00095)
+    if mug: print('  thumb above the handle', (handle((t[2] + (t[3] - t[2]) * np.linspace(0, 1, 20)[:, None]) @ F.T + at) - np.linspace(H.THUMB_THICK[2], H.THUMB_THICK[3], 20)).min().round(4))
+    if mug: assert np.allclose(at * M, MUG['wrist'], atol=.0005), 'put this wrist into mug.json'; print('  deepest in the handle', handle(v @ F.T + at).min().round(4), 'and in the mug', H.mug_body(MUG)(v @ F.T + at).min().round(4))
     leather, seam = paint(v); c = GLOVE * (1 - leather[:, None]) + LEATHER * leather[:, None]
     c = c * (1 - .5 * seam[:, None]) * (1 + .10 * noise(v, .03, 5) + .05 * noise(v, .007, 6))[:, None]
     # Weights: the end of the glove goes with the arm, the tip of the first finger pulls the trigger.
     w = np.zeros((len(v), len(BONES))); arm = step(.002, .042, v @ toward); w[:, BONES.index('fore_' + side)] = arm; w[:, BONES.index('hand_' + side)] = 1 - arm
-    if side == 'right':
+    if side == 'right' and not mug:
         q = chain[0][0]; d = [np.min([cone(v, c[0][k], c[0][k + 1], .01, .01)[0] for k in (range(1, 3))], 0) for c in chain]
         pull = step(.0045, .0, d[0]) * step(-.0005, .0015, np.min(d[1:], 0) - d[0]) * step(-.004, .008, (v - q[1]) @ unit(q[2] - q[1])); w *= 1 - pull[:, None]; w[:, 7] = pull
         extra = {'trigger': place + (F @ q[1] + at) * M, 'trigger_axis': (F @ V(1, 0, 0)) * M}

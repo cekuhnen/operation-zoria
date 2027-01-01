@@ -102,6 +102,27 @@ export function read(data: ArrayBuffer) {
   return { head, place: next(Uint16Array, n * 4, 2), normal: next(Int16Array, n * 4, 2), uv: next(Uint16Array, n * 2, 2), bone: next(Uint8Array, n * 4, 1), weight: next(Uint8Array, n * 4, 1), index: next(Uint16Array, head.triangles * 3, 2) };
 }
 
+/** The triangles of the body without its right hand and that hand's glove. All of these have their colours in the first tile of the picture, a quarter wide and half high. */
+export function handless(m: ReturnType<typeof read>) {
+  const hand = (i: number) => m.uv[i * 2] < 65535 / 4 && m.uv[i * 2 + 1] < 65535 / 2, kept: number[] = [];
+  for (let t = 0; t < m.index.length; t += 3) if (!hand(m.index[t])) kept.push(m.index[t], m.index[t + 1], m.index[t + 2]);
+  return new Uint16Array(kept);
+}
+/** Fetch a model made by tools/pilot, with its two pictures. `kind` begins the names of those. */
+export async function fetchModel(from: string, file: string, kind: string) {
+  const picture = async (name: string, colour: boolean) => {
+    const t = await new THREE.TextureLoader().loadAsync(from + kind + name);
+    t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  const [data, map, normalMap] = await Promise.all([fetch(from + file).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }), picture('colour.webp', true), picture('normal.webp', false)]);
+  const m = read(data), { low, high } = m.head, g = new THREE.BufferGeometry(), place = new Float32Array(m.head.points * 3);
+  for (let i = 0; i < m.head.points; i++) for (let k = 0; k < 3; k++) place[i * 3 + k] = low[k] + m.place[i * 4 + k] / 65535 * (high[k] - low[k]);
+  g.setAttribute('position', new THREE.BufferAttribute(place, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2, true)); g.setIndex(new THREE.BufferAttribute(m.index, 1));
+  // You can see into the end of a sleeve, so the cloth has two sides.
+  return { m, g, material: new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.86, side: THREE.DoubleSide }) };
+}
+
 /** A pad with a flight card, for the pilot's left thigh: z is up from the leg, and y runs towards the knee, so that the pilot can read it. */
 function flightCard(finish: (m: THREE.MeshStandardMaterial) => THREE.Material) {
   const g = new THREE.Group(), w = 0.108, h = 0.15;
@@ -160,24 +181,15 @@ export class Body {
   /** How far the trigger finger is bent now. */
   private pull = 0;
 
-  /** `finish` gives a material the light and grain of the rest of the cockpit. `still`: the pose of a body that is not at the controls. */
-  constructor(private finish: (m: THREE.MeshStandardMaterial) => THREE.Material, private still?: (t: Trigger) => Record<Bone, THREE.Matrix4>) {
+  /** `finish` gives a material the light and grain of the rest of the cockpit. `still`: the pose of a body that is not at the controls. It has no right hand, because the one of this model is closed round the stick. */
+  constructor(private finish: (m: THREE.MeshStandardMaterial) => THREE.Material, private still?: () => Record<Bone, THREE.Matrix4>) {
     void this.load(`${import.meta.env.BASE_URL}pilot/`).catch(e => console.warn('The pilot could not be loaded', e));
   }
 
   private async load(from: string) {
-    const picture = async (name: string, colour: boolean) => {
-      const t = await new THREE.TextureLoader().loadAsync(from + name);
-      t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
-      return t;
-    };
-    const [data, map, normalMap] = await Promise.all([fetch(from + 'body.bin').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }), picture('colour.webp', true), picture('normal.webp', false)]);
-    const m = read(data), { low, high, extra } = m.head, g = new THREE.BufferGeometry(), place = new Float32Array(m.head.points * 3);
-    for (let i = 0; i < m.head.points; i++) for (let k = 0; k < 3; k++) place[i * 3 + k] = low[k] + m.place[i * 4 + k] / 65535 * (high[k] - low[k]);
-    g.setAttribute('position', new THREE.BufferAttribute(place, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2, true));
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(m.bone, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(m.weight, 4, true)); g.setIndex(new THREE.BufferAttribute(m.index, 1));
-    // You can see into the end of a sleeve, so the cloth has two sides.
-    const mesh = new THREE.SkinnedMesh(g, this.finish(new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.86, side: THREE.DoubleSide })));
+    const { m, g, material } = await fetchModel(from, 'body.bin', ''), { extra } = m.head;
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(m.bone, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(m.weight, 4, true)); if (this.still) g.setIndex(new THREE.BufferAttribute(handless(m), 1));
+    const mesh = new THREE.SkinnedMesh(g, this.finish(material));
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
     this.trigger.at.set(...extra.trigger); this.trigger.axis.set(...extra.trigger_axis);
     const rest = pose(REST, 0, this.trigger);
@@ -192,7 +204,7 @@ export class Body {
       group.matrixAutoUpdate = false; this.group.add(group);
       this.worn.push({ group, bone, at: rest[bone].clone().invert().multiply(new THREE.Matrix4().makeBasis(x, y, z).scale(new THREE.Vector3(size, size, size)).setPosition(...p)) });
     }
-    this.show(this.still?.(this.trigger) ?? rest);
+    this.show(this.still?.() ?? rest);
   }
 
   private show(now: Record<Bone, THREE.Matrix4>) {
