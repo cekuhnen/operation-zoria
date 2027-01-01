@@ -4,6 +4,7 @@ import { Boats } from './boats';
 import { big, clock, count } from './border';
 import { Bridge } from './bridge';
 import { Corridor } from './corridor';
+import { Depot, HIDDEN } from './depot';
 import { Defection } from './defection';
 import { OWL, Owl } from './owl';
 import { Escort } from './escort';
@@ -45,7 +46,7 @@ type Draft = [key: string, text: string, more: string];
 /** What you do in the missions that have no plan of their own here, in a few words. */
 const JOBS: Partial<Record<Kind, string>> = {
   intercept: 'Escort it out', escorts: 'Escort it out', raid: 'Stop the drones', low: 'Stop the raid', duel: 'Win the dogfight', strike: 'Destroy the launchers', ships: 'Stop the landing ships', sub: 'Find the submarine',
-  boats: 'Protect the ship', column: 'Stop the column', silent: 'Photograph the ship', radars: 'Destroy the radars', bear: 'Stop the bomber', depot: 'Destroy full bunkers', train: 'Stop the train', command: 'Destroy the post', bridge: 'Cut the bridge',
+  boats: 'Protect the ship', column: 'Stop the column', silent: 'Photograph the ship', radars: 'Destroy the radars', bear: 'Stop the bomber', train: 'Stop the train', command: 'Destroy the post', bridge: 'Cut the bridge',
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -93,6 +94,13 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     now = meets ? 'meet' : p.sent && p.working && n ? 'wait' : 'job';
     foe('RADARS', n ? `${n} on. Stay low` : 'All silent', n > 0);
     foe('FIGHTERS', m.scramble.up.length ? `${m.scramble.up.length} in the air` : m.alarm === null ? 'No alarm yet' : m.cut ? 'Runway is cut' : 'Alarm! Getting ready', m.alarm !== null && !m.cut);
+  } else if (m instanceof Depot) {
+    const bays = m.targets.filter(t => t.what === 'bay'), seen = bays.filter(t => t.gone || m.located(t)), known = bays.filter(t => t.known), full = known.filter(t => m.full.has(t.id) && !t.gone);
+    drafts.push(['find', 'Find the bays', `They lie along the edge of a wood inside the circle on the map. Dirt tracks leave the road and lead to them. Found: ${seen.length} of ${bays.length}.`],
+      ['check', 'Check with the camera', `Q chooses a bay. Keep it in the camera picture for ${HIDDEN.time} seconds, from 6 km or closer, with the sensor pod from 10 km. J, then 3 lets Two look. Checked: ${known.length} of ${bays.length}.`],
+      ['job', 'Bomb the full bays', `Only bays marked FULL. ${big(count(m.standing))} of ${count(m.total)} still to destroy. Stay 500 m away when one goes up.`]);
+    now = full.length ? 'job' : seen.some(t => !t.gone && !t.known) ? 'check' : 'find';
+    foe('DEPOT', !seen.length ? 'Not found yet' : m.exploding ? 'Burning. Keep away' : `${m.total - m.standing} of ${m.total} full bays gone`, false, m.site);
   } else if (m instanceof Ghost) {
     const up = m.scramble.up, p = m.pantsir;
     drafts.push(['find', 'Find the train', `It is on one of the two marked railway lines. ${m.found ? '' : m.clue?.radio ? 'Its radio came from the circle. ' : m.clue ? 'A train was seen in the circle, but it may be an old empty one. ' : ''}Low down they notice you later. High up you hear its radio every two minutes or so. J sends Two to search from the other end. ${m.found ? '' : `Searched: ${Math.round(m.searched * 100)}%.`}`],

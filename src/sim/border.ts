@@ -24,7 +24,7 @@ export const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String
 export const count = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 export const big = (t: string) => t.replace(/^./, c => c.toUpperCase());
 
-export type What = 'gun' | 'radar' | 'bunker' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower';
+export type What = 'gun' | 'radar' | 'bunker' | 'bay' | 'engine' | 'boxcar' | 'tankcar' | 'flatcar' | 'dummy' | 'flakcar' | 'pantsir' | 'launchcar' | 'sheetcar' | 'oldengine' | 'emptycar' | 'post' | 'camp' | 'bomber' | 'mock' | 'alert' | 'fuel' | 'runway' | 'dugtank' | 'dugapc' | 'bridge' | 'lorry' | 'flak' | 'pickup' | 'apc' | 'tower';
 interface Kind {
   name: string; long: string; plan: Plan; /** What one cannon round does to the part it meets, where 1 destroys it. 0: it bounces off. */ round: number; reach: number; tall: number; blast: number;
   /** Ground missiles needed, for what is not soft. A large bomb does the work of 1.6 of them. */ hard?: number;
@@ -43,6 +43,8 @@ export const PARTS: Record<What, Kind> = {
   gun: { name: 'GUN', long: 'Anti-aircraft gun', round: 0.45, reach: 5, tall: 1.5, blast: 18, plan: [{ part: 'guns', at: [0, 1, 0.5], r: 1.4 }, { part: 'warhead', at: [0, 0.2, -1.8], r: 1 }, { part: 'engine', at: [0, -0.4, 3], r: 1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.3 }] },
   radar: { name: 'RADAR', long: 'Air defence radar', round: 0.3, reach: 6, tall: 1.8, blast: 30, plan: [{ part: 'radar', at: [0, 1.8, -1.6], r: 1.3 }, { part: 'warhead', at: [0, 0.8, 0.8], r: 1.3 }, { part: 'engine', at: [0, -0.4, 2.9], r: 1.1 }, { part: 'fuselage', at: [0, -0.8, 0], r: 1.5 }] },
   bunker: { name: 'BUNKER', long: 'Bunker', round: 0, reach: 13, tall: 2.5, blast: 60, hard: 1.5, plan: [{ part: 'warhead', at: [0, -1, 0], r: 5 }, { part: 'fuselage', at: [0, 1.5, 0], r: 8 }] },
+  // Stacks of ammunition behind low walls of earth, under a net.
+  bay: { name: 'BAY', long: 'Storage bay', round: 0, reach: 11, tall: 1.5, blast: 60, hard: 1.5, plan: [{ part: 'warhead', at: [0, 0, 0], r: 5 }, { part: 'fuselage', at: [0, -0.5, 0], r: 7 }] },
   engine: { name: 'ENGINE', long: 'Railway engine', round: 0.09, reach: 9, tall: 2.4, blast: 34, plan: [{ part: 'engine', at: [0, 0.3, -2], r: 2.6 }, { part: 'fuel', at: [0, -1.4, 0.5], r: 1.4 }, { part: 'electrics', at: [0, 0.6, 5.5], r: 1.8 }] },
   boxcar: wagon('AMMO', 'Ammunition wagon', 0.12, 75),
   tankcar: wagon('FUEL', 'Fuel wagon', 0.2, 60),
@@ -155,7 +157,7 @@ export abstract class BorderRaid extends Allied {
       if (!this.there(t) || this.covert(t) || this.located(t)) continue;
       const d = sub(t.pos, s.pos), range = len(d);
       const heard = t.radar && range < SPOT.radar && clearLine(s.pos, v3(t.pos.x, t.pos.y + 4, t.pos.z));
-      const seen = range < this.sight && dot(d, fwd) / range > SPOT.cone && !lookThrough(s, t.pos, SPOT.size, this.radar.overcast).blind;
+      const seen = range < this.shows(t) && dot(d, fwd) / range > SPOT.cone && !lookThrough(s, t.pos, SPOT.size, this.radar.overcast).blind;
       if (!heard && !seen) continue;
       this.spotted.add(t.id);
       const name = this.newName(t);
@@ -195,6 +197,8 @@ export abstract class BorderRaid extends Allied {
     const text = super.launch(s); if (!text) this.picked = true;
     return text;
   }
+  /** From how far this one catches your eye. */
+  protected shows(_t: Mark) { return this.sight; }
   /** How far you make out something on the ground. */
   protected get sight() { return this.weapons.load.pod ? SPOT.pod : SPOT.eyes; }
   protected inSight(s: Flight, t: Mark) { return len(sub(t.pos, s.pos)) < this.sight && clearLine(s.pos, v3(t.pos.x, t.pos.y + 2, t.pos.z)); }
@@ -216,13 +220,13 @@ export abstract class BorderRaid extends Allied {
       const d = sub(t.pos, s.pos), range = len(d), { camera, eyes } = this.tells(t);
       const sees = t.id === this.selected && range < camera && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
       t.looked = sees ? t.looked + dt : Math.max(0, t.looked - dt);
-      if (t.looked < TELL.time) continue;
+      if (t.looked < this.tells(t).time) continue;
       t.looked = 0;
       this.recognise(t);
     }
   }
-  /** From how far the camera, and your own eyes, can tell what this is. */
-  protected tells(_t: Mark) { return { camera: this.weapons.load.pod ? TELL.pod : TELL.camera, eyes: TELL.eyes }; }
+  /** From how far the camera, and your own eyes, can tell what this is, and how many seconds that takes. */
+  protected tells(_t: Mark) { return { camera: this.weapons.load.pod ? TELL.pod : TELL.camera, eyes: TELL.eyes, time: TELL.time }; }
   protected unsure(t: Mark) { return this.maybe(t); }
   inspect(): Look | null {
     const t = this.targets[this.selected];
@@ -271,7 +275,7 @@ export abstract class BorderRaid extends Allied {
     if (t.gone) return;
     const att = fromHeadingPitch(t.heading, 0), off = inside(att, h.off ?? v3());
     if (k.hard && (h.by === 'gun' || h.kind === 'ffar')) {
-      if (this.time - this.bounced > 12 && !h.wing && !h.pair) this.news = `${h.by === 'gun' ? 'The cannon does' : 'Rockets do'} nothing to ${t.what === 'runway' ? 'the runway' : t.what === 'dugtank' ? 'a dug-in tank' : t.what === 'bridge' ? 'the bridge' : 'a bunker'}. Use a ${t.what === 'dugtank' ? 'missile or ' : ''}bomb`;
+      if (this.time - this.bounced > 12 && !h.wing && !h.pair) this.news = `${h.by === 'gun' ? 'The cannon does' : 'Rockets do'} nothing to ${t.what === 'runway' ? 'the runway' : t.what === 'dugtank' ? 'a dug-in tank' : t.what === 'bridge' ? 'the bridge' : t.what === 'bay' ? 'a bay behind its walls of earth' : 'a bunker'}. Use a ${t.what === 'dugtank' ? 'missile or ' : ''}bomb`;
       this.bounced = this.time;
       return;
     }

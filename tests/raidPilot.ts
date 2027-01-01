@@ -76,7 +76,7 @@ export function fly(kind: RaidKind, seed: number, level: Level, o: How = {}) {
     const plainly = w.kind === 'mk' && w.missiles > 0 && job.do === 'hit';
     if (away) { away--; if (plainly && flat > 8000) away = 0; }
     const plain = plainly;
-    guns = job.do === 'hit' && w.empty && t.what !== 'post' && t.what !== 'bridge' && t.what !== 'bunker' && t.what !== 'flatcar';
+    guns = job.do === 'hit' && w.empty && t.what !== 'post' && t.what !== 'bridge' && t.what !== 'bunker' && t.what !== 'bay' && t.what !== 'flatcar';
     // Turn away in time: the loads of these targets go up with a bang.
     if (!away && !w.toss && job.do !== 'meet' && (flat < (guns ? 450 : job.do === 'hit' ? 900 : 700) || flat < 2600 && ahead < 0.2)) away = 60 * (plain ? 40 : 13);
     if (plain && !away && flat < 9000 && Math.abs(turn2(to.x, to.z)) < 0.05 && Math.abs(right.y) < 0.35 && (s.pos.y - t.pos.y < 420 || flat < 3500) && !w.toss && i - fired > 60) { w.salvo = true; fired = i; const n = w.missiles; m.launch(s); if (w.missiles < n) { away = 60 * 40; w.salvo = false; } pull = false; }

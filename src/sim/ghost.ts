@@ -1,5 +1,5 @@
 import { type Flight, axes } from './flight';
-import { type Mark, PARTS, SPOT, type Spot, type What, big, count, sub } from './border';
+import { type Mark, PARTS, SPOT, TELL, type Spot, type What, big, count, sub } from './border';
 import { type Fix, type Other, random } from './intercept';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
@@ -353,7 +353,7 @@ export class Ghost extends Train {
   protected maybe(t: Mark) { return this.there(t) && !t.known && (COVERED.has(t.what) || !this.found && this.old(t)); }
   protected label(t: Mark) { return !t.known && COVERED.has(t.what) ? 'COVERED?' : !t.known && t.what === 'emptycar' ? 'WAGON?' : super.label(t); }
   protected long(t: Mark) { return !t.known && COVERED.has(t.what) ? 'Covered wagon' : t.what === 'emptycar' && !t.known ? 'Wagon' : super.long(t); }
-  protected tells(t: Mark) { const k = GHOST.sheet; return COVERED.has(t.what) ? { camera: this.weapons.load.pod ? k.pod : k.camera, eyes: k.eyes } : super.tells(t); }
+  protected tells(t: Mark) { const k = GHOST.sheet; return COVERED.has(t.what) ? { camera: this.weapons.load.pod ? k.pod : k.camera, eyes: k.eyes, time: TELL.time } : super.tells(t); }
   /** Under the sheet: the launcher, or only lorries. */
   protected recognise(t: Mark) {
     if (this.old(t)) { this.dismiss(); this.news = 'The wagons are empty and the engine is cold. This is not the train'; }

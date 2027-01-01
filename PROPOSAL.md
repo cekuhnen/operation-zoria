@@ -777,8 +777,10 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 
 - **Knowing before bombing.** Nothing is marked for you. The target camera tells what something is from 6 km, or 10 km with the sensor pod; your eyes from 2.3 km.
   Two attacks only what you have recognised. Bombs on the wrong target cost points.
-- **The depot** (`src/sim/depot.ts`): 6, 8 or 10 bunkers under earth, of which 2 or 3 are full. Closed doors and crates give them away; a lorry alone proves nothing on Pilot and Veteran.
-  One heavy bomb is enough, thrown from low down or dropped. Shells then go off for 24 seconds, hurt anyone too close, and may set off the next full bunker.
+- **The depot** (`src/sim/depot.ts`): a temporary one, hidden along the real edge of a wood. 6, 8 or 10 bays behind walls of earth, of which 2 or 3 are full. Dirt tracks join them to the nearest real road.
+  The map shows only a circle. First you find the bays, then the target camera has to rest on one for 3 seconds to tell full (stacks under a net) from empty (the net is down), and only then are your weapons released for it. A lorry alone proves nothing on Pilot and Veteran.
+  Places and tracks are in `src/sim/depotPlaces.ts`, models in `src/render/earthworks.ts`, tracks in `src/render/dirtTracks.ts`. *Open door* still has concrete bunkers.
+  One heavy bomb is enough, thrown from low down or dropped. Shells then go off for 24 seconds, hurt anyone too close, and may set off the next full bay.
 - **The train** (`src/sim/train.ts`): it runs at 54 km/h on one of two real lines and is out of bounds once it reaches the town. Without its engine it stops; a destroyed wagon holds up
   those behind it, while the front rolls on. Then a second engine comes. Pilot and Veteran have wooden tanks among the real ones.
   In the single mission one or two helicopters fly beside it. They come to meet you, fire heat seekers (one each, two on Veteran) and turn back before they lose the train. They are no part of the job,

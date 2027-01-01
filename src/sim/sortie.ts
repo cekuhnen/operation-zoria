@@ -15,7 +15,7 @@ import { CORRIDOR_LEVELS, Corridor } from './corridor';
 import { FOUR_LEVELS, Four } from './four';
 import { BorderRaid, big, count } from './border';
 import { PAIR } from './pair';
-import { depotRules, Depot } from './depot';
+import { depotRules, Depot, HIDDEN } from './depot';
 import { trainRules, Train } from './train';
 import { GHOST_LEVELS, Ghost } from './ghost';
 import { commandRules, Command, RADIO, SMOKE } from './command';
@@ -745,8 +745,8 @@ export class Sortie {
     } else if (m instanceof BorderRaid) {
       const used = m.weapons.used;
       if (m instanceof Depot) {
-        add(`${m.total - m.standing} of ${m.total} full bunkers destroyed`, (m.total - m.standing) / m.total * 50);
-        facts.push(['Set off by another bunker', String(m.chained)]);
+        add(`${m.total - m.standing} of ${m.total} full bays destroyed`, (m.total - m.standing) / m.total * 50);
+        facts.push(['Set off by another bay', String(m.chained)]);
       } else if (m instanceof Train) {
         if (m instanceof Ghost) add(m.launcher.gone ? 'Missile launcher destroyed' : m.launcher.known ? 'Launcher found, but not destroyed' : 'Missile launcher never found', m.launcher.gone ? 40 : m.launcher.known ? 15 : 0);
         else { add(`${m.burnt} loaded wagons destroyed, ${m.rules.need} needed`, Math.min(1, m.burnt / m.rules.need) * 40); add(m.engine.gone ? 'Engine destroyed' : 'The engine got away', m.engine.gone ? 10 : 0); }
@@ -799,7 +799,7 @@ export class Sortie {
         add(m.pantsir.gone ? 'Pantsir destroyed' : 'The Pantsir is still there', success && m.pantsir.gone ? 10 : 0);
         add(m.wasted ? `${big(count(m.wasted))} wrong wagon${m.wasted === 1 ? '' : 's'} hit` : 'You hit no wrong wagon', success ? Math.max(0, 10 - m.wasted * 5) : 0);
       }
-      else if (!(m instanceof Advance)) add(m.wasted ? `${big(count(m.wasted))} ${m instanceof Airfield ? 'wooden jet' : m instanceof Depot ? 'empty bunker' : m instanceof Train ? 'wooden tank' : 'empty camp'}${m.wasted === 1 ? '' : 's'} hit` : 'Nothing wasted on the wrong target', success ? Math.max(0, 15 - m.wasted * 7) : 0);
+      else if (!(m instanceof Advance)) add(m.wasted ? `${big(count(m.wasted))} ${m instanceof Airfield ? 'wooden jet' : m instanceof Depot ? 'empty bay' : m instanceof Train ? 'wooden tank' : 'empty camp'}${m.wasted === 1 ? '' : 's'} hit` : 'Nothing wasted on the wrong target', success ? Math.max(0, 15 - m.wasted * 7) : 0);
       else add(m.lost ? `The troops lost ${count(m.lost)} vehicle${m.lost === 1 ? '' : 's'}` : 'The troops lost nobody', success ? Math.max(0, 15 - m.lost * 5) : 0);
       add(m.struck ? `Your jet was hit: ${m.damage.story}` : 'Your jet was never hit', success ? m.damage.kept * 20 : 0);
       facts.push(['Missiles or bombs, and rounds', `${used.missiles} and ${used.rounds}`], ...(used.rockets ? [['Rockets fired', String(used.rockets)] as [string, string]] : []), ['Enemy missiles avoided', String(m.dodged)]);
@@ -1017,13 +1017,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'depot') {
-    const { bunkers, full, radars, guns, bait } = depotRules(level, setup?.edge);
+    const { bays, full, radars, guns, bait } = depotRules(level, setup?.edge);
     return {
       title: 'The depot', place,
-      situation: `Russian glide bombs and shells for the attack on Sumy come from a depot in open fields across the border. It has ${count(bunkers)} bunkers under earth, but only ${count(full)} are full. There is no time limit.`,
-      task: ['Take off, stay low and follow STEER to the depot', 'Find the full bunkers: look at them through the camera, or fly past. Q changes the bunker', `Destroy all ${count(full)}. Fly at the bunker low, hold X, and pull up when told: the bomb flies on by itself while you turn away`, 'Return and land. Landing early rearms, refuels and repairs you'],
-      rules: 'The depot is military and lies almost two kilometres or more from any house. Bombs on empty bunkers cost you points.',
-      expect: `${UNSEEN}Full bunkers have closed doors and crates outside, empty ones stand open. ${bait ? `A lorry is no proof: ${bait === 1 ? 'one stands' : `${count(bait)} stand`} beside an empty bunker. ` : ''}The camera can tell from 6 km, with the sensor pod from 10 km. When a full bunker goes up, shells fly for half a minute: stay 500 m away. It may take the next one with it. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the place, and there are few hills: below about 100 m the radars lose you. Two (J) attacks only bunkers that you have found.`,
+      situation: `Russian glide bombs and shells for the attack on Sumy come from a temporary depot across the border. It lies hidden along the edge of a wood: ${count(bays)} bays behind low walls of earth, but only ${count(full)} are full. The scouts know roughly where. There is no time limit.`,
+      task: ['Take off, stay low and follow STEER to the depot', 'Find the bays. Look for dirt tracks that leave the road: they lead along the trees to the bays', `Check each bay with the target camera. Keep it in the picture for ${HIDDEN.time} seconds until it says FULL or EMPTY. Q changes the bay`, `Destroy all ${count(full)} full ones. Fly at the bay low, hold X, and pull up when told: the bomb flies on by itself while you turn away`, 'Return and land. Landing early rearms, refuels and repairs you'],
+      rules: 'The depot is military and lies more than a kilometre and a half from any house. Bomb only what the camera has shown to be full: an unchecked bay is not released for attack, and a hit on an empty one costs points.',
+      expect: `${UNSEEN}The bays show from about ${HIDDEN.shows.eyes / 1000} km. A full one has stacks and crates under its net, in an empty one the net lies on the ground. ${bait ? `A lorry is no proof: ${bait === 1 ? 'one stands' : `${count(bait)} stand`} beside an empty bay. ` : ''}The camera can tell from 6 km, with the sensor pod from 10 km, your own eyes cannot. When a full bay goes up, shells fly for half a minute: stay 500 m away. It may take the next one with it. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect the place, and there are few hills: below about 100 m the radars lose you. Two (J) can check a bay for you, and attacks only those known to be full.`,
     };
   }
   if (kind === 'train') {

@@ -32,7 +32,7 @@ it('radars show when you hear them, other things when you see them, and both sta
     look(SPOT.radar - 2000, Math.PI); expect(m.located(radar), kind).toBe(true);
     look(SPOT.radar + 9000); expect(m.located(radar), kind).toBe(true); expect(m.pick(radar.id), kind).toBe(true);
   }
-  const m = make('depot', 1), bunker = m.targets.find(t => t.what === 'bunker')!, s = createFlight('air'), at = (d: number, turn = 0) => { s.pos = v3(bunker.pos.x, bunker.pos.y + 1500, bunker.pos.z + d); s.att = fromHeadingPitch(turn, 0); m['watch'](s, 0.2); return m.located(bunker); };
+  const m = make('depot', 1), bunker = m.targets.find(t => t.what === 'bay')!, s = createFlight('air'), at = (d: number, turn = 0) => { s.pos = v3(bunker.pos.x, bunker.pos.y + 1500, bunker.pos.z + d); s.att = fromHeadingPitch(turn, 0); m['watch'](s, 0.2); return m.located(bunker); };
   expect([at(12000), at(6000, Math.PI), at(6000), at(30000)]).toEqual([false, false, true, true]);
 });
 it('the briefings say so', () => { for (const kind of ['depot', 'train', 'airfield', 'bridge', 'advance', 'rescue'] as const) expect(briefing({ kind, level: 'pilot' }).expect, kind).toMatch(/receiver hears it/); });

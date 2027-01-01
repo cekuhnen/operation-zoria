@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Earthworks } from '../src/render/earthworks';
 import { Freight } from '../src/render/freight';
 import { type Mark, TELL } from '../src/sim/border';
 import { CLEARINGS, COMMAND_LEVELS, Command, RADIO, SMOKE } from '../src/sim/command';
-import { DEPOTS, DEPOT_LEVELS, Depot } from '../src/sim/depot';
+import { DEPOTS, DEPOT_LEVELS, Depot, HIDDEN } from '../src/sim/depot';
 import { type Flight, STEP, createFlight } from '../src/sim/flight';
 import { LEVELS, type Level } from '../src/sim/levels';
 import { PRESETS } from '../src/sim/loadout';
@@ -48,7 +49,7 @@ describe('the places', () => {
     for (const level of levels) for (let seed = 1; seed < 12; seed++) {
       const n = (m: { targets: Mark[] }, w: string) => m.targets.filter(t => t.what === w).length, d = new Depot(seed, undefined, level), t = new Train(seed, undefined, level), c = new Command(seed, undefined, level);
       const D = DEPOT_LEVELS[level], T = TRAIN_LEVELS[level], C = COMMAND_LEVELS[level];
-      expect([n(d, 'bunker'), d.standing, n(d, 'gun'), n(d, 'radar'), d.lorries.length]).toEqual([D.bunkers, D.full, D.guns, D.radars, D.full + D.bait]);
+      expect([n(d, 'bay'), d.standing, n(d, 'gun'), n(d, 'radar'), d.lorries.length]).toEqual([D.bays, D.full, D.guns, D.radars, D.full + D.bait]);
       expect([t.cars.length, n(t, 'radar'), n(t, 'dummy')]).toEqual([T.cars.length + 1, T.radars, T.cars.filter(q => q === 'dummy').length]);
       expect([n(c, 'post'), n(c, 'post') + n(c, 'camp'), n(c, 'gun'), n(c, 'radar')]).toEqual([1, C.camps, C.guns, C.radars]);
       for (const m of [d, t, c]) m.targets.forEach((q, i) => expect(q.id).toBe(i));
@@ -63,7 +64,7 @@ describe('what you know', () => {
   it('starts with nothing, and Two will not bomb by guesswork', () => {
     for (const m of [new Depot(1), new Command(1)]) {
       const ids = m.hunt.targets.flatMap((t, i) => t ? [m.targets[i].what] : []);
-      expect(ids).not.toContain('bunker'); expect(ids).not.toContain('post'); expect(ids).not.toContain('camp');
+      expect(ids).not.toContain('bay'); expect(ids).not.toContain('post'); expect(ids).not.toContain('camp');
       expect(m.hunt.none).toBeTruthy();
     }
   });
@@ -71,9 +72,9 @@ describe('what you know', () => {
     const m = new Depot(2), t = m.targets[0], far = hover(t, TELL.camera + 1500, 900);
     m['watch'](far, 0.2); expect(m.pick(t.id)).toBe(true); m['watch'](far, 5); expect(t.known).toBe(false);
     const s = hover(t, TELL.camera - 800, 900);
-    m['watch'](s, TELL.time - 0.1); expect(t.known).toBe(false);
+    m['watch'](s, HIDDEN.time - 0.1); expect(t.known).toBe(false);
     m['watch'](s, 0.2); expect(t.known).toBe(true);
-    expect(m.targets.filter(q => q.known && q.what === 'bunker').length).toBe(1);
+    expect(m.targets.filter(q => q.known && q.what === 'bay').length).toBe(1);
   });
   it('does not call something a wooden tank before you have looked', () => {
     const m = new Train(1), w = m.targets.find(t => t.what === 'dummy')!, real = m.targets.find(t => t.what === 'flatcar')!;
@@ -84,7 +85,39 @@ describe('what you know', () => {
 });
 
 describe('the depot', () => {
-  it('needs one heavy bomb or two missiles for a bunker, and cannon and rockets do nothing', () => {
+  it('hides its bays on the real edge of a wood, on level dry ground, each with a track that leads to a real road', () => {
+    const cover = gunzipSync(readFileSync('public/terrain/border-cover.bin')), kind = (x: number, z: number) => cover[Math.floor((z + 1e5) / 25) * 8000 + Math.floor((x + 1e5) / 25)] >> 5;
+    const roads = (JSON.parse(readFileSync('public/terrain/border-map.json', 'utf8')) as { roads: number[][] }).roads.filter(r => r[0] < 3);
+    const off = ([x, z]: readonly [number, number]) => { let m = Infinity; for (const l of roads) for (let i = 1; i + 3 < l.length; i += 2) { const [ax, az, bx, bz] = l.slice(i, i + 4), q = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / q)); m = Math.min(m, Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z)); } return m; };
+    for (const p of DEPOTS) {
+      expect(p.bays.length).toBe(10);
+      for (const [x, z, h] of p.bays) {
+        expect(kind(x, z)).not.toBe(1); expect([[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => kind(x + a, z + b) === 1)).toBe(true);
+        // It opens away from the trees, and a track passes its mouth.
+        expect(kind(x + Math.sin(h) * 30, z - Math.cos(h) * 30)).not.toBe(1);
+        expect(Math.min(...p.tracks.flat().map(q => Math.hypot(q[0] - x, q[1] - z)))).toBeLessThan(60);
+        expect(Math.min(...p.bays.filter(q => q[0] !== x || q[1] !== z).map(q => Math.hypot(q[0] - x, q[1] - z)))).toBeGreaterThan(90);
+      }
+      expect(Math.min(...p.tracks.flatMap(t => [t[0], t.at(-1)!]).map(off))).toBeLessThan(30);
+    }
+  });
+  it('lies somewhere in the circle on the map, its crane and tents clear of every bay, and the tents by the trees', () => {
+    const cover = gunzipSync(readFileSync('public/terrain/border-cover.bin')), wooded = (x: number, z: number) => cover[Math.floor((z + 1e5) / 25) * 8000 + Math.floor((x + 1e5) / 25)] >> 5 === 1;
+    for (let seed = 1; seed < 20; seed++) {
+      const m = new Depot(seed, undefined, 'veteran');
+      for (const t of m.targets.filter(q => q.what === 'bay')) { expect(Math.hypot(t.pos.x - m.site.x, t.pos.z - m.site.z)).toBeLessThan(HIDDEN.reach); for (const p of [...m.props, ...m.targets.filter(q => q.what === 'gun')]) expect(Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z)).toBeGreaterThan(18); }
+      const camp = m.props.find(p => p.kind === 'shelters')!.pos; expect([-2, -1, 0, 1, 2].some(a => [-2, -1, 0, 1, 2].some(b => wooded(camp.x + a * 25, camp.z + b * 25)))).toBe(true);
+    }
+  });
+  it('wants the camera check before an attack, and eyes alone do not do it', () => {
+    const m = new Depot(2), t = m.targets[0], close = hover(t, 1500, 400);
+    m['watch'](close, 0.2); m.pick(m.targets[1].id); m['watch'](close, 10); expect(t.known).toBe(false);
+    m.pick(t.id); expect(m.launch(close)).toMatch(/Not checked yet/); expect(m.check(close)).toMatchObject({ word: 'CHECK', closer: 0 });
+    m['watch'](close, HIDDEN.time / 2); expect(m.check(close)!.share).toBeCloseTo(0.5);
+    m['watch'](close, HIDDEN.time); expect(m.check(close)!.word).toBe(m.full.has(t.id) ? 'FULL' : 'EMPTY'); expect(m.launch(close)).not.toMatch(/Not checked/);
+    const far = new Depot(2), s = hover(far.targets[0], TELL.camera + 1000, 900); far['watch'](s, 0.2); far.pick(0); expect(far.check(s)!.closer).toBeGreaterThan(900);
+  });
+  it('needs one heavy bomb or two missiles for a bay, and cannon and rockets do nothing', () => {
     const m = new Depot(1), [a, b, c] = m.targets;
     hit(m, a, 'gbu'); expect(a.gone).toBe(true);
     hit(m, b, 'ag'); expect(b.gone).toBe(false); hit(m, b, 'ag'); expect(b.gone).toBe(true);
@@ -92,7 +125,7 @@ describe('the depot', () => {
     m['wound']({ target: c.id, by: 'gun', pos: { ...c.pos }, off: v3(), way: v3(0, 0, -1) } as never);
     expect(c.gone).toBe(false);
   });
-  it('goes on exploding after a full bunker is hit, and hurts whoever is too close', () => {
+  it('goes on exploding after a full bay is hit, and hurts whoever is too close', () => {
     const m = new Depot(1), t = m.targets[[...m.full][0]], near = hover(t, 0, 150);
     hit(m, t, 'gbu'); m.step(near, STEP);
     expect(m.exploding).toBe(true); expect(m.struck).toBeGreaterThan(0);
@@ -100,12 +133,12 @@ describe('the depot', () => {
     hit(q, u, 'gbu'); q.step(far, STEP);
     expect(q.damage.kept).toBe(1);
   });
-  it('sometimes sets off the next full bunker, never all of them every time', () => {
+  it('sometimes sets off the next full bay, never all of them every time', () => {
     let chained = 0, all = 0;
     for (let seed = 1; seed <= 30; seed++) { const m = new Depot(seed), s = createFlight('runway'); hit(m, m.targets[[...m.full][0]], 'gbu'); wait(m, s, 25); chained += m.chained; if (!m.standing) all++; }
     expect(chained).toBeGreaterThan(4); expect(all).toBeLessThan(20);
   }, 30000);
-  it('counts bombs on empty bunkers', () => { const m = new Depot(1); hit(m, m.targets.find(t => t.what === 'bunker' && !m.full.has(t.id))!, 'gbu'); expect(m.wasted).toBe(1); expect(m.standing).toBe(3); });
+  it('counts bombs on empty bays', () => { const m = new Depot(1); hit(m, m.targets.find(t => t.what === 'bay' && !m.full.has(t.id))!, 'gbu'); expect(m.wasted).toBe(1); expect(m.standing).toBe(3); });
   it('have no time limit at the depot and the command post', () => { for (const m of [new Depot(1), new Command(1)]) { const s = createFlight('runway'); wait(m, s, 1800); expect(m.phase).toBe('strike'); expect(m.objective(s) + m.alert(s)).not.toMatch(/Infinity|NaN/); } }, 30000);
 });
 
@@ -203,7 +236,7 @@ describe('around the raids', () => {
     for (const kind of KINDS) for (const p of PRESETS[kind]!) {
       const run = new Sortie({ kind, seed: 1, level: 'pilot', wing: true }, { rails: [...p.rails], pod: false }), m = run.mission as Depot | Train | Command, s = createFlight('runway');
       expect(timeLeft({ kind, seed: 1, level: 'pilot' }, { rails: [...p.rails], pod: false })).not.toMatch(/undefined|NaN/);
-      for (const t of m.targets) if (t.what !== 'dummy' && t.what !== 'camp' && !(m instanceof Depot && t.what === 'bunker' && !m.full.has(t.id))) { t.known = true; t.gone = true; }
+      for (const t of m.targets) if (t.what !== 'dummy' && t.what !== 'camp' && !(m instanceof Depot && t.what === 'bay' && !m.full.has(t.id))) { t.known = true; t.gone = true; }
       if (m instanceof Command) m.confirmed = true;
       m.phase = 'done';
       const d = run.report(s), sum = d.lines.reduce((n, l) => n + l.points, 0);
