@@ -32,7 +32,7 @@ export function glide(seed: number, level: Level, o: How = {}) {
       foe = near?.id ?? -1;
       if (i % 20 === 0 && !meets) {
         if (near && m.selected !== near.id) m.pick(near.id);
-        else if (!near) { const sent = (n: number) => m.weapons.flying.filter(q => !q.spent && q.target === n).length, b = [...m.coming].sort((a, b) => sent(m.prize + a.id) - sent(m.prize + b.id) || len(sub(a.pos, m.goal)) - len(sub(b.pos, m.goal)))[0]; if (b && m.selected !== m.prize + b.id) m.pick(m.prize + b.id); }
+        else if (!near) { const sent = (n: number) => m.weapons.flying.filter(q => !q.spent && q.target === n).length, b = m.coming.filter(b => m.offers(m.prize + b.id)).sort((a, b) => sent(m.prize + a.id) - sent(m.prize + b.id) || len(sub(a.pos, m.goal)) - len(sub(b.pos, m.goal)))[0], f = b ? undefined : m.inbound.filter(f => m.offers(m.first + f.id)).sort((a, b) => sent(m.first + a.id) - sent(m.first + b.id) || len(sub(a.pos, s.pos)) - len(sub(b.pos, s.pos)))[0]; if (f && m.selected !== m.first + f.id) m.pick(m.first + f.id); if (b && m.selected !== m.prize + b.id) m.pick(m.prize + b.id); }
       }
       const f = m.fix(s);
       if (meets) { const to = sub(v3(g.meet.x, 7500, g.meet.z), s.pos); want = norm(v3(to.x, clamp(to.y, -2000, Math.hypot(to.x, to.z) * 0.3), to.z)); c.burner = s.pos.y < 6000; if (Math.hypot(to.x, to.z) < 3000) want = v3(Math.cos(i / 900), 0, Math.sin(i / 900)); }
@@ -61,4 +61,4 @@ export function glide(seed: number, level: Level, o: How = {}) {
   }
   return { s, m, run, time: i / 60 };
 }
-export const tell = (r: ReturnType<typeof glide>) => { const m = r.m; return `${m.phase} ${r.s.crashed ?? ''} t=${r.time.toFixed(0)} drops=${m.drops} turned=${m.turned} felled=${JSON.stringify(m.felled)} foes=${JSON.stringify(m.shot)} f16=${m.cover.jets.map(j => j.lost ? 'x' : j.weapons).join('')}${m.cover.met ? '' : ' unmet'} left=${m.left} two=${r.run.wing?.kills ?? '-'}${r.run.wing?.down ? ' down' : ''} used=${m.weapons.used.missiles} struck=${m.struck} dodged=${m.dodged} fuel=${r.s.fuel.toFixed(0)}`; };
+export const tell = (r: ReturnType<typeof glide>) => { const m = r.m; return `${m.phase} ${r.s.crashed ?? ''} t=${r.time.toFixed(0)} drops=${m.drops} turned=${m.turned} felled=${JSON.stringify(m.felled)} foes=${JSON.stringify(m.shot)} f16=${m.cover.jets.map(j => j.lost ? 'x' : j.weapons).join('')}${m.cover.met ? '' : ' unmet'} left=${m.left} two=${r.run.wing?.kills ?? '-'}${r.run.wing?.down ? ' down' : ''} bombs=${JSON.stringify(m.stopped)} used=${m.weapons.used.missiles} struck=${m.struck} dodged=${m.dodged} fuel=${r.s.fuel.toFixed(0)}`; };

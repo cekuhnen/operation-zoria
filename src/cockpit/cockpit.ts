@@ -131,7 +131,9 @@ export function gearLamp(s: Flight, was: GearLamp): GearLamp {
 export const jamText = (j: Jam) => ({ ready: 'JAM READY', on: `JAM ON ${Math.ceil(j.left)}`, weak: 'JAM WEAK', rest: `JAM WAIT ${Math.ceil(j.left)}`, out: 'JAM OUT' })[j.state];
 const jamHue = (j: Jam) => j.state === 'out' ? RED : j.state === 'rest' || j.state === 'weak' ? AMBER : MINT;
 
-export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Ways somebody may come through, and how well each point of them has been searched, 0 to 1. */ bands?: { line: { x: number; z: number }[]; searched: number[] }[]; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
+/** What a report says about aircraft in an area: the way they fly, how many, how high, and how many seconds ago. */
+export interface AirReport { course: Vec3; jets: number; /** What they are, if not jets. */ what?: string; height: number; age: number }
+export interface CockpitState { /** The covered buttons. */ switches?: Switches; /** The plan of this mission and who is doing what, or nothing on a flight without one. */ plan?: MissionPlan | null; /** The heading the tower wants, in degrees, while it leads you in. */ tower?: number | null; throttle: number; view: View; dt: number; radar: Radar; fix: Fix | null; others: Other[]; /** The number of the chosen target, or null where nothing can be chosen. */ selected: number | null; /** Whether a target can be chosen now. */ offers?: (id: number) => boolean; /** What the weapons are pointed at. */ aim: Target | null; /** Ways somebody may come through, and how well each point of them has been searched, 0 to 1. */ bands?: { line: { x: number; z: number }[]; searched: number[] }[]; /** Railway that has to be searched. */ rail?: { x: number; z: number; done: boolean }[] | null; /** Where something was heard that nobody sees. */ lane?: { x: number; z: number }[] | null; circles?: { pos: Vec3; reach: number; /** Missiles reach this far. */ deadly?: boolean; report?: AirReport }[]; /** Radar hunt: what you remember of each vehicle, the directions you hear now, and the ground where they do not see you. */ memory?: { traces: Trace[]; bearings: Bearing[]; cover: Cover | null } | null; /** Your wingmen, drawn in green so you never mistake them for a target. */ wings?: { who: { voice: string }; pos: Vec3; vel: Vec3; damage: Damage; down: boolean }[]; /** The ship you protect. */ convoy?: { pos: Vec3; vel: Vec3 } | null; /** Ships that say who they are, and a cable on the sea bed. */ coast?: { ships: { name: string; pos: Vec3; vel: Vec3 }[]; cable: { from: { x: number; z: number }; to: { x: number; z: number } } } | null; arms: Weapons | null;
   /** Only where someone shoots back: flares, what is damaged, and incoming missiles, the nearest first. */
   fight?: { flares: number; /** The radar jammer, where a radar shoots. */ jam: Jam | null; damage: Damage; threats: Threat[];
     /** A radar that sees you, on the ground or in a fighter, and how far it has got with aiming, 0 to 1. */ watched: Threat | null; aimed: number; /** Show height above the ground, for low flying. */ low: boolean } | null;
@@ -248,7 +250,7 @@ export class Cockpit {
   private unknown = false;
   private lock = 0;
   private contact: Fix | null = null;
-  private circles: { pos: Vec3; reach: number; deadly?: boolean }[] = [];
+  private circles: { pos: Vec3; reach: number; deadly?: boolean; report?: AirReport }[] = [];
   private memory: CockpitState['memory'] = null;
   /** The safe ground as a picture, and which version of it. */
   private shade: { canvas: HTMLCanvasElement; of: Cover; version: number } | null = null;
@@ -990,7 +992,7 @@ export class Cockpit {
       this.rail.forEach((p, i, all) => { if (i && all[i - 1].done === done && Math.hypot(p.x - all[i - 1].x, p.z - all[i - 1].z) < 600) { c.moveTo(...at(all[i - 1].x, all[i - 1].z)); c.lineTo(...at(p.x, p.z)); } }); c.stroke();
     }
     if (this.lane) { c.strokeStyle = '#7cc4ff'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); this.lane.forEach((p, i) => { if (i) c.lineTo(...at(p.x, p.z)); else c.moveTo(...at(p.x, p.z)); }); c.stroke(); }
-    for (const o of this.circles) { const [x, y] = at(o.pos.x, o.pos.z); c.strokeStyle = o.deadly ? RED : AMBER; c.fillStyle = o.deadly ? '#ff6a4d1c' : '#ffb84d1c'; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(x, y, Math.max(13, o.reach * k), 0, 7); c.fill(); c.stroke(); c.setLineDash([]); }
+    for (const o of this.circles) { const [x, y] = at(o.pos.x, o.pos.z); c.strokeStyle = o.deadly ? RED : AMBER; c.fillStyle = o.deadly ? '#ff6a4d1c' : '#ffb84d1c'; c.lineWidth = 3; c.setLineDash([6, 8]); c.beginPath(); c.arc(x, y, Math.max(13, o.reach * k), 0, 7); c.fill(); c.stroke(); c.setLineDash([]); if (o.report) this.reported(c, o.report, x, y, k, cx, cy, ring, label); }
     if (this.memory) this.recall(c, this.memory, at, k, cx, cy, label);
     if (this.coast) {
       const { from, to } = this.coast.cable;
@@ -1061,6 +1063,19 @@ export class Cockpit {
       this.shade = { canvas, of: cover, version: cover.version };
     }
     c.save(); c.imageSmoothingEnabled = true; c.drawImage(this.shade!.canvas, ...at(cover.corner.x, cover.corner.z), n * COVER.cell * k, n * COVER.cell * k); c.restore();
+  }
+  /** The note beside an area in which aircraft were reported, and an arrow for the way they fly. Off the map it stands inside the ring, in the direction of the area. */
+  private reported(c: CanvasRenderingContext2D, o: AirReport, x: number, y: number, k: number, cx: number, cy: number, ring: number, label: (text: string, x: number, y: number) => void) {
+    c.font = mono(16); c.textAlign = 'center';
+    if (x > BOX.x && x < BOX.x + BOX.w && y > BOX.top && y < BOX.bottom) {
+      this.arrow(c, x, y, Math.atan2(o.course.x, -o.course.z), AMBER, 0.9, true); c.fillStyle = AMBER;
+      ['REPORTED', `${o.jets} ${o.what ?? 'JET'}${o.jets === 1 ? '' : 'S'}, ${heightText(Math.round(o.height / 100) * 100)}`, ago({ age: o.age, live: false })].forEach((text, i) => label(text, x, y + 28 + i * 18));
+      return;
+    }
+    // One line above the arrow, because the place to meet often lies in the same direction and has its name below.
+    const a = Math.atan2(x - cx, cy - y), px = cx + Math.sin(a) * ring * 0.86, py = cy - Math.cos(a) * ring * 0.86;
+    this.arrow(c, px, py, a, AMBER, 0.9, true); c.fillStyle = AMBER;
+    label(`REPORTED ${Math.round(Math.hypot(x - cx, y - cy) / k / 1000)} KM`, px, py - 24);
   }
   /** What you hear now as a narrow beam, and what you remember as an outline that fades and grows, with its name and age. */
   private recall(c: CanvasRenderingContext2D, m: NonNullable<CockpitState['memory']>, at: (x: number, z: number) => [number, number], k: number, cx: number, cy: number, label: (text: string, x: number, y: number) => void) {

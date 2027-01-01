@@ -78,6 +78,18 @@ export class GroundPicture {
 /** The weapons page shows the jet between these places, in metres from its middle. */
 const NOSE = -1.7, TAIL = 5.7;
 /** What each way of searching is called on the display. */
+/** Names that would lie on top of each other: the same one is written once with how many there are, and another one goes below it. */
+export function apart(names: [number, number, string][]) {
+  const out: [x: number, y: number, name: string, n: number][] = [], over = (x: number, y: number) => out.filter(q => Math.abs(q[0] - x) < 70 && Math.abs(q[1] - y) < 15);
+  for (const [x, y, text] of [...names].sort((a, b) => a[1] - b[1])) {
+    let at = y;
+    const same = () => over(x, at).find(q => q[2] === text);
+    while (over(x, at).length && !same()) at += 15;
+    const had = same();
+    if (had) had[3]++; else out.push([x, at, text, 1]);
+  }
+  return out;
+}
 const SEARCH: Record<Search, string> = { wide: 'WIDE', narrow: 'NARROW', silent: 'SILENT' };
 /** What the radar that follows you is doing. */
 export const watchWord = (t: Threat, aimed: number, seen = 'RADAR') => t.air ? aimed > 0 ? 'LOCKED ON YOU' : 'FIGHTER RADAR' : aimed > 0 ? 'RADAR AIMING' : seen;
@@ -261,10 +273,12 @@ export class Pages {
     }
     // Your missiles and bombs belong to the page with the target.
     if (t || !o.contacts.some(q => q.chosen)) for (const m of o.arms?.flying ?? []) if (!m.spent) { const at = see(m), k = at.distance / 1000 / scale; if (k < 1) { c.fillStyle = '#fff'; c.beginPath(); c.arc(...ray(at.turn / DEG, k), 3.5, 0, 7); c.fill(); } }
+    const names: [number, number, string][] = [];
     for (const q of [...list].sort((a, b) => +a.chosen - +b.chosen)) {
       const at = put(q, hueOf(q), q.held, q.chosen ? 1 : 0.8);
       if (!at) continue;
       if (q.chosen) this.corners(c, ...at, hueOf(q));
+      if (q.tag) names.push([at[0], at[1] + 30, q.name]);
       if (q.trouble) { c.strokeStyle = hueOf(q); c.lineWidth = 2.5; c.beginPath(); c.arc(...at, 16, 0, 7); c.stroke(); }
       if (q.id !== null && q.side !== 'friend') this.spots.push({ x: at[0], y: at[1], reach: 26, what: { target: q.id }, chosen: q.chosen });
       if (kind === 'air' && q.chosen) {
@@ -272,6 +286,8 @@ export class Pages {
         c.font = mono(15); c.textAlign = left ? 'right' : 'left'; c.fillStyle = hueOf(q); c.fillText(aboveText(q.pos.y - s.pos.y), at[0] + (left ? -20 : 20), at[1]);
       }
     }
+    c.font = mono(14); c.textAlign = 'center'; c.fillStyle = hueOf({ side: 'hostile' });
+    for (const [x, y, text, n] of apart(names)) c.fillText(n > 1 ? `${n} ${text}` : text, x, y);
     // Your own can be tapped too. That finds them and leaves the target alone.
     for (const f of o.allies) {
       const to = see(f), k = to.distance / 1000 / scale;
@@ -342,6 +358,7 @@ export class Pages {
     const place = (q: { pos: Vec3 }): [number, number] | null => { const dx = q.pos.x - x0, dz = q.pos.z - z0, x = cx + (dx * cos + dz * sin) * k, y = cy + (-dx * sin + dz * cos) * k; return Math.abs(x - cx) > r || Math.abs(y - cy) > r ? null : [x, y]; };
     // Here each vehicle of a group has its own mark, instead of one for all.
     for (const q of groups.flatMap(g => g.group!)) { const at = place(q); if (at) this.mark(c, ...at, q, o.heading, MINT, o.radar.emits, wide < CLOSE[kind] ? 0.8 : 0.55); }
+    const names: [number, number, string][] = [];
     for (const q of [...list].sort((a, b) => +a.chosen - +b.chosen)) {
       if (q.side === 'friend' && groups.some(g => g.name === q.name)) continue;
       const at = place(q);
@@ -349,8 +366,11 @@ export class Pages {
       const [x, y] = at;
       this.mark(c, x, y, q, o.heading, hueOf(q), q.held, q.chosen ? 1 : 0.8);
       if (q.chosen) this.corners(c, x, y, hueOf(q));
+      if (q.tag) names.push([x, y + 30, q.name]);
       if (q.id !== null && q.side !== 'friend') this.spots.push({ x, y, reach: 26, what: { target: q.id }, chosen: q.chosen });
     }
+    c.font = mono(14); c.textAlign = 'center'; c.fillStyle = hueOf({ side: 'hostile' });
+    for (const [x, y, text, n] of apart(names)) c.fillText(n > 1 ? `${n} ${text}` : text, x, y);
     c.restore();
     this.title(c, p, 'CLOSE LOOK', `${wide / 1000} KM  [EXP]`);
     this.spots.push({ x: p.x + p.w - 45, y: p.y + 20, reach: 42, what: { expand: true }, chosen: false });

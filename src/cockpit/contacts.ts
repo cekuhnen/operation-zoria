@@ -8,7 +8,7 @@ import { RADAR, type Radar, type Track, relative, sourceOf } from '../sim/radar'
 import { groundHeight } from '../sim/terrain';
 
 /** Something on a display that is not you, whoever reported it. */
-export interface Contact { id: number | null; name: string; pos: Vec3; vel: Vec3; /** Your own radar holds it now. If not, it comes from your eyes, the camera or a report. */ held: boolean; chosen: boolean; source: Fix['source'] | ''; found?: true; /** Whose radar sees it for you. */ link?: string; side?: Side; /** One of your own that needs help now. */ trouble?: boolean }
+export interface Contact { id: number | null; name: string; pos: Vec3; vel: Vec3; /** Your own radar holds it now. If not, it comes from your eyes, the camera or a report. */ held: boolean; chosen: boolean; source: Fix['source'] | ''; found?: true; /** Whose radar sees it for you. */ link?: string; side?: Side; /** One of your own that needs help now. */ trouble?: boolean; /** Its name is written beside its mark on the radar page. */ tag?: true }
 /** Red for an enemy, amber for what nobody knows, green for a friend, and amber too for a friend in need: that one always has a ring. Where everything is a target, the chosen one is red. */
 export const hueOf = (t: { chosen?: boolean; side?: Side; trouble?: boolean }) => t.side === 'friend' ? t.trouble ? '#ffb84d' : '#8ff0c4' : t.side === 'hostile' || !t.side && t.chosen ? '#ff6a4d' : '#ffb84d';
 
@@ -38,7 +38,7 @@ export function gather(radar: Pick<Radar, 'tracks'> & { emits?: boolean }, other
     if (o.id !== undefined) { if (had.has(o.id)) continue; had.add(o.id); }
     // The chosen one is among the others while STEER leads to a place, or once the fight is over.
     const t = o.id === undefined ? null : radar.tracks[o.id], chosen = o.id !== undefined && o.id === selected;
-    out.push({ id: o.id ?? null, name: o.name ?? '', pos: o.pos, vel: o.vel, held: o.id === undefined ? radar.emits !== false : holds(t), chosen, source: !chosen ? '' : t ? sourceOf(t) : 'VISUAL', ...(o.side ? { side: o.side } : {}), ...(o.trouble ? { trouble: true } : {}) });
+    out.push({ id: o.id ?? null, name: o.name ?? '', pos: o.pos, vel: o.vel, held: o.id === undefined ? radar.emits !== false : holds(t), chosen, source: !chosen ? '' : t ? sourceOf(t) : 'VISUAL', ...(o.side ? { side: o.side } : {}), ...(o.trouble ? { trouble: true } : {}), ...(o.tag ? { tag: true as const } : {}) });
   }
   // Without weapons nothing can be chosen, and the list of others is complete already.
   if (selected !== null) radar.tracks.forEach((t, id) => { if (t && !had.has(id) && offers(id)) out.push({ id, name: '', pos: t.pos, vel: t.vel, held: holds(t), chosen: id === selected, source: sourceOf(t) }); });

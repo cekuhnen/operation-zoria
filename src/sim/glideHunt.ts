@@ -1,4 +1,4 @@
-import type { Size } from './memory';
+import { type Planes, type Size, eyesOn } from './memory';
 import { Airframe, type Part, SU34, inside, twinTop } from './airframe';
 import { type Edge, count, big, clock } from './border';
 import { Joint } from './joint';
@@ -6,11 +6,14 @@ import { type Credit, DUEL, type Fighter, type Reach, type Thing } from './duel'
 import { type Mover, beside, fighterAttitude, steerFighter } from './fighter';
 import { type Flight, axes } from './flight';
 import { Identity } from './identity';
-import type { Fix } from './intercept';
+import { type Fix, type Other, random } from './intercept';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, clamp, dot, len, norm, scale, v3 } from './math';
 import { KALYNA } from './pair';
+import type { Trace } from './radarHunt';
+import { clearLine } from './radar';
+import { compass } from './shershen';
 import { groundHeight } from './terrain';
 import { escape, said } from './underFire';
 import { type Hit } from './weapons';
@@ -41,15 +44,32 @@ export const GLIDE = {
   /** Where you meet the F-16s. */ meet: { x: 27000, z: -14500 },
   /** Your own air defence with its last missiles: where it stands, how far and how low it reaches, and seconds between two shots. */
   battery: { x: 39000, z: -15500, range: 15000, low: 250, rest: 16 },
-  /** Seconds for which a glide bomb is drawn. */ fall: 70,
+  /**
+   * A glide bomb: metres a second, and how hard it can steer. Your radar sees it `seen` metres away, a radar missile locks on at the share `faint` of its usual range, and it is hardly warm.
+   * `wide`: how far beside the middle of the position it comes down. `hurt`: the share of it that one cannon round destroys.
+   */
+  bomb: { each: 2, speed: 250, steer: 14, seen: 18000, faint: 0.5, heat: 0.15, wide: 40, hurt: 0.5, size: 60 },
+  /** The radars of the F-16s tell one type from another: how far away, how far to the side (as a cosine), in how many seconds, and how long they collect before they tell you. */
+  read: { range: 70000, cone: 0.5, time: 4, gather: 5 },
+  /**
+   * The radars on the ground report where each wave is, every `every` seconds. Such a place is wrong by up to `error` metres, and its circle is at least `least` wide.
+   * It stays there and grows by `grow` metres a second, so that it always holds the bombers. `warn`: seconds before its line at which a wave is first reported.
+   */
+  report: { every: 20, error: 2500, least: 5000, room: 800, grow: 340, warn: 320 },
+  /** Seconds until a contact that you lost is no longer a target, and the circle comes back. */ keep: 30,
 };
 const K = GLIDE;
 export interface Striker extends Thing {
   id: number; wave: number; bank: number; frame: Airframe; gone: '' | 'shot' | 'left';
-  state: 'in' | 'drop' | 'home'; /** It has dropped its bombs on the target. */ dropped: boolean;
+  state: 'in' | 'drop' | 'home'; /** It has dropped its bombs. */ dropped: boolean; /** At least one of them has hit the position. */ struck: boolean;
   /** Seconds it has lost by turning away, seconds your lock has lasted, and until when it stays away. */ lost: number; felt: number; shy: number; hold: number; credit: Credit; doom: number;
 }
-export interface Falling extends Mover { id: number; age: number; bank: number }
+/** What the radars on the ground last said about one wave. */
+interface Told { pos: Vec3; course: Vec3; jets: number; reach: number; time: number }
+/** The same as a circle for the map. */
+export interface Area { pos: Vec3; reach: number; wave: number; /** What the note beside it says. `course` is the way they fly. */ report: { course: Vec3; jets: number; what?: string; height: number; age: number } }
+/** A glide bomb on its way. Shot at, it loses its wings and falls wherever it is. `down`: there is nothing left to see. */
+export interface Falling extends Mover { id: number; /** Whose it is. */ of: number; age: number; bank: number; gone: '' | 'shot' | 'hit'; down: boolean; /** 1 is the end of it. */ hurt: number; aim: Vec3; range: number; faint: number; heat: number }
 
 /**
  * Su-34s with glide bombs come in high and drop them from far behind the front. You have to reach them before that, or make them turn
@@ -58,7 +78,15 @@ export interface Falling extends Mover { id: number; age: number; bank: number }
 export class GlideHunt extends Joint {
   readonly rules: (typeof GLIDE_LEVELS)[Level];
   readonly bombers: Striker[] = [];
-  readonly falling: Falling[] = [];
+  /** Room for everything they can drop, filled as they drop it. */
+  readonly bombs: (Falling | null)[] = [];
+  /** Glide bombs shot down, by whom. */
+  readonly stopped = { gun: 0, missile: 0, wing: 0, pair: 0, post: 0 };
+  /** For how long the F-16s have had each contact on their radars, what they have just recognised, and for how long. */
+  private readonly reads: number[] = [];
+  private fresh: number[] = [];
+  private gathered = 0;
+  private peek = 0;
   readonly goal: Vec3;
   /** Bombers that gave up and got home without bombing the position. */
   get turned() { return this.bombers.filter(b => b.state === 'home' && !b.dropped && b.gone !== 'shot').length; }
@@ -66,9 +94,21 @@ export class GlideHunt extends Joint {
   readonly felled = { gun: 0, missile: 0, wing: 0, pair: 0, post: 0 };
   private readonly course: Vec3;
   private readonly tried = new Set<number>();
+  private readonly told: (Told | null)[] = [];
+  /** And about its bombs. */
+  private readonly bombed: (Told | null)[] = [];
+  /** Seconds since the last report, and when you last had each contact yourself. */
+  private since = Infinity;
+  private readonly had: number[] = [];
+  /** Waves you have heard of by radio, and those you have found. */
+  private readonly called = new Set<number>();
+  private readonly met = new Set<number>();
+  /** Its own dice, so that the fight stays the same for each seed. */
+  private readonly vague: () => number;
 
   constructor(seed: number, load: Loadout = loadout(4), level: Level = 'pilot', edge: Pick<Edge, 'bombers' | 'jets'> = {}) {
     super(seed, load, level);
+    this.vague = random(seed ^ 0x3c6f);
     const r = this.rules = glideRules(level, edge), bearing = (K.from[0] + this.roll() * (K.from[1] - K.from[0])) * Math.PI / 180;
     this.ally.gone = 'left';
     this.goal = v3(K.goal.x, groundHeight(K.goal.x, K.goal.z), K.goal.z);
@@ -76,17 +116,18 @@ export class GlideHunt extends Joint {
     r.waves.forEach((n, wave) => {
       const back = K.line + K.speed * (r.time + wave * r.gap);
       for (let i = 0; i < n; i++) this.bombers.push({
-        id: this.bombers.length, wave, bank: 0, frame: new Airframe(SU34), gone: '', state: 'in', dropped: false, lost: 0, felt: 0, shy: 0, hold: 0, credit: 'missile', doom: 0, reach: 8, heat: 1.4,
+        id: this.bombers.length, wave, bank: 0, frame: new Airframe(SU34), gone: '', state: 'in', dropped: false, struck: false, lost: 0, felt: 0, shy: 0, hold: 0, credit: 'missile', doom: 0, reach: 8, heat: 1.4,
         pos: add(this.goal, add(scale(this.course, -back - i * 700), v3(-this.course.z * this.side(i), K.height, this.course.x * this.side(i)))), vel: scale(this.course, K.speed),
       });
     });
     this.fighters.forEach((b, i) => { b.pos = this.slot(i); b.vel = scale(this.course, K.speed); });
-    while (this.known.length < this.fighters.length + 1 + this.bombers.length) this.known.push(new Identity());
+    this.bombs.push(...this.bombers.flatMap(() => Array.from({ length: K.bomb.each }, () => null)));
+    while (this.known.length < this.first + this.bombs.length) this.known.push(new Identity());
     for (const k of this.known) k.side = 'hostile';
     const b = K.battery, meet = v3(K.meet.x, 5200, K.meet.z);
     this.battery = { pos: v3(b.x, groundHeight(b.x, b.z), b.z), left: r.battery, ready: 0 };
     this.join(KALYNA, meet, v3(0.93, 0, -0.36), 150 + Math.hypot(meet.x, meet.z) / 230, edge);
-    this.selected = this.prize;
+    this.selected = -1;
     this.refresh(Infinity);
   }
   private side(i: number) { return (i - 0.5) * K.apart; }
@@ -95,27 +136,110 @@ export class GlideHunt extends Joint {
   protected get mate() { return this.fighters.length; }
   /** The number of the first bomber among the contacts. */
   get prize() { return this.mate + 1; }
-  protected sizeOf(i: number): Size { return i <= this.mate ? 'fighter' : 'striker'; }
-  protected contact(i: number) { return i <= this.mate ? super.contact(i) : this.bombers?.[i - this.prize] ?? null; }
-  protected nameOf(i: number) { return i >= this.prize ? 'SU-34' : super.nameOf(i); }
+  /** The number of the first glide bomb. */
+  get first() { return this.prize + (this.bombers?.length ?? 0); }
+  protected sizeOf(i: number): Size { return i <= this.mate ? 'fighter' : i < this.first ? 'striker' : 'drone'; }
+  protected contact(i: number) { return i <= this.mate ? super.contact(i) : this.bombers?.[i - this.prize] ?? this.bombs?.[i - this.first] ?? null; }
+  protected nameOf(i: number) { return i < this.prize ? super.nameOf(i) : i < this.first ? 'SU-34' : 'BOMB'; }
+  /** Small, and dropped in front of everybody: nobody takes a bomb for a jet. */
+  protected typed(i: number) { return i >= this.first || super.typed(i); }
+  /** Glide bombs that can still hit something. */
+  get inbound() { return this.bombs.filter((f): f is Falling => !!f && !f.gone); }
+  /** Everything there is to see of them, also what falls down after a hit. */
+  get falling() { return this.bombs.filter((f): f is Falling => !!f && !f.down); }
+  /** Seconds until the next one hits. */
+  get toHit() { return Math.min(Infinity, ...this.inbound.map(f => len(sub(f.aim, f.pos)) / K.bomb.speed)); }
   /** Bombers that can still drop their bombs. */
   get coming() { return this.bombers.filter(b => !b.gone && b.state !== 'home'); }
-  get drops() { return this.bombers.filter(b => b.dropped).length; }
+  /** Bombers whose bombs have hit the position. */
+  get drops() { return this.bombers.filter(b => b.struck).length; }
   /** Seconds until the next one is at the line, if nobody troubles it. */
   get toLine() { return Math.min(Infinity, ...this.coming.map(b => Math.max(0, flat(b.pos, this.goal) - K.line) / K.speed)); }
 
+  // What you know
+  /** You have it now: on your radar, by its heat or with your own eyes. */
+  found(i: number) { const t = this.contact(i); return !!t && !t.gone && this.time - (this.had[i] ?? -Infinity) < 0.5; }
+  /** You have it, or had it a moment ago. */
+  private recent(i: number) { const t = this.contact(i); return !!t && !t.gone && this.time - (this.had[i] ?? -Infinity) < K.keep; }
+  /** Nobody on the ground gives you an exact place, only an area for each wave. */
+  protected refresh(dt: number) {
+    if (!this.told || (this.since += dt) < K.report.every) return;
+    this.since = 0;
+    this.rules.waves.forEach((_, wave) => { this.told[wave] = this.hears(wave); this.bombed[wave] = this.tracks(wave); });
+  }
+  /** The same for the bombs of a wave. */
+  private tracks(wave: number): Told | null {
+    const all = this.inbound.filter(f => this.bombers[f.of].wave === wave);
+    if (!all.length) return null;
+    const mid = scale(all.reduce((n, f) => add(n, f.pos), v3()), 1 / all.length), way = all.reduce((n, f) => add(n, f.vel), v3());
+    return { pos: mid, course: norm(v3(way.x, 0, way.z)), jets: all.length, reach: 2000 + Math.max(...all.map(f => flat(f.pos, mid))), time: this.time };
+  }
+  private hears(wave: number): Told | null {
+    const all = this.coming.filter(b => b.wave === wave), first = Math.min(...all.map(b => flat(b.pos, this.goal)));
+    if (!all.length || !this.told[wave] && wave > 0 && (first - K.line) / K.speed > K.report.warn) return null;
+    const mid = scale(all.reduce((n, b) => add(n, b.pos), v3()), 1 / all.length), way = all.reduce((n, b) => add(n, b.vel), v3()), a = this.vague() * Math.PI * 2, e = Math.sqrt(this.vague()) * K.report.error;
+    const near = this.fighters.filter(f => !f.gone && flat(f.pos, mid) < 8000).length, wide = Math.max(...all.map(b => flat(b.pos, mid)));
+    return { pos: v3(mid.x + Math.sin(a) * e, mid.y, mid.z + Math.cos(a) * e), course: norm(v3(way.x, 0, way.z)), jets: all.length + near, reach: Math.max(K.report.least, K.report.error + wide + K.report.room), time: this.time };
+  }
+  /** Where a wave was reported, as long as you have none of its bombers yourself. The one that arrives first comes first. */
+  get circles(): Area[] {
+    if (this.phase !== 'defend') return [];
+    const jets = this.told.flatMap((t, wave) => {
+      if (!t || !this.coming.some(b => b.wave === wave) || this.bombers.some(b => b.wave === wave && this.recent(this.prize + b.id))) return [];
+      const age = this.time - t.time;
+      return [{ pos: { ...t.pos }, reach: t.reach + age * K.report.grow, wave, report: { course: t.course, jets: t.jets, height: t.pos.y, age } }];
+    });
+    const bombs = this.bombed.flatMap((t, wave) => {
+      if (!t || !this.inbound.some(f => this.bombers[f.of].wave === wave) || this.inbound.some(f => this.bombers[f.of].wave === wave && this.recent(this.first + f.id))) return [];
+      const age = this.time - t.time;
+      return [{ pos: { ...t.pos }, reach: t.reach + age * K.bomb.speed, wave: this.rules.waves.length + wave, report: { course: t.course, jets: t.jets, what: 'BOMB', height: t.pos.y, age } }];
+    });
+    // Bombers that are about to drop come before bombs that are on their way.
+    return this.toLine < 90 ? [...jets, ...bombs] : [...bombs, ...jets];
+  }
+  protected get planes(): Planes { return super.planes.map(([n, p]) => [n, p && this.recent(n) ? p : null] as const); }
+  protected observe(s: Flight, dt: number) {
+    for (let i = 0; i < this.known.length; i++) { const t = this.contact(i); if (t && !t.gone && (this.radar.tracks[i] || eyesOn(s, t.pos, this.sizeOf(i)))) this.had[i] = this.time; }
+    super.observe(s, dt);
+    const fresh = this.bombers.filter(b => !this.met.has(b.wave) && this.found(this.prize + b.id));
+    for (const b of fresh) this.met.add(b.wave);
+    if (fresh.length) { this.log.push('Found the bombers'); if (this.selected < 0) this.news = 'Contact. Q chooses a target'; }
+  }
+  /** You can choose only what you have found. */
+  protected flying() { return super.flying().map((up, i) => up && this.recent(i)); }
+  protected shown(i: number) { return this.recent(i) ? super.shown(i) : null; }
+  locate(s: Flight, i: number): Fix | null { return this.recent(i) ? super.locate(s, i) : null; }
+  /** Bombers and fighters fly close together, so what is known by name has it beside its mark. */
+  others(s: Flight): Other[] { return super.others(s).map(o => o.side === 'hostile' && o.id !== undefined && this.typed(o.id) ? { ...o, tag: true as const } : o); }
+  get traces(): Trace[] { return super.traces.filter(t => this.recent(t.id)); }
+  /** Say by radio that a wave has been reported. */
+  private announce() {
+    this.told.forEach((t, wave) => {
+      if (!t || this.called.has(wave)) return;
+      this.called.add(wave);
+      this.calls.push({ text: `${wave ? 'New report' : 'Report'}: ${count(t.jets)} jet${t.jets === 1 ? '' : 's'}, high, from the ${compass(scale(t.course, -1))}. The area is on your map`, urgent: wave > 0 });
+    });
+  }
+  launch(s: Flight): string {
+    if (this.selected < 0 && !s.onGround && !this.weapons.away && !this.weapons.set && !this.weapons.seeker.free && this.weapons.missiles > 0) return this.flying().some(Boolean) ? 'No target chosen. Q chooses one' : 'No contact yet. Search the reported area with your radar';
+    return super.launch(s);
+  }
+
   protected best(s: Flight): number {
+    // The first target is for the pilot to choose.
+    if (this.selected < 0) return -1;
     const chased = new Set(this.weapons.flying.filter(m => !m.spent && !m.pair && !m.post).map(m => m.target)), foe = this.fighters[this.selected];
     // In the middle of a fight it stays with the fighter.
     if (foe && !foe.gone && foe.plan !== 'leave' && len(sub(foe.pos, s.pos)) < 9000) return this.selected;
-    const next = this.coming.sort((a, b) => +chased.has(this.prize + a.id) - +chased.has(this.prize + b.id) || flat(a.pos, this.goal) - flat(b.pos, this.goal))[0];
-    return next ? this.prize + next.id : super.best(s);
+    const next = this.coming.filter(b => this.recent(this.prize + b.id)).sort((a, b) => +chased.has(this.prize + a.id) - +chased.has(this.prize + b.id) || flat(a.pos, this.goal) - flat(b.pos, this.goal))[0];
+    const bomb = next ? null : this.inbound.filter(f => this.recent(this.first + f.id)).sort((a, b) => +chased.has(this.first + a.id) - +chased.has(this.first + b.id) || len(sub(a.pos, s.pos)) - len(sub(b.pos, s.pos)))[0];
+    return next ? this.prize + next.id : bomb ? this.first + bomb.id : super.best(s);
   }
   protected alive() { return this.known.map((_, i) => { const t = this.contact(i); return t && !t.gone ? t : null; }); }
-  /** Two keeps the fighters busy. The bombers are yours, unless nothing else is left. */
+  /** Two keeps the fighters busy. The bombers and their bombs are yours, unless nothing else is left. You can still send Two after any of them. */
   get hunt() {
     const h = super.hunt, all = this.alive(), alone = !h.targets.some(Boolean);
-    return { ...h, targets: all.map((t, i) => i < this.mate ? h.targets[i] : i >= this.prize && alone && this.coming.includes(this.bombers[i - this.prize]) ? t : null), none: 'Nothing left to attack. Staying with you' };
+    return { ...h, targets: all.map((t, i) => i < this.mate ? h.targets[i] : i >= this.first ? alone && this.recent(i) ? t : null : i >= this.prize && alone && this.coming.includes(this.bombers[i - this.prize]) ? t : null), gun: (i: number) => i >= this.first, none: 'Nothing left to attack. Staying with you' };
   }
 
   // The fighters
@@ -132,9 +256,31 @@ export class GlideHunt extends Joint {
   // The bombers
   protected homeward(dt: number) {
     if (!this.bombers) return;
-    for (const f of this.falling) { f.age += dt; f.vel = add(f.vel, v3(0, -1.6 * dt, 0)); f.pos = add(f.pos, scale(f.vel, dt)); }
-    while (this.falling[0]?.age > K.fall) this.falling.shift();
+    for (const f of this.falling) this.glides(f, dt);
     for (const b of this.bombers) if (!b.gone) this.press(b, dt);
+  }
+  /** A bomb steers itself all the way. Without its wings it only falls. */
+  private glides(f: Falling, dt: number) {
+    const k = K.bomb;
+    f.age += dt;
+    if (f.gone) { f.bank += 5 * dt; f.vel = add(scale(f.vel, 1 - 0.03 * dt), v3(0, -9.81 * dt, 0)); }
+    else { const d = sub(scale(norm(sub(f.aim, f.pos)), k.speed), f.vel), l = len(d); f.vel = add(f.vel, scale(d, Math.min(1, k.steer * dt / (l || 1)))); }
+    const left = len(sub(f.aim, f.pos));
+    f.pos = add(f.pos, scale(f.vel, dt));
+    const ground = Math.max(0, groundHeight(f.pos.x, f.pos.z));
+    if (f.gone) { if (f.pos.y <= ground) { f.down = true; f.pos.y = ground; this.blast(f.pos, k.size * 0.7); } return; }
+    if (left > k.speed * dt * 2 && f.pos.y > ground) return;
+    f.gone = 'hit';
+    f.down = true;
+    f.pos.y = ground;
+    this.blast(f.pos, k.size);
+    const b = this.bombers[f.of];
+    // Both bombs of one bomber count as one.
+    if (b.struck) return;
+    b.struck = true;
+    const more = this.rules.allow - this.drops;
+    this.log.push('Glide bombs hit the position');
+    this.calls.push({ text: more >= 0 ? `The bombs have hit the position. The troops can stand ${more ? `${count(more)} more` : 'no more'}` : 'More bombs have hit. The position is lost', urgent: true });
   }
   /** Turn away from what your weapons do, come back when it is over, and give up when that has cost too much. */
   private press(b: Striker, dt: number) {
@@ -180,10 +326,14 @@ export class GlideHunt extends Joint {
     b.dropped = true;
     b.state = 'home';
     b.vel = { ...b.vel };
-    for (const e of [-1, 1]) this.falling.push({ id: this.falling.length + this.drops * 10 + e, age: 0, bank: 0, pos: add(b.pos, v3(this.course.z * e * 4, -4, -this.course.x * e * 4)), vel: { ...b.vel } });
-    const n = this.drops, more = this.rules.allow - n;
-    this.log.push('A bomber dropped its glide bombs on the position');
-    this.calls.push({ text: more >= 0 ? `Bombs away. The troops are taking cover. ${more ? `They can stand ${count(more)} more` : 'They cannot stand another one'}` : 'More bombs away. The position is lost', urgent: true });
+    for (let n = 0; n < K.bomb.each; n++) {
+      const id = b.id * K.bomb.each + n, e = n * 2 - 1, { wide, seen, faint, heat } = K.bomb;
+      this.bombs[id] = { id, of: b.id, age: 0, bank: 0, gone: '', down: false, hurt: 0, range: seen, faint, heat, aim: add(this.goal, v3(-this.course.z * e * wide, 0, this.course.x * e * wide)), pos: add(b.pos, v3(-this.course.z * e * 4, -4, this.course.x * e * 4)), vel: { ...b.vel } };
+    }
+    // The radars on the ground tell at once where they are.
+    this.since = Infinity;
+    this.log.push('A bomber dropped its glide bombs');
+    this.calls.push({ text: `Bombs away: two glide bombs, about three minutes to the position. You can still shoot them down`, urgent: true });
     if (this.selected === this.prize + b.id && this.at) this.select(this.best(this.at));
   }
   private quits(b: Striker, text: string) {
@@ -203,8 +353,20 @@ export class GlideHunt extends Joint {
     const n = this.coming.length;
     this.news = `Bomber shot down${n ? `. ${n} still coming` : ''}`;
   }
+  /** A bomb is a lump of steel, but without its wings it goes nowhere. */
+  private tear(f: Falling, h: Hit) {
+    if (f.gone || (f.hurt += h.by === 'gun' ? K.bomb.hurt : 1) < 1) return;
+    f.gone = 'shot';
+    const by = h.post ? 'post' : h.pair ? 'pair' : h.wing ? 'wing' : h.by, n = this.inbound.length;
+    this.stopped[by]++;
+    this.blast(f.pos, h.by === 'gun' ? 5 : 14, f.vel);
+    this.log.push(`Glide bomb shot down by ${this.whose(by)}`);
+    this.news = `Glide bomb shot down${n ? `. ${n} still flying` : ''}`;
+  }
   protected wound(h: Hit) {
     if (h.target < this.prize) { super.wound(h); return; }
+    const bomb = this.bombs[h.target - this.first];
+    if (bomb) { this.tear(bomb, h); return; }
     const b = this.bombers[h.target - this.prize], f = b.frame;
     if (b.gone) return;
     b.credit = h.post ? 'post' : h.pair ? 'pair' : h.wing ? 'wing' : h.by;
@@ -232,36 +394,67 @@ export class GlideHunt extends Joint {
 
   step(s: Flight, dt: number) {
     if (this.phase === 'done' || this.phase === 'failed') return;
-    const was = this.toLine, foes = this.fighters.filter(b => !b.gone && b.plan !== 'leave');
+    const was = this.toLine, hit = this.toHit, foes = this.fighters.filter(b => !b.gone && b.plan !== 'leave');
     this.dart(s, dt);
     this.escorted(dt);
     this.lure();
     this.defence(dt, K.battery, foes.map(f => ({ n: f.id, pos: f.pos })), 'Our air defence is firing at the fighter near it');
-    for (const g of this.covers) this.accompany(s, this.goal, foes, dt, g);
+    this.reading(dt);
+    // They go only for what has been recognised as a fighter. Until then they fly to where the jets were reported.
+    const sure = foes.filter(f => this.known[f.id].named), look = sure.length < foes.length ? this.told.find((t, wave) => t && this.coming.some(b => b.wave === wave))?.pos ?? null : null;
+    for (const g of this.covers) this.accompany(s, this.goal, sure, dt, g, look);
     super.step(s, dt);
     this.strike(dt);
+    if (!s.onGround) this.announce();
     if (s.crashed || this.phase !== 'defend') return;
     for (const [t, words] of [[180, 'three minutes'], [60, 'one minute']] as const) if (was > t && this.toLine <= t) this.calls.push({ text: `The next bomber can drop its bombs in ${words}`, urgent: t === 60 });
+    if (hit > 60 && this.toHit <= 60) this.calls.push({ text: 'The glide bombs hit in one minute', urgent: true });
     if (!s.onGround && this.bombers.some(b => !b.gone && len(sub(b.pos, s.pos)) < 13)) { this.stop(s, 'You collided with a bomber'); return; }
     // One that has nothing left to drop is no longer worth a missile.
     const now = this.bombers[this.selected - this.prize];
     if (!this.flying()[this.selected]) this.picked = false;
     if (!this.flying()[this.selected] || now?.state === 'home' && !this.picked && this.coming.length) this.select(this.best(s));
+    // Nothing is left that you know of: there is no target until you choose the next one.
+    if (this.selected >= 0 && !this.flying()[this.selected]) { this.selected = -1; this.weapons.lock = 0; }
+  }
+  /** The F-16s read with their radars which contact is a bomber and which is a fighter, and tell you. */
+  private reading(dt: number) {
+    const r = K.read;
+    if ((this.peek -= dt) <= 0) {
+      const step = 0.2;
+      this.peek = step;
+      for (let i = 0; i < this.first; i++) {
+        const t = this.contact(i);
+        if (i === this.mate || !t || t.gone || this.typed(i)) continue;
+        const by = this.covers.flatMap(g => g.able).some(j => { const d = sub(t.pos, j.pos), l = len(d); return l < r.range && dot(norm(j.vel), d) > r.cone * l && clearLine(j.pos, t.pos); });
+        if (!by || (this.reads[i] = (this.reads[i] ?? 0) + step) < r.time) continue;
+        this.known[i].named = true;
+        this.fresh.push(i);
+        this.gathered = 0;
+        if (i === this.selected) this.news = `${this.cover.squad.name} has identified it: an ${i < this.prize ? 'Su-35' : 'Su-34'}`;
+      }
+    }
+    if (!this.fresh.length || (this.gathered += dt) < r.gather) return;
+    const some = (all: number[], name: string, kind: string) => all.length ? [`${count(all.length)} ${name}${all.length > 1 ? 's' : ''}, ${all.length > 1 ? kind : kind.replace(/^/, kind.startsWith('the') ? '' : 'a ').replace(/s$/, '')}`] : [];
+    const text = [...some(this.fresh.filter(i => i >= this.prize), 'Su-34', 'the bombers'), ...some(this.fresh.filter(i => i < this.mate), 'Su-35', 'fighters')].join(', and ');
+    this.fresh = [];
+    this.calls.push({ from: this.cover.squad.voice, text: `We can tell them apart now: ${text}. Your radar page shows their names`, urgent: true });
   }
   protected conclude() {
     if (this.phase !== 'defend') return;
     if (this.drops > this.rules.allow) { this.phase = 'failed'; this.failure = 'Too many glide bombs hit the position'; return; }
-    if (this.coming.length) return;
+    if (this.coming.length || this.inbound.length) return;
     this.phase = 'home';
     this.recalled = true;
-    for (const g of this.covers) g.leave('That was the last bomber. We are going home');
+    for (const g of this.covers) g.leave('No more bombers are coming. We are going home');
   }
 
   // What you see and hear
   fix(s: Flight): Fix | null {
     if (this.phase !== 'defend') return this.afterwards(s);
     if (this.awaited) return { source: 'FLY TO', name: 'MEET', pos: { ...this.cover.meet }, vel: v3() };
-    return super.fix(s);
+    const own = super.fix(s), area = own ? null : this.circles[0];
+    return area ? { source: 'SEARCH', name: area.report.what ? 'BOMBS' : 'AREA', pos: area.pos, vel: v3() } : own;
   }
   alert(s: Flight): string {
     const t = this.threat(s);
@@ -273,7 +466,8 @@ export class GlideHunt extends Joint {
     const n = this.coming.length, more = this.rules.allow - this.drops, time = Number.isFinite(this.toLine) ? `The first one can drop in ${clock(this.toLine)}` : '';
     const g = this.cover;
     if (s.onGround && !s.flown) return `${big(count(n))} Su-34${n === 1 ? ' is' : 's are'} coming with glide bombs. ${time}. Take off and follow STEER${g.sent ? ` to ${g.called}` : ''}`;
-    const waits = this.awaited;
-    return `Bombers still coming: ${n}. ${time}. ${more ? `The troops can stand ${count(more)} drop${more > 1 ? 's' : ''}` : 'The troops cannot stand another drop'}\n${waits ? `Meet ${g.called} at MEET. ${g.stage === 'wait' ? `${g.sent > 1 ? 'They are' : 'It is'} waiting for you` : `${g.sent > 1 ? 'They are' : 'It is'} there in ${clock(g.due)}`}` : this.left ? `Fighters: ${this.left}. Climb, and shoot from far away. A bomber that turns away loses time` : 'Climb, and shoot from far away. A bomber that turns away loses time'}`;
+    const waits = this.awaited, bombs = this.inbound.length, falls = bombs ? `${big(count(bombs))} glide bomb${bombs > 1 ? 's' : ''} in the air, ${clock(this.toHit)} to go. ` : '';
+    if (!n) return `${falls}${more ? `The troops can stand ${count(more)} hit${more > 1 ? 's' : ''}` : 'The troops cannot stand another hit'}\n${this.inbound.some(f => this.recent(this.first + f.id)) ? 'Shoot them down with missiles or the cannon' : 'Fly towards the bombs. Your radar sees them only from near by'}`;
+    return `${falls}Bombers still coming: ${n}. ${time}. ${more ? `The troops can stand ${count(more)} drop${more > 1 ? 's' : ''}` : 'The troops cannot stand another drop'}\n${waits ? `Meet ${g.called} at MEET. ${g.stage === 'wait' ? `${g.sent > 1 ? 'They are' : 'It is'} waiting for you` : `${g.sent > 1 ? 'They are' : 'It is'} there in ${clock(g.due)}`}` : !this.flying().some(Boolean) ? 'Search the reported area with your radar' : this.selected < 0 ? 'Contact. Q chooses a target' : this.left ? `Fighters: ${this.left}. Climb, and shoot from far away. A bomber that turns away loses time` : 'Climb, and shoot from far away. A bomber that turns away loses time'}`;
   }
 }

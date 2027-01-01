@@ -3,7 +3,7 @@ import type { Waters } from '../render/waters';
 import { STATION, heightSample, region } from '../sim/terrain';
 import type { LogEntry, Path } from '../sim/sortie';
 
-const COLORS: Record<Path['who'], string> = { you: '#ffffff', wing: '#8ff0c4', bomber: '#ff6a4d', fighter: '#ffb84d', drone: '#ff6a4d', decoy: '#9aa7a0', jet: '#ffb84d', cruise: '#ffb84d', ship: '#ff6a4d', sub: '#ffb84d', boat: '#ff6a4d', vehicle: '#ff6a4d', convoy: '#7cc4ff', friend: '#7cc4ff' };
+const COLORS: Record<Path['who'], string> = { you: '#ffffff', wing: '#8ff0c4', bomber: '#ff6a4d', fighter: '#ffb84d', drone: '#ff6a4d', decoy: '#9aa7a0', jet: '#ffb84d', cruise: '#ffb84d', glide: '#ffb84d', ship: '#ff6a4d', sub: '#ffb84d', boat: '#ff6a4d', vehicle: '#ff6a4d', convoy: '#7cc4ff', friend: '#7cc4ff' };
 /** Canvas pixels per drawing unit, so lines and names stay sharp on fine screens. */
 const FINE = 2;
 interface Spot { x: number; z: number }
@@ -389,7 +389,7 @@ export function drawTracks(canvas: HTMLCanvasElement, all: Path[], events: LogEn
 }
 /** Whose tracks are whose, for the words beside the table. */
 export function trackNames(paths: Path[]) {
-  const names: Record<Path['who'], string> = { you: 'You', wing: paths.filter(p => p.who === 'wing' && p.points.length).length > 1 ? 'Two and Three' : 'Two', bomber: 'Bombers', fighter: 'Fighters', drone: 'Drones', decoy: 'Decoys', jet: 'Jet drones', cruise: 'Cruise missiles', ship: 'Ships', sub: 'Submarine', boat: 'Drone boats', vehicle: 'Vehicles', convoy: 'Under your protection', friend: 'Friends' };
+  const names: Record<Path['who'], string> = { you: 'You', wing: paths.filter(p => p.who === 'wing' && p.points.length).length > 1 ? 'Two and Three' : 'Two', bomber: 'Bombers', fighter: 'Fighters', drone: 'Drones', decoy: 'Decoys', jet: 'Jet drones', cruise: 'Cruise missiles', glide: 'Glide bombs', ship: 'Ships', sub: 'Submarine', boat: 'Drone boats', vehicle: 'Vehicles', convoy: 'Under your protection', friend: 'Friends' };
   const seen = new Map<string, string[]>();
   for (const p of paths) if (p.points.length) { const l = seen.get(COLORS[p.who]) ?? []; if (!l.includes(names[p.who])) l.push(names[p.who]); seen.set(COLORS[p.who], l); }
   return [...seen].map(([color, l]) => ({ color, text: l.join(', ') }));
