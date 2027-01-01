@@ -19,7 +19,7 @@ import { TOSS } from './toss';
 import { Unit } from './unmanned';
 import { type Loss, type Wreck, fall, mannerOf, wreckOf } from './wreck';
 
-export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean }
+export interface Blast { id: number; pos: Vec3; age: number; size: number; /** A column of water instead of fire. */ water?: boolean; /** Of what blew up: the fire flies on with it for a while. */ vel?: Vec3; /** On the ground it throws up earth. */ ground?: boolean; /** A shell of a tank: a flash and a spurt of earth, or sparks and dark smoke on armour, but no ball of fire. */ shell?: 'earth' | 'metal'; /** From far away it is drawn at most so many times larger than life. */ most?: number }
 /** Seconds until the last smoke of an explosion has gone. */
 const LINGER = { water: 14, air: 9, ground: 22 };
 /** Smoke, fuel or flames. `from` tells apart what streams from different places. */
@@ -209,12 +209,12 @@ export abstract class Armed {
   protected launched(_m: Missile) {}
 
   protected stop(s: Flight, why: string) { s.crashed = why; s.vel = v3(); }
-  protected blast(pos: Vec3, size: number, vel?: Vec3) { this.explode({ pos: { ...pos }, size, vel: vel && { ...vel } }); }
+  protected blast(pos: Vec3, size: number, vel?: Vec3, more: Pick<Blast, 'shell' | 'most'> = {}) { this.explode({ pos: { ...pos }, size, vel: vel && { ...vel }, ...more }); }
   /** Something exploded that belongs to the other player's computer. */
   goOff(pos: Vec3, size: number) { this.blast(pos, size); }
   /** A hole in the ground that nothing of yours made. */
   protected crater(pos: Vec3, size: number) { this.explode({ pos, size }, 'gbu'); }
-  private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water'>, by?: Store, of?: Wreck) {
+  private explode(b: Pick<Blast, 'pos' | 'size' | 'vel' | 'water' | 'shell' | 'most'>, by?: Store, of?: Wreck) {
     const land = groundHeight(b.pos.x, b.pos.z), ground = !b.water && b.pos.y - land < 4, id = this.blastId++;
     this.blasts.push({ ...b, id, age: 0, ground });
     // Water closes over everything.

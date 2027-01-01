@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { type Bang, shellburst } from '../src/render/fire';
 import { Dug, Gunship } from '../src/render/gunship';
 import { ADVANCE, ADVANCE_LEVELS, Advance, LANES } from '../src/sim/advance';
 import { STEP, createFlight } from '../src/sim/flight';
@@ -74,6 +75,24 @@ describe('the troops', () => {
     const m = new Advance(1); off(m); for (let i = 0; i < 60; i++) for (const t of m.able) m['shell'](t, true);
     step(m, 0.1); expect(m.phase).toBe('failed'); expect(m.failure).toMatch(/lost too many/);
     const late = new Advance(1); step(late, 1800); expect(late.failure).not.toMatch(/reserves/);
+  });
+});
+
+describe('the fight on the ground', () => {
+  it('starts only when the troops set off, and nobody is hit before', () => {
+    for (const seed of [1, 3, 6, 7]) { const m = new Advance(seed); step(m, 200); expect(m.rolling).toBe(false); expect([m.blasts.length, m.shells.length, m.scars.length, m.lost]).toEqual([0, 0, 0, 0]); }
+  });
+  it('is shells and bursts that take their time to land, never a ball of fire unless a vehicle is destroyed', () => {
+    const m = new Advance(1), seen = new Map<number, (typeof m.blasts)[number]>(), fired = new Set<string>(); m['air'] = () => {}; off(m);
+    let flew = 0;
+    for (let i = 0; i < 900; i++) { step(m, 0.1); for (const b of m.blasts) seen.set(b.id, b); for (const q of m.shells) { fired.add(q.what); if (q.age > 0 && q.left > 0) flew++; } }
+    expect([...fired].sort()).toEqual(['apc', 'tank']); expect(flew).toBeGreaterThan(20); expect(seen.size).toBeGreaterThan(5);
+    for (const b of seen.values()) { expect(b.most).toBe(ADVANCE.guns.most); if (b.size < 20) expect(b.shell).toMatch(/earth|metal/); }
+    expect(m.shells.length).toBeLessThan(200);
+  });
+  it('stays small from the airfield: nothing is drawn more than a few times its size', () => {
+    const far = { x: 50000, y: 0, z: 0 }, widest = (b: Bang) => { let most = 0; for (let t = 0.02; t < 9; t += 0.1) shellburst({ ...b, age: t }, far, (x, y, z, r) => { most = Math.max(most, Math.hypot(x + far.x, y, z) + r); }, () => {}); return most; };
+    for (const shell of ['earth', 'metal'] as const) expect(widest({ id: 3, pos: v3(), age: 0, size: 6, ground: true, shell, most: 3 })).toBeLessThan(65);
   });
 });
 

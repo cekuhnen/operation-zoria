@@ -843,11 +843,12 @@ Step 4 of the plan in `CAMPAIGNS.md`, rules in `src/sim/advance.ts`, models in `
 - *Three lines* of dug-in tanks and carriers lie under nets. The troops mark a line when they are near and stop until it is silent. Their own fire destroys armour only while you are within 17 km, so waiting at home never wins. The cannon does nothing to a dug-in tank.
 - *Helicopters* stop 3.6 km away and guide their missiles all the way: one that has to run, or falls, misses. A bomber comes in low and drops once.
 - *Places*: four in Ukraine, more than 1.5 km from every mapped house.
+- *The fight on the ground* looks like tanks and carriers, not bombs: a flash and smoke at the muzzle, a tracer, bursts of seven rounds from carriers, a spurt of earth or sparks where they land. From far away it is drawn at most three times its size; it used to grow with the distance, to 450 m seen from the airfield. Nobody shoots before the troops set off.
 - *Soldiers on foot* with shoulder-fired missiles hide 380 to 800 m beside a line (`ADVANCE.team`, model in `src/render/ambush.ts`): one team with one missile on Cadet, one with two on Pilot, two with one each on Veteran. They follow heat, reach 3 km from behind (4.2 km with the afterburner lit) but only 40% of that from ahead, and must see you for 20, 17 or 14.5 seconds in all. They forget slowly, so one fast pass is safe and a second is not.
   Only the smoke gives them away, or a look from within 700 m. After that they can be chosen, and Two protects you from them on request. Troops that pass them take them prisoner. They have dice of their own, so a seed is otherwise the same as before.
 - *Balance with the soldiers*, simulated pilot: Cadet 22 of 24 won, Pilot 23 of 24, Veteran 48 of 96. The same battles without them: 23, 23 and 45. With two missiles each on Veteran it was 36.
-- **Balance**, simulated pilot, 24 seeds: Cadet 23 won, Pilot 18 (8 without Two), Veteran 11. Staying at home lost all 24 on every level.
-- The enemy guns hit the troops less often on Cadet (20%) than on Pilot and Veteran (24%). It used to be 30% on Cadet by mistake. Cadet is won 24 of 24 since.
+- **Balance**, simulated pilot, 24 seeds, soldiers included: Cadet 23 won, Pilot 19 (8 without Two), Veteran 15. Staying at home lost all 24 on every level.
+- The enemy guns hit the troops less often on Cadet (20%) than on Pilot and Veteran (24%). It used to be 30% on Cadet by mistake.
 
 ### The Border campaign (built)
 

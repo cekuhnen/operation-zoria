@@ -7,7 +7,7 @@ type At = { x: number; y: number; z: number };
 /** One puff: place, size, heat (1 is white-hot, 0 is only smoke), how solid it is, a number for variety and its tone (0 oily black smoke, 1 pale dust, 2 white spray or snow). */
 export type Put = (x: number, y: number, z: number, r: number, heat: number, solid: number, odd: number, tone: number) => void;
 export type Spark = (x: number, y: number, z: number, X: number, Y: number, Z: number) => void;
-export interface Bang { id: number; pos: At; age: number; size: number; water?: boolean; vel?: At; ground?: boolean }
+export interface Bang { id: number; pos: At; age: number; size: number; water?: boolean; vel?: At; ground?: boolean; shell?: 'earth' | 'metal'; most?: number }
 
 const G = 9.81, ease = (t: number) => 1 - Math.exp(-t), clamp = (v: number) => Math.min(1, Math.max(0, v));
 /** How far something has flown that is slowed down by the air: `k` is how strongly. */
@@ -78,6 +78,48 @@ export function explosion(b: Bang, eye: At, size: number, put: Put, spark: Spark
     const cycle = 9, turn = Math.floor((t + i * cycle / 18) / cycle), a = (t + i * cycle / 18) % cycle, born = t - a; if (born < 0.5) continue;
     put(X + a * 3.2 + (rnd(i, 71 + turn) - 0.5) * s * 0.3, Y + s * 0.1 + a * 5.5 * (1 - a * 0.03), Z + a * 0.7 + (rnd(i, 72 + turn) - 0.5) * s * 0.3, s * (0.13 + a * 0.045), 0.85 - a * 1.1, clamp((cycle - a) / 5) * 0.8 * end, rnd(i, 73), 0.08);
   }
+}
+
+/** A fight on the ground is drawn a little larger from further off, as a screen shows less than the eye, but never so that it looks like bombs. */
+const afar = (far: number, most = 3) => Math.min(most, Math.max(1, far / 1800));
+/**
+ * The shell of a tank lands. In earth: a short flash, a narrow spurt of soil that falls back, and dust that drifts off. On armour: a white flash,
+ * sparks that fly off, and a little dark smoke. There is no ball of fire, for hardly anything burns. Everything follows from its age.
+ */
+export function shellburst(b: Bang, eye: At, put: Put, spark: Spark) {
+  const t = b.age; if (t > 9) return;
+  const X = b.pos.x - eye.x, Y = b.pos.y - eye.y, Z = b.pos.z - eye.z, k = afar(Math.hypot(X, Y, Z), b.most), s = b.size * 0.45 * k, metal = b.shell === 'metal', rnd = (i: number, n: number) => hash2(b.id * 61 + i * 7 + 3, n * 13 + 5);
+  if (t < 0.12) put(X, Y + s * 0.3, Z, s * (metal ? 0.7 : 0.5) * (1 + t * 5), 1.5, 1 - t / 0.12 * 0.7, 0.3, 0);
+  if (t < 0.9) for (let i = 0; i < (metal ? 24 : 8); i++) {
+    const a = rnd(i, 1) * 6.283, wide = 8 + 26 * rnd(i, 2), up = 6 + 20 * rnd(i, 3), life = 0.25 + 0.6 * rnd(i, 4); if (t > life) continue;
+    const at = (q: number): [number, number, number] => { const f = flown(2.2, q) * k; return [X + Math.cos(a) * wide * f, Y + 0.5 + Math.max(0, up * f - G / 2 * q * q), Z + Math.sin(a) * wide * f]; };
+    spark(...at(t), ...at(Math.max(0, t - 0.04)));
+  }
+  if (!metal) for (let i = 0; i < 6; i++) {
+    const rise = 0.6 + 0.2 * rnd(i, 7), sink = 1.3, part = t < rise ? 1 - (1 - t / rise) ** 2 : 1 - ((t - rise) / sink) ** 2; if (part <= 0) continue;
+    const a = i * 1.047 + rnd(i, 8), lean = 0.1 + 0.3 * rnd(i, 9), high = s * (2.4 + 2.4 * rnd(i, 10)), thin = clamp((rise + sink - t) / sink);
+    for (let j = 0; j < 12; j++) { const f = j / 11, y = high * part * f, off = s * 0.3 * f; put(X + Math.cos(a) * lean * y + (rnd(i, 31 + j) - 0.5) * off, Y + y, Z + Math.sin(a) * lean * y + (rnd(i, 51 + j) - 0.5) * off, s * ((0.5 - 0.22 * f) * (0.75 + 0.5 * rnd(i, 71 + j)) + t * 0.22), 0, (0.6 - 0.35 * f) * thin * clamp(t * 30), rnd(i, 11 + j), 0.5); }
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.698 + rnd(i, 21), d = s * (metal ? 0.3 : 0.9) * ease(t * 1.6);
+    put(X + Math.cos(a) * d + t * 1.5, Y + s * (0.3 + i * (metal ? 0.3 : 0.12) * ease(t)) + t * 0.5, Z + Math.sin(a) * d + t * 0.5, s * (0.3 + 0.75 * ease(t * 0.8)), 0, 0.5 * clamp(t * 10) * clamp((9 - t) / 7), rnd(i, 22), metal ? 0.2 : 0.8);
+  }
+}
+/**
+ * A tank or a carrier fires: a flame out of the barrel, and for a tank dust that is blown up around it and grey smoke that drifts off.
+ * `age` is the time since this round was fired.
+ */
+export function gunshot(b: { id: number; what: 'tank' | 'apc'; from: At; vel: At; age: number }, eye: At, put: Put) {
+  const t = b.age; if (t < 0 || t > 5) return;
+  const X = b.from.x - eye.x, Y = b.from.y - eye.y, Z = b.from.z - eye.z, far = Math.hypot(X, Y, Z), tank = b.what === 'tank', s = (tank ? 1 : 0.38) * afar(far), v = Math.hypot(b.vel.x, b.vel.y, b.vel.z) || 1, fx = b.vel.x / v, fz = b.vel.z / v, rnd = (i: number, n: number) => hash2(b.id * 61 + i * 7 + 3, n * 13 + 5);
+  const flash = tank ? 0.13 : 0.07;
+  if (t < flash) for (let i = 0; i < 5; i++) put(X + fx * i * 0.9 * s, Y, Z + fz * i * 0.9 * s, s * (1.1 - i * 0.14), 1.55 - i * 0.13, 1 - t / flash * 0.6, rnd(i, 1), 0);
+  const last = tank ? 5 : 1.4, many = tank ? 9 : 2;
+  for (let i = 0; i < many; i++) {
+    const on = s * (1 + 5 * rnd(i, 2)) * ease(t * 3), side = (rnd(i, 3) - 0.5) * s * 4 * ease(t * 2);
+    put(X + fx * on - fz * side + t * 1.5, Y + t * 0.5 + rnd(i, 4) * s, Z + fz * on + fx * side + t * 0.5, s * (0.5 + 1.7 * ease(t)), 0, 0.45 * clamp(t * 12) * clamp((last - t) / last), rnd(i, 5), 1.3);
+  }
+  if (tank) for (let i = 0; i < 10; i++) { const a = i * 0.628 + rnd(i, 6) * 0.4, d = s * (2 + 3.5 * ease(t * 2)); put(X - fx * 4 + Math.cos(a) * d + t * 1.5, Y - 1.6 + s * 0.3, Z - fz * 4 + Math.sin(a) * d + t * 0.5, s * (0.5 + 1.1 * ease(t)), 0, 0.35 * clamp(t * 12) * clamp((last - t) / last), rnd(i, 7), 0.85); }
 }
 
 /** Seconds until the last foam of a splash is gone. */

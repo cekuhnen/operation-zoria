@@ -1,4 +1,5 @@
 import { Airframe, type Part } from './airframe';
+import type { Blast } from './armed';
 import { type Edge, type Mark, type Spot, type What, big, clock, count, sub, radarsLeft } from './border';
 import { COLUMN, VEHICLES } from './column';
 import type { Flight } from './flight';
@@ -34,6 +35,11 @@ export const ADVANCE = {
   wait: 90, near: 17000,
   /** What one hit does to a vehicle, and the chance of a hit for your own side while you are near: alone they only keep their heads down, or time would win the battle for them. */
   hurt: 0.5, ours: 0.06,
+  /**
+   * What you see of the fight on the ground. `tank`, `apc`: how fast a round flies, how many follow each other, seconds between two, and metres they spread.
+   * `most`: how many times larger than life a burst is drawn from far away, so that nobody sees it from the airfield. `smoke`: seconds the smoke at the muzzle stays.
+   */
+  guns: { tank: { speed: 1500, rounds: 1, gap: 0, spread: 0 }, apc: { speed: 950, rounds: 7, gap: 0.16, spread: 9 }, most: 3, smoke: 5 },
   /** Attack helicopters: from how far they shoot, seconds between two missiles, how many they have, and the chance of a hit. */
   helo: { stand: 3600, rest: 21, load: 6, hit: 0.42, ...HUNTER },
   /** Bombers that fly in low. `spread`: how near a vehicle must be to be hit by its bombs. */
@@ -70,6 +76,8 @@ const WAVES = [0.2, 0.62], RAIDS = [0.42, 0.75];
 export interface Troop { id: number; what: 'tank' | 'apc'; pos: Vec3; vel: Vec3; heading: number; road: number; side: number; frame: Airframe; /** Destroyed, or stopped for good. */ gone: boolean; goneAt: number; ready: number }
 /** A hidden missile team: the line it guards, missiles left, seconds it has seen you and Two, seconds until it can fire again, and when it last fired. */
 export interface Team { mark: Mark; line: number; left: number; aim: number; aimTwo: number; wait: number; firedAt: number }
+/** A round of a tank or a carrier on its way. `age` is below zero until it is fired, `left`: seconds until it lands. `from` is the muzzle. */
+export interface Shell { id: number; what: 'tank' | 'apc'; from: Vec3; pos: Vec3; vel: Vec3; age: number; left: number; land: (() => void) | null }
 /** A missile from a helicopter against a vehicle. It needs its helicopter all the way. */
 export interface Dart { id: number; by: Flyer; at: Troop; pos: Vec3; vel: Vec3; age: number; good: boolean }
 
@@ -84,6 +92,9 @@ export class Advance extends Flown {
   readonly troops: Troop[] = [];
   readonly darts: Dart[] = [];
   readonly teams: Team[] = [];
+  /** Rounds in the air, and for a while the smoke where they were fired. */
+  readonly shells: Shell[] = [];
+  private shellId = 0;
   /** Seconds until the troops are ready, and whether they have set off. */ due: number;
   rolling = false;
   /** They are standing in front of a line that still fires. */ held = false;
@@ -182,30 +193,60 @@ export class Advance extends Flown {
       if (all.length && !this.picked) this.select(all[0].id);
     });
   }
-  /** Both sides shoot at each other whenever they are near enough. */
+  /** Once the troops are on their way, both sides shoot at each other whenever they are near enough. */
   private duel(s: Flight, dt: number) {
     const r = this.rules, covered = !s.onGround && flat(s.pos, this.lead.pos) < ADVANCE.near;
+    if (!this.rolling) return;
     for (const t of this.dug) {
       const to = this.able.filter(q => flat(q.pos, t.pos) < ADVANCE.fire);
       if (!to.length || (t.ready -= dt) > 0) continue;
       t.ready = r.reload * (0.8 + this.roll() * 0.4) * (t.frame.faults.length ? 1.5 : 1);
-      this.shell(to[Math.floor(this.roll() * to.length)], this.roll() < r.hit);
+      const at = to[Math.floor(this.roll() * to.length)], hit = this.roll() < r.hit;
+      this.fire(t.what === 'dugtank' ? 'tank' : 'apc', t.pos, at.pos, () => this.shell(at, hit, ADVANCE.hurt, true));
     }
     for (const t of this.able) {
       if ((t.ready -= dt) > 0) continue;
       const at = this.dug.filter(q => flat(q.pos, t.pos) < ADVANCE.fire)[0];
       if (!at) continue;
       t.ready = 14;
-      const [x, z] = [at.pos.x + (this.roll() - 0.5) * 40, at.pos.z + (this.roll() - 0.5) * 40];
-      this.blast(v3(x, groundHeight(x, z), z), 5);
-      if (this.roll() < ADVANCE.ours && covered && at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) this.lose(at, 'the troops');
+      const [x, z] = [at.pos.x + (this.roll() - 0.5) * 40, at.pos.z + (this.roll() - 0.5) * 40], beside = v3(x, groundHeight(x, z), z), hit = this.roll() < ADVANCE.ours && covered;
+      this.fire(t.what, t.pos, hit ? at.pos : beside, () => {
+        if (!hit || at.gone) { this.blast(beside, 5, undefined, { shell: 'earth', most: ADVANCE.guns.most }); return; }
+        this.blast(at.pos, 5, undefined, { shell: 'metal', most: ADVANCE.guns.most });
+        if (at.frame.harm('warhead', 0.5) && at.frame.state('warhead') === 2) { this.theirs = true; this.lose(at, 'the troops'); this.theirs = false; }
+      });
+    }
+  }
+  /** What the troops destroy is not drawn larger from far away, as your own hits are. */
+  private theirs = false;
+  protected blast(pos: Vec3, size: number, vel?: Vec3, more: Pick<Blast, 'shell' | 'most'> = {}) { super.blast(pos, size, vel, this.theirs ? { most: ADVANCE.guns.most, ...more } : more); }
+  /** A tank fires one shell, a carrier a burst. `land` happens when the last round is there. */
+  private fire(what: 'tank' | 'apc', by: Vec3, at: Vec3, land: () => void) {
+    const k = ADVANCE.guns[what], way = norm(v3(at.x - by.x, 0, at.z - by.z));
+    for (let i = 0; i < k.rounds; i++) {
+      // The spread is only for the eye, so it does not use up the dice of the mission.
+      const id = this.shellId++, off = (n: number) => (((id * n) % 1) - 0.5) * k.spread, last = i === k.rounds - 1;
+      const from = v3(by.x + way.x * 5, by.y + 0.4, by.z + way.z * 5), to = v3(at.x + off(0.618034), 0, at.z + off(0.754878)), y = last ? at.y : groundHeight(to.x, to.z), gap = v3(to.x - from.x, y - from.y, to.z - from.z), left = len(gap) / k.speed;
+      this.shells.push({ id, what, from, pos: { ...from }, vel: scale(gap, 1 / left), age: -i * k.gap, left, land: last ? land : null });
+    }
+  }
+  private shoot(dt: number) {
+    for (const q of this.shells.splice(0)) {
+      q.age += dt;
+      if (q.age > 0 && q.left > 0) {
+        q.left -= dt;
+        q.pos = add(q.pos, scale(q.vel, dt));
+        if (q.left <= 0) { if (q.land) q.land(); else this.weapons.impacts.push({ pos: v3(q.pos.x, groundHeight(q.pos.x, q.pos.z), q.pos.z), vel: q.vel, age: 0 }); }
+      }
+      if (q.left > 0 || q.age < ADVANCE.guns.smoke) this.shells.push(q);
     }
   }
   /** A shell or a missile lands on a vehicle, or beside it. */
-  private shell(t: Troop, hit: boolean, power = ADVANCE.hurt) {
+  private shell(t: Troop, hit: boolean, power = ADVANCE.hurt, gun = false) {
+    const most = ADVANCE.guns.most;
     this.shotsAtTroops++;
-    if (!hit || t.gone) { const [x, z] = [t.pos.x + (this.roll() < 0.5 ? -1 : 1) * (12 + this.roll() * 20), t.pos.z + (this.roll() - 0.5) * 40]; this.blast(v3(x, groundHeight(x, z), z), 6); return; }
-    this.blast(t.pos, 8);
+    if (!hit || t.gone) { const [x, z] = [t.pos.x + (this.roll() < 0.5 ? -1 : 1) * (12 + this.roll() * 20), t.pos.z + (this.roll() - 0.5) * 40]; this.blast(v3(x, groundHeight(x, z), z), 6, undefined, gun ? { shell: 'earth', most } : { most }); return; }
+    this.blast(t.pos, 8, undefined, gun ? { shell: 'metal', most } : { most });
     const parts = t.frame.plan.map(p => p.part), at: Part = parts[Math.floor(this.roll() * parts.length)];
     t.frame.harm(at, power);
     if (at !== 'fuselage') t.frame.harm('fuselage', power * 0.6);
@@ -213,7 +254,7 @@ export class Advance extends Flown {
     t.gone = true;
     t.goneAt = this.time;
     t.vel = v3();
-    this.blast(t.pos, 20);
+    this.blast(t.pos, 20, undefined, { most });
     this.log.push(`The troops lost ${t.what === 'tank' ? 'a tank' : 'a carrier'}`);
     this.calls.push({ from: 'TROOPS', text: `We lost a vehicle. ${big(count(this.able.length))} left`, urgent: true });
   }
@@ -372,6 +413,7 @@ export class Advance extends Flown {
     this.drive(s, dt);
     this.pointOut();
     if (this.phase === 'strike') this.duel(s, dt);
+    this.shoot(dt);
     this.air(s, dt);
     if (this.phase === 'strike') this.ambush(s, dt);
     this.lure();
