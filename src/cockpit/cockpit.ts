@@ -1,3 +1,4 @@
+import type { Check } from '../sim/depot';
 import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
 import { FLYING, type Switch, type Switches, waking } from '../sim/startup';
 import { type Bearing, COVER, type Cover, ago } from '../sim/listening';
@@ -142,7 +143,7 @@ export interface CockpitState { /** The covered buttons. */ switches?: Switches;
   /** Where a plain bomb or rocket would land, while one is selected, and for a rocket when. */
   bomb?: Vec3 & { time?: number } | null;
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
-  lens?: { wide: number; blind: string | null; late: boolean; /** The heat picture, not the colours. */ heat: boolean } | null;
+  lens?: { wide: number; blind: string | null; late: boolean; /** Looking at something to tell what it is: how far that has got. */ check?: Check | null; /** The heat picture, not the colours. */ heat: boolean } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
   /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean; /** The target under the helmet's cross, which Q would choose. */ under?: Vec3 | null;
   /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
@@ -1506,6 +1507,13 @@ export class Cockpit {
         for (const i of [-1, 1]) for (const j of [-1, 1]) { c.moveTo(cx + i * (kx - n), cy + j * ky); c.lineTo(cx + i * kx, cy + j * ky); c.lineTo(cx + i * kx, cy + j * (ky - n)); }
         c.stroke();
         if (locked) label(this.unknown ? 'UNKNOWN' : 'LOCK', 1, AMBER);
+        if (lens.check) {
+          // At the lower right: what it is, or how long the camera still has to rest on it.
+          const { share, closer, word } = lens.check, text = word !== 'CHECK' ? word : closer > 0 ? `${(closer / 1000).toFixed(1)} KM CLOSER` : 'CHECK', wide = Math.max(c.measureText(text).width + 12, 74), left = x + w - wide - 2, hue = word === 'FULL' ? AMBER : MINT;
+          c.fillStyle = '#0b1a18b0'; c.fillRect(left, y + h - 28, wide, 26);
+          if (word === 'CHECK' && !closer) { c.fillStyle = `${MINT}59`; c.fillRect(left, y + h - 28, wide * share, 26); }
+          c.textAlign = 'left'; c.fillStyle = hue; c.fillText(text, left + 6, y + h - 14);
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ import { Corridor } from '../sim/corridor';
 import { Four } from '../sim/four';
 import { ROADS, RoadBase } from '../sim/roadBase';
 import { BorderRaid } from '../sim/border';
-import { Depot } from '../sim/depot';
+import { Depot, HIDDEN } from '../sim/depot';
 import { Ghost } from '../sim/ghost';
 import { Airfield } from '../sim/airfield';
 import { GLIDE, GlideHunt } from '../sim/glideHunt';
@@ -88,7 +88,7 @@ export function showBriefing(task: Task) {
   }
   if (m instanceof BorderRaid) {
     const map = $<HTMLCanvasElement>('brief-map'), /** Only the helicopters' plan is built on known radars. Elsewhere you find them yourself. */ radars = m instanceof Hornets ? m.up.map(t => t.pos) : [], range = STRIKE.range;
-    if (m instanceof Depot) drawRaid(map, { target: { name: 'DEPOT', at: m.site }, radars, range });
+    if (m instanceof Depot) drawRaid(map, { target: { name: 'DEPOT', at: m.site, reach: HIDDEN.reach }, radars, range });
     else if (m instanceof Airfield) drawJoint(map, { from: { x: m.pair.meet.x - 0.62 * 30000, z: m.pair.meet.z + 0.78 * 30000 }, meet: m.pair.meet, site: m.site, radars, range, names: ['MiG-29s', 'AIRFIELD'] });
     else if (m instanceof Advance) drawAdvance(map, { from: spot(m.on(0, 0)), to: m.goal, lines: ADVANCE.lines.map(l => ({ a: spot(m.on(l, -420)), b: spot(m.on(l, 420)) })), radars, range });
     else if (m instanceof Bridge) drawRaid(map, { target: { name: 'BRIDGE', at: m.bridge.pos }, radars, range, road: { way: [...m.place.near.map(spot).reverse(), m.bridge.pos, ...m.place.far.map(spot).reverse()], end: 'CONVOYS' } });

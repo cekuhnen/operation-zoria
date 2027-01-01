@@ -8,7 +8,7 @@ import { groundHeight } from './terrain';
 export const CHAIN = { first: 520, time: 24, later: 260, reach: 330, spread: 0.4, guns: 220 };
 
 /** `bait`: empty bunkers with a lorry beside them, like the full ones. */
-export interface Store { bunkers: number; full: number; bait: number }
+export interface Store { full: number; bait: number }
 
 type Base = abstract new (...args: any[]) => BorderRaid;
 /**
@@ -17,6 +17,9 @@ type Base = abstract new (...args: any[]) => BorderRaid;
  */
 export function withBunkers<B extends Base>(On: B) {
   abstract class Bunkers extends On {
+    /** What the ammunition lies in, and what you call it. */
+    protected get house(): { what: 'bunker' | 'bay'; name: string; full: string; empty: string } { return { what: 'bunker', name: 'bunker', full: 'Closed doors and crates', empty: 'Open doors and nothing inside' }; }
+    protected holds(t: Mark) { return t.what === this.house.what; }
     readonly full = new Set<number>();
     /** Lorries that are being loaded. Scenery: they stand beside bunkers and burn with them. */
     readonly lorries: { by: number; pos: Vec3; heading: number; body: Building }[] = [];
@@ -27,29 +30,33 @@ export function withBunkers<B extends Base>(On: B) {
     private boom: Vec3[] = [];
 
     /** Two rows of them round a place. Returns where something else stands there: metres along the rows, and across. */
-    protected store([cx, cz]: Spot, turn: number, r: Store) {
+    protected store([cx, cz]: Spot, turn: number, r: Store & { bunkers: number }) {
       const sin = Math.sin(turn), cos = Math.cos(turn), columns = r.bunkers / 2, at = (a: number, b: number): Spot => [cx + a * cos - b * sin, cz + a * sin + b * cos];
       // Two rows facing each other across a track.
       for (let i = 0; i < r.bunkers; i++) this.put('bunker', at((i % columns - (columns - 1) / 2) * 170, i < columns ? -110 : 110), turn + (i < columns ? Math.PI : 0), false);
-      const order = this.shuffled(this.targets.filter(t => t.what === 'bunker').map(t => t.id));
+      this.stock(r, 21);
+      return at;
+    }
+    /** Decides which of them are full, and puts the lorries so many metres in front. */
+    protected stock(r: Store, ahead: number) {
+      const order = this.shuffled(this.targets.filter(t => this.holds(t)).map(t => t.id));
       for (const id of order.slice(0, r.full)) this.full.add(id);
       for (const id of order.slice(0, r.full + r.bait)) {
-        const t = this.targets[id], h = t.heading, x = t.pos.x + Math.sin(h) * 21 + Math.cos(h) * 7, z = t.pos.z - Math.cos(h) * 21 + Math.sin(h) * 7;
+        const t = this.targets[id], h = t.heading, x = t.pos.x + Math.sin(h) * ahead + Math.cos(h) * 7, z = t.pos.z - Math.cos(h) * ahead + Math.sin(h) * 7;
         const pos = v3(x, groundHeight(x, z), z), heading = h + Math.PI / 2;
         this.lorries.push({ by: id, pos, heading, body: this.structures.lorry(pos, heading, 'cargo', false) });
       }
-      return at;
     }
 
     protected wanted(t: Mark) { return this.full.has(t.id) && !t.gone; }
     /** Full bunkers still standing. */
     get standing() { return this.targets.filter(t => this.wanted(t)).length; }
-    protected label(t: Mark) { return t.what !== 'bunker' || !t.known ? super.label(t) : this.full.has(t.id) ? 'FULL' : 'EMPTY'; }
-    protected long(t: Mark) { return t.what !== 'bunker' ? super.long(t) : !t.known ? 'Bunker' : this.full.has(t.id) ? 'Full bunker' : 'Empty bunker'; }
+    protected label(t: Mark) { return !this.holds(t) || !t.known ? super.label(t) : this.full.has(t.id) ? 'FULL' : 'EMPTY'; }
+    protected long(t: Mark) { return !this.holds(t) || !t.known ? super.long(t) : `${this.full.has(t.id) ? 'Full' : 'Empty'} ${this.house.name}`; }
     protected recognise(t: Mark) {
       t.known = true;
       const full = this.full.has(t.id), left = this.targets.filter(q => this.wanted(q) && !q.known).length;
-      this.news = full ? `Closed doors and crates: this one is full${left ? `. ${left} more to find` : '. You have found them all'}` : 'Open doors and nothing inside: this one is empty';
+      this.news = full ? `${this.house.full}: this one is full${left ? `. ${left} more to find` : '. You have found them all'}` : `${this.house.empty}: this one is empty`;
       // Go on to the next one, unless this is worth a bomb.
       if (t.id === this.selected && !full) this.picked = false;
     }
@@ -77,8 +84,8 @@ export function withBunkers<B extends Base>(On: B) {
     /** Is ammunition still going off? */
     get exploding() { return this.cooking.length > 0; }
     protected after(t: Mark, name: string) {
-      if (t.what !== 'bunker') return super.after(t, name);
-      if (!this.full.has(t.id)) { this.wasted++; t.known = true; return 'That bunker was empty'; }
+      if (!this.holds(t)) return super.after(t, name);
+      if (!this.full.has(t.id)) { this.wasted++; t.known = true; return `That ${this.house.name} was empty`; }
       t.known = true;
       this.blast(v3(t.pos.x, t.pos.y + 12, t.pos.z), 150);
       this.boom.push({ ...t.pos });
@@ -89,7 +96,7 @@ export function withBunkers<B extends Base>(On: B) {
         if (this.full.has(q.id) && d < CHAIN.reach && this.roll() < CHAIN.spread) this.fuses.push({ id: q.id, at: this.time + 4 + this.roll() * 9 });
         else if (q.what === 'gun' && d < CHAIN.guns) this.fuses.push({ id: q.id, at: this.time + 0.5 });
       }
-      return this.standing ? `Direct hit. The ammunition is going up. ${this.standing} full left` : 'Direct hit. The last full bunker is going up. Get away from here';
+      return this.standing ? `Direct hit. The ammunition is going up. ${this.standing} full left` : `Direct hit. The last full ${this.house.name} is going up. Get away from here`;
     }
     protected fierce(t: Mark) { return this.full.has(t.id); }
   }

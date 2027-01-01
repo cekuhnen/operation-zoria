@@ -43,6 +43,7 @@ import { CLEAR, DITHER, PALETTE, THICK, SUN, installBandedFog, srgb } from './st
 import { Lamps, type Look, dawnLook, lookAt } from './sky';
 import { Clouds } from './clouds';
 import { Snow } from './snow';
+import { DirtTracks } from './dirtTracks';
 import { Scars } from './scars';
 import { Holes, Rubble, Ruins } from './ruins';
 import { useTown } from '../sim/structures';
@@ -83,7 +84,7 @@ export const MODELS: Record<Kind, () => Model> = {
   tu95: () => new Tu95(), su35: () => new Su35(), su57: () => new Su57(), f35: () => new F35(), su34: () => new Su34(), mocksu34: () => new MockSu34(), su25: () => new Su25(), redsu25: () => new Su25(true), mig29: () => new Mig29(), redmig29: () => new Mig29(true), f16: () => new F16(), fuelstore: () => new FuelStore(), tower: () => new Watchtower(), mig31: () => { const m = new Mig31(); return { group: m.group, update: (t, dead, still, empty, wheels, left) => m.update(t, dead, still, empty, wheels, left), heavy: m, hurt: f => m.hurt(f), shed: m.shed }; }, su24: () => new Su24(), tp84: () => new Tp84(), globaleye: () => new GlobalEye(), cargojet: () => new CargoJet(), pallet: () => new Pallet(), gripen: () => { const jet = new Gripen(); jet.update(0, false, 0); return { group: jet.group, jet, hurt: f => jet.hurt(f), shed: jet.shed }; }, drone: () => new DroneModel(), decoy: () => new DroneModel('decoy'), jet: () => new DroneModel('jet'), cruise: () => new CruiseModel(), missile: () => ({ group: missileMesh() }), long: () => ({ group: longMissile() }),
   locomotive: () => new Freight('locomotive'), boxcar: () => new Freight('boxcar'), tankcar: () => new Freight('tankcar'), flatcar: () => new Freight('flatcar'), dummycar: () => new Freight('dummycar'), launchcar: () => new Freight('launchcar'), sheetcar: () => new Freight('sheetcar'), emptycar: () => new Freight('emptycar'), pantsircar: () => new Freight('pantsircar'), flakcar: () => new Freight('flakcar'),
   bridge: () => new FloatingBridge('bridge'), longbridge: () => new FloatingBridge('longbridge'), canopy: () => ({ group: canopyMesh() }),
-  bunker: () => new Earthworks('bunker'), fullbunker: () => new Earthworks('fullbunker'), post: () => new Earthworks('post'), camp: () => new Earthworks('camp'),
+  bunker: () => new Earthworks('bunker'), fullbunker: () => new Earthworks('fullbunker'), bay: () => new Earthworks('bay'), fullbay: () => new Earthworks('fullbay'), crane: () => new Earthworks('crane'), shelters: () => new Earthworks('shelters'), post: () => new Earthworks('post'), camp: () => new Earthworks('camp'),
   launcher: () => new Vehicle('launcher'), radar: () => new Vehicle('radar'), gun: () => new Vehicle('gun'), depot: () => new Vehicle('depot'), truck: () => new Vehicle('truck'),
   tank: () => new Armour('tank'), apc: () => new Armour('apc'), cargo: () => new Armour('cargo'), sam: () => new Armour('sam'), mast: () => new Armour('mast'), flak: () => new Armour('flak'), pickup: () => new Armour('pickup'), gunship: () => new Gunship(), hind: () => new Hind(), dugtank: () => new Dug('tank'), dugapc: () => new Dug('apc'),
   landing: () => new Ship('landing'), warship: () => new Ship('warship'), submarine: () => new Ship('submarine'), boat: () => new Ship('boat'), missileboat: () => new Ship('missileboat'), freighter: () => new Ship('freighter'), ferry: () => new Ship('ferry'), trawler: () => new Ship('trawler'), tanker: () => new Ship('tanker'), silent: () => new Ship('silent'), buoy: () => ({ group: buoyMesh() }), charge: () => ({ group: chargeMesh() }), helo: () => new Helicopter(), chute: () => ({ group: chuteMesh() }), ejected: () => new EjectedModel(),
@@ -135,6 +136,9 @@ export class World {
   private debris = new Debris((kind, far) => this.grown(kind, far), (x, z) => this.terrain.surface(x, z));
   private effects = new EffectsMesh((x, z) => this.terrain.surface(x, z));
   private scars = new Scars((x, z) => this.terrain.surface(x, z), (x, z) => this.terrain.cover?.onRoad(x, z) ? ROAD_LIFT : 0);
+  private dirt = new DirtTracks();
+  /** Tracks that wheels have worn into fields, for this mission only. */
+  tracks(ways: readonly (readonly [number, number][])[] | null) { this.dirt.lay(ways); }
   private holes = new Holes();
   private ruins = new Ruins();
   private rubble = new Rubble();
@@ -174,7 +178,7 @@ export class World {
     const blob = new THREE.BufferGeometry();
     blob.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -8, -4.3, 0, 4.2, 4.3, 0, 4.2], 3));
     this.shadow = new THREE.Mesh(blob, new THREE.MeshBasicMaterial({ color: 0x1d2a2e, side: THREE.DoubleSide }));
-    this.scene.add(this.hemisphere, this.sun, this.sun.target, this.clouds.group, this.town.points, this.runway.points, this.moving.points, this.sky, this.water.mesh, this.wakes.mesh, this.wakes.drops, this.terrain.group, this.airfield, this.jet.group, this.station, this.scars.group, this.holes.mesh, this.rubble.mesh, this.effects.group, this.debris.group, this.shadow);
+    this.scene.add(this.hemisphere, this.sun, this.sun.target, this.clouds.group, this.town.points, this.runway.points, this.moving.points, this.sky, this.water.mesh, this.wakes.mesh, this.wakes.drops, this.terrain.group, this.dirt.group, this.airfield, this.jet.group, this.station, this.scars.group, this.holes.mesh, this.rubble.mesh, this.effects.group, this.debris.group, this.shadow);
   }
 
   /** Rebuild the scenery for the region now set in the simulation. */
@@ -565,6 +569,7 @@ export class World {
     this.jet.setStores(scene.stores);
     this.station.position.set(STATION.x, groundHeight(STATION.x, STATION.z), STATION.z).sub(eye);
     this.station.visible = !!region.station && this.station.position.length() < 60000;
+    this.dirt.update(eye);
     let raised = 0;
     if (this.abroad) {
       // From further away the ground is drawn more coarsely, so the pavement lies higher above it, with everything that stands there.
