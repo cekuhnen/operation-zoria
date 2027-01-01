@@ -25,6 +25,7 @@ import { Vapour } from './sim/vapour';
 import { Contrails } from './sim/contrails';
 import { GunSmoke, drawn } from './sim/gunSmoke';
 import { FlareSmoke } from './sim/flareSmoke';
+import { Clearings } from './render/clearings';
 import { World, isCockpit, type Plane, type Scene, type View } from './render/world';
 import { stickFrom, surfacesFor } from './render/surfaces';
 import { nationOf } from './sim/pair';
@@ -162,6 +163,7 @@ let toldRough = -Infinity;
 let task: Task | null = null;
 let sortie: Sortie | null = null;
 /** No room is needed between the trees. */
+const clearings = new Clearings();
 const SHUT: Bridge['open'] = [];
 let mission: Intercept | Raid | LowRaid | Duel | Strike | SubHunt | Boats | Column | SilentShip | RadarHunt | Corridor | Four | Depot | Train | Command | Airfield | Advance | Bridge | Rescue | Hornets | Rooks | Lesson | Range | null = null;
 /** You have left the jet: the canopy, you in the seat or below the parachute, and what the jet sounds like without you. */
@@ -1885,7 +1887,7 @@ function frame(now: number) {
     world.mirrors(cockpit.mirrors);
     if (cockpit.picture && lens?.at) world.closeUp({ ...cockpit.picture, at: lens.at, wide: lens.wide, heat: hot(), gain: finder.on ? HEAT.search : 1 });
   };
-  world.clearing(mission instanceof Bridge || mission instanceof Rescue || mission instanceof Depot || mission instanceof Command ? mission.open : mission instanceof Shadow ? mission.glade : SHUT);
+  world.clearing(clearings.now(mission, mission instanceof Bridge || mission instanceof Rescue || mission instanceof Depot || mission instanceof Command ? mission.open : mission instanceof Shadow ? mission.glade : SHUT));
   world.tracks(mission instanceof Depot || mission instanceof Command ? mission.tracks : null);
   world.field(mission instanceof Airfield ? { x: mission.site.x, z: mission.site.z, lie: mission.lie } : null);
   const host = watching();

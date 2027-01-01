@@ -45,6 +45,7 @@ import { Lamps, type Look, dawnLook, lookAt } from './sky';
 import { Clouds } from './clouds';
 import { Snow } from './snow';
 import { DirtTracks } from './dirtTracks';
+import type { Scar } from '../sim/scars';
 import { Scars } from './scars';
 import { Holes, Rubble, Ruins } from './ruins';
 import { useTown } from '../sim/structures';
@@ -60,6 +61,7 @@ import { GROUND } from './ground';
 import { Leisure } from './leisure';
 import type { Scenery } from '../screens/preferences';
 import { Mirrors } from './mirrors';
+import { type Gap, felled } from './clearings';
 import { CloseUp, HEAT, LENS_HEAT, LENS_LIFT } from './closeUp';
 import type { Room } from '../cockpit/room';
 import { Head, overSill, reach, type Look as Glance } from '../cockpit/head';
@@ -137,7 +139,8 @@ export class World {
   private models = Object.fromEntries(Object.keys(MODELS).map(k => [k, [] as Model[]])) as Record<Kind, Model[]>;
   private debris = new Debris((kind, far) => this.grown(kind, far), (x, z) => this.terrain.surface(x, z));
   private effects = new EffectsMesh((x, z) => this.terrain.surface(x, z));
-  private scars = new Scars((x, z) => this.terrain.surface(x, z), (x, z) => this.terrain.cover?.onRoad(x, z) ? ROAD_LIFT : 0);
+  private scars = new Scars((x, z) => this.terrain.surface(x, z), (x, z) => this.terrain.cover?.onRoad(x, z) ? ROAD_LIFT : 0,
+    (s, before) => this.terrain.cover?.within(felled(s), [...this.kept(), ...before.map(felled)]) ?? []);
   private dirt = new DirtTracks();
   /** Tracks that wheels have worn into fields, for this mission only. */
   tracks(ways: readonly (readonly [number, number][])[] | null) { this.dirt.lay(ways); }
@@ -211,14 +214,18 @@ export class World {
     if (now?.x === at?.x && now?.z === at?.z && now?.lie === at?.lie) return;
     if (this.abroad) { this.scene.remove(this.abroad.group); for (const c of this.abroad.group.children as THREE.Mesh[]) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); } this.abroad = null; }
     if (at) { this.abroad = { at, group: solid(buildField(at)), gaps: cleared(at) }; this.scene.add(this.abroad.group); }
-    this.terrain.cover?.fell([...this.abroad?.gaps ?? [], ...this.open]);
+    this.fell();
   }
-  private open: readonly { x: number; z: number; r: number }[] = [];
+  private open: readonly Gap[] = [];
+  /** What lies on the ground since the last picture. Its trees stay down, whatever else needs room. */
+  private fallen: readonly Scar[] = [];
+  private kept(): Gap[] { return [...this.abroad?.gaps ?? [], ...this.open]; }
+  private fell() { this.terrain.cover?.fell([...this.kept(), ...this.fallen.map(felled)]); }
   /** Where a mission needs room between the trees. */
-  clearing(open: readonly { x: number; z: number; r: number }[]) {
+  clearing(open: readonly Gap[]) {
     if (this.open === open) return;
     this.open = open;
-    this.terrain.cover?.fell([...this.abroad?.gaps ?? [], ...open]);
+    this.fell();
   }
   /** Where the pilot's head points, for drawing marks over the picture. */
   get gaze(): Quat { const { x, y, z, w } = this.camera.quaternion; return { x, y, z, w }; }
@@ -625,7 +632,7 @@ export class World {
     this.wakes.update(runners, eye, time);
     const scars = scene.effects?.scars ?? [];
     // Where an aircraft came down or a bomb went off, no tree is left standing.
-    if (this.scars.update(scars, eye)) this.terrain.cover?.fell([...this.abroad?.gaps ?? [], ...this.open, ...scars.map(s => ({ x: s.pos.x, z: s.pos.z, r: s.what === 'crater' ? s.size * 2 : s.size }))]);
+    if (this.scars.update(scars, eye)) { this.fallen = [...scars]; this.fell(); }
     this.holes.update(scene.effects?.holes ?? [], eye);
     const y0 = groundHeight(STATION.x, STATION.z), near = this.airfield.userData.near as THREE.Object3D[];
     const built = scene.effects?.buildings ?? NONE, bays = region.road && this.airfield.getObjectByName('road base') as THREE.Mesh | undefined;

@@ -3,6 +3,7 @@ import { NIGHT } from '../sim/longNight';
 import { SITES } from '../sim/strike';
 import { STATION, type Region, beside, groundHeight, hash2, region } from '../sim/terrain';
 import { FineTrees, type Grove, resize, shadowOf, sortOf } from './fineTrees';
+import type { Gap } from './clearings';
 import { GROUND, GROUND_HEAD } from './ground';
 import { sunlit } from './light';
 import type { RealMap } from './realMap';
@@ -149,6 +150,16 @@ export class Cover {
   refine(wanted: boolean, dt: number) { this.trees.fine.ease(wanted, dt); }
   /** Trees within these circles are gone. */
   fell(gaps: Gap[]) { this.trees.fell(gaps); this.grown?.fell(gaps); this.gaps = gaps; }
+  /** The trees inside a circle, but none within `gaps`: what a blast there brings down. Only the rows it touches are worked out. */
+  within(at: Gap, gaps: readonly Gap[]): Planted[] {
+    const out: Planted[] = [], { x, z, r } = at;
+    for (let i = Math.floor((x - r) / BLOCK); i <= Math.floor((x + r) / BLOCK); i++) for (let j = Math.floor((z - r) / BLOCK); j <= Math.floor((z + r) / BLOCK); j++) {
+      // A tree may stand up to 8 m from the middle of its square.
+      const from = Math.max(0, Math.floor((z - r - j * BLOCK) / CELL)), to = Math.min(ROWS, Math.floor((z + r - j * BLOCK) / CELL) + 1);
+      for (const t of plant(this, this.map, i, j, from, to)) if (Math.hypot(t[0] - x, t[2] - z) < r && !gaps.some(g => (!g.young || t[6]) && Math.hypot(t[0] - g.x, t[2] - g.z) < g.r)) out.push(t);
+    }
+    return out;
+  }
   private gaps: Gap[] = [];
   private grown: Trees | null = null;
   /** Woods around a far place, for the target camera alone. Nobody else sees them, so they stay hidden. */
@@ -173,6 +184,8 @@ export function blend(codes: Uint8Array, colours: Uint8Array, side = SIDE) {
 }
 
 const BLOCK = 1000, REACH = 3200;
+/** Rows of a block that are planted with each picture, and how far around a clearing you see under the trees. */
+const STRIDE = 8, LOOK = 24;
 /** How far around the spot of the target camera trees are planted. */
 const GROVE = 900;
 const clearOf = (x: number, z: number) => (!region.station || Math.hypot(x - STATION.x, z - STATION.z) > 450) && (region.id !== 'carpathians' || SITES.every(t => Math.hypot(x - t.main[0], z - t.main[1]) > 700 && Math.hypot(x - t.second[0], z - t.second[1]) > 320))
@@ -180,35 +193,53 @@ const clearOf = (x: number, z: number) => (!region.station || Math.hypot(x - STA
   && (region.id !== 'lapland' || Math.hypot(x - NIGHT.station.x, z - NIGHT.station.z) > 130)
   && !beside(x, z);
 
-/** Where trees stand in one block: x, height of the ground, z, needles or not, and a number from 0 to 1 for variety. */
-export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick<RealMap, 'occupied' | 'waters'> | null, bx: number, bz: number) {
-  const out: [number, number, number, boolean, number][] = [], n = BLOCK / CELL;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+/** x, height of the ground, z, needles or not, and a number from 0 to 1 for variety. `inner`: wood on every side, so nobody sees what is under the crown. `young`: one of the smaller trees that close the gaps. */
+export type Planted = [x: number, y: number, z: number, needles: boolean, v: number, inner: boolean, young: boolean];
+const ROWS = BLOCK / CELL;
+/** Around each small tree no road may run this close. */
+const BESIDE = [[11, 0], [-11, 0], [0, 11], [0, -11], [8, 8], [-8, 8], [8, -8], [-8, -8]];
+/** Smaller trees beside the large one on each square of wood. Far in the north the woods are more open. */
+const YOUNG: Partial<Record<Region['id'], number>> = { lapland: 2 }, USUAL = 3;
+/** Where trees stand in one block, or in some of its 40 rows. */
+export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick<RealMap, 'occupied' | 'waters'> | null, bx: number, bz: number, from = 0, to = ROWS) {
+  const out: Planted[] = [], young = YOUNG[region.id] ?? USUAL;
+  const room = (x: number, z: number) => !map?.occupied(x, z) && !map?.waters?.wet(x, z) && clearOf(x, z);
+  for (let j = from; j < to; j++) for (let i = 0; i < ROWS; i++) {
     const cx = bx * BLOCK + (i + 0.5) * CELL, cz = bz * BLOCK + (j + 0.5) * CELL;
     const kind = cover.kind(cx, cz), a = Math.round(cx / CELL - 0.5), b = Math.round(cz / CELL - 0.5), r = hash2(a, b);
     // A few single trees stand in the open too, but never near the runway.
     if (kind !== WOOD && (r > (kind === MEADOW ? 0.006 : kind === FIELD ? 0.0015 : 0) || region.id === 'lofoten' || (Math.abs(cx) < 440 && Math.abs(cz) < 2320))) continue;
     if (cover.onRoad(cx, cz)) continue;
-    const x = cx + (hash2(a + 7, b) - 0.5) * 16, z = cz + (hash2(a, b + 7) - 0.5) * 16;
-    if (map?.occupied(x, z) || map?.waters?.wet(x, z) || !clearOf(x, z)) continue;
-    const y = groundHeight(x, z);
-    if (y < 1) continue;
-    const s = cover.shade(cx, cz);
-    out.push([x, y, z, kind !== WOOD ? region.id === 'gotland' || !!region.winter : s === NEEDLE || (s === 2 && r > 0.5), hash2(b, a)]);
+    const s = cover.shade(cx, cz), x = cx + (hash2(a + 7, b) - 0.5) * 16, z = cz + (hash2(a, b + 7) - 0.5) * 16;
+    let inner = kind === WOOD;
+    for (let n = 0; n < 9 && inner; n++) { const qx = cx + (n % 3 - 1) * CELL, qz = cz + (Math.floor(n / 3) - 1) * CELL; inner = cover.kind(qx, qz) === WOOD && !cover.onRoad(qx, qz); }
+    if (room(x, z)) { const y = groundHeight(x, z); if (y >= 1) out.push([x, y, z, kind !== WOOD ? region.id === 'gotland' || !!region.winter : s === NEEDLE || (s === 2 && r > 0.5), hash2(b, a), inner, false]); }
+    if (kind !== WOOD) continue;
+    // One smaller tree in each quarter of the square where the large one does not stand.
+    const taken = +(x > cx) + 2 * +(z > cz);
+    for (let q = 0, n = 0; q < 4 && n < young; q++) {
+      if (q === taken) continue;
+      const u = hash2(a * 4 + q, b + 4001), v = hash2(a + 4001, b * 4 + q), tx = cx + (q & 1 ? 6.25 : -6.25) + (u - 0.5) * 6, tz = cz + (q & 2 ? 6.25 : -6.25) + (v - 0.5) * 6;
+      n++;
+      // A road or a railway keeps its view, and nothing on it drives through a tree.
+      if (BESIDE.some(([ox, oz]) => cover.onRoad(tx + ox, tz + oz)) || !room(tx, tz)) continue;
+      const y = groundHeight(tx, tz); if (y >= 1) out.push([tx, y, tz, s === NEEDLE || (s === 2 && (u * 17) % 1 > 0.5), (u * 31 + v) % 1, inner, true]);
+    }
   }
   return out;
 }
 
-interface Gap { x: number; z: number; r: number }
 /** Real woods as single trees near the camera. They grow out of the ground at the edge, so none pops up. */
 class Trees {
-  private blocks = new Map<string, Grove>();
+  private blocks = new Map<string, Grove & { list: Planted[] }>();
   /** Counts how often blocks have come, gone or changed. */
   private version = 0;
   readonly fine = new FineTrees(!!region.winter, BLOCK, REACH);
   private shadow = shadowOf('far', REACH);
   private material = new THREE.MeshLambertMaterial({ flatShading: true });
-  private shapes = [crown(), cone()];
+  private shapes = [crown(), cone(), top()];
+  /** The block being planted, a few rows with each picture, because a whole one would take too long. */
+  private job: { x: number; z: number; row: number; list: Planted[] } | null = null;
   private gaps: Gap[] = [];
   /** Blocks that must be planted again. The old trees stand until the new ones are ready. */
   private stale = new Set<string>();
@@ -220,43 +251,54 @@ class Trees {
     };
   }
   fell(gaps: Gap[]) {
-    const same = (a: Gap, b: Gap) => a.x === b.x && a.z === b.z && a.r === b.r;
+    const same = (a: Gap, b: Gap) => a.x === b.x && a.z === b.z && a.r === b.r && a.young === b.young;
     for (const g of [...gaps.filter(a => !this.gaps.some(b => same(a, b))), ...this.gaps.filter(a => !gaps.some(b => same(a, b)))])
       for (let i = Math.floor((g.x - g.r) / BLOCK); i <= Math.floor((g.x + g.r) / BLOCK); i++) for (let j = Math.floor((g.z - g.r) / BLOCK); j <= Math.floor((g.z + g.r) / BLOCK); j++) if (this.blocks.has(`${i},${j}`)) this.stale.add(`${i},${j}`);
     this.gaps = gaps;
   }
   /** `cam` is where you are, `at` the middle of the trees if that is somewhere else. */
   update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number, at: { x: number; z: number } = cam) {
-    for (const key of this.stale) { this.stale.delete(key); const b = this.blocks.get(key); if (b) { this.drop(group, b); this.build(group, b.x, b.z); break; } }
+    for (const key of this.stale) { this.stale.delete(key); const b = this.blocks.get(key); if (b) { this.drop(group, b); this.build(group, b.x, b.z, b.list); break; } }
     const reach = this.reach, far = at !== cam, cx = Math.floor(at.x / BLOCK), cz = Math.floor(at.z / BLOCK), r = Math.ceil(reach / BLOCK), away = (bx: number, bz: number) => Math.hypot(Math.max(bx * BLOCK - at.x, 0, at.x - (bx + 1) * BLOCK), Math.max(bz * BLOCK - at.z, 0, at.z - (bz + 1) * BLOCK));
     const jobs: [number, number, number][] = [];
     // High up no tree is near enough to be seen.
     if (far || cam.y - groundHeight(cam.x, cam.z) < REACH + 600) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) if (!this.blocks.has(`${i},${j}`)) { const d = away(i, j); if (d < reach) jobs.push([d, i, j]); }
     jobs.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of jobs.slice(0, budget)) this.build(group, i, j);
+    // Whatever is half planted comes first, unless you have left.
+    if (this.job && away(this.job.x, this.job.z) >= reach) this.job = null;
+    for (let left = budget * STRIDE; left > 0;) {
+      if (!this.job) { const next = jobs.shift(); if (!next) break; if (this.blocks.has(`${next[1]},${next[2]}`)) continue; this.job = { x: next[1], z: next[2], row: 0, list: [] }; }
+      const k = this.job, to = Math.min(ROWS, k.row + left);
+      // The last step makes the meshes, which is work enough for one picture.
+      if (k.row === ROWS) { this.job = null; this.build(group, k.x, k.z, k.list); if (budget < Infinity) break; continue; }
+      for (const t of plant(this.cover, this.map, k.x, k.z, k.row, to)) k.list.push(t);
+      left -= to - k.row; k.row = to;
+    }
     for (const [key, b] of this.blocks) {
       if (away(b.x, b.z) > reach + 400) { this.drop(group, b); this.blocks.delete(key); }
       else for (const m of b.meshes) m.position.set(b.x * BLOCK - cam.x, -cam.y, b.z * BLOCK - cam.z);
     }
     if (!far) this.fine.update(group, this.blocks, this.version, cam);
   }
-  private build(group: THREE.Group, x: number, z: number) {
-    const all = plant(this.cover, this.map, x, z).filter(t => !this.gaps.some(g => Math.hypot(t[0] - g.x, t[2] - g.z) < g.r)), meshes: THREE.InstancedMesh[] = [], kinds: Uint8Array[] = [];
+  private build(group: THREE.Group, x: number, z: number, trees: Planted[]) {
+    const gaps = this.gaps.filter(g => g.x > x * BLOCK - g.r - LOOK && g.x < (x + 1) * BLOCK + g.r + LOOK && g.z > z * BLOCK - g.r - LOOK && g.z < (z + 1) * BLOCK + g.r + LOOK);
+    const by = (t: Planted, more: number) => gaps.some(g => (more || !g.young || t[6]) && Math.hypot(t[0] - g.x, t[2] - g.z) < g.r + more);
+    const all = gaps.length ? trees.filter(t => !by(t, 0)) : trees, shape = (t: Planted) => t[3] ? 1 : t[5] && !by(t, LOOK) ? 2 : 0, of = all.map(shape), meshes: THREE.InstancedMesh[] = [], kinds: Uint8Array[] = [];
     const colour = new THREE.Color(), needles = region.winter ? 0x74868a : PALETTE.pine, hues = region.winter ? [0x9a9fa3, 0xaeb3b8, 0x8a8f92] : region.id === 'carpathians' ? [PALETTE.beechTree, 0x6f6a30, 0x4f5f30] : [0x4f6b38, 0x5d7440, 0x456035];
     this.shapes.forEach((shape, n) => {
-      const list = all.filter(t => t[3] === (n === 1));
+      const list = all.filter((_, i) => of[i] === n);
       if (!list.length) return;
       const mesh = new THREE.InstancedMesh(shape, this.material, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-      list.forEach(([tx, y, tz, , v], i) => {
-        const size = 0.75 + v * 0.55, wide = size * (0.9 + (v * 7 % 1) * 0.35);
+      list.forEach(([tx, y, tz, , v, , young], i) => {
+        const size = young ? 0.6 + v * 0.35 : 0.75 + v * 0.55, wide = size * (0.9 + (v * 7 % 1) * 0.35) * (young ? 1.3 : 1);
         mesh.setMatrixAt(i, m.compose(new THREE.Vector3(tx - x * BLOCK, y - 0.8, tz - z * BLOCK), q.setFromAxisAngle(up, v * 50), new THREE.Vector3(wide, size, wide)));
-        mesh.setColorAt(i, colour.setHex(n ? needles : hues[Math.floor(v * 31) % 3]).multiplyScalar(0.85 + (v * 13 % 1) * 0.35));
+        mesh.setColorAt(i, colour.setHex(n === 1 ? needles : hues[Math.floor(v * 31) % 3]).multiplyScalar(0.85 + (v * 13 % 1) * 0.35));
       });
       mesh.computeBoundingSphere();
       mesh.castShadow = mesh.receiveShadow = this.reach === REACH; mesh.customDepthMaterial = this.shadow;
       group.add(mesh); meshes.push(mesh); kinds.push(Uint8Array.from(list, t => sortOf(region.id, n === 1, t[4])));
     });
-    this.blocks.set(`${x},${z}`, { x, z, meshes, kinds }); this.version++;
+    this.blocks.set(`${x},${z}`, { x, z, meshes, kinds, list: trees }); this.version++;
   }
   private drop(group: THREE.Group, b: Grove) { this.version++; for (const m of b.meshes) { group.remove(m); m.dispose(); } }
   dispose(group: THREE.Group) { for (const b of this.blocks.values()) this.drop(group, b); this.blocks.clear(); this.fine.dispose(group); this.material.dispose(); this.shadow.dispose(); for (const s of this.shapes) s.dispose(); }
@@ -274,4 +316,6 @@ function solid(rings: [number, number][], sides: number) {
 }
 /** A round broad-leaved crown on nothing: the trunk is hidden from the air. */
 const crown = () => solid([[2.2, 0], [6.8, 8], [0, 17]], 5);
+/** The same crown inside a wood, without what nobody sees. */
+const top = () => solid([[6.8, 8], [0, 17]], 5);
 const cone = () => solid([[4.6, 0], [0, 22]], 5);

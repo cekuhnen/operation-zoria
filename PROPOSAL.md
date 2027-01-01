@@ -135,7 +135,8 @@ Heights and coastlines are real. Forests, fields, meadows, scrub, bogs and bare 
 real outlines where OpenStreetMap has them. Where it has nothing, land cover is estimated from
 height and slope. Very large fields are divided into estimated plots, and colours, single trees and
 hedges are typical ones, not recorded. Woods stand as single trees up to 3 km away and as colour
-beyond that. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
+beyond that. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
+what stands on the ground in a mission (`src/render/clearings.ts`), or targets would be buried. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
 and of the kinds that grow in each region. Each shape grows inside the last one, so that nothing pops up. The notice board has a choice for them, *Scenery*:
 on a computer *Automatic* goes back to simple trees while the picture is slow, on a tablet it always has simple ones, because fine ones have not been
 measured there. The retro picture has simple trees as well. On an M4 Max fine trees take about 0.9 ms more for each picture over dense woods.
@@ -792,7 +793,7 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
   It creeps and stands in turns, always 500 m or more from any house. The Pantsir on one of its wagons keeps its radar off until somebody is close. Whoever searches for too long is reported, sooner when flying high, and one or two fighters come. Two can search from the other end (J, 8).
 - **The command post** (`src/sim/command.ts`): radio vans and a tent under nets, backed into the real edge of a wood. You know only a circle 6 km wide and search along the trees and the dirt tracks (`src/sim/campPlaces.ts`).
   You search with the camera in your own hands (Shift+F, `src/sim/searchCamera.ts`) while the jet holds a level circle (Shift+O, `src/sim/circleHold.ts`), and mark spots with Space. Nothing is pointed out to you.
-  The heat picture is honest: generator and engines bright, vans lukewarm, nets and deserted camps cool. Rocks, deer and burnt-out trucks are warm too (1, 2 and 3 of them by level). Leaves hide everything unless you look from the open side or steeply down. Denser woods are planned for later.
+  The heat picture is honest: generator and engines bright, vans lukewarm, nets and deserted camps cool. Rocks, deer and burnt-out trucks are warm too (1, 2 and 3 of them by level). Leaves hide everything unless you look from the open side or steeply down. The woods are dense enough that the picture agrees: from behind, the post shows only from about 35 degrees.
   On Pilot one and on Veteran two abandoned camps look alike from far away, and a few tracks lead to nothing. Its radio narrows the circle, but only if you are high enough to hear it, and from far away the circle stays wide.
   Whatever you find stays on the map: CAMP? until you have looked, then POST or EMPTY. It is soft: one plain bomb or a burst of rockets. The job ends only when you have looked at it again after the smoke.
 - **Places**: depots lie more than 1.9 km and camps more than 1.2 km from every mapped house, the stretch of railway and the radars about 500 m. All targets are on the Russian side.
@@ -1079,7 +1080,7 @@ Each part works, is damaged, or has failed.
 
 - `src/sim/scars.ts` keeps every impact for the rest of the mission, `src/render/scars.ts` draws it. A crashed aircraft leaves burnt ground, broken parts
   and a column of smoke: it burns fiercely for 2 to 10 minutes by size, then smoulders until you leave. Far away the smoke is drawn up to three times larger.
-- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. Trees are gone from the spot.
+- Bombs leave craters: 10 m across for a 230 kg bomb, 7 m for a small glide bomb. They smoke for a minute and a half. The blast fells the trees around it, over four times the radius of the hole, so that you can look into the crater in a dense wood. Burnt stumps stay close to the hole, and broken trunks lie further out, pointing away from it (`src/render/timber.ts`).
 - An enemy aircraft with a crew always leaves a wreck, even if it blows up in the air. A drone or cruise missile whose warhead goes off leaves only its scattered pieces.
 - The sea and lakes close over everything. Not more than 80 marks are kept; craters go first.
 - Large aircraft fall slowly and heavily: a Tu-95 without a wing rolls at about 25 degrees a second, a small drone at nearly 200 (`NIMBLE` in `src/sim/wreck.ts`).
