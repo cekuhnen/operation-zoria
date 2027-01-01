@@ -18,6 +18,7 @@ import type { MissionPlan } from '../sim/plan';
 import { GUN, SPLASH, type Target, type Weapons, leadPath } from '../sim/weapons';
 import type { Radar } from '../sim/radar';
 import { FIELD, groundHeight, heightSample, region, waypoints } from '../sim/terrain';
+import { said } from '../input/wording';
 import { climbText, heightOf, heightText, letters, speedOf, speedText, stepped } from '../input/units';
 import { Art } from './art';
 import { BUTTONS, Room, lit } from './room';
@@ -143,7 +144,8 @@ export interface CockpitState { /** The covered buttons. */ switches?: Switches;
   /** Where a plain bomb or rocket would land, while one is selected, and for a rocket when. */
   bomb?: Vec3 & { time?: number } | null;
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
-  lens?: { wide: number; blind: string | null; late: boolean; /** Looking at something to tell what it is: how far that has got. */ check?: Check | null; /** The heat picture, not the colours. */ heat: boolean } | null;
+  lens?: { wide: number; blind: string | null; late: boolean; /** Looking at something to tell what it is: how far that has got. */ check?: Check | null; /** The heat picture, not the colours. */ heat: boolean;
+    /** You move the camera yourself: metres to its spot, whether the arrow keys move it now, where the spot is, and how to find marked places in the picture. */ search?: { range: number; moving: boolean; at: Vec3; place: (p: Vec3, aspect: number) => [number, number] | null } } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
   /** Where the pilot's head points, for the side and follow views. */ gaze?: Quat; /** The eyes follow the target, or wait for one. */ eyes?: boolean; /** The target under the helmet's cross, which Q would choose. */ under?: Vec3 | null;
   /** How brightly the cockpit itself is lit: about 1 by day, under a half at night. */ light?: number;
@@ -381,6 +383,11 @@ export class Cockpit {
     ({ x, y } = glass);
     if (x < BOX.x || x > BOX.x + BOX.w || y < BOX.top || y > BOX.bottom) return null;
     return this.windowAt(x, y) ?? 'map';
+  }
+  /** Where in the camera's picture this point of the stage lies, from -1 to 1 across and up, and the shape of the picture. */
+  inPicture(x: number, y: number): { x: number; y: number; aspect: number } | null {
+    const glass = this.onGlass(x, y), p = this.panes.camera;
+    return glass && p && within(p, glass.x, glass.y) ? { x: (glass.x - p.x) / p.w * 2 - 1, y: 1 - (glass.y - p.y) / p.h * 2, aspect: p.w / p.h } : null;
   }
   /** What a tap on the main display chooses there: a page, a target or a weapon. */
   touchAt(x: number, y: number): Tap | null {
@@ -1043,6 +1050,12 @@ export class Cockpit {
       if (p.over) { c.beginPath(); c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke(); }
       if (spot !== undefined) { c.font = mono(16); c.textAlign = 'center'; c.fillStyle = hue; label(p.name, x, spot); }
     }
+    // Where the camera looks while you search with it.
+    if (this.lens?.search) {
+      const [x, y] = at(this.lens.search.at.x, this.lens.search.at.z);
+      c.strokeStyle = MINT; c.lineWidth = 2.5; c.setLineDash([4, 6]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); c.setLineDash([]);
+      c.beginPath(); for (const s of [-1, 1]) { c.moveTo(x + s * 4, y); c.lineTo(x + s * 13, y); c.moveTo(x, y + s * 4); c.lineTo(x, y + s * 13); } c.stroke();
+    }
     // Who is who among your own side. The place to meet has its name too.
     if (this.plan && this.mapScale > 0) {
       const names = this.plan.parties.filter(q => q.side === 'friend' && q.pos && q.name !== 'SHIP').map((q): { name: string; pos: Vec3; trouble?: boolean } => ({ name: q.name, pos: q.pos!, trouble: q.trouble }));
@@ -1515,6 +1528,7 @@ export class Cockpit {
       // A finger needs more room than the word takes.
       this.kind = { x, y: y + h - 48, w: wide + 24, h: 48 };
       if (lens.late) label('LAST TARGET', 1, AMBER);
+      else if (lens.search) this.seeking(c, lens.search, lens.check ?? null, { x, y, w, h });
       else {
         // Four corners close in while the weapon locks on, then turn amber.
         const locked = this.lock >= 1, kx = w * (0.36 - 0.1 * this.lock), ky = h * (0.36 - 0.06 * this.lock), n = 16;
@@ -1530,6 +1544,32 @@ export class Cockpit {
           c.textAlign = 'left'; c.fillStyle = hue; c.fillText(text, left + 6, y + h - 14);
         }
       }
+    }
+  }
+
+  /** The marks over the picture while you search: a cross with a gap, the distance, and what you have marked. */
+  private seeking(c: CanvasRenderingContext2D, o: NonNullable<NonNullable<CockpitState['lens']>['search']>, check: Check | null, { x, y, w, h }: Pane) {
+    const cx = x + w / 2, cy = y + h / 2;
+    const tag = (text: string, left: number, top: number, hue: string) => { const wide = c.measureText(text).width + 12; c.fillStyle = '#0b1a18b0'; c.fillRect(left, top, wide, 26); c.textAlign = 'left'; c.fillStyle = hue; c.fillText(text, left + 6, top + 14); return wide; };
+    c.strokeStyle = MINT; c.lineWidth = 2.5; c.beginPath();
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + a * 16, cy + b * 16); c.lineTo(cx + a * 62, cy + b * 62); }
+    c.stroke();
+    const far = said(`${(o.range / 1000).toFixed(1)} km`).toUpperCase();
+    tag(far, x + w - c.measureText(far).width - 14, y + 2, MINT);
+    if (!o.moving) tag('CAMERA HOLDS: YOU FLY', cx - 130, y + 2, AMBER);
+    for (const p of this.camps) {
+      const at = o.place(p.pos, w / h);
+      if (!at) continue;
+      const px = cx + at[0] * w / 2, py = cy - at[1] * h / 2, hue = p.over ? '#9aa39a' : p.name.endsWith('?') ? AMBER : RED;
+      c.strokeStyle = hue; c.lineWidth = 2.5; c.strokeRect(px - 30, py - 24, 60, 48);
+      // Below the frame, where there is room for it.
+      if (py + 54 < y + h - 30) { c.font = mono(16); tag(p.name, px - c.measureText(p.name).width / 2 - 6, py + 28, hue); c.font = mono(18); }
+    }
+    if (check) {
+      const { share, closer, word } = check, text = word === 'CHECK' && closer > 0 ? said(`${(closer / 1000).toFixed(1)} km closer`).toUpperCase() : word, wide = Math.max(c.measureText(text).width + 12, 90), left = cx - wide / 2, top = y + h - 30;
+      c.fillStyle = '#0b1a18b0'; c.fillRect(left, top, wide, 26);
+      if (word === 'CHECK' && !closer) { c.fillStyle = `${MINT}59`; c.fillRect(left, top, wide * share, 26); }
+      c.textAlign = 'left'; c.fillStyle = word === 'TREES IN THE WAY' || word === 'POST' ? AMBER : MINT; c.fillText(text, left + 6, top + 14);
     }
   }
 

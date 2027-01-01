@@ -13,12 +13,12 @@ import { RADAR_LEVELS, RadarHunt } from './radarHunt';
 import { Beachhead } from './beachhead';
 import { CORRIDOR_LEVELS, Corridor } from './corridor';
 import { FOUR_LEVELS, Four } from './four';
-import { BorderRaid, big, count } from './border';
+import { BorderRaid, big, count, TELL } from './border';
 import { PAIR } from './pair';
 import { depotRules, Depot, HIDDEN } from './depot';
 import { trainRules, Train } from './train';
 import { GHOST_LEVELS, Ghost } from './ghost';
-import { commandRules, Command, NOTICE, RADIO, SMOKE } from './command';
+import { commandRules, Command, RADIO, SMOKE } from './command';
 import { Airfield, fieldRules } from './airfield';
 import { GLIDE, glideRules, GlideHunt } from './glideHunt';
 import { GEESE, WildGeese, geeseRules } from './geese';
@@ -1047,13 +1047,13 @@ function usual(task: Pick<Task, 'kind' | 'level' | 'setup' | 'place'>): Briefing
     };
   }
   if (kind === 'command') {
-    const { old, tracks, radars, guns } = commandRules(level, setup?.edge);
+    const { old, tracks, radars, guns, warm } = commandRules(level, setup?.edge);
     return {
       title: 'The command post', place,
       situation: `A field command post across the border directs the radars and guns in front of Sumy. It hides where vans can hide: backed into the edge of a wood, under nets. Nobody knows which wood. All we have is a circle ${(RADIO.wide * 2 / 1000).toFixed(0)} km wide. There is no time limit.`,
-      task: ['Take off and follow STEER to the circle on your map', 'Search the edges of the woods there. Follow the dirt tracks, and look for nets and aerials under the trees', 'Look at what you find, through the camera or close by. It is marked on your map from then on', 'Attack the post with a bomb, rockets or a missile, then look again: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
+      task: ['Take off and follow STEER to the circle on your map', 'Shift+F gives you the camera, and the jet circles by itself. Search the edges of the woods and the dirt tracks for warm spots and nets', 'Mark what you find with Space, and keep the camera on it until you know what it is. Marks stay on your map', 'Attack the post with a bomb, rockets or a missile, then look again: the job is done when you have seen that it is destroyed', 'Return and land. Landing early rearms, refuels and repairs you'],
       rules: `The woods are more than a kilometre from any house. Attack only the post.${old ? ' A hit on a camp they have left costs you points.' : ''}`,
-      expect: `You notice nets under the trees from about ${NOTICE.eyes / 1000} km, with the sensor pod from ${NOTICE.pod / 1000} km, but only half as far off to the side or from behind the wood. So point the nose along the open side of the trees. ${big(count(tracks))} dirt track${tracks === 1 ? ' leads' : 's lead'} to nothing.${old ? ` They have also left ${old === 1 ? 'an old camp' : `${count(old)} old camps`} behind, with nets on the ground.` : ''} The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. High up you hear it and the circle gets smaller, but then the radars see you too. Vans and tents are soft: one plain bomb or a good burst of rockets is enough. After a hit, smoke hides them for ${SMOKE} seconds. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it, and the gun${guns === 1 ? ' stands' : 's stand'} near the post: if you are fired at, it is not far. Two (J) attacks the post once you have found it.`,
+      expect: `Nobody points the post out to you: it is on your map only when you have marked it. In the heat picture its generator and running engines are bright, the vans are lukewarm, and the nets are nearly as cool as the trees. The camera cannot see through leaves: look from the open side of the wood, or steeply from above. ${warm > 1 ? `${big(count(warm))} other things are warm too` : 'Something else is warm too'}: a rock in the sun, deer or a burnt-out truck. The camera can tell from ${TELL.camera / 1000} km, with the sensor pod from ${TELL.pod / 1000} km, and then you can circle out of reach of the radars. ${big(count(tracks))} dirt track${tracks === 1 ? ' leads' : 's lead'} to nothing.${old ? ` They have also left ${old === 1 ? 'an old camp' : `${count(old)} old camps`} behind, with nets on the ground. ${old === 1 ? 'It is' : 'They are'} cold.` : ''} The post talks on the radio for ${RADIO.on} seconds, then is silent for ${RADIO.off}. High up you hear it and the circle gets smaller, but then the radars see you too. Vans and tents are soft: one plain bomb or a good burst of rockets is enough. After a hit, smoke hides them for ${SMOKE} seconds. ${big(count(radars))} radar${radars === 1 ? '' : 's'} and ${guns === 1 ? 'a gun' : `${count(guns)} guns`} protect it, and the gun${guns === 1 ? ' stands' : 's stand'} near the post: if you are fired at, it is not far. Two (J) attacks the post once you have found it.`,
     };
   }
   if (kind === 'bridge') {

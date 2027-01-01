@@ -106,7 +106,7 @@ export class Cover {
   readonly material: THREE.MeshLambertMaterial;
   readonly trees: Trees;
 
-  constructor(file: Uint8Array<ArrayBuffer>, map: RealMap | null) {
+  constructor(file: Uint8Array<ArrayBuffer>, private map: RealMap | null) {
     if (file.length !== SIDE * SIDE * 2) throw new Error('The land cover file is missing or damaged');
     const colours = palette(region.id);
     const codes = this.codes = file.subarray(0, SIDE * SIDE);
@@ -148,8 +148,18 @@ export class Cover {
   /** Grow finer trees near the camera, or let them go back to simple ones. */
   refine(wanted: boolean, dt: number) { this.trees.fine.ease(wanted, dt); }
   /** Trees within these circles are gone. */
-  fell(gaps: Gap[]) { this.trees.fell(gaps); }
-  dispose(group: THREE.Group) { this.trees.dispose(group); for (const t of [this.near, this.edge, this.far, this.colours, this.material]) t.dispose(); }
+  fell(gaps: Gap[]) { this.trees.fell(gaps); this.grown?.fell(gaps); this.gaps = gaps; }
+  private gaps: Gap[] = [];
+  private grown: Trees | null = null;
+  /** Woods around a far place, for the target camera alone. Nobody else sees them, so they stay hidden. */
+  readonly distant = new THREE.Group();
+  grove(group: THREE.Group, cam: { x: number; y: number; z: number }, at: { x: number; z: number } | null) {
+    // Near you, the trees are there already.
+    if (!at || Math.hypot(at.x - cam.x, at.z - cam.z) < REACH * 0.5) { this.grown?.dispose(this.distant); this.grown = null; return; }
+    if (!this.grown) { this.grown = new Trees(this, this.map, GROVE); this.grown.fell(this.gaps); this.distant.visible = false; group.add(this.distant); }
+    this.grown.update(this.distant, cam, 1, at);
+  }
+  dispose(group: THREE.Group) { this.grown?.dispose(this.distant); group.remove(this.distant); this.trees.dispose(group); for (const t of [this.near, this.edge, this.far, this.colours, this.material]) t.dispose(); }
 }
 
 /** Four squares become one coloured point, for the view from far away. */
@@ -163,6 +173,8 @@ export function blend(codes: Uint8Array, colours: Uint8Array, side = SIDE) {
 }
 
 const BLOCK = 1000, REACH = 3200;
+/** How far around the spot of the target camera trees are planted. */
+const GROVE = 900;
 const clearOf = (x: number, z: number) => (!region.station || Math.hypot(x - STATION.x, z - STATION.z) > 450) && (region.id !== 'carpathians' || SITES.every(t => Math.hypot(x - t.main[0], z - t.main[1]) > 700 && Math.hypot(x - t.second[0], z - t.second[1]) > 320))
   // The radar station in Lapland stands in a clearing, always: the ground is the same in every mission.
   && (region.id !== 'lapland' || Math.hypot(x - NIGHT.station.x, z - NIGHT.station.z) > 130)
@@ -200,8 +212,10 @@ class Trees {
   private gaps: Gap[] = [];
   /** Blocks that must be planted again. The old trees stand until the new ones are ready. */
   private stale = new Set<string>();
-  constructor(private cover: Cover, private map: RealMap | null) {
-    this.material.onBeforeCompile = s => {
+  /** `reach`: how far trees grow. Around a far place, for the camera, they keep their full size up to there. */
+  constructor(private cover: Cover, private map: RealMap | null, private reach = REACH) {
+    if (reach !== REACH) this.material.onBeforeCompile = s => { sunlit(s); };
+    else this.material.onBeforeCompile = s => {
       sunlit(s); resize(s, 'far', REACH);
     };
   }
@@ -211,19 +225,20 @@ class Trees {
       for (let i = Math.floor((g.x - g.r) / BLOCK); i <= Math.floor((g.x + g.r) / BLOCK); i++) for (let j = Math.floor((g.z - g.r) / BLOCK); j <= Math.floor((g.z + g.r) / BLOCK); j++) if (this.blocks.has(`${i},${j}`)) this.stale.add(`${i},${j}`);
     this.gaps = gaps;
   }
-  update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number) {
+  /** `cam` is where you are, `at` the middle of the trees if that is somewhere else. */
+  update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number, at: { x: number; z: number } = cam) {
     for (const key of this.stale) { this.stale.delete(key); const b = this.blocks.get(key); if (b) { this.drop(group, b); this.build(group, b.x, b.z); break; } }
-    const cx = Math.floor(cam.x / BLOCK), cz = Math.floor(cam.z / BLOCK), r = Math.ceil(REACH / BLOCK), away = (bx: number, bz: number) => Math.hypot(Math.max(bx * BLOCK - cam.x, 0, cam.x - (bx + 1) * BLOCK), Math.max(bz * BLOCK - cam.z, 0, cam.z - (bz + 1) * BLOCK));
+    const reach = this.reach, far = at !== cam, cx = Math.floor(at.x / BLOCK), cz = Math.floor(at.z / BLOCK), r = Math.ceil(reach / BLOCK), away = (bx: number, bz: number) => Math.hypot(Math.max(bx * BLOCK - at.x, 0, at.x - (bx + 1) * BLOCK), Math.max(bz * BLOCK - at.z, 0, at.z - (bz + 1) * BLOCK));
     const jobs: [number, number, number][] = [];
     // High up no tree is near enough to be seen.
-    if (cam.y - groundHeight(cam.x, cam.z) < REACH + 600) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) if (!this.blocks.has(`${i},${j}`)) { const d = away(i, j); if (d < REACH) jobs.push([d, i, j]); }
+    if (far || cam.y - groundHeight(cam.x, cam.z) < REACH + 600) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) if (!this.blocks.has(`${i},${j}`)) { const d = away(i, j); if (d < reach) jobs.push([d, i, j]); }
     jobs.sort((a, b) => a[0] - b[0]);
     for (const [, i, j] of jobs.slice(0, budget)) this.build(group, i, j);
     for (const [key, b] of this.blocks) {
-      if (away(b.x, b.z) > REACH + 400) { this.drop(group, b); this.blocks.delete(key); }
+      if (away(b.x, b.z) > reach + 400) { this.drop(group, b); this.blocks.delete(key); }
       else for (const m of b.meshes) m.position.set(b.x * BLOCK - cam.x, -cam.y, b.z * BLOCK - cam.z);
     }
-    this.fine.update(group, this.blocks, this.version, cam);
+    if (!far) this.fine.update(group, this.blocks, this.version, cam);
   }
   private build(group: THREE.Group, x: number, z: number) {
     const all = plant(this.cover, this.map, x, z).filter(t => !this.gaps.some(g => Math.hypot(t[0] - g.x, t[2] - g.z) < g.r)), meshes: THREE.InstancedMesh[] = [], kinds: Uint8Array[] = [];
@@ -238,7 +253,7 @@ class Trees {
         mesh.setColorAt(i, colour.setHex(n ? needles : hues[Math.floor(v * 31) % 3]).multiplyScalar(0.85 + (v * 13 % 1) * 0.35));
       });
       mesh.computeBoundingSphere();
-      mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.shadow;
+      mesh.castShadow = mesh.receiveShadow = this.reach === REACH; mesh.customDepthMaterial = this.shadow;
       group.add(mesh); meshes.push(mesh); kinds.push(Uint8Array.from(list, t => sortOf(region.id, n === 1, t[4])));
     });
     this.blocks.set(`${x},${z}`, { x, z, meshes, kinds }); this.version++;

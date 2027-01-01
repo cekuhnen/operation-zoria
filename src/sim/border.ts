@@ -136,6 +136,8 @@ export abstract class BorderRaid extends Allied {
   /** Do you know where it is? Nothing shows a target to you before you have found it, or somebody has told you. */
   located(t: Mark) { return this.spotted.has(t.id) || this.mapped(t); }
   private readonly spotted = new Set<number>();
+  /** The pilot has pointed at it. */
+  protected pinpoint(t: Mark) { this.spotted.add(t.id); }
   private glance = 0;
   private reached = false;
   /** Known without looking: from pictures taken before, or because somebody else has marked it. */
@@ -219,13 +221,15 @@ export abstract class BorderRaid extends Allied {
     for (const t of this.targets) {
       if (!this.unsure(t)) continue;
       const d = sub(t.pos, s.pos), range = len(d), { camera, eyes } = this.tells(t);
-      const sees = t.id === this.selected && range < camera && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
+      const sees = this.filmed(t) && range < camera && !lookThrough(s, t.pos, 12, this.radar.overcast).blind || range < eyes && dot(d, fwd) / range > TELL.cone && !lookThrough(s, t.pos, 40, this.radar.overcast).blind;
       t.looked = sees ? t.looked + dt : Math.max(0, t.looked - dt);
       if (t.looked < this.tells(t).time) continue;
       t.looked = 0;
       this.recognise(t);
     }
   }
+  /** Is this what the camera shows? It follows the chosen target. */
+  protected filmed(t: Mark) { return t.id === this.selected; }
   /** From how far the camera, and your own eyes, can tell what this is, and how many seconds that takes. */
   protected tells(_t: Mark) { return { camera: this.weapons.load.pod ? TELL.pod : TELL.camera, eyes: TELL.eyes, time: TELL.time }; }
   protected unsure(t: Mark) { return this.maybe(t); }

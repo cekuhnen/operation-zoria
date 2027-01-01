@@ -791,6 +791,8 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
   One of the covered wagons hides a missile launcher, the others only lorries. The camera tells them apart from 3.5 km (6 km with the sensor pod), your eyes from 1.8 km. Only the launcher counts, and lorries hit by mistake cost points.
   It creeps and stands in turns, always 500 m or more from any house. The Pantsir on one of its wagons keeps its radar off until somebody is close. Whoever searches for too long is reported, sooner when flying high, and one or two fighters come. Two can search from the other end (J, 8).
 - **The command post** (`src/sim/command.ts`): radio vans and a tent under nets, backed into the real edge of a wood. You know only a circle 6 km wide and search along the trees and the dirt tracks (`src/sim/campPlaces.ts`).
+  You search with the camera in your own hands (Shift+F, `src/sim/searchCamera.ts`) while the jet holds a level circle (Shift+O, `src/sim/circleHold.ts`), and mark spots with Space. Nothing is pointed out to you.
+  The heat picture is honest: generator and engines bright, vans lukewarm, nets and deserted camps cool. Rocks, deer and burnt-out trucks are warm too (1, 2 and 3 of them by level). Leaves hide everything unless you look from the open side or steeply down. Denser woods are planned for later.
   On Pilot one and on Veteran two abandoned camps look alike from far away, and a few tracks lead to nothing. Its radio narrows the circle, but only if you are high enough to hear it, and from far away the circle stays wide.
   Whatever you find stays on the map: CAMP? until you have looked, then POST or EMPTY. It is soft: one plain bomb or a burst of rockets. The job ends only when you have looked at it again after the smoke.
 - **Places**: depots lie more than 1.9 km and camps more than 1.2 km from every mapped house, the stretch of railway and the radars about 500 m. All targets are on the Russian side.
@@ -802,6 +804,7 @@ Shared rules in `src/sim/border.ts`, models in `src/render/freight.ts` and `src/
 | Train | 24 | 24 | 16 | 22 |
 | Command post | 24 | 23 | 21 | 22 |
 
+The command post was counted before the search camera. Since then the simulated pilot marks what it can see after three seconds, and still meets the limits in `tests/commandFlown.test.ts`; the table has not been counted again.
 The table shows the train as it was before the helicopters. Since they came (12 seeds each, standard load) it is won 12, 11 and 7 times; without the helicopters 12, 12 and 6. The weakest loads on Veteran are won only 1 to 3 times out of 12.
 The ghost train is won 12 times out of 12 on Cadet and Pilot and 11 on Veteran, but a person has to recognise the train and the wagon, which the simulated pilot does at once.
 

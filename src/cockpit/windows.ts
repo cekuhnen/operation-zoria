@@ -31,6 +31,9 @@ export const BUILT_IN: { id: string; name: string; at: Arrangement }[] = [
   { id: 'map', name: 'Large map', at: { page: put(10, 10, 300, 402, false), steer: put(750, 10, 240, 170), camera: put(750, 186, 240, 226) } },
 ];
 
+/** While you search with the camera: its picture as large as it gets, beside the map. */
+const SEARCHING: Arrangement = { page: put(10, 10, 290, 402, false), steer: put(10, 10, 240, 170, false), camera: put(300, 10, SIZE.w - 300 - EDGE, SIZE.h - EDGE * 2) };
+
 export const clash = (a: Pane, b: Pane) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Closer than the gap between two windows. Saved places are whole numbers, so a little less will do. */
 const crowds = (a: Pane, b: Pane) => { const g = GAP - 1.5; return clash({ x: a.x - g, y: a.y - g, w: a.w + g * 2, h: a.h + g * 2 }, b); };
@@ -187,11 +190,13 @@ export class Displays {
       for (const { id } of BUILT_IN) { const a = parse(v?.own?.[id]); if (a) this.own[id] = a; }
     } catch { /* storage is optional */ }
   }
-  get now(): Arrangement { return this.own[BUILT_IN[this.at].id] ?? BUILT_IN[this.at].at; }
+  /** You are searching with the camera. Your own layout comes back afterwards. */
+  searching = false;
+  get now(): Arrangement { return this.searching ? SEARCHING : this.own[BUILT_IN[this.at].id] ?? BUILT_IN[this.at].at; }
   get name() { return BUILT_IN[this.at].name; }
   get changed() { return !!this.own[BUILT_IN[this.at].id]; }
   /** Change the layout in use. Call `save` once the change is finished. */
-  set(a: Arrangement) { this.own[BUILT_IN[this.at].id] = a; }
+  set(a: Arrangement) { if (!this.searching) this.own[BUILT_IN[this.at].id] = a; }
   reset() { delete this.own[BUILT_IN[this.at].id]; this.save(); }
   choose(i: number) { this.at = i; this.save(); return this.name; }
   next() { return this.choose((this.at + 1) % BUILT_IN.length); }

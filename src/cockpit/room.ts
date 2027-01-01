@@ -3,7 +3,7 @@ import { count } from '../render/release';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOV, fovAt } from '../render/world';
-import { GRADE, LENS_HEAT } from '../render/closeUp';
+import { GRADE, LENS_HEAT, LENS_LIFT } from '../render/closeUp';
 import { MIRROR_GLASS } from '../render/mirrors';
 import { type Vec3, clamp, v3 } from '../sim/math';
 import { GEAR_HEIGHT } from '../sim/flight';
@@ -114,7 +114,7 @@ export class Room {
     this.horizon = sheet(horizon[0] - 8, horizon[1] - 8, horizon[2] + 16, horizon[3] + 16);
     const lamps = lampPositions(layout.warningLamps), xs = lamps.map(p => p[0]), ys = lamps.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys);
     this.lamps = sheet(x, y, Math.max(...xs) - x + layout.warningLamps.w, Math.max(...ys) - y + layout.warningLamps.h);
-    this.picture = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { shot: { value: null }, rows: { value: 0 }, heat: LENS_HEAT }, vertexShader: flatVertex, fragmentShader: flatFragment(GRADE) }));
+    this.picture = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { shot: { value: null }, rows: { value: 0 }, heat: LENS_HEAT, lift: LENS_LIFT }, vertexShader: flatVertex, fragmentShader: flatFragment(GRADE) }));
     this.panel();
     this.hood();
     for (const side of [-1, 1] as const) { this.corner(side); this.wall(side); this.liner(side); }
