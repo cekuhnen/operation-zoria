@@ -153,17 +153,12 @@ button.plain span { color: #8ff0c4; }
 /* The ready room: every thing you can choose is a button as large as the thing itself, with its name on it. */
 .spot { position: absolute; padding: 0; background: none; border: 2px solid transparent; border-radius: 4px; color: #ffb84d; text-align: center; }
 .spot span { position: absolute; left: 50%; top: 0; transform: translate(-50%, -100%); padding: 3px 9px 4px; white-space: nowrap; background: #14211de6; border-bottom: 2px solid #ffb84d; }
-.spot b { display: block; font-size: 15px; line-height: 1.25; } .spot small { display: block; font-size: 12px; line-height: 1.25; color: #e9e4d4; }
+.spot b { display: block; font-size: 15px; line-height: 1.25; } .spot small { display: block; font-size: 12px; line-height: 1.25; color: #e9e4d4; } .spot small:empty { display: none; }
 /* The room opens with one thing already chosen for the Enter key. All names look alike until the mouse or the keys point at one. */
 .spot:hover, .spot:focus-visible { background: none; outline: none; } .spot:hover, #lobby.keys .spot:focus-visible { border-color: #ffb84d; } .spot:hover span, #lobby.keys .spot:focus-visible span { background: #ffb84d; color: #10201c; } .spot:hover small, #lobby.keys .spot:focus-visible small { color: #10201c; }
 #to-help span, #to-manual span { top: 100%; transform: translate(-50%, 0); } /* Below the edge of the table */ #to-manual span { top: 175%; } #to-intro span { top: -9px; } #to-training span { left: auto; right: 0; transform: translate(0, -100%); }
 /* The door and all names lie above the wide frame of the simulator. */
-.spot span { z-index: 2; } #ops-door { z-index: 1; cursor: pointer; }
-/* The door to operations carries a sign with two buttons, one for each station. */
-.ways { position: absolute; left: 50%; top: 0; z-index: 2; transform: translate(-50%, -100%); padding: 3px 6px 6px; white-space: nowrap; background: #14211de6; border-bottom: 2px solid #ffb84d; cursor: default; } .ways button { padding: 4px 9px; font-size: 12px; color: #e9e4d4; background: #28483e; border: 2px solid transparent; } .ways button:hover, #lobby.keys .ways button:focus-visible { background: #ffb84d; color: #10201c; } .ways button:focus-visible { outline: none; }
-/* In a small window the two stand one above the other, clear of the simulator's sign. */
-@media (max-width: 820px), (max-height: 600px) { .ways { padding: 2px 3px 4px; } .ways button { display: block; width: 100%; margin-top: 3px; padding: 6px 7px; font-size: 11px; line-height: 1.2; } }
-@media (max-width: 480px) { .ways { left: 0; } }
+.spot span { z-index: 2; } #ops-door { z-index: 1; }
 #lobby.walking .spot { visibility: hidden; }
 /* The coffee maker keeps its secret: no label and no frame for the mouse. With the keys the frame shows where you are, and a screen reader hears its name. */
 #to-window span { clip-path: inset(50%); } #to-window:hover { border-color: transparent; }
