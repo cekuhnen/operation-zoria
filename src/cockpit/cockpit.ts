@@ -1,4 +1,4 @@
-import type { Check } from '../sim/depot';
+import type { Check } from '../sim/gaze';
 import { EXITS, OUT, TAXIWAY, backHome, next, nextOut, outbound, placeOf } from '../sim/parking';
 import { FLYING, type Switch, type Switches, waking } from '../sim/startup';
 import { type Bearing, COVER, type Cover, ago } from '../sim/listening';
@@ -144,6 +144,7 @@ export interface CockpitState { /** The covered buttons. */ switches?: Switches;
   /** Where a plain bomb or rocket would land, while one is selected, and for a rocket when. */
   bomb?: Vec3 & { time?: number } | null;
   /** The target camera: how wide an angle it shows, or why it has no picture. `late`: it still watches a target that is gone. */
+  /** The camera can be taken into the pilot's hands now. */ camera?: boolean;
   lens?: { wide: number; blind: string | null; late: boolean; /** Looking at something to tell what it is: how far that has got. */ check?: Check | null; /** The heat picture, not the colours. */ heat: boolean;
     /** You move the camera yourself: metres to its spot, whether the arrow keys move it now, where the spot is, and how to find marked places in the picture. */ search?: { range: number; moving: boolean; at: Vec3; place: (p: Vec3, aspect: number) => [number, number] | null } } | null;
   /** The pilot's head in the 3D cockpit. */ head: Head; /** Where the stick is held, -1 to 1. */ stick: { pitch: number; roll: number; yaw?: number };
@@ -247,6 +248,8 @@ export class Cockpit {
   /** Where the panel is open for the target camera's picture, on the 1920x1080 stage. */
   picture: { x: number; y: number; w: number; h: number } | null = null;
   private lens: CockpitState['lens'] = null;
+  /** Where a tap takes the camera into your hands, or puts it away. */
+  private taker: Pane | null = null;
   /** The word in the camera window that changes between heat and colour. */
   private kind: Pane | null = null;
   /** Nobody knows yet whose the chosen target is. */
@@ -396,6 +399,7 @@ export class Cockpit {
     ({ x, y } = glass);
     const at = this.windowAt(x, y), inPage = at === 'page', tab = inPage && this.pages.tabAt(this.panes.page!, x, y);
     if (tab) return { page: tab };
+    if (at !== 'page' && this.taker && within(this.taker, x, y)) return { camera: true };
     if (at === 'camera' && this.kind && within(this.kind, x, y)) return { lens: true };
     if (at && !inPage) return null;
     if (inPage) this.called = true;
@@ -418,6 +422,8 @@ export class Cockpit {
     return this.show('plan');
   }
   nextPage() { const all = PAGES.filter(p => this.has[p.id]), i = all.findIndex(p => p.id === this.shown); this.pages.expand = false; this.show(all[(i + 1) % all.length].id); }
+  /** The radar page that is open, also while a warning covers it for a moment. Null if another page is, or none. */
+  get looking(): 'air' | 'ground' | null { return this.panes.page && (this.sensor === 'air' || this.sensor === 'ground') ? this.sensor : null; }
   /** Change the range of the radar page that shows. Returns the new one in kilometres, or null if no radar page does. */
   range(by: 1 | -1): number | null {
     const page = this.shown;
@@ -562,7 +568,7 @@ export class Cockpit {
     if (room) {
       // The main display in one picture, the small ones in the next: no picture has to wait for all of them.
       const turn = this.turn = (this.turn + 1) % this.turns, large = turn === 0, small = this.turns === 1 || turn === 1;
-      if (large) { this.screens(room.main.c, s, heading, nav, land, o, back); this.pictured = this.picture; room.main.map.needsUpdate = true; } else this.picture = this.pictured;
+      if (large) { this.screens(room.main.c, s, heading, nav, land, o, back); if (!this.live) this.picture = null; this.pictured = this.picture; room.main.map.needsUpdate = true; } else this.picture = this.pictured;
       if (small) { this.engine(room.engine.c, s, layout.sides!.engine); this.horizon(room.horizon.c, s, layout.sides!.horizon); room.engine.map.needsUpdate = room.horizon.map.needsUpdate = true; }
       this.overlay(s, w, onFire, room);
       room.update({ ...seat, picture: this.picture, fresh: false });
@@ -608,13 +614,14 @@ export class Cockpit {
       if (now.page.y > EDGE || now.page.y + now.page.h >= SIZE.h - EDGE) page.y += page.h - low;
       page.h = low;
     }
-    const data = now.steer.on ? onGlass(now.steer) : null, camera = now.camera.on && (arranging || this.lens || land) ? onGlass(now.camera) : null;
-    this.panes = { page, steer: data, camera }; this.kind = null;
+    const data = now.steer.on ? onGlass(now.steer) : null, camera = (now.camera.on || this.lens?.search) && (arranging || this.lens || land) ? onGlass(now.camera) : null;
+    this.panes = { page, steer: data, camera }; this.kind = this.taker = null;
     bigger = 1 + 0.2 * back;
     this.zone(c, { x: BOX.x, y: BOX.top, w: BOX.w, h: BOX.bottom - BOX.top }, () => this.mapZone(c, s, onGlass(roomFor(now)), heading, nav.bearing));
     bigger = 1 + 0.06 * back;
     if (data) this.pane(c, data, () => this.navZone(c, s, data, nav, land, o.throttle));
-    if (camera) this.pane(c, camera, () => { if (arranging) this.sample(c, camera); else if (land) this.ils(c, camera, land); else this.camera(c, this.lens!, camera, nav.turn); });
+    if (camera) this.pane(c, camera, () => { if (arranging) this.sample(c, camera); else if (land && !this.lens?.search) this.ils(c, camera, land); else this.camera(c, this.lens!, camera, this.lens!.search ? steer(s.pos, heading, { name: '', ...this.lens!.search.at }).turn : nav.turn); });
+    else if (o.camera && now.camera.on) this.cameraButton(c, onGlass(now.camera));
     bigger = 1;
     // The radar window comes last, because it may have to lie on top.
     if (page) this.pane(c, page, () => {
@@ -1509,13 +1516,34 @@ export class Cockpit {
     c.font = mono(18); c.textAlign = 'left'; c.fillStyle = MINT; c.fillText('EXAMPLE', x + 10, y + 17); c.textAlign = 'right'; c.fillStyle = AMBER; c.fillText('LOCK', x + w - 10, y + 17);
   }
 
+  /** Where the camera's picture would be, while there is none: take the camera into your own hands. */
+  private cameraButton(c: CanvasRenderingContext2D, { x, y, w }: Pane) {
+    const bw = 104, bh = 34, left = x + w - bw, top = y; // Below it the map has its scale.
+    c.fillStyle = '#0b1a18d0'; c.fillRect(left, top, bw, bh); c.strokeStyle = DIM; c.lineWidth = 2; c.strokeRect(left, top, bw, bh);
+    c.font = mono(18); c.textAlign = 'center'; c.fillStyle = MINT; c.fillText('CAMERA', left + bw / 2, top + bh / 2 + 1);
+    this.taker = { x: left - 10, y: top - 5, w: bw + 20, h: bh + 20 };
+  }
+  /** The word that says which picture it is, and changes it. */
+  private lensWord(c: CanvasRenderingContext2D, heat: boolean, { x, y, h }: Pane) {
+    const word = heat ? 'HEAT' : 'COLOUR', wide = c.measureText(word).width + 12;
+    c.textAlign = 'left'; c.fillStyle = '#0b1a18b0'; c.fillRect(x + 2, y + h - 28, wide, 26); c.fillStyle = MINT; c.fillText(word, x + 8, y + h - 14);
+    // A finger needs more room than the word takes.
+    this.kind = { x, y: y + h - 48, w: wide + 24, h: 48 };
+  }
+  /** In your own hands, the camera can be put away with a tap. */
+  private closeWord(c: CanvasRenderingContext2D, { x, y, h }: Pane) {
+    const wide = c.measureText('CLOSE').width + 12;
+    c.textAlign = 'left'; c.fillStyle = '#0b1a18b0'; c.fillRect(x + 2, y + h - 76, wide, 26); c.fillStyle = MINT; c.fillText('CLOSE', x + 8, y + h - 62);
+    this.taker = { x, y: y + h - 94, w: wide + 24, h: 45 };
+  }
   /** Opens the panel for the target camera and draws its marks. Without a picture it says why, and which way to turn. */
   private camera(c: CanvasRenderingContext2D, lens: NonNullable<CockpitState['lens']>, { x, y, w, h }: Pane, turn: number) {
     const cx = x + w / 2, cy = y + h / 2, small = Math.min(1, h / 196);
     c.font = mono(18); c.textAlign = 'left';
     if (lens.blind) {
       c.fillStyle = DIM; c.fillText('CAMERA', x + 10, y + 17);
-      c.textAlign = 'center'; c.fillStyle = AMBER; c.fillText(lens.blind, cx, y + h - 18);
+      c.textAlign = 'right'; c.fillStyle = AMBER; c.fillText(lens.blind, x + w - 10, y + 17);
+      this.lensWord(c, lens.heat, { x, y, w, h }); if (lens.search) this.closeWord(c, { x, y, w, h });
       c.strokeStyle = DIM; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, 58 * small, 0, 7); c.stroke();
       c.save(); c.translate(cx, cy); c.rotate(turn / DEG); c.scale(small, small); c.beginPath(); c.moveTo(0, -50); c.lineTo(12, 14); c.lineTo(0, 7); c.lineTo(-12, 14); c.fill(); c.restore();
     } else {
@@ -1523,10 +1551,7 @@ export class Cockpit {
       this.picture = { x, y, w, h };
       const label = (text: string, at: number, color: string) => { c.fillStyle = '#0b1a18b0'; const wide = c.measureText(text).width + 12, left = at < 0 ? x + 2 : x + w - wide - 2; c.fillRect(left, y + 2, wide, 26); c.textAlign = 'left'; c.fillStyle = color; c.fillText(text, left + 6, y + 16); };
       label(`${Math.max(1, Math.round(w / 2 / Math.tan(lens.wide / 2) / FOCAL))}X`, -1, MINT);
-      const word = lens.heat ? 'HEAT' : 'COLOUR', wide = c.measureText(word).width + 12;
-      c.fillStyle = '#0b1a18b0'; c.fillRect(x + 2, y + h - 28, wide, 26); c.fillStyle = MINT; c.fillText(word, x + 8, y + h - 14);
-      // A finger needs more room than the word takes.
-      this.kind = { x, y: y + h - 48, w: wide + 24, h: 48 };
+      this.lensWord(c, lens.heat, { x, y, w, h });
       if (lens.late) label('LAST TARGET', 1, AMBER);
       else if (lens.search) this.seeking(c, lens.search, lens.check ?? null, { x, y, w, h });
       else {
@@ -1549,14 +1574,15 @@ export class Cockpit {
 
   /** The marks over the picture while you search: a cross with a gap, the distance, and what you have marked. */
   private seeking(c: CanvasRenderingContext2D, o: NonNullable<NonNullable<CockpitState['lens']>['search']>, check: Check | null, { x, y, w, h }: Pane) {
-    const cx = x + w / 2, cy = y + h / 2;
+    const cx = x + w / 2, cy = y + h / 2, small = w < 420;
+    this.closeWord(c, { x, y, w, h });
     const tag = (text: string, left: number, top: number, hue: string) => { const wide = c.measureText(text).width + 12; c.fillStyle = '#0b1a18b0'; c.fillRect(left, top, wide, 26); c.textAlign = 'left'; c.fillStyle = hue; c.fillText(text, left + 6, top + 14); return wide; };
     c.strokeStyle = MINT; c.lineWidth = 2.5; c.beginPath();
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + a * 16, cy + b * 16); c.lineTo(cx + a * 62, cy + b * 62); }
     c.stroke();
     const far = said(`${(o.range / 1000).toFixed(1)} km`).toUpperCase();
     tag(far, x + w - c.measureText(far).width - 14, y + 2, MINT);
-    if (!o.moving) tag('CAMERA HOLDS: YOU FLY', cx - 130, y + 2, AMBER);
+    if (!o.moving && !small) tag('CAMERA HOLDS: YOU FLY', cx - 130, y + 2, AMBER);
     for (const p of this.camps) {
       const at = o.place(p.pos, w / h);
       if (!at) continue;
@@ -1566,10 +1592,10 @@ export class Cockpit {
       if (py + 54 < y + h - 30) { c.font = mono(16); tag(p.name, px - c.measureText(p.name).width / 2 - 6, py + 28, hue); c.font = mono(18); }
     }
     if (check) {
-      const { share, closer, word } = check, text = word === 'CHECK' && closer > 0 ? said(`${(closer / 1000).toFixed(1)} km closer`).toUpperCase() : word, wide = Math.max(c.measureText(text).width + 12, 90), left = cx - wide / 2, top = y + h - 30;
+      const { share, closer, word } = check, text = word === 'CHECK' && closer > 0 ? said(`${(closer / 1000).toFixed(1)} km closer`).toUpperCase() : word, wide = Math.max(c.measureText(text).width + 12, 90), left = small ? x + w - wide - 2 : cx - wide / 2, top = y + h - 30;
       c.fillStyle = '#0b1a18b0'; c.fillRect(left, top, wide, 26);
       if (word === 'CHECK' && !closer) { c.fillStyle = `${MINT}59`; c.fillRect(left, top, wide * share, 26); }
-      c.textAlign = 'left'; c.fillStyle = word === 'TREES IN THE WAY' || word === 'POST' ? AMBER : MINT; c.fillText(text, left + 6, top + 14);
+      c.textAlign = 'left'; c.fillStyle = ['TREES IN THE WAY', 'POST', 'FULL', 'LAUNCHER'].includes(word) ? AMBER : MINT; c.fillText(text, left + 6, top + 14);
     }
   }
 

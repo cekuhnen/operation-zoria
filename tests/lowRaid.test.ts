@@ -339,7 +339,7 @@ describe('the whole mission', () => {
   });
   it('has its own briefing at every level and in both places', () => {
     expect(briefing({ kind: 'low', level: 'cadet' }).situation).toMatch(/valleys.*a cruise missile/);
-    expect(briefing({ kind: 'low', level: 'veteran', place: 'odesa' }).situation).toMatch(/Black Sea.*two cruise missiles/);
+    expect(briefing({ kind: 'low', level: 'veteran', place: 'odesa' }).situation).toMatch(/Black Sea.*cruise missiles may follow/);
     expect(briefing({ kind: 'low', level: 'pilot' }).expect).not.toMatch(/flares/);
   });
 });

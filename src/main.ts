@@ -41,7 +41,7 @@ import { ClimbOut, type Pose } from './sim/climbOut';
 import { Follow, callIt } from './sim/follow';
 import { LENS, lookThrough, showsHeat, worthShowing } from './sim/lens';
 import { Radar } from './sim/radar';
-import { type Ally, ahead, holding } from './cockpit/contacts';
+import { type Ally, ahead, flies, holding } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
@@ -98,7 +98,7 @@ import { Rescue } from './sim/rescue';
 import { Ghost } from './sim/ghost';
 import { Train } from './sim/train';
 import { CIRCLE, CircleHold } from './sim/circleHold';
-import { SearchCamera } from './sim/searchCamera';
+import { SearchCamera, aheadOf } from './sim/searchCamera';
 import { HEAT } from './render/closeUp';
 import { Command } from './sim/command';
 import { GroundFire } from './sim/groundFire';
@@ -241,12 +241,22 @@ const hot = () => showsHeat(heat, finder.on || world.dark);
 function otherLens() { heat = !hot(); say(heat ? 'Camera: heat' : 'Camera: colour', 2); }
 /** The autopilot that flies a level circle, and the camera in your own hands. The arrow keys move the camera while the jet circles by itself. */
 const ring = new CircleHold(), finder = new SearchCamera();
-/** Something to look for with the camera on this flight. */
+/** The command post: you can search for it only with the camera, so the jet circles for you. */
 const seekable = () => mission instanceof Command && mission.phase === 'strike' ? mission : null;
+/** The camera can be taken into your own hands on every flight, in the air. */
+const filming = () => !flight.onGround && !flight.crashed && !falling() && !exit;
+/** Something lies here that can be marked or chosen under the cross. */
+const markable = () => !!seekable() || mission instanceof GroundFire && mission.searches;
+/** Where the camera begins: on your target, if that is on the ground, or else ahead of you. */
+function firstLook(): { at: Vec3; anew: boolean } {
+  const fix = mission?.fix(flight);
+  if (fix && !['FLY TO', 'SONAR'].includes(fix.source) && fix.pos.y - Math.max(0, groundHeight(fix.pos.x, fix.pos.z)) < 40 && !lookThrough(flight, fix.pos, 200).blind) return { at: fix.pos, anew: true };
+  return { at: aheadOf(flight), anew: !!finder.look(flight).blind };
+}
 /** Fly a circle, or stop it. Returns whether the jet circles now. */
 function circle(): boolean {
   if (ring.on) { ring.stop(); say(finder.on ? 'You are flying. The camera holds its spot' : 'You are flying again', 3); return false; }
-  const no = ring.start(flight, finder.at ?? seekable()?.circle.pos ?? null);
+  const no = ring.start(flight, (finder.on || seekable() ? finder.at : null) ?? seekable()?.circle.pos ?? null);
   mouse.centre();
   say(no || (finder.on ? 'Circling. The arrow keys move the camera' : `Circling at ${(Math.round(flight.pos.y * 3.281 / 50) * 50).toLocaleString('en-US')} feet. Move the stick to fly again`), 3);
   return !no;
@@ -255,7 +265,15 @@ function circle(): boolean {
 function seek() {
   if (finder.on) { finder.close(); mouse.centre(); say(ring.on ? 'Camera off. Still circling: move the stick to fly' : 'Camera off', 3); return; }
   const m = seekable();
-  if (!m) { say('There is nothing to search for with the camera on this flight', 3); return; }
+  if (!filming()) { say('The camera works in the air', 3); return; }
+  if (!m) {
+    // In the middle of a mission the jet stays in your own hands.
+    const { at, anew } = firstLook();
+    finder.open(at, anew); mouse.centre();
+    if (!isCockpit(view)) view = 'front';
+    say(ring.on ? 'Arrow keys move the camera, + and - zoom. Shift+F ends' : 'Click in the picture to move the camera, + and - zoom. Shift+O circles, Shift+F ends', 6);
+    return;
+  }
   if (!ring.on) { const no = ring.start(flight, finder.at ?? m.circle.pos); if (no) { say(no.replace('You can circle', 'The search camera works'), 3); return; } }
   finder.open(m.circle.pos); mouse.centre(); cockpit.zoomIn(2);
   if (!isCockpit(view)) view = 'front';
@@ -263,15 +281,20 @@ function seek() {
 }
 function markSpot() {
   const m = seekable();
-  if (!m || !finder.at) return;
+  if (!finder.at) return;
   const { blind } = finder.look(flight, world.overcast);
+  if (!m) {
+    const id = mission instanceof GroundFire ? mission.under() : null;
+    if (blind || id === null) say(blind ? `The camera sees nothing there: ${blind.toLowerCase()}` : 'Nothing found under the cross yet', 3); else choose(id);
+    return;
+  }
   say(blind ? `The camera sees nothing there: ${blind.toLowerCase()}` : m.mark(finder.at), 3);
 }
 /** What marks the spot under the cross, and whether only while the jet circles by itself. */
 const MARK_KEYS: Record<string, boolean> = { Mark: false, Enter: false, NumpadEnter: false, Space: true };
 /** What takes the jet out of its circle, or the camera out of your hands. */
 function mind() {
-  if (finder.on && !seekable()) finder.close();
+  if (finder.on && !filming()) finder.close();
   if (!ring.on) return;
   const c = input.controls, missile = mission instanceof UnderFire && !!mission.threat(flight);
   const why = missile ? 'Missile! You are flying' : flight.onGround || flight.crashed || flight.gear || falling() || strain.out > 0 ? ' ' : !engineRuns(flight) ? 'The engine is off: you are flying' : flight.stalled ? 'Too slow: you are flying' : !finder.on && Math.max(Math.abs(c.pitch), Math.abs(c.roll)) > CIRCLE.stick ? 'You are flying again' : '';
@@ -1078,10 +1101,10 @@ input.onKey = code => {
   if (code === 'Circle' || code === 'KeyO' && input.shift && !flight.onGround) { circle(); return; }
   if (finder.on) {
     // With the jet in your own hands, the space bar is the trigger again.
-    if (code in MARK_KEYS && (ring.on || !MARK_KEYS[code])) { markSpot(); return; }
+    if (code in MARK_KEYS && markable() && (ring.on || !MARK_KEYS[code])) { markSpot(); return; }
     const by = code === 'Closer' ? 1 : code === 'Wider' ? -1 : RANGE_KEYS[code];
     if (by) { if (!finder.zoom(by)) say(by > 0 ? 'The camera cannot get closer' : 'The camera cannot see wider', 2); return; }
-    if (code === 'KeyZ' && !input.shift) return;
+    if (code === 'KeyZ' && !input.shift && cockpit.displays.searching) return;
     // The circle looks after the speed: W and S change it.
   }
   if (code === 'KeyB' && ring.on) { say('No afterburner while the jet circles', 2); return; }
@@ -1115,6 +1138,7 @@ input.onKey = code => {
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? sortie?.mark(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
     else if (code === 'KeyQ' && underCross() !== null) choose(underCross()!);
+    else if (code === 'KeyQ' && !(mission instanceof SubHunt) && !onPage(mission)) say(cockpit.looking === 'air' ? 'No aircraft to choose. Other targets are on the GND page: press 7' : 'Nothing to choose on the ground. Aircraft are on the AIR page: press 6', 3);
     else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected);
       // On the way home STEER shows the runway, until you choose somebody.
       if (!(mission instanceof SubHunt) && mission.phase === 'home' && mission.offers(mission.selected)) { cockpit.follow = true; staying = null; } }
@@ -1401,6 +1425,8 @@ function sayAlly(a: Ally | null) {
 }
 /** The target under the cross of the helmet. While the eyes follow a target the cross is always on that one, so then Q goes through all of them. */
 const underCross = () => mission instanceof Armed && cockpit.sight && view !== 'track' && !flight.onGround ? mission.underCross(flight, cockpit.sight) : null;
+/** Keep Q to the radar page that is open. False if that page has no target, but the other one does. */
+function onPage(m: Armed) { const page = cockpit.looking; m.only = page && (t => flies(t) === (page === 'air')); return !m.elsewhere; }
 /** Choose a target that was tapped, or that the pilot looks at. */
 function choose(id: number) {
   if (!(mission instanceof Armed)) return;
@@ -1439,6 +1465,7 @@ function tapped(x: number, y: number) {
   if (tap) {
     if ('page' in tap) showPage(tap.page);
     else if ('lens' in tap) otherLens();
+    else if ('camera' in tap) seek();
     // The selected one again: let go of it.
     else if ('target' in tap) { if (mission instanceof Armed && mission.selected === tap.target) deselect(); else choose(tap.target); }
     else if ('ally' in tap) sayAlly(cockpit.findAlly(tap.ally));
@@ -1551,7 +1578,7 @@ let guided: Controls | null = null;
 function guide() {
   guided = null;
   if (mission instanceof Armed) mission.weapons.unaided = prefs.aim === 'off';
-  if (falling()) return;
+  if (falling()) { finder.close(); return; }
   mind();
   if (ring.on) {
     if (finder.on) finder.slew(flight, input.controls.roll, (input.invertPitch ? 1 : -1) * input.controls.pitch, STEP);
@@ -1862,8 +1889,9 @@ function frame(now: number) {
   if (view === 'down' && !cockpit.seated) view = 'front';
   if (watching() && isCockpit(view)) view = 'chase';
   const fix = mission?.fix(flight) ?? null, aimed = aimCamera(fix, planes), lens = finder.on ? { ...finder.look(flight, world.overcast), at: finder.at, late: false } : aimed;
-  cockpit.displays.searching = finder.on;
-  if (mission instanceof Command) mission.camera = finder.on ? finder.at : null;
+  // While you fly yourself, your own windows stay, and only the camera's picture changes.
+  cockpit.displays.searching = finder.on && (ring.on || !!seekable());
+  if (mission instanceof GroundFire) mission.camera = finder.on ? finder.at : null;
   linger(fix, planes);
   // The eyes follow while there is something to follow away from the nose. A glance to the side or an outside view goes before it.
   if (mode === 'flying' && (view === 'front' || view === 'track')) view = eyes.update(inEyes(fix), pos, axes(att).fwd, cockpit.seated ? axes(att).up : null) ? 'track' : 'front';
@@ -1899,7 +1927,7 @@ function frame(now: number) {
   if (exit || climb) touch.update(null); else if (ways.touch && mode === 'flying') touch.update({
     eject: !!falling() || !flight.onGround && (engineRuns(flight) ? !!fight && fight.damage.grave : true), sure: !!falling() || now / 1000 - sure < SURE,
     throttle: input.controls.throttle, burner: input.controls.burner, gear: input.controls.gear, pace, armed: !!armed, safe: !!input.controls.safe, off: !!input.controls.off && !sortie?.ending, locked: !!armed?.weapons.locked && !armed.weapons.doubt, hunt: sea ? 'mark' : silent ? 'photo' : '', fire: !!fight && fight.damage.fire !== null && fight.damage.bottle, flares: fight ? fight.flaresLeft : null, jam: jam && jamText(jam), jamming: jam?.state === 'on' || jam?.state === 'weak',
-    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, seek: seekable() && !flight.onGround ? finder.on ? 'on' : 'off' : null, circling: flight.onGround ? null : ring.on, range: mission instanceof Range, runway: !!sortie?.holding, canopy: parked(), target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
+    wing: !!sortie?.wings.some(w => !w.down) || mission instanceof Hornets || mission instanceof Northwester, seek: filming() ? finder.on ? 'on' : 'off' : null, marks: finder.on && markable(), circling: flight.onGround ? null : ring.on, range: mission instanceof Range, runway: !!sortie?.holding, canopy: parked(), target: !!fix || eyes.on, following: eyes.on, down: cockpit.seated ? view === 'down' : null, tower: !!hint || mission instanceof Lesson && (mission.task === 'ask' || mission.task === 'call'),
   });
 
   if (now > warnAt) { warn = warnings(flight); warnAt = now + 100; }
@@ -1912,7 +1940,7 @@ function frame(now: number) {
   if (!still.matches && mode === 'flying') cockpit.kick = Math.max(cockpit.kick, legs.shaking * 0.3);
   if (!inside) cockpit.sight = null;
   const under = inside ? underCross() : null;
-  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: ring.on ? guided ?? c : c, lens: lens && { ...lens, heat: hot(), check: (mission instanceof Depot || mission instanceof Command) && !lens.late ? mission.check(flight) : null, search: finder.on && finder.at ? { range: finder.range(flight), moving: ring.on, at: finder.at, place: (p, aspect) => finder.place({ ...flight, pos }, p, aspect) } : undefined }, light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, places: mission instanceof Command ? mission.places : [], circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Shadow || mission instanceof Strike || mission instanceof Ghost || mission instanceof GlideHunt ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, rail: mission instanceof Ghost ? mission.stretch : null, bands: mission instanceof Shadow ? mission.bands : [], convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
+  if (inside) cockpit.draw({ ...flight, pos, att, g: flight.g + kick.g }, warn, { plan, switches: shown(input.controls, flight, mission instanceof UnderFire ? mission.damage : null), throttle: c.throttle, tower: led ? talk().tower.guide?.heading ?? null : null, view, dt, head: world.head3d, stick: ring.on ? guided ?? c : c, lens: lens && { ...lens, heat: hot(), check: mission instanceof GroundFire && !lens.late ? mission.check(flight) : null, search: finder.on && finder.at ? { range: finder.range(flight), moving: ring.on, at: finder.at, place: (p, aspect) => finder.place({ ...flight, pos }, p, aspect) } : undefined }, camera: filming(), light: world.panel, sun: underSky(world.sunlight(pos.y), pos), radar: mission?.radar ?? idleRadar, fix, selected: mission instanceof Armed && !(mission instanceof SubHunt) ? mission.selected : null, offers: id => mission instanceof Armed && mission.offers(id), aim: armed?.aim ?? null, gaze: world.gaze, eyes: eyes.on, under: under !== null && under !== armed?.selected ? armed!.seenAt(under) : null, others: mission?.others(flight) ?? [], wings: sortie?.wings, places: mission instanceof Command ? mission.places : [], circles: low?.circles ?? boats?.circles ?? silent?.circles ?? radars?.circles ?? (mission instanceof Command || mission instanceof Hornets || mission instanceof Rooks || mission instanceof Shadow || mission instanceof Strike || mission instanceof Ghost || mission instanceof GlideHunt ? mission.circles : null) ?? [], memory: radars ? { traces: radars.traces, bearings: radars.bearings, cover: radars.shade(flight) } : strike && !strike.sea ? { traces: strike.traces, bearings: strike.bearings, cover: null } : mission && 'traces' in mission ? { traces: mission.traces, bearings: [], cover: null } : null, lane: strike?.lane && strike.phase === 'strike' ? strike.lane : mission instanceof Hornets && mission.phase === 'strike' ? mission.course : null, rail: mission instanceof Ghost ? mission.stretch : null, bands: mission instanceof Shadow ? mission.bands : [], convoy: boats?.ship ?? null, coast: silent && { ships: silent.honest, cable: CABLE }, arms: sea || silent || (mission instanceof Lesson && !mission.shooting) ? null : armed?.weapons ?? null,
     sea: sea && { buoys: sea.buoys, area: sea.phase === 'search' ? sea.area : null, mark: sea.mark(flight), store: sea.store, left: sea.stock, friends: sea.helos },
     bomb: armed && !armed.weapons.away && armed.weapons.seeker.free && armed.weapons.missiles && (!armed.aim || armed.weapons.suits(armed.weapons.kind, armed.aim)) ? armed.weapons.seeker.rocket ? rocketMark(flight) : bombMark(flight) : null,
     fight: fight && { flares: fight.flaresLeft, jam, damage: fight.damage, threats: fight.threats(flight), watched: (defended ?? duel)?.watched(flight) ?? null, aimed: defended?.aimed ?? +!!duel?.held, low: !!defended || !!boats } });

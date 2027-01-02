@@ -131,9 +131,9 @@ export function stateOf(c: Campaign): State {
   if (over) return state;
 
   const notes: string[] = [], setup: Setup = { title: PLAN[n].title, story: '', notes, start: n < 2 ? 0 : start };
-  if (n === 0) setup.story = 'You are a Ukrainian pilot, learning the Gripen with the Norwegian air force. Tonight you have the watch: an unknown large aircraft is approaching from the north-west without answering calls.';
+  if (n === 0) setup.story = 'You are a Ukrainian pilot, learning the Gripen with the Norwegian air force. You are on alert tonight: an unidentified large aircraft is approaching from the north-west and does not answer radio calls.';
   if (n === 1) {
-    setup.story = 'Another unknown aircraft is on its way, and this time two smaller ones are flying beside it. It is your last watch in Norway before you go home.';
+    setup.story = 'Another unidentified aircraft is approaching, this time with two smaller ones beside it. This is your last alert duty in Norway before you return home.';
     notes.push(done[0].goal ? 'You turned the first one around, so they have sent fighters along.' : 'The first one got through unchallenged, so now they come with fighters.');
   }
   if (n >= 2) {
@@ -145,11 +145,11 @@ export function stateOf(c: Campaign): State {
   if (alone) { setup.wing = false; notes.push(alone); }
   const launchers = (o: Outcome) => 3 - o.launchers, count = (k: number) => k === 1 ? 'One launcher' : k === 2 ? 'Two launchers' : 'All three launchers';
   if (n === 2) {
-    setup.story = 'You are home in the Carpathians. A first small raid is heading for the power station that lights this valley.';
+    setup.story = 'You have returned to the Carpathians. A first small drone raid is inbound to the power station that supplies this valley.';
     setup.drones = [2, 2];
   }
   if (n === 3) {
-    setup.story = 'The drones came from launchers that invading Russian troops have set up in open fields. Destroy them, so that they never fire again.';
+    setup.story = 'The drones came from launchers that invading Russian troops have set up in open fields. Destroy them before they are used again.';
     notes.push('Every launcher you destroy means one drone fewer in the next raid. Without the depot, the last launch site gets half as many air defence missiles.');
   }
   if (n === 4) {
@@ -159,17 +159,17 @@ export function stateOf(c: Campaign): State {
     notes.push(left ? `${count(left)} survived your strike, so ${k} drones are coming instead of 3.` : 'You destroyed every launcher, so only 3 drones are coming instead of 6.');
   }
   if (n === 5) {
-    setup.story = `The drones alone did not put the lights out, so now fighters are coming for your airfield. Ground radar has found ${LEVELS[c.level].foes === 1 ? 'a Russian Su-35' : 'two Russian Su-35s'} coming in from the east.`;
+    setup.story = `The drone raids have not achieved their aim, and enemy fighters are now moving against your airfield. Ground radar is tracking ${LEVELS[c.level].foes === 1 ? 'a Russian Su-35' : 'two Russian Su-35s'} inbound from the east.`;
     notes.push('If you win, your crew can work in peace before the last strike.');
   }
   if (n === 6) {
-    setup.story = 'One launch site is left within reach of the valley. Destroy it and the raids here stop. If it fires, one last large raid decides everything.';
+    setup.story = 'One launch site remains within reach of the valley. Its destruction ends the raids. If it fires, a final large raid must be expected.';
     if (done[3].depot) { setup.stock = 0.5; notes.push('You destroyed the ammunition depot, so this air defence has only half its missiles.'); }
     else notes.push('The first ammunition depot survived, so this air defence is fully supplied.');
   }
   if (n === 7) {
     const left = launchers(done[6]), k = 3 + left;
-    setup.story = 'The last launch site has fired. Stop this raid and the valley keeps its light. There is no second chance.';
+    setup.story = 'The last launch site has fired. The power station must survive this raid. There will be no second chance.';
     setup.drones = [Math.ceil(k / 2), Math.floor(k / 2)];
     notes.push(`${count(left)} survived, so ${k} drones are coming. Six missiles are worth the wait.`);
   }

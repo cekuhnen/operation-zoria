@@ -30,19 +30,24 @@ const SIZE: Record<Stage, string> = {
   near: 'clamp(treeTurn(treeSwap.x, own, away) * 2.0, 0.0, 1.0)',
 };
 interface Shader { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }
-/** Let trees grow and shrink with distance. `reach` is where the last ones end. */
-export function resize(s: Shader, stage: Stage, reach: number) {
+/** Metres up to which all trees have their full size, and where the last one ends. */
+export interface Reach { full: number; end: number }
+/** How much of its size a tree has left at a distance. `odd` is a number of its own from 0 to 1: one shrinks early, the next late. The shader does the same. */
+export function left(d: number, odd: number, { full, end }: Reach) { const last = full + (end - full) * (0.4 + 0.6 * odd), t = Math.min(1, Math.max(0, (d - last + (end - full) * 0.4) / ((end - full) * 0.4))); return 1 - t * t * (3 - 2 * t); }
+/** Let trees grow and shrink with distance. */
+export function resize(s: Shader, stage: Stage, { full, end }: Reach) {
   Object.assign(s.uniforms, SWAP);
   // The turn of a tree gives it its own number: all its shapes stand in the same way.
   s.vertexShader = `${HEAD}\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-    { float away = length((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz), own = fract(instanceMatrix[0].x * 7.31 + instanceMatrix[0].z * 3.17);
-      transformed *= (1.0 - smoothstep(${(reach * 0.8).toFixed(1)}, ${reach.toFixed(1)}, away)) * (${SIZE[stage]}); }`);
+    { float away = length((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz), own = fract(instanceMatrix[0].x * 7.31 + instanceMatrix[0].z * 3.17),
+        last = ${full.toFixed(1)} + ${(end - full).toFixed(1)} * (0.4 + 0.6 * fract(own * 13.7));
+      transformed *= (1.0 - smoothstep(last - ${((end - full) * 0.4).toFixed(1)}, last, away)) * (${SIZE[stage]}); }`);
 }
 /** Shadows must grow and shrink with their trees, or a tree would stand in the shadow of its own other shape. */
-export function shadowOf(stage: Stage, reach: number) {
+export function shadowOf(stage: Stage, reach: Reach) {
   const m = new THREE.MeshDepthMaterial();
   m.onBeforeCompile = s => { resize(s, stage, reach); if (stage !== 'far') cut(s, 'if (a < 0.45) discard;', '#include <map_fragment>'); };
-  m.customProgramCacheKey = () => `shadow of ${stage} trees`;
+  m.customProgramCacheKey = () => `shadow of ${stage} trees to ${reach.end}`;
   return m;
 }
 /** Cut boughs and leaves out of their picture. Far away it blurs, and what is left of each needle counts for more, so that no tree gets bald. */
@@ -55,7 +60,7 @@ function cut(s: Shader, then: string, at: string) {
 }
 
 /** Boughs and leaves in the light of the flight: soft edges, dark inside the crown, snow on top in winter. */
-function boughs(winter: boolean, stage: 'near' | 'medium', reach: number) {
+function boughs(winter: boolean, stage: 'near' | 'medium', reach: Reach) {
   // Soft edges need the alpha of the picture, and it stays behind in the canvas. The black behind the canvas in style.css keeps the page from
   // shining through there. Blending would do so too, but takes more than half of the time that these trees need.
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.NoBlending });
@@ -137,14 +142,14 @@ export class FineTrees {
     { stage: 'medium', reach: MEDIUM, step: STEP_MEDIUM, pools: new Map(), at: null, made: -1 },
   ];
   private looks: Record<'near' | 'medium', { material: THREE.Material; shadow: THREE.Material }> | null = null;
-  constructor(private winter: boolean, private block: number, private end: number) { SWAP.treeSwap.value.set(0, 0); }
+  constructor(private winter: boolean, private block: number, private end: Reach) { SWAP.treeSwap.value.set(0, 0); }
   /** Move towards fine trees or back to simple ones, over about a second and a half. */
   ease(wanted: boolean, dt: number) {
     this.grown = Math.min(1, Math.max(0, this.grown + (wanted ? dt : -dt) / 1.5));
     const k = this.grown * this.grown * (3 - 2 * this.grown); SWAP.treeSwap.value.set(NEAR * k, MEDIUM * k);
   }
   /** `version` counts how often the groves have changed. */
-  update(group: THREE.Group, groves: ReadonlyMap<string, Grove>, version: number, cam: { x: number; y: number; z: number }) {
+  update(group: THREE.Group, groves: Iterable<Grove>, version: number, cam: { x: number; y: number; z: number }) {
     if (!this.grown) { for (const r of this.rings) this.clear(group, r); return; }
     for (const r of this.rings) {
       if (!r.at || r.made !== version || Math.hypot(cam.x - r.at.x, cam.y - r.at.y, cam.z - r.at.z) > r.step) { r.at = { ...cam }; r.made = version; this.gather(group, r, groves); }
@@ -152,9 +157,9 @@ export class FineTrees {
     }
   }
   /** Copy the trees that are near enough into the meshes of this ring. */
-  private gather(group: THREE.Group, r: Ring, groves: ReadonlyMap<string, Grove>) {
+  private gather(group: THREE.Group, r: Ring, groves: Iterable<Grove>) {
     const { x: cx, y: cy, z: cz } = r.at!, far = r.reach + r.step, found = new Map<string, { sort: number; from: THREE.InstancedMesh; i: number; x: number; z: number }[]>();
-    for (const g of groves.values()) {
+    for (const g of groves) {
       const ox = g.x * this.block - cx, oz = g.z * this.block - cz;
       if (Math.hypot(Math.max(ox, 0, -ox - this.block), Math.max(oz, 0, -oz - this.block)) > far) continue;
       g.meshes.forEach((from, n) => {

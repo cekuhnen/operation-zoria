@@ -12,25 +12,25 @@ import type { Head } from './head';
 import { COLD, Covers, FLYING, type Switch, type Switches } from '../sim/startup';
 import { Body, handles, pedals } from './body';
 import PILOT from './pilot.json';
+import { lunch } from './lunch';
 import { lid } from '../render/gripen';
 import { ladder } from '../render/ladder';
 import { SWING } from '../sim/climbOut';
 import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, EYE, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, SLOPE, WALL, onBow, onPanel, toStage } from './seat';
 
-type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot' | 'bread' | 'crust' | 'ham' | 'cheese' | 'leaf';
+type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot';
 const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
   panel: [0x868d93, 0.6, 0.1], dark: [0x272c30, 0.7, 0.1], black: [0x0d1012, 0.8, 0], hood: [0x1e2123, 0.92, 0],
   metal: [0xa7afb5, 0.38, 0.35], key: [0x1f2427, 0.5, 0], frame: [0x2b3034, 0.45, 0.2], red: [0x9c3a2e, 0.5, 0],
   olive: [0x5d6b4c, 0.95, 0], strap: [0x82745a, 0.9, 0], paper: [0xd9d2b8, 0.9, 0], yellow: [0xd9a02c, 0.6, 0], dot: [0x2f8f5c, 0.5, 0],
-  bread: [0xe3c48d, 0.95, 0], crust: [0x8a5429, 0.85, 0], ham: [0xd07a72, 0.6, 0], cheese: [0xf0bb3c, 0.55, 0], leaf: [0x6f9f3a, 0.7, 0],
 };
 const SHARP = 1.5;
 /** How high the middle of the jet is above the floor when it stands on its wheels. */
 const UP = GEAR_HEIGHT;
 /** The line about which the canopy opens, along the left sill: the same one as in `lid` of render/gripen.ts. */
 const HINGE = { x: -0.5 - EYE.x, y: 0.4 - EYE.y };
-/** The handle that opens the canopy, on the right wall below the rail: its height, how far back, the size of its plate, how far that leans back, how far the lever turns to each side, and its length. */
-const OPENER = { y: -0.29, z: -0.12, w: 0.17, h: 0.092, lean: 0.22, turn: 0.85, long: 0.074 };
+/** The handle that opens the canopy, on the right wall below the rail: its height, how far back, the size of its plate, how far that leans back, how far the lever turns to each side, its length, and how far from the bearing its slot runs. */
+const OPENER = { y: -0.29, z: -0.12, w: 0.17, h: 0.092, lean: 0.22, turn: 0.85, long: 0.1, slot: 0.03 };
 /** The covered buttons on the panels above the small screens: on which side, where across, and what is written below. `v` is how high they sit. */
 export const BUTTONS: Record<Switch, { side: -1 | 1; x: number; name: string }> = { power: { side: -1, x: -0.01, name: 'POWER' }, engine: { side: -1, x: 0.035, name: 'ENGINE' }, fire: { side: 1, x: -0.035, name: 'FIRE EXT' }, weapons: { side: 1, x: 0.01, name: 'WEAPONS' } };
 /** The colours of their lamps, and of a name that is not lit. */
@@ -321,38 +321,7 @@ export class Room {
     const ring = new THREE.Shape(wide.map(p => new THREE.Vector2(...p))); ring.holes.push(new THREE.Path(hole.map(p => new THREE.Vector2(...p))));
     this.add('dark', new THREE.ExtrudeGeometry(ring, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep - 0.004));
     this.slab('olive', none, wide, -deep - 0.006, 0.004);
-    this.sandwich(new THREE.Matrix4().makeRotationZ(0.12).setPosition(-0.029, -0.004, -0.013).multiply(new THREE.Matrix4().makeRotationY(-0.24)));
-    this.flask(new THREE.Matrix4().makeRotationZ(-0.1).setPosition(0.032, -0.012, -0.044));
-    this.build(this.lunch); this.lunch.applyMatrix4(at); this.scene.add(this.lunch); this.swing(0);
-  }
-  /** Half a sandwich, its cut side up: x through the layers, y along the cut, z up. */
-  private sandwich(at: THREE.Matrix4) {
-    const half = 0.047, turn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
-    /** One layer: a triangle whose long side is the cut. */
-    const layer = (paint: Paint, x: number, thick: number, size: number, soft: number, wave = 0) => {
-      const s = new THREE.Shape(); s.moveTo(0, -size); s.lineTo(size, 0);
-      for (let i = 1; i <= 24; i++) s.lineTo(size - size * 2 * i / 24, wave * Math.sin(i * 1.9));
-      this.add(paint, new THREE.ExtrudeGeometry(s, { depth: thick - 2 * soft, bevelEnabled: true, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: 2 }).translate(0, 0, x + soft), at.clone().multiply(turn));
-    };
-    for (const [x, d] of [[-0.0215, 0.0125], [0.0095, 0.0125]]) {
-      layer('bread', x, d, half, 0.0015);
-      // The crust runs along the two short sides.
-      for (const s of [-1, 1]) this.box('crust', at.clone().multiply(new THREE.Matrix4().makeTranslation(x + d / 2, s * half / 2, -half / 2)).multiply(new THREE.Matrix4().makeRotationX(s * Math.PI / 4)), 0, 0, 0, d + 0.0008, half * 1.41, 0.004, 0.0018);
-    }
-    layer('leaf', -0.0092, 0.0042, half + 0.002, 0.001, 0.0022); layer('ham', -0.0052, 0.0048, half, 0.0014, 0.0008); layer('ham', -0.0004, 0.0044, half - 0.001, 0.0014, 0.001); layer('cheese', 0.0042, 0.0052, half + 0.001, 0.001);
-  }
-  /** A small steel flask in a leather sleeve, lying on its back: x across, y towards its cap, z up. Its label is Ukrainian for vodka. */
-  private flask(at: THREE.Matrix4) {
-    this.box('metal', at, 0, 0, 0, 0.05, 0.074, 0.018, 0.0085);
-    this.box('crust', at, 0, -0.012, 0, 0.0515, 0.046, 0.0195, 0.009);
-    const up = (y: number) => at.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0));
-    this.add('metal', new THREE.CylinderGeometry(0.0062, 0.0085, 0.006, 20), up(0.039)); this.add('key', new THREE.CylinderGeometry(0.0078, 0.0078, 0.011, 20), up(0.047));
-    this.box('metal', at, 0, -0.012, 0.0098, 0.038, 0.013, 0.0012, 0.0005);
-    const c = Object.assign(document.createElement('canvas'), { width: 256, height: 80 }).getContext('2d')!;
-    c.fillStyle = '#c3c8cb'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#1c2023'; c.font = 'bold 46px Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ГОРІЛКА', 128, 43, 236);
-    const map = new THREE.CanvasTexture(c.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.0352, 0.011), this.finish(new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0.2 }), 0));
-    label.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.012, 0.0106))); label.receiveShadow = true; this.lunch.add(label);
+    this.build(this.lunch); this.lunch.add(lunch((m, grain) => this.finish(m, grain))); this.lunch.applyMatrix4(at); this.scene.add(this.lunch); this.swing(0);
   }
 
   private hood() {
@@ -644,27 +613,56 @@ export class Room {
     const { y, z, w, h, lean, turn, long } = OPENER, lever = new THREE.Group(), all = new THREE.Group(), low = -h / 2 + 0.034, flat = new THREE.Matrix4();
     const at = new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(-lean)).setPosition(wallAt(z) - 0.034, y, z);
     // A box behind it, over the cables
-    this.box('dark', at, 0, 0, -0.018, w - 0.012, h - 0.01, 0.036, 0.003);
-    this.box('panel', at, 0, 0, 0.002, w, h, 0.005, 0.0015);
+    this.box('dark', at, 0, 0, -0.0185, w - 0.012, h - 0.01, 0.036, 0.003);
+    // The plate, with the slot cut through it in which the pin of the lever runs. The slot is wider at both ends, where the pin drops in and holds.
+    const edge = 0.0012, ring = (r: number, from: number, to: number) => Array.from({ length: 25 }, (_, i) => { const q = from + (to - from) * i / 24; return new THREE.Vector2(Math.sin(q) * r, low + Math.cos(q) * r); });
+    const end = turn + 0.11, notch = turn - 0.11, a = w / 2 - edge, b = h / 2 - edge, r = 0.005, plate = new THREE.Shape();
+    plate.moveTo(-a + r, -b).lineTo(a - r, -b).quadraticCurveTo(a, -b, a, -b + r).lineTo(a, b - r).quadraticCurveTo(a, b, a - r, b).lineTo(-a + r, b).quadraticCurveTo(-a, b, -a, b - r).lineTo(-a, -b + r).quadraticCurveTo(-a, -b, -a + r, -b);
+    plate.holes.push(new THREE.Path([...ring(OPENER.slot + 0.0078, -end, -notch), ...ring(OPENER.slot + 0.0045, -notch, notch), ...ring(OPENER.slot + 0.0078, notch, end), ...ring(OPENER.slot - 0.0045, end, -end)]));
+    this.add('panel', new THREE.ExtrudeGeometry(plate, { depth: 0.0045 - edge * 2, bevelEnabled: true, bevelSize: edge, bevelThickness: edge, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, edge), at.clone());
+    this.slab('black', at, [...ring(OPENER.slot + 0.011, -end - 0.1, end + 0.1), ...ring(OPENER.slot - 0.008, end + 0.1, -end - 0.1)].map(p => [p.x, p.y]), -0.0015, 0.0022);
     for (const x of [-1, 1]) for (const y of [-1, 1]) this.screw(at, x * (w / 2 - 0.008), y * (h / 2 - 0.008), 0.005, x + y * 7);
-    // The guide in which the lever runs, with a stop at each end
-    const arc = (r: number, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const q = -turn * 1.12 + turn * 2.24 * i / n; return [Math.sin(q) * r, low + Math.cos(q) * r] as [number, number]; });
-    this.slab('black', at, [...arc(0.047), ...arc(0.037).reverse()], 0.0045, 0.0022);
-    for (const s of [-1, 1]) this.add('metal', new THREE.CylinderGeometry(0.0034, 0.0034, 0.007, 12).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(Math.sin(s * turn * 1.24) * 0.042, low + Math.cos(turn * 1.24) * 0.042, 0.007)));
-    this.add('black', new THREE.CylinderGeometry(0.0145, 0.016, 0.008, 24).rotateX(Math.PI / 2), at.clone().multiply(new THREE.Matrix4().makeTranslation(0, low, 0.008)));
+    // The bearing: a turned boss on a flange
+    const disc = (paint: Paint, m: THREE.Matrix4, x: number, y: number, z: number, top: number, foot: number, deep: number, sides = 28) => this.add(paint, new THREE.CylinderGeometry(top, foot, deep, sides).rotateX(Math.PI / 2).translate(x, y, z + deep / 2), m);
+    disc('frame', at, 0, low, 0.0045, 0.0158, 0.0165, 0.0025); disc('metal', at, 0, low, 0.007, 0.0105, 0.0105, 0.005);
     this.build(all);
-    // The lever: an arm with a grip that stands out, so that a glove gets round it
-    this.box('metal', flat, 0, long * 0.42, 0.0035, 0.0095, long * 0.84, 0.0045, 0.0015);
-    this.add('metal', new THREE.CylinderGeometry(0.0085, 0.0085, 0.007, 20).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, 0.0035));
-    this.add('black', new THREE.CylinderGeometry(0.0035, 0.0035, 0.001, 6).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, 0.0074));
-    this.box('metal', flat, 0, long * 0.8, 0.009, 0.0085, 0.012, 0.014, 0.0015);
-    this.box('yellow', flat, 0, long * 0.8, 0.02, 0.0165, 0.05, 0.0145, 0.006);
-    for (const y of [-0.0165, -0.0055, 0.0055, 0.0165]) this.box('black', new THREE.Matrix4().makeRotationZ(0.45).setPosition(0, long * 0.8 + y, 0), 0, 0, 0.02, 0.0176, 0.0046, 0.015, 0.0015);
+    // The lever, forged in one piece: an eye round the bearing, a blade that grows narrower, and a bend outwards so that a glove gets behind the grip
+    const eye = new THREE.Shape(), bend = new THREE.Shape(), soft = { bevelEnabled: true, bevelSize: 0.0009, bevelThickness: 0.0009, bevelSegments: 2, curveSegments: 20 };
+    eye.moveTo(0.0045, 0.0385).lineTo(0.0068, 0.0085).absarc(0, 0, 0.0109, 0.9, Math.PI - 0.9, true).lineTo(-0.0045, 0.0385);
+    this.add('metal', new THREE.ExtrudeGeometry(eye, { depth: 0.0032, ...soft }).translate(0, 0, 0.0009), flat);
+    bend.moveTo(0.036, 0.0009).lineTo(0.039, 0.0009).lineTo(0.05, 0.0135).lineTo(0.06, 0.0135).lineTo(0.06, 0.0175).lineTo(0.0478, 0.0175).lineTo(0.036, 0.0041);
+    this.add('metal', new THREE.ExtrudeGeometry(bend, { depth: 0.009, ...soft }).applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))).translate(-0.0045, 0, 0), flat);
+    // Washer, nut and the end of the bolt, and the pin that runs in the slot
+    disc('frame', flat, 0, 0, 0.005, 0.0076, 0.0076, 0.0009); disc('metal', flat, 0, 0, 0.0059, 0.0054, 0.0058, 0.0036, 6); disc('frame', flat, 0, 0, 0.0095, 0.0026, 0.003, 0.0014, 16);
+    disc('frame', flat, 0, OPENER.slot, -0.0115, 0.0028, 0.0028, 0.0125, 14); disc('metal', flat, 0, OPENER.slot, 0.005, 0.0031, 0.0036, 0.0013, 16);
+    // The grip between a collar and an end cap
+    const on = (y: number) => new THREE.Matrix4().makeTranslation(0, y, 0.0155);
+    this.add('frame', new THREE.CylinderGeometry(0.0078, 0.007, 0.004, 24).scale(1, 1, 0.9), on(0.0535));
+    this.stripes(on(0.0545), long - 0.0545);
+    this.add('metal', new THREE.CylinderGeometry(0.0022, 0.003, 0.0012, 16), on(long + 0.0004));
     this.build(lever);
     const seat = new THREE.Group(); seat.applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, low, 0.012))); seat.add(lever); this.scene.add(all, seat);
     this.opening = { name: this.sign('CANOPY', at, 0, -h / 2 + 0.0125, 0.0053, 0.0105).material as THREE.MeshStandardMaterial, lever };
     for (const [name, x] of [['SHUT', -1], ['OPEN', 1]] as const) this.sign(name, at, x * (w / 2 - 0.022), low + 0.002, 0.0053, 0.0072);
     for (const [x, y] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const p = new THREE.Vector3(x * w / 2, y * h / 2, 0.01).applyMatrix4(at); this.release.push(v3(p.x, p.y, p.z)); }
+  }
+  /** A moulded grip along y: a flat oval with soft ends, a little fuller in the middle. Its warning stripes are painted on: slanting bands that share one smooth surface. */
+  private stripes(at: THREE.Matrix4, long: number) {
+    const wide = 0.0083, thick = 0.84, slant = 1, band = 0.0068, rows = 8, sides = 48, flat = (v: number, k: number) => Math.sign(v) * Math.abs(v) ** k;
+    const radius = (y: number) => { const t = Math.min(1, Math.max(0, y / long)), e = Math.min(1, t * long / 0.0018, (1 - t) * long / 0.0045); return wide * (0.92 + 0.08 * Math.sin(t * Math.PI)) * (0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2))); };
+    const point = (start: number, q: number) => {
+      const y = Math.min(long, Math.max(0, start + slant * flat(Math.cos(q), 0.72) * wide));
+      const r = radius(y), rise = (radius(Math.min(long, y + 1e-5)) - radius(Math.max(0, y - 1e-5))) / 2e-5;
+      return { p: [flat(Math.cos(q), 0.72) * r, y, flat(Math.sin(q), 0.72) * r * thick], n: new THREE.Vector3(flat(Math.cos(q), 1.28), -rise, flat(Math.sin(q), 1.28) / thick).normalize().toArray() };
+    };
+    const over = wide * slant, count = Math.ceil((long + over * 2) / band);
+    for (let k = 0; k < count; k++) {
+      const p: number[] = [], n: number[] = [], index: number[] = [], g = new THREE.BufferGeometry();
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= sides; i++) { const v = point(-over + (k + j / rows) * band, i / sides * Math.PI * 2); p.push(...v.p); n.push(...v.n); }
+      for (let j = 0; j < rows; j++) for (let i = 0; i < sides; i++) { const a = j * (sides + 1) + i, b = a + sides + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(index);
+      this.add(k % 2 ? 'yellow' : 'black', g, at);
+    }
   }
   /** The canopy: how far it is open and how far the ladder is up, from 0 to 1, how far its handle is pulled, and whether that would work now. It has a battery of its own. */
   canopy(o: { pull: number; open: number; ladder: number; /** How dark the glass is. */ tint: number; lit: 'off' | 'ready' | 'moving' }) {

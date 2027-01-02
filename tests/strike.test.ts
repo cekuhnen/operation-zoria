@@ -155,9 +155,9 @@ describe('the strike mission', () => {
     const r = sortie.report(s);
     expect([r.score, r.success, sortie.result(r).ground]).toEqual([100, true, 4]);
   });
-  it('is briefed, and says that there is no time limit', () => {
+  it('is briefed, and says nothing about time', () => {
     expect(briefing(task).task).toHaveLength(3);
-    expect(timeLeft(task, loadout(0))).toBe('There is no time limit.');
+    expect(timeLeft(task, loadout(0))).toBe('');
   });
   it('rearms and repairs at home before the job is done', () => {
     const m = new Strike(1), s = createFlight('runway');

@@ -1,5 +1,6 @@
 import { withBunkers } from './bunkers';
 import type { Flight } from './flight';
+import type { Check } from './gaze';
 import { type Edge, BorderRaid, type Mark, type Spot, TELL, radarsLeft } from './border';
 import { DEPOTS, type Hideout } from './depotPlaces';
 import type { Fix } from './intercept';
@@ -36,8 +37,6 @@ function spur(t: Mark, tracks: Spot[][]): Spot[] {
   return way.filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 2);
 }
 
-/** What the camera's check of a bay has come to, for its window. */
-export type Check = { /** 0 to 1. */ share: number; /** Metres still to go until the camera can tell. */ closer: number; word: string };
 /** Things that stand around and are no targets. */
 export interface Prop { kind: 'crane' | 'shelters'; pos: Vec3; heading: number }
 
@@ -98,8 +97,10 @@ export class Depot extends withBunkers(BorderRaid) {
   /** Under nets and trees your own eyes cannot tell. It takes the camera, or Two flying past slowly. */
   protected tells(t: Mark) { return this.holds(t) ? { ...super.tells(t), eyes: 0, time: HIDDEN.time } : super.tells(t); }
   inspect() { const l = super.inspect(); return l && { ...l, near: TELL.eyes }; }
-  /** The camera's check of the chosen bay. */
+  get searches() { return true; }
+  /** The camera's check of the chosen bay, or of what lies under the cross while you move it yourself. */
   check(s: Flight): Check | null {
+    if (this.camera) return super.check(s);
     const t = this.targets[this.selected];
     if (!t || t.gone || !this.holds(t)) return null;
     return { share: t.known ? 1 : Math.min(1, t.looked / HIDDEN.time), closer: t.known ? 0 : Math.max(0, len(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z)) - this.tells(t).camera), word: !t.known ? 'CHECK' : this.full.has(t.id) ? 'FULL' : 'EMPTY' };

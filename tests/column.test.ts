@@ -203,7 +203,7 @@ describe('the mission', () => {
     useRegion('gotland');
     for (const level of LEVELS) {
       const b = briefing({ kind: 'column', level }), n = (w: string) => COLUMN_LEVELS[level].order.filter(o => o === w).length, word = (k: number) => ['no', 'one', 'two', 'three', 'four', 'five'][k];
-      expect(b.situation).toMatch(/^An invented crisis/);
+      expect(b.situation).toMatch(/Fictional scenario\.$/);
       expect(b.situation.toLowerCase()).toContain(`${word(n('tank'))} tank`);
       expect(b.situation).toContain(`${word(n('apc'))} armoured carrier`);
       expect(b.situation).toContain(`${word(n('truck'))} supply truck`);

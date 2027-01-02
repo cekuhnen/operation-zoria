@@ -140,7 +140,7 @@ export class Four extends Beachhead {
     this.alarm = this.time;
     this.log.push('Both sites were warned');
     if (this.phase !== 'strike') return;
-    this.calls.push({ from: 'GROUND', text: `Both sites are warned, but the supplies cannot leave.${this.up.length ? ' Take your time with the radars' : ''}`, urgent: true });
+    this.calls.push({ from: 'GROUND', text: `Both sites are warned, but the supplies cannot leave`, urgent: true });
   }
 
   alert(s: Flight): string {

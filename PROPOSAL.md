@@ -134,8 +134,8 @@ The Aegean, Atacama and Hokkaido ideas are dropped, since they do not fit this s
 Heights and coastlines are real. Forests, fields, meadows, scrub, bogs and bare rock follow their
 real outlines where OpenStreetMap has them. Where it has nothing, land cover is estimated from
 height and slope. Very large fields are divided into estimated plots, and colours, single trees and
-hedges are typical ones, not recorded. Woods stand as single trees up to 3 km away and as colour
-beyond that. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
+hedges are typical ones, not recorded. Woods stand as single trees and as colour beyond them: the large trees thin out
+between 3.2 and 5 km, the small ones between 1.8 and 3 km, each at a distance of its own, so that no line shows. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
 what stands on the ground in a mission (`src/render/clearings.ts`), or targets would be buried. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
 and of the kinds that grow in each region. Each shape grows inside the last one, so that nothing pops up. The notice board has a choice for them, *Scenery*:
 on a computer *Automatic* goes back to simple trees while the picture is slow, on a tablet it always has simple ones, because fine ones have not been
@@ -270,7 +270,7 @@ after a bad hit, and for ten seconds when you ask for a page. On the approach th
   the drag figures our own estimates. Fuel weighs too: full tanks make the jet 14% heavier, and it gets lighter as it burns, but never pulls more than 9 G.
   Two starts with as much fuel as you. The Su-35s start with about half of what fits in, which is what their approved handling stands for, and
   burn it on the way; how much they burn is our own estimate. Training and free flight are flown without any of this.
-- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q goes through them all: first what lies ahead (60 degrees to each side), then to the side, then behind. When the game chooses, a target behind you counts as up to 2.2 times as far away, but the goal of the mission still comes first. Your own choice stays when you fly past it. A target on the ground behind you reads KNOWN instead of VISUAL, and TURN BACK instead of TOO FAR.
+- **Choosing a target.** Tap its mark on AIR, GND, THR or the map; Y takes the one nearest the nose; Q goes through them all: first what lies ahead (60 degrees to each side), then to the side, then behind. While AIR is open Q keeps to aircraft, while GND is open to targets on the ground or at sea; on any other page it takes both. When the game chooses, a target behind you counts as up to 2.2 times as far away, but the goal of the mission still comes first. Your own choice stays when you fly past it. A target on the ground behind you reads KNOWN instead of VISUAL, and TURN BACK instead of TOO FAR.
 - **Radar range.** The pilot sets it: + and -, the wheel, or - KM and + KM on the page (AIR starts at 90 km, GND at 40). Only a target the pilot has chosen (Q, Y, a tap) fits the range to itself, marked AUTO, until the range is changed by hand or the target is another one. A target the game chose never changes it.
 - **After a launch** the weapons stay on the same target. The next one comes with Q, or by itself when the target is gone.
   EXP (or the same key again) looks closely at the area round the target, to tell apart vehicles that stand together. Tapping a crowd again takes the next one.

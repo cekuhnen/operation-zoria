@@ -1,20 +1,32 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FORMS, FineTrees, type Grove, KINDS, MEDIUM, NEAR, SORTS, kindOf, mediumTree, nearTree, sizes, sortOf } from '../src/render/fineTrees';
+import { left, FORMS, FineTrees, type Grove, KINDS, MEDIUM, NEAR, SORTS, kindOf, mediumTree, nearTree, sizes, sortOf } from '../src/render/fineTrees';
 import { sceneryOf } from '../src/screens/preferences';
 import { REGIONS } from '../src/sim/terrain';
 
-const BLOCK = 1000, END = 3200, ids = Object.keys(REGIONS) as (keyof typeof REGIONS)[], kinds = Object.keys(FORMS) as (keyof typeof FORMS)[];
+const BLOCK = 1000, END = { full: 3200, end: 5000 }, ids = Object.keys(REGIONS) as (keyof typeof REGIONS)[], kinds = Object.keys(FORMS) as (keyof typeof FORMS)[];
 /** One block with a conifer every 25 m on flat ground at 100 m. */
-function grove(gone: (x: number, z: number) => boolean = () => false): Map<string, Grove> {
+function grove(gone: (x: number, z: number) => boolean = () => false): Grove[] {
   const at: [number, number][] = []; for (let x = 12; x < BLOCK; x += 25) for (let z = 12; z < BLOCK; z += 25) if (!gone(x, z)) at.push([x, z]);
   const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.Material(), at.length);
   at.forEach(([x, z], i) => { m.setMatrixAt(i, new THREE.Matrix4().makeRotationY(i).setPosition(x, 100, z)); m.setColorAt(i, new THREE.Color(i / at.length, 0, 0)); });
-  return new Map([['0,0', { x: 0, z: 0, meshes: [m], kinds: [Uint8Array.from(at, (_, i) => sortOf('gotland', true, i / at.length))] }]]);
+  return [{ x: 0, z: 0, meshes: [m], kinds: [Uint8Array.from(at, (_, i) => sortOf('gotland', true, i / at.length))] }];
 }
 const shown = (g: THREE.Group) => (g.children as THREE.InstancedMesh[]).filter(m => m.visible && m.count);
 /** Where the trees of these meshes stand, seen from the camera. */
 const spots = (list: THREE.InstancedMesh[]) => list.flatMap(m => Array.from({ length: m.count }, (_, i) => { const q = new THREE.Matrix4(); m.getMatrixAt(i, q); return new THREE.Vector3().setFromMatrixPosition(q).add(m.position); }));
+
+describe('the end of the trees', () => {
+  const reach = { full: 3200, end: 5000 };
+  it('leaves all at full size up to one distance and none beyond the other', () => {
+    for (let odd = 0; odd <= 1; odd += 0.1) { expect(left(3200, odd, reach)).toBe(1); expect(left(5000, odd, reach)).toBeCloseTo(0, 9); for (let d = 3000; d < 5200; d += 20) expect(left(d + 20, odd, reach)).toBeLessThanOrEqual(left(d, odd, reach)); }
+  });
+  it('thins a wood out little by little, so that no line shows', () => {
+    const share = (d: number) => { let n = 0; for (let i = 0; i < 1000; i++) n += left(d, i / 1000, reach); return n / 1000; };
+    for (let d = 3200; d < 5000; d += 100) expect(share(d) - share(d + 100)).toBeLessThan(0.12);
+    expect(share(4100)).toBeGreaterThan(0.3); expect(share(4100)).toBeLessThan(0.8);
+  });
+});
 
 describe('a tree that comes nearer', () => {
   it('always has one shape at its full size, and never three at once', () => {

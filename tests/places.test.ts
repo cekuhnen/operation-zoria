@@ -13,7 +13,7 @@ describe('missions in more than one region', () => {
     expect(here.place).not.toBe(usual.place);
     expect(here.situation).not.toBe(usual.situation);
     // The war is real only in Ukraine. Everywhere else the crisis says that it is made up.
-    expect(/invented crisis/i.test(here.situation)).toBe(place !== 'odesa');
+    expect(/fictional scenario/i.test(here.situation)).toBe(place !== 'odesa');
     expect(new Sortie(task, loadout(isArmed(kind) ? 4 : 0)).paths.length).toBeGreaterThan(1);
   });
   it('keeps the best score of each place apart, and old results in the usual place', () => {

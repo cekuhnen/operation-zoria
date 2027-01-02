@@ -39,30 +39,30 @@ export function islandState(c: Campaign): State {
   }
   const alone = noWing(done);
   if (alone) { setup.wing = false; notes.push(alone); }
-  if (n === 0) setup.story = 'You are a Swedish pilot, stationed on Gotland during an invented crisis. An unknown large aircraft is coming up from the south-east with two smaller ones beside it. Nobody answers calls.';
+  if (n === 0) setup.story = 'You are a Swedish pilot, stationed on Gotland in a fictional crisis. An unidentified large aircraft is approaching from the south-east with two smaller ones beside it. None of them answers radio calls.';
   if (n === 1) {
-    setup.story = 'Two nights later a fisherman reports a mast where no ship should be. A foreign submarine is studying the beaches of Gotland. Find it and make it show itself.';
+    setup.story = 'Two nights later a fisherman reports a mast at sea where no ship is registered. A foreign submarine is reconnoitring the beaches of Gotland. Locate it and force it to surface.';
     notes.push(`If it gets away, it reports what it saw, and the next ships will be ${ISLAND.scouted} seconds closer when you hear of them.`);
   }
   if (n === 4) {
-    setup.story = 'The submarine is back, and a larger group of ships is gathering far out at sea. This time it is looking for a way in.';
+    setup.story = 'The submarine has returned, and a larger group of ships is assembling far out at sea. It is presumed to be scouting a landing route.';
     notes.push(`If it gets away, the main landing will be ${ISLAND.scouted} seconds closer when you hear of it.`);
   }
   if (n === 2) {
-    setup.story = 'The threats have become an attack. Three Russian landing ships and a warship are heading for an empty beach.';
+    setup.story = 'The crisis has turned into an attack. Three Russian landing ships, escorted by a warship, are heading for an undefended beach.';
     notes.push(`Each landing ship that gets through costs ${ISLAND.ashore}% of the island's defence. Sinking the warship weakens the main landing.`);
   }
   if (n === 3) {
-    setup.story = `The ships were only the beginning. ${LEVELS[c.level].foes === 1 ? 'A Russian Su-35 is' : 'Two Russian Su-35s are'} coming in over the sea to push you out of the sky over the island.`;
+    setup.story = `A further attack is under way. ${LEVELS[c.level].foes === 1 ? 'A Russian Su-35 is' : 'Two Russian Su-35s are'} inbound over the sea to gain control of the air over the island.`;
     notes.push('If you win, your crew can work in peace from now on.');
   }
   if (n === 5) {
-    setup.story = 'This is the main landing. Stop it, and there is nothing left to follow. If part of it gets through, one last wave will try to join it.';
+    setup.story = 'This is the main landing. Stop it, and the operation has failed. If part of it gets through, a final wave is expected to reinforce it.';
     if (done[2].depot) { setup.stock = 0.5; notes.push('You sank the first warship. Its replacement was sent in a hurry, with half the missiles.'); }
     else notes.push('The first warship survived and is back with all its missiles.');
   }
   if (n === 6) {
-    setup.story = 'The last wave is on its way to the troops already ashore. Stop it and they are cut off, with no choice but to give up. There is no second chance.';
+    setup.story = 'The final wave is on its way to reinforce the troops already ashore. Without it they are cut off and will have to surrender. There will be no second chance.';
     notes.push(`${ships(ashore(done[5]))} of the main landing got through.`);
     if (done[5].depot) { setup.stock = 0.5; notes.push('You sank its warship, so this one has only half its missiles.'); }
   }
