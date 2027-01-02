@@ -4,6 +4,7 @@ import { COLUMN } from './column';
 import { type Flight, axes } from './flight';
 import { DEFENCE, GroundFire, type Post } from './groundFire';
 import type { Fix } from './intercept';
+import type { Check, Seekable } from './gaze';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
 import { Cover, EARS, type Shape, grown, middle, overheard, reachOf, ring, wind } from './listening';
@@ -314,15 +315,23 @@ export class RadarHunt extends GroundFire {
     u.mark = { shape: ring(u.pos, u.what === 'radar' ? RADARS.sure : 1, 8), time: this.time };
     u.seen = this.time;
   }
+  get searches() { return true; }
+  private seekable(u: Unit): Seekable { return { id: u.id, pos: u.pos, far: this.keen }; }
+  check(s: Flight): Check | null {
+    const u = this.gaze.nearest(this.up);
+    return u && (this.inSight(u) ? { share: 1, closer: 0, word: u.name } : this.gaze.check(s, this.seekable(u)));
+  }
   /** Five times a second: what eyes, camera and the warning receiver find. */
   private sense(s: Flight) {
     const fwd = axes(s.att).fwd, k = RADARS.camera, cam = this.weapons.load.pod ? k.pod : k.range;
+    const held = this.gaze.step(s, 0.2, this.up.map(u => this.seekable(u)), this.overcast);
     for (const u of this.up) {
       const d = len(sub(u.pos, s.pos)), clear = !s.onGround && d < cam && clearLine(s.pos, add(u.pos, v3(0, 3, 0)));
       u.by = '';
       if (this.audible(s, u)) this.listen(s, u);
       if (clear && dot(sub(u.pos, s.pos), fwd) / d > Math.cos(k.cone) && !lookThrough(s, u.pos, RADARS.size, this.overcast).blind) u.by = 'CAMERA';
       if (clear && d < RADARS.eyes && lookThrough(s, u.pos, 200, this.overcast).blind !== 'CLOUD') u.by = 'VISUAL';
+      if (!u.by && held.has(u.id)) u.by = 'CAMERA';
       if (!u.by) continue;
       if (u.what === 'radar' && !u.radar && !this.inSightBefore(u)) this.news = `${KINDS.radar.long} ${this.number(u)} in sight, switched off`;
       else if (u.what !== 'radar' && !u.mark) this.news = `${KINDS[u.what].long} found`;

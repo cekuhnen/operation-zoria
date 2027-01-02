@@ -1,11 +1,11 @@
-import type { Flight } from './flight';
+import { type Flight, axes } from './flight';
 import { type Look, LENS, lookThrough } from './lens';
 import { type Vec3, clamp, cross, dot, len, norm, v3 } from './math';
 import { groundHeight } from './terrain';
 
 const DEG = 180 / Math.PI;
 /** `zooms`: widths of the picture as angles. `speed`: how much of the picture's width goes by in a second. */
-export const FINDER = { zooms: [24, 12, 6, 3, 1.5, 0.8].map(a => a / DEG), first: 2, speed: 0.55, step: 120 };
+export const FINDER = { zooms: [24, 12, 6, 3, 1.5, 0.8].map(a => a / DEG), first: 2, speed: 0.55, step: 120, /** Metres ahead of you where it begins without a target. */ ahead: 8000 };
 
 /** Where a line from here meets the ground, or null if it goes over the horizon or too far. */
 export function meets(from: Vec3, dir: Vec3, far = LENS.far): Vec3 | null {
@@ -20,6 +20,13 @@ export function meets(from: Vec3, dir: Vec3, far = LENS.far): Vec3 | null {
   return null;
 }
 
+/** A spot on the ground ahead of you, where the camera begins without a target. */
+export function aheadOf(s: Flight): Vec3 {
+  const { fwd } = axes(s.att), l = Math.hypot(fwd.x, fwd.z) || 1, x = s.pos.x + fwd.x / l * FINDER.ahead, z = s.pos.z + fwd.z / l * FINDER.ahead, p = v3(x, Math.max(0, groundHeight(x, z)), z);
+  // A hill in between comes first.
+  return meets(s.pos, norm(v3(p.x - s.pos.x, p.y - s.pos.y, p.z - s.pos.z)), FINDER.ahead * 1.5) ?? p;
+}
+
 /** The target camera in your own hands: it stays on one spot of the ground while you fly, and you move it from there. */
 export class SearchCamera {
   on = false;
@@ -28,7 +35,8 @@ export class SearchCamera {
   private step = FINDER.first;
   get wide() { return FINDER.zooms[this.step]; }
 
-  open(at: Vec3) { this.on = true; this.at ??= v3(at.x, Math.max(0, groundHeight(at.x, at.z)), at.z); }
+  /** `anew`: look there even if you left the camera on another spot. */
+  open(at: Vec3, anew = false) { this.on = true; if (anew) this.at = null; this.at ??= v3(at.x, Math.max(0, groundHeight(at.x, at.z)), at.z); }
   close() { this.on = false; }
   /** A new flight. */
   reset() { this.on = false; this.at = null; this.step = FINDER.first; }

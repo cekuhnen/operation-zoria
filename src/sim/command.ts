@@ -5,7 +5,7 @@ import { CAMPS, type Hide } from './campPlaces';
 import type { Level } from './levels';
 import { type Loadout, loadout } from './loadout';
 import { type Vec3, len, v3 } from './math';
-import type { Check } from './depot';
+import { type Check, GAZE } from './gaze';
 import { lookThrough } from './lens';
 import { clearLine } from './radar';
 import { groundHeight } from './terrain';
@@ -29,7 +29,7 @@ export const RADIO = {
 /** From how far you notice a gun ahead of you, with your eyes and with the sensor pod. `aside`: the share for what lies 60 degrees off the nose; within `ahead` degrees nothing is lost. `close`: from here your eyes can tell what a marked place is. */
 export const NOTICE = { eyes: 2200, pod: 3300, aside: 0.5, ahead: 25, close: 1500 };
 /** The search camera. `near`: how close to a thing the cross must be to mark it. `steep`: from behind the wood the trees are in the way, unless you look down at least this steeply (as a sine). */
-export const HUNT = { near: 70, steep: 0.57 };
+export const HUNT = { near: GAZE.near, steep: 0.57 };
 /** Metres by which a camp is backed in among the trees. */
 const DEEP = 7;
 /** Seconds until the smoke has cleared enough to see what a hit did. */
@@ -77,8 +77,6 @@ export class Command extends BorderRaid {
   looks = 0;
   /** What else is warm along the edges of the woods. */
   readonly warm: WarmSpot[] = [];
-  /** The spot the search camera looks at, while you use it. */
-  camera: Vec3 | null = null;
   private tags: Tag[] = [];
   private phaseOf: number;
   private hitAt = -Infinity;
@@ -143,8 +141,7 @@ export class Command extends BorderRaid {
   }
   protected eligible(t: Mark) { return super.eligible(t) && (!this.camp(t) || t.known || t === this.post && this.unclear); }
   /** Is the camera on this place? Without the search camera it looks at the chosen target. */
-  private rests(p: Vec3) { return !!this.camera && Math.hypot(this.camera.x - p.x, this.camera.z - p.z) < HUNT.near; }
-  protected filmed(t: Mark) { return this.camera && this.camp(t) ? this.rests(t.pos) : super.filmed(t); }
+  private rests(p: Vec3) { return this.gaze.rests(p); }
   /** You look at a camp through the wood behind it. */
   screened(t: Mark, from = this.seenFrom) {
     const dx = from.x - t.pos.x, dy = from.y - t.pos.y, dz = from.z - t.pos.z;

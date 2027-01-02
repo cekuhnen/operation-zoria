@@ -6,6 +6,7 @@ export const ways = { touch: false };
 /** Every sentence that names a key, said for a touch screen. Earlier rules win. */
 const RULES: [RegExp, string | ((...found: string[]) => string)][] = [
   // The search camera and the circle
+  [/Arrow keys move the camera, \+ and - zoom\. Shift\+F ends/g, 'The stick moves the camera, or tap the picture. ZOOM is on the right'], [/Click in the picture to move the camera, \+ and - zoom\. Shift\+O circles, Shift\+F ends/g, 'Tap the picture to move the camera. ZOOM and CIRCLE are on the right'],
   [/Arrow keys move the camera, \+ and - zoom, Space marks\. Shift\+F ends/g, 'The stick moves the camera, or tap the picture. ZOOM and MARK are on the right'], [/The arrow keys move the camera/g, 'The stick moves the camera'], [/ \(Shift\+F\)/g, ' (SEARCH)'], [/\bShift\+F\b/g, 'SEARCH'], [/\bShift\+O\b/g, 'CIRCLE'], [/\bSpace marks\b/g, 'MARK marks'], [/\bmark them with Space\b/g, 'mark them with MARK'], [/\bMark what you find with Space\b/g, 'Tap MARK on what you find'],
   // The tower, the wheels and the wingman
   [/Press L to ask the tower for/g, 'Tap TOWER to ask for'], [/ \(L\)/g, ' (TOWER)'], [/Shift\+L puts/g, 'TO RUNWAY puts'],

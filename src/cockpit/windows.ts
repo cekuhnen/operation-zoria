@@ -190,7 +190,7 @@ export class Displays {
       for (const { id } of BUILT_IN) { const a = parse(v?.own?.[id]); if (a) this.own[id] = a; }
     } catch { /* storage is optional */ }
   }
-  /** You are searching with the camera. Your own layout comes back afterwards. */
+  /** You are searching with the camera while the jet circles by itself. Your own layout comes back afterwards. */
   searching = false;
   get now(): Arrangement { return this.searching ? SEARCHING : this.own[BUILT_IN[this.at].id] ?? BUILT_IN[this.at].at; }
   get name() { return BUILT_IN[this.at].name; }

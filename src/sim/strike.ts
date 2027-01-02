@@ -2,6 +2,7 @@ import { Airframe, type Part, type Plan, inside } from './airframe';
 import { SPOT } from './border';
 import { type Flight, axes } from './flight';
 import { DEFENCE, GroundFire, type Post } from './groundFire';
+import type { Check, Seekable } from './gaze';
 import type { Fix } from './intercept';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
@@ -193,9 +194,24 @@ export class Strike extends GroundFire {
     return this.missiles.some(m => !m.spent && m.target === 0 && !m.own?.heat) ? 'LAUNCH' : this.aimed > 0 ? 'TRACK' : 'SEARCH';
   }
   private at: Flight | null = null;
+  /** At sea every ship is known from the beginning. */
+  get searches() { return !this.sea; }
+  /** Still there, and you do not know exactly where. */
+  private lost(t: Site) { return there(t) && (this.hidden(t) || this.secret(t) && !this.found(t.id)); }
+  private seekable(t: Site): Seekable { return { id: t.id, pos: t.pos, far: this.keen }; }
+  check(s: Flight): Check | null {
+    const t = this.searches ? this.gaze.nearest(this.sites.filter(there)) : null;
+    return t && (this.lost(t) ? this.gaze.check(s, this.seekable(t)) : { share: 1, closer: 0, word: NAME(t) });
+  }
   /** Five times a second: what the receiver and your eyes find. */
   private sense(s: Flight) {
     const fwd = axes(s.att).fwd, eyes = this.weapons.load.pod ? SPOT.pod : SPOT.eyes;
+    if (this.searches) for (const i of this.gaze.step(s, 0.2, this.sites.filter(t => this.lost(t)).map(t => this.seekable(t)), this.radar.overcast)) {
+      const t = this.sites[i];
+      if (!this.secret(t)) { this.spotted.add(i); this.news = `${KINDS[t.what].long} found. Q chooses it`; continue; }
+      this.known.set(i, { heard: -Infinity, bearing: 0, ...this.known.get(i), shape: ring(t.pos, 1, 8), time: this.time });
+      this.news = `${t.what === 'gun' ? 'Anti-aircraft gun' : 'SAM radar'} found. Q chooses it`;
+    }
     for (const t of this.sites) {
       if (!there(t)) continue;
       if (this.hidden(t) && !s.onGround) {

@@ -11,7 +11,7 @@ export interface TouchState {
   /** The jet burns and the extinguisher is full. */ fire: boolean;
   /** The ejection seat: offered when the jet is in trouble, and lit once it waits for the second tap. */ eject: boolean; sure: boolean;
   /** What the radar jammer's button says, or null where no radar shoots. */ jam: string | null; jamming: boolean;
-  /** The search camera where there is something to find, and whether the jet circles by itself, or null on the ground. */ seek: 'on' | 'off' | null; circling: boolean | null; wing: boolean; /** On the practice range the same button brings other targets. */ range?: boolean; target: boolean; tower: boolean; /** You are on your way out of the shelter and may skip it. */ runway?: boolean; /** You are parked, everything is off, and the canopy can be opened. */ canopy?: boolean; following: boolean;
+  /** The camera in your own hands, or null on the ground, and whether the jet circles by itself, or null on the ground. */ seek: 'on' | 'off' | null; circling: boolean | null; /** There is something to mark with it. */ marks?: boolean; wing: boolean; /** On the practice range the same button brings other targets. */ range?: boolean; target: boolean; tower: boolean; /** You are on your way out of the shelter and may skip it. */ runway?: boolean; /** You are parked, everything is off, and the canopy can be opened. */ canopy?: boolean; following: boolean;
   /** Looking down at the hands and legs, or null in a cockpit where that is not possible. */ down: boolean | null;
 }
 
@@ -118,7 +118,7 @@ export class Touch {
     set('KeyQ', s.armed, false, s.hunt === 'mark' ? 'STORE' : 'TARGET'); set('KeyU', s.armed && !s.hunt); set('KeyJ', s.wing || !!s.range, false, s.range ? 'NEXT DRILL' : 'TWO'); set('KeyG', true, s.gear);
     // In the 3D cockpit its own button switches them off again.
     set('Weapons', s.armed && !s.hunt && (s.safe || s.down === null), !s.safe);
-    const seeks = s.seek === 'on'; set('Finder', s.seek !== null, seeks); set('Circle', s.seek !== null && s.circling !== null, !!s.circling); set('Mark', seeks, true); set('Closer', seeks); set('Wider', seeks);
+    const seeks = s.seek === 'on'; set('Finder', s.seek !== null, seeks); set('Circle', s.seek !== null && s.circling !== null, !!s.circling); set('Mark', !!s.marks, true); set('Closer', seeks); set('Wider', seeks);
     set('Engine', s.off, true); set('KeyL', s.tower, true); set('Runway', !!s.runway); set('Canopy', !!s.canopy, true); set('Backspace', s.fire, true); set('Eject', s.eject, s.sure); set('Tab', true, s.pace > 1, `x${s.pace}`); set('Digit5', s.target, s.following); set('Comma', s.down !== null, !!s.down);
     this.lever.style.bottom = `${leverAt(s.throttle, s.burner) * 100}%`;
     this.way.classList.toggle('burning', s.burner);

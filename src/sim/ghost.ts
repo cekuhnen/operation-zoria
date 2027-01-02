@@ -28,7 +28,7 @@ export const RAILWAYS: { track: Spot[]; open: [number, number][] }[] = [
 export const GHOST = {
   /** Metres a second while it creeps along, and once somebody shoots at it. */ creep: 9, flee: TRAIN.speed,
   /** Seconds it drives, and stands still under its nets, at least and at most. */ drives: [70, 200], stands: [60, 180],
-  /** From how far you make it out while it drives, and while it stands, in metres. The sensor pod adds its share. */ driving: 7000, standing: 4800, pod: 1.3,
+  /** From how far you make it out while it drives, and while it stands, in metres. The sensor pod adds its share. */ driving: 7000, standing: 4800, pod: 1.3, /** So much further if you hold the camera on it. */ gaze: 1.6,
   /** Metres of railway that count as one piece when you search it. */ piece: 250,
   /** So close to the railway, people there hear you. Below `low` metres above the ground they take longest to understand; from `high` on, half as long. */ heard: 12000, low: 300, high: 1500,
   /** The share of their patience after which you are warned. */ warned: 0.55,
@@ -203,6 +203,10 @@ export class Ghost extends Train {
   /** You know that the other train is empty. */
   get emptied() { return this.empties.some(t => t.known); }
   protected there(t: Mark) { return super.there(t) && !(this.old(t) && t.known); }
+  get searches() { return true; }
+  /** Nets and trees hide it from the camera too, but held on one spot it makes the train out from further away than a glance does. */
+  protected finds(t: Mark) { return Math.min(this.keen, GHOST.gaze * (this.old(t) ? GHOST.standing * (this.weapons.load.pod ? GHOST.pod : 1) : this.veil)); }
+  protected foundName() { return 'Train'; }
   /** One wagon gives all the others away. */
   protected mapped(t: Mark) { return this.found && !this.old(t); }
   protected newName(t: Mark) { return this.found ? '' : t === this.pantsir && this.awake ? 'Pantsir on the train' : 'Train'; }

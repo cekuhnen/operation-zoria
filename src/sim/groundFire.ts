@@ -1,5 +1,6 @@
 import type { Airframe } from './airframe';
 import type { Flight } from './flight';
+import { type Check, GAZE, Gaze } from './gaze';
 import { type Vec3, clamp, len, norm, scale, v3 } from './math';
 import { clearLine } from './radar';
 import { type Threat, UnderFire, clockTo } from './underFire';
@@ -30,6 +31,18 @@ export abstract class GroundFire extends UnderFire {
   readonly heat = false;
   /** All targets, in the order in which they can be chosen. */
   protected abstract get posts(): Post[];
+  /** Where the camera in the pilot's own hands looks. */
+  readonly gaze = new Gaze();
+  get camera() { return this.gaze.at; }
+  set camera(at: Vec3 | null) { this.gaze.at = at; }
+  /** Here that camera finds what nobody has found yet. */
+  get searches() { return false; }
+  /** From how far it does. */
+  protected get keen() { return this.weapons.load.pod ? GAZE.pod : GAZE.range; }
+  /** What the camera can say about the thing in its picture. */
+  check(_s: Flight): Check | null { return null; }
+  /** The number of the target under the cross, if you have found it. */
+  under(): number | null { const open = this.flying(); return this.gaze.nearest(this.posts.filter(p => open[p.id]))?.id ?? null; }
   /** Who shoots down slow weapons, as the radio says it. */
   protected get guard() { return 'air defence'; }
   /** How far the radar has got with aiming at you, 0 to 1. */

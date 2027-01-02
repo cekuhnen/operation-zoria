@@ -5,6 +5,7 @@ import { Allied } from './allies';
 import { DEFENCE, type Post } from './groundFire';
 import type { Fix, Other } from './intercept';
 import { wind } from './listening';
+import type { Check, Seekable } from './gaze';
 import { lookThrough } from './lens';
 import type { Level } from './levels';
 import { type Loadout, STORES, type Store } from './loadout';
@@ -155,9 +156,28 @@ export abstract class BorderRaid extends Allied {
     this.reached = true;
     return big(this.destination.name.toLowerCase());
   }
+  /** From how far the camera in your hands finds this one. */
+  protected finds(_t: Mark) { return this.keen; }
+  private seekable(t: Mark): Seekable { return { id: t.id, pos: t.pos, far: this.finds(t) }; }
+  /** What you call something the camera has found. */
+  protected foundName(t: Mark) { return this.long(t); }
+  check(s: Flight): Check | null {
+    const t = this.searches ? this.gaze.nearest(this.targets.filter(t => this.there(t))) : null;
+    if (!t) return null;
+    if (!this.located(t)) return this.gaze.check(s, this.seekable(t));
+    if (!this.unsure(t)) return { share: 1, closer: 0, word: this.label(t) };
+    const { camera, time } = this.tells(t);
+    return { share: Math.min(1, t.looked / time), closer: Math.max(0, len(sub(t.pos, s.pos)) - camera), word: 'CHECK' };
+  }
   /** Five times a second: what your eyes, the camera and the warning receiver find. It stays found. */
   private discover(s: Flight) {
     const fwd = axes(s.att).fwd;
+    if (this.searches) for (const i of this.gaze.step(s, 0.2, this.targets.filter(t => this.there(t) && !this.located(t)).map(t => this.seekable(t)), this.radar.overcast)) {
+      // One wagon may have given away the others.
+      if (this.located(this.targets[i])) continue;
+      this.spotted.add(i);
+      this.news = `${this.foundName(this.targets[i])} found. Q chooses it`;
+    }
     for (const t of this.targets) {
       if (!this.there(t) || this.covert(t) || this.located(t)) continue;
       const d = sub(t.pos, s.pos), range = len(d);
@@ -230,8 +250,8 @@ export abstract class BorderRaid extends Allied {
       this.recognise(t);
     }
   }
-  /** Is this what the camera shows? It follows the chosen target. */
-  protected filmed(t: Mark) { return t.id === this.selected; }
+  /** Is this what the camera shows? It follows the chosen target, unless you have it in your own hands. */
+  protected filmed(t: Mark) { return this.camera ? this.located(t) && this.gaze.rests(t.pos) : t.id === this.selected; }
   /** From how far the camera, and your own eyes, can tell what this is, and how many seconds that takes. */
   protected tells(_t: Mark) { return { camera: this.weapons.load.pod ? TELL.pod : TELL.camera, eyes: TELL.eyes, time: TELL.time }; }
   protected unsure(t: Mark) { return this.maybe(t); }
