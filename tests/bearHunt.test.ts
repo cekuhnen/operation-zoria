@@ -130,7 +130,7 @@ describe('the cruise missiles', () => {
 
 describe('the whole mission', () => {
   it('is briefed for every level, says that the crisis is invented, and what the clock is', () => {
-    for (const level of LEVELS) { const b = briefing(task(level)); expect(b.task).toHaveLength(3); expect(b.situation).toMatch(/invented crisis/); expect(b.expect).toMatch(/jams your radar/); }
+    for (const level of LEVELS) { const b = briefing(task(level)); expect(b.task).toHaveLength(3); expect(b.situation).toMatch(/Fictional scenario/); expect(b.expect).toMatch(/jams your radar/); }
     expect(briefing(task('cadet')).situation).toMatch(/bombing mission against your airfield.*with one Su-35/);
     const left = PRESETS.bear!.map(p => timeLeft(task(), { rails: p.rails, pod: false }));
     expect(left[0]).toMatch(/launch line \d:\d\d after/); expect(left[0]).not.toBe(left[2]);

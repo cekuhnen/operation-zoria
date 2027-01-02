@@ -125,7 +125,7 @@ describe('the F-16s', () => {
 });
 
 describe('the whole mission', () => {
-  it('is briefed with true numbers', () => { for (const level of levels) { const b = briefing({ kind: 'glide', level }); expect(JSON.stringify(b)).not.toMatch(/undefined|NaN/); expect(b.expect).toContain(`${GLIDE_LEVELS[level].patience} seconds`); } });
+  it('is briefed without giving away how long a bomber keeps trying', () => { for (const level of levels) { const b = briefing({ kind: 'glide', level }); expect(JSON.stringify(b)).not.toMatch(/undefined|NaN/); expect(b.expect).not.toContain(`${GLIDE_LEVELS[level].patience} seconds`); } });
   it('can start with every suggested loadout, and ends with 100 points at most', () => {
     for (const p of PRESETS.glide!) {
       const load = { rails: [...p.rails], pod: false }, run = new Sortie({ kind: 'glide', seed: 1, level: 'pilot', wing: true }, load), m = run.mission as GlideHunt;

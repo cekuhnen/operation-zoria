@@ -84,7 +84,7 @@ describe('silent ship', () => {
   it('is unarmed, briefed as invented, and says the right buttons on a touch screen', () => {
     const b = briefing({ kind: 'silent', level: 'pilot' });
     expect(isArmed('silent')).toBe(false); expect(missileCount(standardLoad('silent'))).toBe(0);
-    expect(b.situation).toContain('invented'); expect(b.place).toBe('Northern Latvia'); expect(b.task).toHaveLength(3);
+    expect(b.situation).toContain('Fictional'); expect(b.place).toBe('Northern Latvia'); expect(b.task).toHaveLength(3);
     expect(forTouch(b.task[1])).toContain('Tap PHOTO for a picture'); expect(forTouch(b.task[0])).toContain('TARGET changes');
     expect(timeLeft({ kind: 'silent', seed: 1, level: 'pilot' }, loadout(0))).toContain('15:00');
   });

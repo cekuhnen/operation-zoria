@@ -52,7 +52,7 @@ describe('shadow in the fjord, as a mission', () => {
   });
   it('tells in the briefing how many may come, and never promises more time than there is', () => {
     const text = (level: Level) => JSON.stringify(briefing({ kind: 'shadow', level }));
-    expect(text('veteran')).toContain('two Su-57'); expect(text('pilot')).not.toContain('two Su-57'); expect(text('cadet')).toContain('two ways'); expect(text('pilot')).toContain('four ways');
+    expect(text('veteran')).toContain('two Su-57'); expect(text('pilot')).not.toContain('two Su-57'); expect(text('cadet')).toContain('two likely routes'); expect(text('pilot')).toContain('four likely routes');
     expect(timeLeft({ kind: 'shadow', seed: 1, level: 'pilot' }, loadout(4))).toMatch(/It can fire at the post \d+:\d\d after/);
     for (let seed = 1; seed < 25; seed++) { const { m } = go('veteran', seed), at = m.soonest; for (const j of m.jets) expect(j.start + (j.lane.route.length - 16000) / 260 - m.clock).toBeGreaterThanOrEqual(at - 1); }
   });

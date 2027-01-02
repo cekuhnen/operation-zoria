@@ -263,10 +263,9 @@ describe('the mission', () => {
     for (const level of LEVELS) {
       const b = briefing({ kind: 'radars', level }), l = RADAR_LEVELS[level];
       expect(b.situation).toContain(`${word(l.radars)} air defence radars`);
-      expect(b.situation).toContain('no time limit');
       expect(b.expect.toLowerCase()).toContain(`${l.guns === 1 ? 'a' : word(l.guns)} gun`);
       expect(b.rules).toContain('far from any house');
     }
-    expect(timeLeft({ kind: 'radars', seed: 1, level: 'pilot' }, standardLoad('radars'))).toMatch(/no time limit/);
+    expect(timeLeft({ kind: 'radars', seed: 1, level: 'pilot' }, standardLoad('radars'))).toBe('');
   });
 });

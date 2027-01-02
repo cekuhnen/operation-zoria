@@ -83,7 +83,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     const p = m.pair, meets = group(p, 'They attack the other site at the same moment as you attack yours.', p.going ? 'Attacking their site' : 'Goes in when you do');
     const there = m.alarm !== null || Math.hypot(s.pos.x - m.sites[0].x, s.pos.z - m.sites[0].z) < FOUR.signal;
     drafts.push(['site', 'Fly to your site', `Come within ${FOUR.signal / 1000} km of it${p.sent ? ', and Korp goes in too' : ''}. Stay low until you attack.`],
-      ['job', `Burn ${m.rules.need} of ${m.total} dumps`, `There is no time limit. Use the hills, deal with the radars, and land for more weapons if you need them. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
+      ['job', `Burn ${m.rules.need} of ${m.total} dumps`, `Use the hills, suppress the radars, and land for more weapons if you need them. J sends Two. ${m.burnt ? big(count(m.burnt)) : 'None'} burnt so far.`]);
     now = meets ? 'meet' : there ? 'job' : 'site';
     const left = (n: number) => n ? `${plural(n, 'dump')} left` : 'All burnt';
     foe('YOUR SITE', left(m.standing(0).length), false, m.sites[0]);
@@ -193,7 +193,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     else if (m.coming.length) limit = { text: 'Earliest attack', seconds: m.soonest };
   } else if (m instanceof Rooks) {
     const near = m.coming.filter(b => m.found(b.id) || m.shared(b.id)), areas = m.circles.length, more = m.rules.allow - m.drops;
-    drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines. Two or three minutes may pass.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);
+    drafts.push(['front', 'Fly to the front', 'Follow STEER to FRONT. People on the ground call when they hear engines.'], ['job', 'Find and stop them', `Search inside the circle on the map, with radar, camera and eyes. Q changes the area or the target. J sends Two to search somewhere else, and to attack once they are found. The troops can stand ${count(Math.max(0, more))} more.`]);
     now = m.called ? 'job' : 'front';
     for (const p of m.positions) { add(p.name.toUpperCase(), 'our troops', p.hits ? `Bombed ${p.hits === 1 ? 'once' : `${p.hits} times`}` : 'Not attacked', p.pos, p.hits > 0); Object.assign(parties.at(-1)!, { place: true, brief: true }); }
     foe('SU-25S', near.length ? `${near.length} in sight` : areas ? `Heard in ${areas === 1 ? 'one area' : `${areas} areas`}` : m.called ? 'No engines heard' : 'Not heard yet', near.length > 0 || areas > 0, near[0]?.pos ?? m.circles[0]?.pos ?? null);
@@ -217,7 +217,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     if (foes.length) foe('FIGHTERS', `${foes.length} in the air`, true, m instanceof GlideHunt ? foes.map(b => m.seenAt(b.id)).find(Boolean) ?? null : foes[0].pos);
   } else if (m instanceof Owl) {
     const b = m.owl, foes = m.coming, near = Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z), many = m.baits.length > 1;
-    drafts.push(['join', 'Join Uggla', 'Follow STEER and climb. The radar plane circles over the sea and waits for you.'], ['guard', 'Guard Uggla', 'Stay near it with your own radar silent (full stop): it sees for you, and guides your radar missiles. If something seems odd, look at it, or send Two (J, then 8).'], ['save', 'Keep them off Uggla', 'Its radar is off while they are near, so use your own. Those that you attack turn on you. J sends Two.']);
+    drafts.push(['join', 'Join Uggla', 'Follow STEER and climb. The radar plane is on station over the sea.'], ['guard', 'Guard Uggla', 'Stay near it with your own radar silent (full stop): it sees for you, and guides your radar missiles. If something seems odd, look at it, or send Two (J, then 8).'], ['save', 'Keep them off Uggla', 'Its radar is off while they are near, so use your own. Those that you attack turn on you. J sends Two.']);
     if (m.sprungAt && !m.metAt) missed.add('join');
     now = m.sprungAt ? 'save' : m.metAt ? 'guard' : 'join';
     add('UGGLA', 'our radar plane', b.state === 'lost' ? 'Shot down' : b.state === 'safe' ? 'Safe near your airfield' : b.hurt ? 'Badly hit, flying home' : m.dark ? 'Radar off, running for home' : near < OWL.join ? 'On its post, sees for you' : 'Circling on its post', b.state === 'flying' ? b.pos : null, b.state === 'lost' || b.hurt || m.dark);
@@ -225,7 +225,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
     foe('FIGHTERS', !foes.length ? 'None seen' : m.sprungAt ? `${foes.length} attacking` : many ? 'Two far out, in and out' : 'One far out, in and out', m.sprungAt > 0 && foes.length > 0, foes[0]?.pos);
   } else if (m instanceof Escort) {
     const guest = m instanceof Defection ? m : null, { job } = m, out = m.out.some(b => b.leg === 'out'), foes = m.fighters.filter(b => !b.gone && b.plan !== 'leave' && m.shows(b)), them = job.words.them.replace(/^the /, '');
-    if (guest) drafts.push(['find', 'Find Guest', 'Follow STEER. It is him if he carries no missiles and rocks his wings. Look before you fire.'], ['beside', 'Fly beside Guest', 'Stay near him and watch the radar. MiG-29s will come for him.'], ['fight', 'Stop the MiG-29s', 'They have heat seekers and a cannon only. Two groups come, one after the other. J sends Two.'], ['job', 'Bring Guest home', 'Your airfield covers him near home. He lands first, then you.']);
+    if (guest) drafts.push(['find', 'Find Guest', 'Follow STEER. It is him if he carries no missiles and rocks his wings. Look before you fire.'], ['beside', 'Fly beside Guest', 'Stay near him and watch the radar. MiG-29s will come for him.'], ['fight', 'Stop the MiG-29s', 'They have heat seekers and a cannon only. More may follow. J sends Two.'], ['job', 'Bring Guest home', 'Your airfield covers him near home. He lands first, then you.']);
     else drafts.push(['join', `Join the ${them}`, 'Follow STEER. They do not wait for you.'], ['out', `Cover the ${them} out`, `Keep fighters away until ${job.cargo ? 'the load is dropped' : 'the missiles are launched'}. J sends Two after the fighters.`], ['job', `Cover the ${them} home`, 'Stay near, and draw the fighters onto you.']);
     if (guest && !guest.metAt) missed.add('find');
     const near = Math.min(...m.out.map(b => Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y, b.pos.z - s.pos.z)));

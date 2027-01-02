@@ -50,7 +50,7 @@ describe('four from two fields', () => {
     const shot = { id: 1, age: 5, target: far.id, spent: false, kind: 'arm' as const, trail: [], pos: v3(), vel: v3() }; m.weapons.flying.push(shot); expect(m.silent).toBe(false); shot.target = near.id; expect(m.silent).toBe(true);
   });
   it('has a briefing, loads, a clock and a debriefing', () => {
-    for (const level of levels) for (const jets of [0, 1, 2]) { const task = { kind: 'four' as const, seed: 4, level, setup: { title: '', story: '', notes: [], start: 0, edge: { jets } } }, all = JSON.stringify(briefing(task)); expect(all).not.toMatch(/undefined|NaN|  | :/); expect(all.includes('Korp')).toBe(jets > 0); expect(all).toContain('no time limit'); expect(timeLeft(task, { rails: PRESETS.four![0].rails, pod: false })).toMatch(/no time limit/); }
+    for (const level of levels) for (const jets of [0, 1, 2]) { const task = { kind: 'four' as const, seed: 4, level, setup: { title: '', story: '', notes: [], start: 0, edge: { jets } } }, all = JSON.stringify(briefing(task)); expect(all).not.toMatch(/undefined|NaN|  | :/); expect(all.includes('Korp')).toBe(jets > 0); expect(timeLeft(task, { rails: PRESETS.four![0].rails, pod: false })).toMatch(jets ? /Korp reaches the meeting point \d+:\d\d/ : /^$/); }
     const run = new Sortie({ kind: 'four', seed: 1, level: 'pilot', wing: true }, { rails: PRESETS.four![0].rails, pod: false }), s = createFlight('air'); s.pos = v3(0, 2500, 0); s.flown = true; for (let i = 0; i < 300; i++) run.step(s, STEP);
     const r = run.report(s); expect(JSON.stringify(r)).not.toMatch(/undefined|NaN/); expect(r.paths.filter(p => p.who === 'friend').length).toBe(2);
   });

@@ -169,7 +169,7 @@ describe('submarine hunt', () => {
   });
   it('runs through briefing, wingman and report', () => {
     const task = { kind: 'sub', seed: 3, level: 'pilot', wing: true } as const;
-    expect(briefing(task as never).situation).toContain('invented');
+    expect(briefing(task as never).situation).toContain('Fictional');
     const run = new Sortie(task as never, loadout(4)), m = run.mission as SubHunt, s = createFlight('air'), w = run.wing!;
     // The jet carries no weapons here, whatever was asked for.
     expect(missileCount(run.load)).toBe(0);

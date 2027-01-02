@@ -98,7 +98,7 @@ describe.each(['odesa', 'gotland'] as const)('drone boats near %s', place => {
   it('is briefed for that place, and only Ukraine is a real war', () => {
     const task = { kind: 'boats', place, seed: 3, level: 'pilot' } as const, b = briefing(task);
     useRegion(place);
-    expect(/invented crisis/i.test(b.situation)).toBe(place === 'gotland');
+    expect(/fictional scenario/i.test(b.situation)).toBe(place === 'gotland');
     expect(b.situation).toContain(SEAS[place]!.name);
     expect(timeLeft(task, standardLoad('boats'))).toMatch(/ship|ferry/);
   });

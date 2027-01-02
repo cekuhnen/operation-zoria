@@ -81,7 +81,7 @@ describe('the whole mission', () => {
   });
   it('is briefed on Gotland as an invented crisis, never as bombers', () => {
     expect(HOME.transport).toBe('gotland');
-    for (const level of ['cadet', 'pilot', 'veteran'] as const) { const b = briefing(task(level)); expect(b.place).toBe('Gotland, Sweden'); expect(b.situation).toMatch(/invented crisis/); expect(JSON.stringify(b)).not.toMatch(/bomber/i); }
+    for (const level of ['cadet', 'pilot', 'veteran'] as const) { const b = briefing(task(level)); expect(b.place).toBe('Gotland, Sweden'); expect(b.situation).toMatch(/Fictional scenario/); expect(JSON.stringify(b)).not.toMatch(/bomber/i); }
     expect(timeLeft(task(), standardLoad('transport'))).toMatch(/transport passes your airfield \d:\d\d after/);
     const said: string[] = [];
     for (const how of ['guard', 'away'] as const) { const { m, run, s } = escort(3, 'pilot', { how, kind: 'transport', watch: (m, s) => { said.push(m.objective(s), m.alert(s)); } }), r = run.report(s); said.push(...m.log.map(String), ...r.lines.map(l => l.text), ...r.facts.flat(), m.failure); }

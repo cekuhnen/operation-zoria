@@ -130,7 +130,7 @@ describe('the corridor', () => {
 it('is briefed as an invented crisis, with the true numbers', () => {
   for (const level of levels) {
     const b = briefing({ kind: 'corridor', level }), text = JSON.stringify(b);
-    expect(b.situation).toContain('invented crisis');
+    expect(b.situation).toContain('Fictional scenario');
     expect(b.rules).toContain('far from any house');
     expect(text).not.toMatch(/undefined|NaN/);
   }

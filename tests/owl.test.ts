@@ -215,7 +215,7 @@ describe('what the player reads', () => {
       expect(b.expect).toMatch(/look/);
       expect(JSON.stringify(b)).not.toMatch(/Cargo|belly|hidden below/);
     }
-    expect(timeLeft({ kind: 'owl', place: 'gotland', seed: 1, level: 'pilot' }, standardLoad('owl'))).toMatch(/No hurry/);
+    expect(timeLeft({ kind: 'owl', place: 'gotland', seed: 1, level: 'pilot' }, standardLoad('owl'))).toBe('');
   });
   it('has a plan for every stage that fits the display', () => {
     const run = new Sortie({ kind: 'owl', place: 'gotland', seed: 4, level: 'pilot', wing: true }, standardLoad('owl')), m = run.mission as Owl, s = createFlight('air'), seen: string[] = [];

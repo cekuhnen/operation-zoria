@@ -175,8 +175,8 @@ describe('the whole mission', () => {
   }, 30000);
   it('is lost by staying at home', () => { expect(defect(1, 'pilot', { how: 'away' }).m.failure).toMatch(/shot down/); }, 60000);
   it('is briefed for every level, and says that the crisis is invented', () => {
-    for (const level of ['cadet', 'pilot', 'veteran'] as const) { const b = briefing(task(level)); expect(b.task).toHaveLength(3); expect(b.situation).toMatch(/invented crisis/); }
-    expect(briefing(task('veteran')).expect).toMatch(/two MiG-29s come, then three more/);
+    for (const level of ['cadet', 'pilot', 'veteran'] as const) { const b = briefing(task(level)); expect(b.task).toHaveLength(3); expect(b.situation).toMatch(/Fictional scenario/); }
+    expect(briefing(task('veteran')).expect).toMatch(/MiG-29s .* possibly in several groups/);
     expect(timeLeft(task(), standardLoad('defector'))).toMatch(/needs \d:\d\d more/);
   });
   it('gives a perfect flight 100', () => {
