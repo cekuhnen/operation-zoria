@@ -16,7 +16,7 @@ import { lunch } from './lunch';
 import { lid } from '../render/gripen';
 import { ladder } from '../render/ladder';
 import { SWING } from '../sim/climbOut';
-import { BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, EYE, HEADREST, REAR, THROTTLE, PANEL, SCREEN, SIGHT, SILL, SLOPE, WALL, onBow, onPanel, toStage } from './seat';
+import { BASE, BOW, BOX, HOOD, KEYS, CORNER, FACE, NOSE, TAIL, HOOP, LINER, wallAt, MIRROR_EDGE, mirrorZ, DESK, EYE, HEADREST, REAR, THROTTLE, PANEL, PLATE, SCREEN, SIGHT, SILL, SLOPE, WALL, arched, onBow, onPanel, toStage } from './seat';
 
 type Paint = 'panel' | 'dark' | 'black' | 'hood' | 'metal' | 'key' | 'frame' | 'red' | 'olive' | 'strap' | 'paper' | 'yellow' | 'dot';
 const PAINTS: Record<Paint, [color: number, rough: number, metal: number]> = {
@@ -351,8 +351,9 @@ export class Room {
     this.lit(s, I, 0, y, z + 0.0013, w, tall, { x: a, y: spots[0][1], w: b - a, h: layout.warningLamps.h });
     for (let i = 0; i < last; i++) this.box('key', I, ((spots[i][0] + layout.warningLamps.w + spots[i + 1][0]) / 2 - (a + b) / 2) * k, y, z + 0.002, 0.0026, tall + 0.0005, 0.004, 0.0008);
     for (const side of [-1, 1]) {
-      this.box('dot', I, side * (wide / 2 - 0.0095), y + 0.007, z + 0.0004, 0.005, 0.005, 0.001, 0.0004);
-      this.add('black', new THREE.CylinderGeometry(0.0085, 0.0085, 0.016, 20).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(side * (wide / 2 + 0.007), y, z - 0.018));
+      // Small keys on both sides of the lamps, shapes only
+      for (let i = 0; i < 3; i++) for (const row of [-1, 1]) { const x = side * (w / 2 + 0.0135 + i * 0.0175), v = y + row * 0.0066; this.box('frame', I, x, v, z + 0.0008, 0.015, 0.011, 0.003, 0.001); this.box('dot', I, x, v + 0.0008, z + 0.0024, 0.006, 0.0016, 0.0008, 0.0002); }
+      this.add('black', new THREE.CylinderGeometry(0.0085, 0.0085, 0.022, 20).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(side * (wide / 2 + 0.01), y - 0.006, z - 0.012));
     }
   }
 
@@ -518,22 +519,38 @@ export class Room {
     this.glass.push(m); this.bow.add(new THREE.Mesh(g, m));
   }
 
-  /** The glass of the head-up display on its two arms. The marks on it are drawn at infinity, so they are not part of this. */
+  /** The head-up display: a flat box on the shield, two plates cut out like an N, and two arched glasses between them. The marks on it are drawn at infinity, so they are not part of this. */
   private sight() {
-    // Two thin grey posts lean outwards. The glass between them has no frame of its own.
-    const I = new THREE.Matrix4(), foot = new THREE.Vector3(SIGHT.foot.x, SIGHT.foot.y, SIGHT.foot.z), tip = new THREE.Vector3(SIGHT.tip.x, SIGHT.tip.y, SIGHT.tip.z), long = tip.distanceTo(foot);
-    for (const s of [-1, 1]) {
-      const a = foot.clone().setX(s * foot.x), way = tip.clone().setX(s * tip.x).sub(a).normalize();
-      this.add('metal', new THREE.CylinderGeometry(0.0017, 0.0036, long, 12).translate(0, long / 2, 0), new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way), new THREE.Vector3(1, 1, 1)));
-      this.box('frame', I, s * (SIGHT.foot.x + 0.0025), -0.155, -0.656, 0.014, 0.03, 0.02, 0.003);
+    const I = new THREE.Matrix4(), { w, top, front, low, back } = BASE, half = w / 2, slope = (low - top) / (front - back), on = (z: number) => top + (front - z) * slope;
+    // The box. Its front edge is rolled and stands out over the key block.
+    const cut = (z: number, deep: number) => [v3(-half, on(z), z), v3(half, on(z), z), v3(half, on(z) - deep, z), v3(-half, on(z) - deep, z)];
+    this.solid('hood', cut(front - 0.003, 0.005), cut(back, 0.03)); this.rod('frame', v3(-half, top - 0.0028, front - 0.003), v3(half, top - 0.0028, front - 0.003), 0.0028);
+    for (const s of [-1, 1]) this.solid('frame', [v3(s * half, on(-0.655), -0.655), v3(s * (half - 0.006), on(-0.655), -0.655), v3(s * (half - 0.006), -0.18, -0.655), v3(s * half, -0.18, -0.655)], [v3(s * half, low, back), v3(s * (half - 0.006), low, back), v3(s * (half - 0.006), -0.19, back), v3(s * half, -0.19, back)]);
+    const lid = new THREE.Matrix4().makeRotationX(-Math.PI / 2 + Math.atan(slope)).setPosition(0, on(-0.76), -0.76);
+    // The projector lies sunk in the box, under a green pane.
+    this.box('black', lid, 0, 0, 0, 0.25, 0.05, 0.0012, 0.0005);
+    for (const s of [-1, 1]) for (const y of [-0.114, 0.026]) this.screw(lid, s * (half - 0.008), y, 0.0004, s + y * 50, 0.0024);
+    // Both plates: cut from the side, then set upright along the jet.
+    const { thick, leg, bend, tip, rest, holes } = PLATE, s = new THREE.Shape(), bevel = 0.0012;
+    s.moveTo(leg[0], leg[1]); s.bezierCurveTo(bend[0][0], bend[0][1], bend[1][0], bend[1][1], tip[0], tip[1]); for (const [a, y] of rest) s.lineTo(a, y); s.closePath();
+    for (const h of holes) s.holes.push(new THREE.Path(h.map(([a, y]) => new THREE.Vector2(a, y))));
+    for (const side of [-1, 1]) {
+      const inner = SIGHT.foot.x;
+      // The shape's x runs ahead and its depth to the right.
+      this.add('frame', new THREE.ExtrudeGeometry(s, { depth: thick - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 16 }).translate(0, 0, bevel).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2)), I.clone().makeTranslation(side > 0 ? inner : -inner - thick, 0, 0));
+      for (const y of [-0.1, 0]) this.screw(I, side * (inner + thick / 2), y, y < -0.05 ? -0.6515 : -0.6385, y * 30, 0.0026);
+      this.box('panel', I, side * (inner + thick / 2), on(-0.73) + 0.008, -0.727, thick + 0.004, 0.016, 0.03, 0.002);
     }
-    const g = new THREE.BufferGeometry(), low = foot;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-low.x, low.y, low.z, low.x, low.y, low.z, tip.x, tip.y, tip.z, -tip.x, tip.y, tip.z], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-    const glass = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9fffd4, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide }));
-    glass.renderOrder = 3; this.scene.add(glass);
-    // The projector lies sunk in the shield.
-    this.box('dark', I, 0, HOOD.top - 0.008, -0.755, 0.17, 0.03, 0.12, 0.008);
-    this.box('black', I, 0, HOOD.top + 0.0065, -0.755, 0.13, 0.003, 0.085, 0.001);
+    const pane = (top: Vec3, foot: Vec3, opacity: number, rim: number) => {
+      const edge = arched(top, foot), pos = edge.flatMap(p => [p.x, p.y, p.z, p.x, foot.y, foot.z]), index = edge.slice(1).flatMap((_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index);
+      const clear = (shape: THREE.BufferGeometry, paint: THREE.Material) => { const m = new THREE.Mesh(shape, paint); m.renderOrder = 3; this.scene.add(m); }, look = { color: 0x9fffd4, transparent: true, depthWrite: false };
+      clear(g, new THREE.MeshBasicMaterial({ ...look, opacity, side: THREE.DoubleSide }));
+      const line = new THREE.CatmullRomCurve3(edge.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      // The thin rim of the second glass takes the light of the sky, so that it never looks like a mark of the display at night.
+      if (rim) clear(new THREE.TubeGeometry(line, 48, 0.0011, 6), new THREE.MeshStandardMaterial({ ...look, opacity: rim })); else this.add('frame', new THREE.TubeGeometry(line, 48, 0.0021, 8));
+    };
+    pane(SIGHT.tip, SIGHT.foot, 0.03, 0); pane(PLATE.second[0], PLATE.second[1], 0.02, 0.3);
   }
 
   /** The top of a side console as the pilot sees it when looking there: x to the right, y away from the pilot, z up. */
@@ -909,7 +926,7 @@ export class Room {
   }
 
   /** The stage height above which the head-up display is free of the shield. */
-  get rim() { return Math.min(toStage(v3(0, HOOD.top, HOOD.lip - 0.015), this.head)[1], toStage(v3(0, KEYS.y + KEYS.h / 2, KEYS.z), this.head)[1]); }
+  get rim() { return Math.min(toStage(v3(0, BASE.top, BASE.front), this.head)[1], toStage(v3(0, KEYS.y + KEYS.h / 2, KEYS.z), this.head)[1]); }
 
   /** Move the head and the light. The sun points out of the jet, in the jet's own axes. */
   update(o: { sway: Vec3; sun: { dir: Vec3; power: number; color: [number, number, number] } | null; light: number; throttle: number; stick: { pitch: number; roll: number; yaw?: number }; firing?: boolean; /** The switches that start the jet, and how much time has passed. */ switches?: Switches; dt?: number; /** The displays give light. */ awake?: number; fresh: boolean; picture: { x: number; y: number; w: number; h: number } | null }) {

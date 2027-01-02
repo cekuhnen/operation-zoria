@@ -28,15 +28,17 @@ export const FACE = { x: 0.057, top: 0.1125, low: 0.0845, flat: 0.03 };
  */
 type Fold = [x: number, y: number, z: number];
 export const HOOD = {
-  top: -0.15, lip: -0.655, face: 0.008,
-  edge: [[0, -0.15, -0.655], [0.25, -0.15, -0.655], [0.335, -0.2, -0.655], [0.385, -0.255, -0.645], [0.43, -0.305, -0.585], [0.505, -0.305, -0.585]] as Fold[],
-  mid: [[0, -0.16, -0.8], [0.255, -0.16, -0.8], [0.335, -0.203, -0.8], [0.385, -0.262, -0.8], [0.415, -0.31, -0.8], [0.43, -0.33, -0.8]] as Fold[],
+  top: -0.163, lip: -0.655, face: 0.008,
+  edge: [[0, -0.163, -0.655], [0.25, -0.163, -0.655], [0.335, -0.2, -0.655], [0.385, -0.255, -0.645], [0.43, -0.305, -0.585], [0.505, -0.305, -0.585]] as Fold[],
+  mid: [[0, -0.173, -0.8], [0.255, -0.173, -0.8], [0.335, -0.203, -0.8], [0.385, -0.262, -0.8], [0.415, -0.31, -0.8], [0.43, -0.33, -0.8]] as Fold[],
   nose: [[0, -0.25, -1.2], [0.17, -0.25, -1.2], [0.23, -0.3, -1.2], [0.28, -0.38, -1.2], [0.33, -0.44, -1.2], [0.38, -0.47, -1.2]] as Fold[],
   /** Its front end, which dips under the skin of the nose. */
   tip: [[0, -0.42, -1.36], [0.16, -0.42, -1.36], [0.21, -0.44, -1.36], [0.25, -0.48, -1.36], [0.29, -0.51, -1.36], [0.33, -0.53, -1.36]] as Fold[],
 };
 /** The block of lit keys in the middle of the shield: its middle, its front face, and its size. */
-export const KEYS = { y: -0.1615, z: -0.642, w: 0.272, h: 0.036 };
+export const KEYS = { y: -0.1615, z: -0.642, w: 0.345, h: 0.036 };
+/** The flat box on the shield that carries the head-up display. Its top falls a little towards the nose: `top` at the front edge, above the key block, and `low` at the back. */
+export const BASE = { w: 0.385, top: -0.1435, front: -0.636, low: -0.1605, back: -0.8 };
 /**
  * The upper edge of the side panel on the right. It starts as the edge of the shield beside the main display and runs back past the pilot in one line,
  * inside the canopy rail and lower than it, so that the front and the sides of the cockpit are one piece.
@@ -97,17 +99,35 @@ export function onPanel(right: number, down: number, out = 0): Vec3 {
   const c = Math.cos(PANEL.tilt), s = Math.sin(PANEL.tilt);
   return v3(right, PANEL.y - down * c + out * s, PANEL.z + down * s + out * c);
 }
-/** The glass of the head-up display stands between two posts that lean outwards a little, about 6 degrees as the pilot sees them: the foot and the tip of the right one. */
-export const SIGHT = { foot: v3(0.14, -0.158, -0.655), tip: v3(0.151, 0.098, -0.585) };
-/** The outline of that glass on the stage: top left, top right, bottom right, bottom left. Nothing can be shown outside it. */
+/**
+ * The glass of the head-up display leans between two upright plates, its top towards the pilot: the foot and the tip of its right edge.
+ * The plates are parallel, and only look as if they lean outwards. `arch` is how much higher the glass is in the middle than at the plates.
+ */
+export const SIGHT = { foot: v3(0.168, -0.158, -0.725), tip: v3(0.168, 0.1, -0.592), arch: 0.022 };
+/**
+ * The right plate from the side, as how far ahead of the eye and how high. A front leg that curves towards the pilot at the top, a strut along the glass
+ * down to the rear foot, and a rear post for the second glass. `bend` are the two handles of the curve from the front foot to the tip.
+ */
+export const PLATE = {
+  thick: 0.016, leg: [0.652, -0.09], bend: [[0.652, -0.02], [0.622, 0.05]], tip: [0.584, 0.102],
+  rest: [[0.597, 0.109], [0.687, -0.066], [0.693, 0.103], [0.745, 0.002], [0.745, -0.165], [0.652, -0.165]],
+  holes: [[[0.67, -0.146], [0.67, -0.062], [0.708, -0.135], [0.708, -0.146]], [[0.71, -0.082], [0.71, 0.049], [0.73, 0.01], [0.73, -0.112]]],
+  /** The edge of the second glass, along the sloping top of the rear post. Its rim passes above the heading numbers. */
+  second: [v3(0.168, 0.101, -0.695), v3(0.168, 0.002, -0.745)],
+} as const;
+/** The upper edge of a glass from left to right, arched in its own plane. The corners are its right edge, top and bottom. */
+export const arched = (tip: Vec3, foot: Vec3, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1, k = SIGHT.arch * (1 - u * u) / Math.hypot(tip.y - foot.y, tip.z - foot.z); return v3(u * tip.x, tip.y + (tip.y - foot.y) * k, tip.z + (tip.z - foot.z) * k); });
+/** The whole outline of the glass on the stage, with its arch. Marks on the world show everywhere inside it. */
+export const sightEdge = (head?: Vec3) => [...arched(SIGHT.tip, SIGHT.foot), SIGHT.foot, v3(-SIGHT.foot.x, SIGHT.foot.y, SIGHT.foot.z)].map(p => toStage(p, head));
+/** The corners of that glass on the stage without the arch: top left, top right, bottom right, bottom left. Scales and text keep inside it. */
 export const sightGlass = (head?: Vec3) => ([[-1, SIGHT.tip], [1, SIGHT.tip], [1, SIGHT.foot], [-1, SIGHT.foot]] as const).map(([s, p]) => toStage(v3(s * p.x, p.y, p.z), head));
 /**
  * The marks on the head-up display, in stage pixels from its middle. The side arcs run along the edge of the glass, with the numbers just inside them.
  * The pitch marks keep to the space between the numbers.
  */
 export const ARC = 240, NUMBERS = 218, LINES = 210, PITCH = 96;
-/** The leaning glass looks a little lower than it is. */
-const FLAT = (SIGHT.tip.y - SIGHT.foot.y) / Math.hypot(SIGHT.tip.y - SIGHT.foot.y, SIGHT.tip.z - SIGHT.foot.z);
+/** Scales and text look a little lower on the leaning glass. Less than its real lean would make them, so that they stay easy to read. */
+const FLAT = 0.965;
 /** How much wider the glass looks for every stage pixel further up, because it leans towards the pilot at the top. */
 const LEAN = (() => { const [, [tx, ty], [bx, by]] = sightGlass(), slope = (tx - bx) / (by - ty); return slope / (bx - HX + slope * (by - HY)); })();
 /**

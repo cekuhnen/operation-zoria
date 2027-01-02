@@ -3,7 +3,7 @@ import { type GearLamp, gearLamp, warnings } from '../src/cockpit/cockpit';
 import { LAMPS, displayPath, displayPoints, lampPositions, layout } from '../src/cockpit/layout';
 import { type Controls, axes, createFlight, headingOf, step } from '../src/sim/flight';
 import { clamp, fromHeadingPitch, len, v3 } from '../src/sim/math';
-import { APPROACH_RANGE, SAFE_REACH, approach, lookAhead, needles, safeHeight, steer } from '../src/sim/nav';
+import { APPROACH_RANGE, SAFE_REACH, approach, farText, lookAhead, needles, safeHeight, steer, timeText } from '../src/sim/nav';
 import { FIELD, REGIONS, groundHeight, region, setRegion } from '../src/sim/terrain';
 import { useRegion } from './heights';
 
@@ -143,6 +143,17 @@ it('colours the GEAR key: green down, amber moving, dark in, red when it should 
   expect(at(-3, 75, 1)).toBe('green'); expect(at(0, 160, 1)).toBe('red');
   // Levelling off after take-off keeps it red; coming down to land turns it green.
   expect(at(0, 100, 1, 'red')).toBe('red'); expect(at(-3, 80, 1, 'red')).toBe('green');
+});
+
+describe('the steering window', () => {
+  it('shows metres when near and whole kilometres when far or only guessed', () => {
+    expect(farText(347)).toEqual(['350', 'M']); expect(farText(994)).toEqual(['990', 'M']); expect(farText(995)).toEqual(['1.0', 'KM']); expect(farText(35700)).toEqual(['35.7', 'KM']);
+    expect(farText(99949)).toEqual(['99.9', 'KM']); expect(farText(99960)).toEqual(['100', 'KM']); expect(farText(7600, true)).toEqual(['8', 'KM']);
+  });
+  it('tells the time to get there, and nothing while you do not come nearer', () => {
+    expect(timeText(35700, 230)).toBe('2:35'); expect(timeText(13000, 218)).toBe('1:00'); expect(timeText(900, 200)).toBe('0:05');
+    expect(timeText(35700, 0)).toBe('--'); expect(timeText(35700, -200)).toBe('--'); expect(timeText(400000, 21)).toBe('--');
+  });
 });
 
 describe('cockpit layout', () => {

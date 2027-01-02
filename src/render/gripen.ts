@@ -322,7 +322,11 @@ export class Gripen {
     who.skin([[-3.98, 0.03, 0.62, 0.55], [-3.93, 0.09, 0.69, 0.49], [-3.82, 0.115, 0.735, 0.47], [-3.7, 0.1, 0.71, 0.48], [-3.65, 0.02, 0.62, 0.56]], p => p[2] < -3.87 ? p[1] > 0.57 ? 0x181c22 : 0x34393c : WHITE, { sides: 16, steps: 3 });
     // Panel cover and head-up display
     i.skin([[-5.0, 0.14, 0.38, 0.1], [-4.65, 0.29, 0.49, 0.1], [-4.45, 0.31, 0.49, 0.1]], TUB, { sides: 14, steps: 2 });
-    i.quad([-0.11, 0.42, -4.5], [0.11, 0.42, -4.5], [0.11, 0.62, -4.42], [-0.11, 0.62, -4.42], 0x6f9a86);
+    // The same as in the 3D cockpit: a flat box, two plates cut out like an N, and a leaning glass with an arched rim. See BASE, SIGHT and PLATE in cockpit/seat.ts.
+    i.box(0, -4.635, 0.19, 0.45, 0.492, 0.08, DARK);
+    const arch = Array.from({ length: 7 }, (_, k): [number, number, number] => { const u = k / 3 - 1, up = 0.022 * (1 - u * u); return [u * 0.168, 0.72 + up * 0.89, -4.512 + up * 0.46]; });
+    arch.slice(1).forEach((p, k) => { const q = arch[k]; i.quad([q[0], 0.48, -4.636], [p[0], 0.48, -4.636], p, q, 0x6f9a86); i.rod(q, p, 0.003, DARK, 4); });
+    for (const s of [-1, 1]) { const x = s * 0.176, bar = (...line: [y: number, z: number][]) => line.slice(1).forEach(([y, z], k) => i.rod([x, ...line[k]], [x, y, z], 0.008, DARK, 4)); bar([0.47, -4.58], [0.56, -4.578], [0.65, -4.555], [0.722, -4.512], [0.49, -4.632], [0.47, -4.655]); bar([0.47, -4.655], [0.62, -4.655], [0.718, -4.615], [0.55, -4.615]); }
     const pane = g.mesh(), m = pane.material as THREE.MeshLambertMaterial;
     m.transparent = true; m.opacity = 0.42; m.depthWrite = false;
     this.pilot = who.mesh();

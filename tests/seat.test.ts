@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Gripen } from '../src/render/gripen';
 import { v3 } from '../src/sim/math';
 import { displayBox, layout } from '../src/cockpit/layout';
-import { ARC, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, SCREEN, SILL, TAIL, WALL, mirrorZ, wallAt, onPanel, onLeaned, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
+import { ARC, BASE, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, PLATE, SCREEN, SIGHT, SILL, TAIL, WALL, arched, mirrorZ, wallAt, onPanel, onLeaned, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
 
 const box = displayBox(layout.display.path);
 /** The head at rest, pressed down by the hardest turn, and lifted by negative G. */
@@ -82,8 +82,8 @@ describe('the 3D cockpit from the pilot\'s seat', () => {
     for (const [x, y, z] of LINER.slice(1)) { expect(y).toBeLessThan(SILL - 0.05); expect(x).toBeLessThan(wallAt(z)); expect(DESK.y).toBeLessThan(y - 0.15); }
     expect(DESK.x + DESK.w / 2).toBeLessThan(LINER.at(-1)![0]);
   });
-  it('leaves the lowest line of the head-up display free of the shield', () => {
-    for (const head of HEADS) expect(toStage(v3(0, HOOD.top, HOOD.lip - 0.015), head)[1]).toBeGreaterThan(layout.hud.center[1] + 235 + 7);
+  it('leaves the lowest line of the head-up display free of the box it stands on', () => {
+    for (const head of HEADS) expect(toStage(v3(0, BASE.top, BASE.front), head)[1]).toBeGreaterThan(layout.hud.center[1] + 235 + 7);
   });
   it('keeps every mark of the head-up display on its glass', () => {
     const [cx, cy] = layout.hud.center, side = 35 * Math.PI / 180, x = (ARC + 13) * Math.cos(side), y = (ARC + 13) * Math.sin(side);
@@ -97,6 +97,13 @@ describe('the 3D cockpit from the pilot\'s seat', () => {
         expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(1);
         expect(cx + mx).toBeLessThan(tx + (bx - tx) * at);
       }
+    }
+  });
+  it('keeps the rim of the second glass clear of the heading numbers, and below that of the first', () => {
+    const top = (glass: typeof PLATE.second | [typeof SIGHT.tip, typeof SIGHT.foot], head: typeof HEADS[0]) => toStage(arched(glass[0], glass[1])[12], head)[1];
+    for (const head of HEADS) {
+      const number = layout.hud.center[1] + onSight(0, DIAL.down - DIAL.r - DIAL.label - 12).y;
+      expect(top(PLATE.second, head)).toBeLessThan(number - 4); expect(top(PLATE.second, head)).toBeGreaterThan(top([SIGHT.tip, SIGHT.foot], head) + 20);
     }
   });
   it('lays the scales and numbers in the plane of the leaning glass', () => {
