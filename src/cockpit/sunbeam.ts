@@ -1,12 +1,13 @@
 import { type Quat, type Vec3, clamp, rotate, v3 } from '../sim/math';
 import type { View } from '../render/world';
 import { layout } from './layout';
+import { BOW } from './seat';
 
 /**
  * A simple model of the space around the pilot, in metres from the eye: x right, y up, z back.
  * It decides which parts of the painted cockpit the sun reaches; it knows nothing about the painting itself.
  */
-export const ROOM = { wall: 0.47, panel: -0.75, floor: -0.62, back: 0.45, sill: -0.15, hood: -0.175, lip: 0.13, bow: -0.62, seat: 0.27, head: 0.14 };
+export const ROOM = { wall: 0.47, panel: -0.75, floor: -0.62, back: 0.45, sill: -0.15, hood: -0.175, lip: 0.13, bow: (BOW.far + BOW.near) / 2, lean: BOW.lean, seat: 0.27, head: 0.14 };
 const step = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** Which way the pilot looks for one point of the 1920x1080 stage. The other views are painted looking down a little. */
@@ -40,7 +41,8 @@ export function sunOn(d: Vec3, s: Vec3): number {
     if (deck > 0) sun *= step(-0.12, -0.04, p.y + s.y * deck);
   }
   // The arch of the canopy frame draws a stripe
-  if (Math.abs(s.z) > 1e-3) { const k = (R.bow - p.z) / s.z; if (k > 0.02) { const r = Math.hypot(p.x + s.x * k, p.y + s.y * k); sun *= 1 - 0.85 * (1 - step(0.02, 0.05, Math.abs(r - 0.52))); } }
+  const way = s.z + R.lean * s.y;
+  if (Math.abs(way) > 1e-3) { const k = (R.bow - R.lean * p.y - p.z) / way; if (k > 0.02) { const r = Math.hypot(p.x + s.x * k, p.y + s.y * k); sun *= 1 - 0.85 * (1 - step(0.02, 0.05, Math.abs(r - 0.52))); } }
   return sun;
 }
 

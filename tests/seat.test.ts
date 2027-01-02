@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Gripen } from '../src/render/gripen';
+import { Gripen, lid } from '../src/render/gripen';
 import { v3 } from '../src/sim/math';
 import { displayBox, layout } from '../src/cockpit/layout';
-import { ARC, BASE, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, PLATE, SCREEN, SIGHT, SILL, TAIL, WALL, arched, mirrorZ, wallAt, onPanel, onLeaned, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
+import { ARC, BASE, CORNER, DESK, DIAL, EYE, FACE, HOOD, HOOP, KEYS, LINER, LINES, MIRROR_EDGE, NOSE, NUMBERS, PLATE, SCREEN, SIGHT, SILL, TAIL, WALL, arched, bowZ, onBow, mirrorZ, wallAt, onPanel, onLeaned, onSight, sightGlass, toScreen, toStage } from '../src/cockpit/seat';
 
 const box = displayBox(layout.display.path);
 /** The head at rest, pressed down by the hardest turn, and lifted by negative G. */
@@ -124,6 +124,17 @@ describe('the 3D cockpit from the pilot\'s seat', () => {
     const [left, right] = layout.mirrors!, want = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     [right[0], right[1], right[0] + right[2], right[1] + right[3]].forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(3));
     expect(left).toEqual([1920 - right[0] - right[2], right[1], right[2], right[3]]);
+  });
+  it('leans the bow towards the nose at the top, the same inside and on the jet', () => {
+    for (const across of [0, 1]) { const foot = onBow(0, across), top = onBow(Math.PI / 2, across); expect(Math.atan2(foot.z - top.z, top.y - foot.y) * 180 / Math.PI).toBeCloseTo(15, 1); }
+    // Both bows stand on the rail, and the mirrors lie in the plane of the bow.
+    for (const across of [0, 1]) { const foot = onBow(0, across); expect(Math.abs(foot.x - wallAt(foot.z))).toBeLessThan(0.03); }
+    for (const t of [0.4, 0.7, 1]) for (const a of [0.2, 0.5, 0.8]) { const p = onBow(t, a); expect(mirrorZ(p.x, p.y)).toBeCloseTo(p.z, 4); }
+    // The windscreen of the jet outside ends between the bows, at every height.
+    const { frames, panes } = lid(), v = new THREE.Vector3(), at = (o: THREE.Object3D) => { const out: THREE.Vector3[] = []; o.updateMatrixWorld(true); o.traverse(m => { const g = (m as THREE.Mesh).geometry?.attributes.position; if (g) for (let i = 0; i < g.count; i++) out.push(v.fromBufferAttribute(g, i).applyMatrix4(m.matrixWorld).clone()); }); return out; };
+    const screen = at(panes.children[0]).filter(p => p.y > 0.45), shut = at(panes.children[1]).filter(p => p.y > 0.45), past = (p: THREE.Vector3) => p.z - EYE.z - bowZ(p.y - EYE.y);
+    expect(Math.max(...screen.map(past))).toBeCloseTo(0, 3); expect(Math.min(...shut.map(past))).toBeCloseTo(0, 3);
+    expect(at(frames).length).toBeGreaterThan(0);
   });
   it('finds the point of the display under the pointer', () => {
     for (const head of HEADS) for (const [i, j] of [[0, 0], [-0.5, -0.5], [0.3, 0.4]]) {
