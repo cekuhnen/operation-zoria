@@ -11,7 +11,7 @@ import { clamp, dot, len, rotate, v3, type Quat, type Vec3 } from '../sim/math';
 import { Damage } from '../sim/damage';
 import type { Jam } from '../sim/groundFire';
 import type { Threat } from '../sim/underFire';
-import { type Approach, NO_CUES, ON_SPEED, SAFE_REACH, approach, cues, lookAhead, needles, safeHeight, speedByAngle, steer, wrap180 } from '../sim/nav';
+import { type Approach, NO_CUES, ON_SPEED, SAFE_REACH, approach, cues, farText, lookAhead, needles, safeHeight, speedByAngle, steer, timeText, wrap180 } from '../sim/nav';
 import type { Fix, Other } from '../sim/intercept';
 import { type Throw, TOSS, cue } from '../sim/toss';
 import type { MissionPlan } from '../sim/plan';
@@ -22,7 +22,7 @@ import { said } from '../input/wording';
 import { climbText, heightOf, heightText, letters, speedOf, speedText, stepped } from '../input/units';
 import { Art } from './art';
 import { BUTTONS, Room, lit } from './room';
-import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightGlass, straight, toScreen, toStage } from './seat';
+import { ARC, DIAL, LINES, NUMBERS, PITCH, fromRest, onLeaned, onSight, sightEdge, straight, toScreen, toStage } from './seat';
 import { type Head, turned } from './head';
 import { type Ally, type Contact, type Spot, aboutAlly, allies, flies, gather, hueOf, marks, sourceWord, under, called, times } from './contacts';
 import { type Page, PAGES, Pages, TABS, type Tap, pageHeight, watchWord } from './pages';
@@ -549,7 +549,7 @@ export class Cockpit {
     if (room) room.head = sway;
     view.save(); view.beginPath(); view.rect(0, 0, 1920, room ? room.rim : lampPositions(layout.warningLamps)[0][1] - 12 + shift); view.clip();
     // The marks are far away, but they are only seen through the glass.
-    view.beginPath(); for (const [x, y] of sightGlass(room ? sway : undefined)) view.lineTo(x, y + shift); view.closePath(); view.clip();
+    view.beginPath(); for (const [x, y] of sightEdge(room ? sway : undefined)) view.lineTo(x, y + shift); view.closePath(); view.clip();
     // Without power there is nothing on the glass.
     if (!power.hud) { view.beginPath(); view.rect(0, 0, 0, 0); view.clip(); }
     const back = room ? o.head.pose.back : 0;
@@ -619,7 +619,7 @@ export class Cockpit {
     bigger = 1 + 0.2 * back;
     this.zone(c, { x: BOX.x, y: BOX.top, w: BOX.w, h: BOX.bottom - BOX.top }, () => this.mapZone(c, s, onGlass(roomFor(now)), heading, nav.bearing));
     bigger = 1 + 0.06 * back;
-    if (data) this.pane(c, data, () => this.navZone(c, s, data, nav, land, o.throttle));
+    if (data) this.pane(c, data, () => this.navZone(c, s, data, nav, land, o.throttle, heading));
     if (camera) this.pane(c, camera, () => { if (arranging) this.sample(c, camera); else if (land && !this.lens?.search) this.ils(c, camera, land); else this.camera(c, this.lens!, camera, this.lens!.search ? steer(s.pos, heading, { name: '', ...this.lens!.search.at }).turn : nav.turn); });
     else if (o.camera && now.camera.on) this.cameraButton(c, onGlass(now.camera));
     bigger = 1;
@@ -1444,49 +1444,69 @@ export class Cockpit {
     c.fillText(`SAFE ${stepped(safe, 50, 100, Math.ceil)}`, x0 + w - 12, ty);
   }
 
-  private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number) {
-    const { x: x0, w } = p;
-    // Six lines fill the window, so a larger window has larger letters.
-    const gap = (p.h - 14) / 6, y0 = p.y + 7 + gap / 2, size = Math.min(gap * 0.7, w / 13, 32), column = 14 + size * 4.26;
-    c.font = mono(size); c.textAlign = 'left';
-    const row = (i: number, name: string, value: string, color = MINT) => {
-      c.fillStyle = DIM; c.fillText(name, x0 + 14, y0 + i * gap); const at = Math.max(column, 14 + (name.length + 1) * size * 0.602); // A long name pushes its value along.
-      c.fillStyle = color; c.fillText(value, x0 + at, y0 + i * gap, w - at - 48); // Long names stay clear of the power bar.
-    };
-    // On the way to the runway STEER and DIST belong to the taxiway, not to the target.
-    if (this.contact && !this.leaving) {
-      const t = this.contact, d = scaleTo(v3(t.pos.x - s.pos.x, t.pos.y - s.pos.y, t.pos.z - s.pos.z));
-      const closing = (s.vel.x - t.vel.x) * d.x + (s.vel.y - t.vel.y) * d.y + (s.vel.z - t.vel.z) * d.z;
-      row(0, t.mark ? t.mark.live ? 'HEARD' : 'MEMORY' : sourceWord(t, s), t.name, AMBER);
-      row(1, 'DIST', `${t.source === 'IR' || t.mark ? '~' : ''}${(Math.hypot(nav.distance, t.pos.y - s.pos.y) / 1000).toFixed(t.source === 'IR' ? 0 : nav.distance < 2000 ? 2 : 1)} KM`, AMBER);
-      row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
-      if (len(t.vel) > 1) {
-        // Heat alone tells neither speed nor exact height.
-        const warm = t.source === 'IR';
-        row(3, 'LEVEL', warm ? `~${stepped(t.pos.y, 500, 1000)} ${letters().height}` : heightText(t.pos.y));
-        row(4, 'SPEED', warm ? '--' : speedText(len(t.vel)));
-        row(5, 'CLOSE', warm ? '--' : `${closing >= 0 ? '+' : ''}${speedText(closing)}`);
-      } else {
-        row(3, 'HEIGHT', `${this.height(s)} ${letters().height}`);
-        if (t.mark) row(4, 'KNOWN', ago(t.mark), t.mark.live ? MINT : AMBER); else row(4, 'TIME', closing > 20 ? `${Math.round(nav.distance / closing)} S` : '--');
-        row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
-      }
-    } else {
-    if (land) row(0, 'ILS', `RWY ${land.sign}`, AMBER); else row(0, 'TO', this.led ? 'TOWER' : (this.rolling ?? waypoints()[this.waypoint]).name, AMBER);
-    row(1, 'DIST', `${(nav.distance / 1000).toFixed(1)} KM`, AMBER);
-    row(2, 'STEER', `${String(Math.round(nav.bearing) % 360).padStart(3, '0')}${Math.abs(nav.turn) < 2 ? '' : nav.turn > 0 ? ' >' : ' <'}`, AMBER);
-    row(3, 'HEIGHT', heightText(s.pos.y - groundHeight(s.pos.x, s.pos.z)));
-    const wheels = gearState(s);
-    row(4, 'GEAR', wheels, wheels === 'MOVING' || wheels === 'BROKEN' ? AMBER : MINT);
-    const speed = len(s.vel);
-    if (land) row(5, 'LAND', speed > 90 ? 'TOO FAST' : speed < 66 ? 'TOO SLOW' : wheels === 'DOWN' ? 'SPEED OK' : 'GEAR!', speed > 90 || speed < 66 || wheels !== 'DOWN' ? AMBER : MINT);
-    else row(5, 'POWER', powerWord(s, throttle), s.burning || !running(s) ? AMBER : MINT);
-    }
+  /**
+   * Only the way to go: a compass turned with the jet, an amber arrow to where you steer with the turn that is left, how far it is and how
+   * long it takes. Speed, height and wheels are on the head-up display and the lamps, and those of a target are on the radar page.
+   */
+  private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number, heading: number) {
+    const { x: x0, w } = p, k = Math.min(w / 300, p.h / 200), head = 34 * k, side = 46 * k;
+    // On the way to the runway the arrow belongs to the taxiway, not to the target.
+    const t = this.leaving ? null : this.contact, warm = t?.source === 'IR', to = this.rolling ?? waypoints()[land ? 0 : this.waypoint];
+    const word = land ? 'ILS' : t ? t.mark ? t.mark.live ? 'HEARD' : 'MEMORY' : sourceWord(t, s) : 'STEER', name = land ? `RWY ${land.sign}` : t ? t.name : this.led ? 'TOWER' : to.name;
+    c.font = mono(20 * k); c.textAlign = 'left'; c.fillStyle = DIM; c.fillText(word, x0 + 12 * k, p.y + 20 * k);
+    const after = 12 * k + c.measureText(`${word} `).width;
+    c.fillStyle = AMBER; c.fillText(name, x0 + after, p.y + 20 * k, w - after - 10 * k);
 
-    const px = x0 + w - 36, tall = p.h - 30, py = p.y + 15;
-    c.fillStyle = '#17342d'; c.fillRect(px, py, 18, tall);
-    c.fillStyle = s.burning ? AMBER : MINT; c.fillRect(px, py + tall * (1 - s.power), 18, tall * s.power);
-    c.fillStyle = '#fff'; c.fillRect(px - 6, py + tall * (1 - throttle) - 2, 30, 4);
+    const space = w - side - 104 * k, r = Math.min(space - 16 * k, p.h - head - 16 * k) / 2, cx = x0 + 10 * k + (space - 10 * k) / 2, cy = p.y + head + (p.h - head) / 2 - 2 * k;
+    const on = (deg: number, out: number): [number, number] => { const a = deg / DEG; return [cx + Math.sin(a) * r * out, cy - Math.cos(a) * r * out]; };
+    const line = (deg: number, from: number, until: number) => { c.beginPath(); c.moveTo(...on(deg, from)); c.lineTo(...on(deg, until)); c.stroke(); };
+    c.strokeStyle = DIM; c.lineWidth = 2.5; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+    c.font = mono(16 * k); c.textAlign = 'center';
+    for (let h = 0; h < 360; h += 30) {
+      const at = h - heading * DEG;
+      if (h % 90) { line(at, 0.89, 1); continue; }
+      c.fillStyle = h ? MINT : '#fff'; c.fillText('NESW'[h / 90], ...on(at, 0.82));
+    }
+    // The runway as a line across the compass. It lies beside the jet until you are in line with it.
+    if (land) {
+      const a = (land.runway - heading * DEG) / DEG, { localizer, lined } = needles(land);
+      c.save(); c.translate(cx, cy); c.rotate(a); c.strokeStyle = lined ? MINT : AMBER; c.lineWidth = 5 * k;
+      c.beginPath(); c.moveTo(localizer * r * 0.5, -r * 0.6); c.lineTo(localizer * r * 0.5, r * 0.6); c.stroke(); c.restore();
+    }
+    // The way home stays in view while you steer elsewhere.
+    if (!s.onGround && !land && (t || this.waypoint !== 0)) {
+      const home = waypoints()[0], [x, y] = on(steer(s.pos, heading, home).turn, 0.47);
+      c.fillStyle = MINT; c.font = mono(15 * k); c.fillText('H', x, y); c.strokeStyle = MINT; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 9 * k, 0, 7); c.stroke();
+    }
+    // How far to turn, and which way round.
+    const turn = nav.turn / DEG;
+    c.strokeStyle = AMBER; c.lineWidth = 5 * k; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, turn - Math.PI / 2, turn < 0); c.stroke();
+    c.save(); c.translate(cx, cy); c.rotate(turn); c.fillStyle = AMBER;
+    c.beginPath(); c.moveTo(0, -r * 1.06); c.lineTo(r * 0.19, -r * 0.7); c.lineTo(-r * 0.19, -r * 0.7); c.closePath(); c.fill(); c.restore();
+    this.arrow(c, cx, cy, 0, '#fff', k);
+
+    // Heat alone and a memory give only a rough distance.
+    const away = t ? Math.hypot(nav.distance, t.pos.y - s.pos.y) : nav.distance, rough = warm || !!t?.mark, [far, unit] = farText(away, warm);
+    const tx = x0 + w - side - 6 * k, wide = 88 * k;
+    c.textAlign = 'right'; c.fillStyle = AMBER; c.font = mono(30 * k); c.fillText(`${rough ? '~' : ''}${far}`, tx, p.y + head + 24 * k, wide);
+    c.fillStyle = DIM; c.font = mono(15 * k); c.fillText(unit, tx, p.y + head + 46 * k);
+    c.fillStyle = AMBER; c.font = mono(22 * k); c.fillText(`${String(Math.round(nav.bearing) % 360).padStart(3, '0')}°`, tx, p.y + head + 78 * k, wide);
+    c.font = mono(22 * k); c.fillStyle = MINT;
+    if (t?.mark && !t.mark.live) { c.fillStyle = AMBER; c.fillText(ago(t.mark).replace(' AGO', ''), tx, p.y + head + 116 * k, wide); }
+    else {
+      // To a place: at this speed, once you have turned towards it. To something that moves: as fast as you come nearer now.
+      const d = { x: Math.sin(nav.bearing / DEG), z: -Math.cos(nav.bearing / DEG) }, moves = t && len(t.vel) > 1;
+      // The tower's heading does not lead straight to the field, and heat does not tell how fast a target is.
+      c.fillText(this.led || warm ? '--' : timeText(away, moves ? (s.vel.x - t.vel.x) * d.x + (s.vel.z - t.vel.z) * d.z : len(s.vel)), tx, p.y + head + 116 * k, wide);
+    }
+    c.fillStyle = DIM; c.font = mono(15 * k); c.fillText(t?.mark && !t.mark.live ? 'AGO' : 'TIME', tx, p.y + head + 138 * k);
+
+    // The engine's power, and a white line where the throttle stands.
+    const px = x0 + w - side / 2 - 11 * k, py = p.y + head + 4 * k, tall = p.h - head - 34 * k;
+    c.fillStyle = '#17342d'; c.fillRect(px, py, 18 * k, tall);
+    c.fillStyle = s.burning ? AMBER : MINT; c.fillRect(px, py + tall * (1 - s.power), 18 * k, tall * s.power);
+    c.fillStyle = '#fff'; c.fillRect(px - 6 * k, py + tall * (1 - throttle) - 2, 30 * k, 4);
+    c.textAlign = 'center'; c.font = mono(16 * k); c.fillStyle = s.burning || !running(s) ? AMBER : MINT; c.fillText(powerWord(s, throttle), px + 9 * k, p.y + p.h - 15 * k, side - 4 * k);
   }
 
   /** The crossed needles on the approach, in the window of the target camera. */

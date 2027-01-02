@@ -13,6 +13,17 @@ export function steer(pos: Vec3, heading: number, to: Waypoint) {
   return { distance: Math.hypot(dx, dz), bearing, turn: wrap180(bearing - heading * DEG) };
 }
 
+/** A distance for the display, as number and unit: metres when near, and whole kilometres when far or only guessed. */
+export function farText(m: number, rough = false): [number: string, unit: string] {
+  if (!rough && m < 995) return [String(Math.round(m / 10) * 10), 'M'];
+  return [(m / 1000).toFixed(rough || m >= 99950 ? 0 : 1), 'KM'];
+}
+/** How long it takes at this closing speed, in minutes and seconds. Nothing useful while you hardly come nearer. */
+export function timeText(m: number, closing: number) {
+  const t = Math.round(m / closing);
+  return closing > 20 && t < 6000 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '--';
+}
+
 /** How far ahead the safe height looks, in metres: nearly a minute at 500 knots. */
 export const SAFE_REACH = 15000;
 /** Lowest height that clears everything ahead by 300 m. */
