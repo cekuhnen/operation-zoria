@@ -1451,7 +1451,8 @@ export class Cockpit {
   private navZone(c: CanvasRenderingContext2D, s: Flight, p: Pane, nav: ReturnType<typeof steer>, land: Approach | null, throttle: number, heading: number) {
     const { x: x0, w } = p, k = Math.min(w / 300, p.h / 200), head = 34 * k, side = 46 * k;
     // On the way to the runway the arrow belongs to the taxiway, not to the target.
-    const t = this.leaving ? null : this.contact, warm = t?.source === 'IR', to = this.rolling ?? waypoints()[land ? 0 : this.waypoint];
+    // On the approach the numbers belong to the runway, whatever is selected.
+    const t = this.leaving || land ? null : this.contact, warm = t?.source === 'IR', to = this.rolling ?? waypoints()[land ? 0 : this.waypoint];
     const word = land ? 'ILS' : t ? t.mark ? t.mark.live ? 'HEARD' : 'MEMORY' : sourceWord(t, s) : 'STEER', name = land ? `RWY ${land.sign}` : t ? t.name : this.led ? 'TOWER' : to.name;
     c.font = mono(20 * k); c.textAlign = 'left'; c.fillStyle = DIM; c.fillText(word, x0 + 12 * k, p.y + 20 * k);
     const after = 12 * k + c.measureText(`${word} `).width;
@@ -1485,8 +1486,8 @@ export class Cockpit {
     c.beginPath(); c.moveTo(0, -r * 1.06); c.lineTo(r * 0.19, -r * 0.7); c.lineTo(-r * 0.19, -r * 0.7); c.closePath(); c.fill(); c.restore();
     this.arrow(c, cx, cy, 0, '#fff', k);
 
-    // Heat alone and a memory give only a rough distance.
-    const away = t ? Math.hypot(nav.distance, t.pos.y - s.pos.y) : nav.distance, rough = warm || !!t?.mark, [far, unit] = farText(away, warm);
+    // Heat alone and a memory give only a rough distance. On the approach it counts down to where the wheels should touch, like the head-up display.
+    const away = land ? land.distance : t ? Math.hypot(nav.distance, t.pos.y - s.pos.y) : nav.distance, rough = warm || !!t?.mark, [far, unit] = farText(away, warm);
     const tx = x0 + w - side - 6 * k, wide = 88 * k;
     c.textAlign = 'right'; c.fillStyle = AMBER; c.font = mono(30 * k); c.fillText(`${rough ? '~' : ''}${far}`, tx, p.y + head + 24 * k, wide);
     c.fillStyle = DIM; c.font = mono(15 * k); c.fillText(unit, tx, p.y + head + 46 * k);

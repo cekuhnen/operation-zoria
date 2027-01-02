@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type GearLamp, gearLamp, warnings } from '../src/cockpit/cockpit';
+import { Cockpit, type GearLamp, gearLamp, warnings } from '../src/cockpit/cockpit';
 import { LAMPS, displayPath, displayPoints, lampPositions, layout } from '../src/cockpit/layout';
 import { type Controls, axes, createFlight, headingOf, step } from '../src/sim/flight';
 import { clamp, fromHeadingPitch, len, v3 } from '../src/sim/math';
@@ -153,6 +153,22 @@ describe('the steering window', () => {
   it('tells the time to get there, and nothing while you do not come nearer', () => {
     expect(timeText(35700, 230)).toBe('2:35'); expect(timeText(13000, 218)).toBe('1:00'); expect(timeText(900, 200)).toBe('0:05');
     expect(timeText(35700, 0)).toBe('--'); expect(timeText(35700, -200)).toBe('--'); expect(timeText(400000, 21)).toBe('--');
+  });
+  it('counts down to the touchdown point on the approach, like the head-up display, even with a target selected', () => {
+    const texts = (z: number, contact: unknown) => {
+      const s = createFlight('air'), said: string[] = [];
+      s.pos = v3(0, 500, z); s.vel = v3(0, 0, -100);
+      const c = new Proxy({} as Record<string, unknown>, { get: (o, k) => k === 'fillText' ? (text: string) => said.push(text) : k === 'measureText' ? () => ({ width: 10 }) : o[k as string] ?? (() => {}), set: (o, k, v) => { o[k as string] = v; return true; } });
+      const land = approach(s.pos, 0)!, self = { leaving: false, rolling: null, waypoint: 0, led: false, contact, arrow() {} };
+      (Cockpit.prototype as unknown as { navZone(...a: unknown[]): void }).navZone.call(self, c, s, { x: 0, y: 0, w: 300, h: 200 }, steer(s.pos, 0, { name: 'HOME', x: 0, z: 0 }), land, 0.5, 0);
+      return { said, land };
+    };
+    const target = { name: 'SU-35', source: 'RADAR', pos: v3(0, 3000, -40000), vel: v3(0, 0, 200) };
+    for (const contact of [null, target]) {
+      const { said, land } = texts(10000, contact);
+      expect(land.distance).toBeCloseTo(8900); expect(said).toContain('8.9'); expect(said).toContain('1:29'); expect(said).not.toContain('10.0');
+      const near = texts(1300, contact).said; expect(near).toContain('200'); expect(near).toContain('0:02');
+    }
   });
 });
 
