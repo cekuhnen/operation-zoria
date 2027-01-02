@@ -134,8 +134,8 @@ The Aegean, Atacama and Hokkaido ideas are dropped, since they do not fit this s
 Heights and coastlines are real. Forests, fields, meadows, scrub, bogs and bare rock follow their
 real outlines where OpenStreetMap has them. Where it has nothing, land cover is estimated from
 height and slope. Very large fields are divided into estimated plots, and colours, single trees and
-hedges are typical ones, not recorded. Woods stand as single trees up to 3 km away and as colour
-beyond that. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
+hedges are typical ones, not recorded. Woods stand as single trees and as colour beyond them: the large trees thin out
+between 3.2 and 5 km, the small ones between 1.8 and 3 km, each at a distance of its own, so that no line shows. Each 25 m square of wood has one large tree and three smaller ones (two in Lapland), so that woods are closed. They keep clear of roads, railways and
 what stands on the ground in a mission (`src/render/clearings.ts`), or targets would be buried. Simple trees are standard. Finer ones are a trial that rests, because in flight they changed too close to the jet (`src/render/fineTrees.ts`): with boughs and leaves up to 400 m away, with fewer of them up to 1.2 km,
 and of the kinds that grow in each region. Each shape grows inside the last one, so that nothing pops up. The notice board has a choice for them, *Scenery*:
 on a computer *Automatic* goes back to simple trees while the picture is slow, on a tablet it always has simple ones, because fine ones have not been

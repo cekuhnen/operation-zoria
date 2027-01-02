@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Clearings, type Gap, felled } from '../src/render/clearings';
-import { Cover, WOOD, plant } from '../src/render/cover';
+import { Cover, LARGE, SMALL, WOOD, plant } from '../src/render/cover';
 import { type MapData, RealMap } from '../src/render/realMap';
 import { standardLoad } from '../src/sim/loadout';
 import { Scars } from '../src/render/scars';
@@ -26,6 +26,16 @@ describe('dense woods', () => {
   });
   it('are planted the same in one go and row by row', () => {
     const parts = [0, 8, 16, 24, 32].flatMap(r => plant(wood, null, 20, -50, r, r + 8)); expect(parts).toEqual(plant(wood, null, 20, -50));
+  });
+  it('are the same when the large and the small trees are planted apart', () => {
+    const half = { ...wood, kind: (x: number) => x < 20500 ? WOOD : 3 }, all = plant(half, null, 20, -50), part = (p: 'large' | 'small') => plant(half, null, 20, -50, 0, 40, p);
+    expect(part('large')).toEqual(all.filter(t => !t[6])); expect(part('small')).toEqual(all.filter(t => t[6]));
+  });
+  it('show large trees up to 5 km away, and small ones only closer', () => {
+    useRegion('border'); const cover = new Cover(new Uint8Array(gunzipSync(readFileSync('public/terrain/border-cover.bin'))), null), g = new THREE.Group(), cam = { x: -44000, y: groundHeight(-44000, -46000) + 200, z: -46000 };
+    cover.update(g, cam, Infinity); const far = standing(g, cam).map(t => Math.hypot(t[0] - cam.x, t[1] - cam.z)), ring = (a: number, b: number) => far.filter(d => d > a && d < b).length / (b * b - a * a);
+    // Blocks are 1 km wide, so some small trees reach further than they are drawn.
+    expect(LARGE.end).toBe(5000); expect(SMALL.end).toBeLessThan(LARGE.full); expect(ring(4600, 5000)).toBeGreaterThan(0); expect(ring(4600, 5000)).toBeLessThan(ring(0, 1800) * 0.5); cover.dispose(g); expect(g.children).toHaveLength(0);
   });
   it('never put a small tree close to a road', () => {
     const road = { ...wood, onRoad: (x: number) => x >= 20500 && x < 20525 };

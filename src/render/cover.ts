@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NIGHT } from '../sim/longNight';
 import { SITES } from '../sim/strike';
 import { STATION, type Region, beside, groundHeight, hash2, region } from '../sim/terrain';
-import { FineTrees, type Grove, resize, shadowOf, sortOf } from './fineTrees';
+import { type Reach, FineTrees, type Grove, resize, shadowOf, sortOf } from './fineTrees';
 import type { Gap } from './clearings';
 import { GROUND, GROUND_HEAD } from './ground';
 import { sunlit } from './light';
@@ -105,7 +105,10 @@ export class Cover {
   private colours: THREE.DataTexture;
   private place = { value: new THREE.Vector2() };
   readonly material: THREE.MeshLambertMaterial;
-  readonly trees: Trees;
+  /** The large trees, which you see from far away, and the smaller ones between them, which end sooner. */
+  private trees: Trees;
+  private small: Trees;
+  private fine = new FineTrees(!!region.winter, BLOCK, LARGE);
 
   constructor(file: Uint8Array<ArrayBuffer>, private map: RealMap | null) {
     if (file.length !== SIDE * SIDE * 2) throw new Error('The land cover file is missing or damaged');
@@ -135,7 +138,7 @@ export class Cover {
       const n = Math.max(1, Math.ceil(Math.hypot(r[i] - r[i - 2], r[i + 1] - r[i - 1]) / 12));
       for (let k = 0; k <= n; k++) { const at = this.index(r[i - 2] + (r[i] - r[i - 2]) * k / n, r[i - 1] + (r[i + 1] - r[i - 1]) * k / n); if (at >= 0) this.bare[at >> 3] |= 1 << (at & 7); }
     }
-    this.trees = new Trees(this, map);
+    this.trees = new Trees(this, map, LARGE, 'large'); this.small = new Trees(this, map, SMALL, 'small');
   }
   private index(x: number, z: number) {
     const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
@@ -145,11 +148,14 @@ export class Cover {
   kind(x: number, z: number) { const i = this.index(x, z); return i < 0 ? REST : this.codes[i] >> 5; }
   shade(x: number, z: number) { const i = this.index(x, z); return i < 0 ? 0 : this.codes[i] & 31; }
   onRoad(x: number, z: number) { const i = this.index(x, z); return i >= 0 && (this.bare[i >> 3] >> (i & 7) & 1) === 1; }
-  update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number) { this.place.value.set(cam.x, cam.z); this.trees.update(group, cam, budget); }
+  update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number) {
+    this.place.value.set(cam.x, cam.z); this.small.update(group, cam, budget); this.trees.update(group, cam, budget);
+    this.fine.update(group, [...this.trees.groves(), ...this.small.groves()], this.trees.version + this.small.version, cam);
+  }
   /** Grow finer trees near the camera, or let them go back to simple ones. */
-  refine(wanted: boolean, dt: number) { this.trees.fine.ease(wanted, dt); }
+  refine(wanted: boolean, dt: number) { this.fine.ease(wanted, dt); }
   /** Trees within these circles are gone. */
-  fell(gaps: Gap[]) { this.trees.fell(gaps); this.grown?.fell(gaps); this.gaps = gaps; }
+  fell(gaps: Gap[]) { for (const t of [this.trees, this.small, this.grown]) t?.fell(gaps); this.gaps = gaps; }
   /** The trees inside a circle, but none within `gaps`: what a blast there brings down. Only the rows it touches are worked out. */
   within(at: Gap, gaps: readonly Gap[]): Planted[] {
     const out: Planted[] = [], { x, z, r } = at;
@@ -166,11 +172,11 @@ export class Cover {
   readonly distant = new THREE.Group();
   grove(group: THREE.Group, cam: { x: number; y: number; z: number }, at: { x: number; z: number } | null) {
     // Near you, the trees are there already.
-    if (!at || Math.hypot(at.x - cam.x, at.z - cam.z) < REACH * 0.5) { this.grown?.dispose(this.distant); this.grown = null; return; }
-    if (!this.grown) { this.grown = new Trees(this, this.map, GROVE); this.grown.fell(this.gaps); this.distant.visible = false; group.add(this.distant); }
+    if (!at || Math.hypot(at.x - cam.x, at.z - cam.z) < SMALL.full) { this.grown?.dispose(this.distant); this.grown = null; return; }
+    if (!this.grown) { this.grown = new Trees(this, this.map, GROVE, 'all'); this.grown.fell(this.gaps); this.distant.visible = false; group.add(this.distant); }
     this.grown.update(this.distant, cam, 1, at);
   }
-  dispose(group: THREE.Group) { this.grown?.dispose(this.distant); group.remove(this.distant); this.trees.dispose(group); for (const t of [this.near, this.edge, this.far, this.colours, this.material]) t.dispose(); }
+  dispose(group: THREE.Group) { this.grown?.dispose(this.distant); group.remove(this.distant); for (const t of [this.trees, this.small, this.fine]) t.dispose(group); for (const t of [this.near, this.edge, this.far, this.colours, this.material]) t.dispose(); }
 }
 
 /** Four squares become one coloured point, for the view from far away. */
@@ -183,11 +189,13 @@ export function blend(codes: Uint8Array, colours: Uint8Array, side = SIDE) {
   return out;
 }
 
-const BLOCK = 1000, REACH = 3200;
+const BLOCK = 1000;
+/** Metres up to which every tree has its full size, and where the last one ends. Each ends at a distance of its own in between, so that woods thin out and show no line. */
+export const LARGE: Reach = { full: 3200, end: 5000 }, SMALL: Reach = { full: 1800, end: 3000 };
 /** Rows of a block that are planted with each picture, and how far around a clearing you see under the trees. */
 const STRIDE = 8, LOOK = 24;
 /** How far around the spot of the target camera trees are planted. */
-const GROVE = 900;
+const GROVE: Reach = { full: 900, end: 900 };
 const clearOf = (x: number, z: number) => (!region.station || Math.hypot(x - STATION.x, z - STATION.z) > 450) && (region.id !== 'carpathians' || SITES.every(t => Math.hypot(x - t.main[0], z - t.main[1]) > 700 && Math.hypot(x - t.second[0], z - t.second[1]) > 320))
   // The radar station in Lapland stands in a clearing, always: the ground is the same in every mission.
   && (region.id !== 'lapland' || Math.hypot(x - NIGHT.station.x, z - NIGHT.station.z) > 130)
@@ -200,8 +208,9 @@ const ROWS = BLOCK / CELL;
 const BESIDE = [[11, 0], [-11, 0], [0, 11], [0, -11], [8, 8], [-8, 8], [8, -8], [-8, -8]];
 /** Smaller trees beside the large one on each square of wood. Far in the north the woods are more open. */
 const YOUNG: Partial<Record<Region['id'], number>> = { lapland: 2 }, USUAL = 3;
-/** Where trees stand in one block, or in some of its 40 rows. */
-export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick<RealMap, 'occupied' | 'waters'> | null, bx: number, bz: number, from = 0, to = ROWS) {
+type Part = 'all' | 'large' | 'small';
+/** Where trees stand in one block, or in some of its 40 rows, and only the large or the small ones if you like. */
+export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick<RealMap, 'occupied' | 'waters'> | null, bx: number, bz: number, from = 0, to = ROWS, part: Part = 'all') {
   const out: Planted[] = [], young = YOUNG[region.id] ?? USUAL;
   const room = (x: number, z: number) => !map?.occupied(x, z) && !map?.waters?.wet(x, z) && clearOf(x, z);
   for (let j = from; j < to; j++) for (let i = 0; i < ROWS; i++) {
@@ -209,12 +218,12 @@ export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick
     const kind = cover.kind(cx, cz), a = Math.round(cx / CELL - 0.5), b = Math.round(cz / CELL - 0.5), r = hash2(a, b);
     // A few single trees stand in the open too, but never near the runway.
     if (kind !== WOOD && (r > (kind === MEADOW ? 0.006 : kind === FIELD ? 0.0015 : 0) || region.id === 'lofoten' || (Math.abs(cx) < 440 && Math.abs(cz) < 2320))) continue;
-    if (cover.onRoad(cx, cz)) continue;
+    if (part === 'small' && kind !== WOOD || cover.onRoad(cx, cz)) continue;
     const s = cover.shade(cx, cz), x = cx + (hash2(a + 7, b) - 0.5) * 16, z = cz + (hash2(a, b + 7) - 0.5) * 16;
     let inner = kind === WOOD;
     for (let n = 0; n < 9 && inner; n++) { const qx = cx + (n % 3 - 1) * CELL, qz = cz + (Math.floor(n / 3) - 1) * CELL; inner = cover.kind(qx, qz) === WOOD && !cover.onRoad(qx, qz); }
-    if (room(x, z)) { const y = groundHeight(x, z); if (y >= 1) out.push([x, y, z, kind !== WOOD ? region.id === 'gotland' || !!region.winter : s === NEEDLE || (s === 2 && r > 0.5), hash2(b, a), inner, false]); }
-    if (kind !== WOOD) continue;
+    if (part !== 'small' && room(x, z)) { const y = groundHeight(x, z); if (y >= 1) out.push([x, y, z, kind !== WOOD ? region.id === 'gotland' || !!region.winter : s === NEEDLE || (s === 2 && r > 0.5), hash2(b, a), inner, false]); }
+    if (kind !== WOOD || part === 'large') continue;
     // One smaller tree in each quarter of the square where the large one does not stand.
     const taken = +(x > cx) + 2 * +(z > cz);
     for (let q = 0, n = 0; q < 4 && n < young; q++) {
@@ -229,13 +238,12 @@ export function plant(cover: Pick<Cover, 'kind' | 'shade' | 'onRoad'>, map: Pick
   return out;
 }
 
-/** Real woods as single trees near the camera. They grow out of the ground at the edge, so none pops up. */
+/** Real woods as single trees around the camera. They grow out of the ground far away, so none pops up. */
 class Trees {
   private blocks = new Map<string, Grove & { list: Planted[] }>();
   /** Counts how often blocks have come, gone or changed. */
-  private version = 0;
-  readonly fine = new FineTrees(!!region.winter, BLOCK, REACH);
-  private shadow = shadowOf('far', REACH);
+  version = 0;
+  private shadow: THREE.Material;
   private material = new THREE.MeshLambertMaterial({ flatShading: true });
   private shapes = [crown(), cone(), top()];
   /** The block being planted, a few rows with each picture, because a whole one would take too long. */
@@ -243,13 +251,13 @@ class Trees {
   private gaps: Gap[] = [];
   /** Blocks that must be planted again. The old trees stand until the new ones are ready. */
   private stale = new Set<string>();
-  /** `reach`: how far trees grow. Around a far place, for the camera, they keep their full size up to there. */
-  constructor(private cover: Cover, private map: RealMap | null, private reach = REACH) {
-    if (reach !== REACH) this.material.onBeforeCompile = s => { sunlit(s); };
-    else this.material.onBeforeCompile = s => {
-      sunlit(s); resize(s, 'far', REACH);
-    };
+  /** Around a far place, for the camera, trees keep their full size up to the end, and throw no shadows. */
+  constructor(private cover: Cover, private map: RealMap | null, private reach: Reach, private part: Part) {
+    this.shadow = shadowOf('far', reach);
+    this.material.onBeforeCompile = s => { sunlit(s); if (part !== 'all') resize(s, 'far', reach); };
+    this.material.customProgramCacheKey = () => `${part} trees to ${reach.end}`;
   }
+  groves(): Iterable<Grove> { return this.blocks.values(); }
   fell(gaps: Gap[]) {
     const same = (a: Gap, b: Gap) => a.x === b.x && a.z === b.z && a.r === b.r && a.young === b.young;
     for (const g of [...gaps.filter(a => !this.gaps.some(b => same(a, b))), ...this.gaps.filter(a => !gaps.some(b => same(a, b)))])
@@ -259,10 +267,10 @@ class Trees {
   /** `cam` is where you are, `at` the middle of the trees if that is somewhere else. */
   update(group: THREE.Group, cam: { x: number; y: number; z: number }, budget: number, at: { x: number; z: number } = cam) {
     for (const key of this.stale) { this.stale.delete(key); const b = this.blocks.get(key); if (b) { this.drop(group, b); this.build(group, b.x, b.z, b.list); break; } }
-    const reach = this.reach, far = at !== cam, cx = Math.floor(at.x / BLOCK), cz = Math.floor(at.z / BLOCK), r = Math.ceil(reach / BLOCK), away = (bx: number, bz: number) => Math.hypot(Math.max(bx * BLOCK - at.x, 0, at.x - (bx + 1) * BLOCK), Math.max(bz * BLOCK - at.z, 0, at.z - (bz + 1) * BLOCK));
+    const reach = this.reach.end, far = at !== cam, cx = Math.floor(at.x / BLOCK), cz = Math.floor(at.z / BLOCK), r = Math.ceil(reach / BLOCK), away = (bx: number, bz: number) => Math.hypot(Math.max(bx * BLOCK - at.x, 0, at.x - (bx + 1) * BLOCK), Math.max(bz * BLOCK - at.z, 0, at.z - (bz + 1) * BLOCK));
     const jobs: [number, number, number][] = [];
     // High up no tree is near enough to be seen.
-    if (far || cam.y - groundHeight(cam.x, cam.z) < REACH + 600) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) if (!this.blocks.has(`${i},${j}`)) { const d = away(i, j); if (d < reach) jobs.push([d, i, j]); }
+    if (far || cam.y - groundHeight(cam.x, cam.z) < reach + 600) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) if (!this.blocks.has(`${i},${j}`)) { const d = away(i, j); if (d < reach) jobs.push([d, i, j]); }
     jobs.sort((a, b) => a[0] - b[0]);
     // Whatever is half planted comes first, unless you have left.
     if (this.job && away(this.job.x, this.job.z) >= reach) this.job = null;
@@ -271,14 +279,17 @@ class Trees {
       const k = this.job, to = Math.min(ROWS, k.row + left);
       // The last step makes the meshes, which is work enough for one picture.
       if (k.row === ROWS) { this.job = null; this.build(group, k.x, k.z, k.list); if (budget < Infinity) break; continue; }
-      for (const t of plant(this.cover, this.map, k.x, k.z, k.row, to)) k.list.push(t);
+      for (const t of plant(this.cover, this.map, k.x, k.z, k.row, to, this.part)) k.list.push(t);
       left -= to - k.row; k.row = to;
     }
     for (const [key, b] of this.blocks) {
       if (away(b.x, b.z) > reach + 400) { this.drop(group, b); this.blocks.delete(key); }
-      else for (const m of b.meshes) m.position.set(b.x * BLOCK - cam.x, -cam.y, b.z * BLOCK - cam.z);
+      else for (const m of b.meshes) {
+        m.position.set(b.x * BLOCK - cam.x, -cam.y, b.z * BLOCK - cam.z);
+        // All trees beyond the end have no size, and the graphics chip need not work that out.
+        if (!far) { const { center: c, radius } = m.boundingSphere!; m.visible = Math.hypot(c.x + m.position.x, c.y + m.position.y, c.z + m.position.z) - radius < reach; }
+      }
     }
-    if (!far) this.fine.update(group, this.blocks, this.version, cam);
   }
   private build(group: THREE.Group, x: number, z: number, trees: Planted[]) {
     const gaps = this.gaps.filter(g => g.x > x * BLOCK - g.r - LOOK && g.x < (x + 1) * BLOCK + g.r + LOOK && g.z > z * BLOCK - g.r - LOOK && g.z < (z + 1) * BLOCK + g.r + LOOK);
@@ -295,13 +306,13 @@ class Trees {
         mesh.setColorAt(i, colour.setHex(n === 1 ? needles : hues[Math.floor(v * 31) % 3]).multiplyScalar(0.85 + (v * 13 % 1) * 0.35));
       });
       mesh.computeBoundingSphere();
-      mesh.castShadow = mesh.receiveShadow = this.reach === REACH; mesh.customDepthMaterial = this.shadow;
+      mesh.castShadow = mesh.receiveShadow = this.part !== 'all'; mesh.customDepthMaterial = this.shadow;
       group.add(mesh); meshes.push(mesh); kinds.push(Uint8Array.from(list, t => sortOf(region.id, n === 1, t[4])));
     });
     this.blocks.set(`${x},${z}`, { x, z, meshes, kinds, list: trees }); this.version++;
   }
   private drop(group: THREE.Group, b: Grove) { this.version++; for (const m of b.meshes) { group.remove(m); m.dispose(); } }
-  dispose(group: THREE.Group) { for (const b of this.blocks.values()) this.drop(group, b); this.blocks.clear(); this.fine.dispose(group); this.material.dispose(); this.shadow.dispose(); for (const s of this.shapes) s.dispose(); }
+  dispose(group: THREE.Group) { for (const b of this.blocks.values()) this.drop(group, b); this.blocks.clear(); this.material.dispose(); this.shadow.dispose(); for (const s of this.shapes) s.dispose(); }
 }
 function solid(rings: [number, number][], sides: number) {
   const pos: number[] = [], P = (k: number, s: number) => { const a = s / sides * Math.PI * 2, [r, y] = rings[k]; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
