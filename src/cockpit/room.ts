@@ -363,9 +363,9 @@ export class Room {
   private corner(side: -1 | 1) {
     const p = onPanel(side * (PANEL.tilt ? CORNER.x : 0.377), CORNER.down, 0.022), s = side < 0 ? this.engine : this.horizon;
     const at = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationX(-PANEL.tilt)).premultiply(this.nearer), w = 0.09, h = w * s.h / s.w;
-    // The body of the pedestal narrows towards the back, so that it never covers the main display.
+    // The body of the pedestal is of the same grey metal and runs back to the panel, so that both look like one piece. It narrows on the way, so that it never covers the main display.
     const body = (z: number, inner: number, top: number) => [[inner, top], [-0.055, top], [-0.055, -0.47], [inner, -0.47]].map(([x, y]) => { const q = new THREE.Vector3(-side * x, y, z).applyMatrix4(at); return v3(q.x, q.y, q.z); });
-    this.solid('dark', body(-0.018, 0.055, 0.082), body(-0.14, 0, 0.062));
+    this.solid('panel', body(-0.018, 0.055, 0.082), body(-0.11, 0.01, 0.062));
     // The outer top corner is cut off, to fit under the shield.
     this.slab('panel', at, ([[-FACE.x, -0.102], [FACE.x, -0.102], [FACE.x, FACE.low], [FACE.flat, FACE.top], [-FACE.x, FACE.top]] as [number, number][]).map(([x, y]) => [side * x, y]), -0.022, 0.022);
     this.box('black', at, 0, 0, 0.0003, w + 0.006, h + 0.006, 0.002, 0.001);

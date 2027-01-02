@@ -9,6 +9,7 @@ import { storeMesh } from './stores';
 import { Hinged, type Pair, both } from './hinged';
 import { type Hole, type P, type Paint, type Row, Shape, type Surface, placed } from './shape';
 import { curve } from './shape';
+import { EYE, bowZ } from '../cockpit/seat';
 import type { Airframe } from '../sim/airframe';
 import { type Nation, home } from '../sim/nation';
 import { flag } from './flags';
@@ -22,6 +23,8 @@ const BLUE = 0x2f6fc4, YELLOW = 0xf2cf3a, JOINT = 0x6b757e, RADOME = 0x949da4, T
 /** The canopy: place along z, half width, top, bottom, squareness. It is widest halfway up, and there it meets the body in its frame. */
 const GLAZING: Row[] = [[-5.5, 0.04, 0.24, 0.1, 2.2], [-5.0, 0.38, 0.54, 0.12, 2.2], [-4.5, 0.48, 0.87, -0.03, 2.2], [-3.85, 0.52, 0.94, -0.1, 2.2], [-3.1, 0.44, 0.82, 0.02, 2.3], [-2.55, 0.335, 0.69, 0.15, 2.4]];
 const CANOPY = curve(GLAZING as number[][]);
+/** Where the windscreen ends and the part that opens begins, on this line of the glass: along the bow, which leans towards the nose at the top. Below the sill it goes straight down. */
+const bowOn = (glass: Surface) => { const known = new Map<number, number>(); return (v: number) => { const q = Math.min(0.5, Math.max(0, v > 0.75 ? 0 : v)); let z = known.get(q); if (z === undefined) { z = -4.5; for (let i = 0; i < 8; i++) z = EYE.z + bowZ(glass(z, q)[1] - EYE.y); known.set(q, z); } return z; }; };
 /** The opening the pilot sits in, on whole sides of the skin, and how deep it is. Behind it lies the flat deck, as far back as `end`. The skin itself is open from `side` on and all the way back, so that nothing of it stands in the 3D cockpit. */
 const WELL = { z0: -4.95, z1: -3.35, end: -2.6, v: 6 / 32, side: 5 / 32, deep: 0.42 };
 /** The air brakes: a piece of the fuselage side itself, from and to along z, and half its height in turns. */
@@ -313,7 +316,8 @@ export class Gripen {
     const g = new Shape(), i = new Shape(), who = new Shape();
     // The same shape as the 3D cockpit has inside: see EYE, TAIL and HOOP in cockpit/seat.ts.
     const glass = g.skin(GLAZING, 0x5d7f8d, { sides: 28, steps: 5 });
-    for (const z of [-4.55, -2.64]) i.patch(glass, z, z + 0.055, -0.012, 0.512, PANEL, { nv: 18 });
+    const bow = bowOn(glass);
+    i.patch((z, v, lift) => glass(bow(v) + z, v, lift), 0, 0.055, -0.012, 0.512, PANEL, { nv: 18 }); i.patch(glass, -2.64, -2.585, -0.012, 0.512, PANEL, { nv: 18 });
     for (const v of [-0.012, 0.488]) i.patch(glass, -5.35, -2.6, v, v + 0.024, PANEL, { nu: 24 });
     // Seat with its head box and pull handle; pilot in olive with a pale helmet and dark visor
     i.through(placed(0, 0, -3.5, -0.3), () => { i.box(0, 0, 0.2, 0.0, 0.62, 0.07, DARK); i.box(0, -0.02, 0.14, 0.55, 0.76, 0.09, PANEL); for (const s of [-1, 1]) i.box(s * 0.2, 0.02, 0.025, 0.05, 0.7, 0.05, METAL); });
@@ -469,19 +473,22 @@ export class Gripen {
 
 /** The canopy in two parts, the windscreen first and then the piece that opens, each as frames and panes. */
 export function lid(): { frames: THREE.Group; panes: THREE.Group; swing(angle: number): void } {
-  const rows = (a: number, z: number) => { const at: Row[] = []; for (let k = 0; k <= 10; k++) { const q = a + (z - a) * k / 10, [w, t, b, e] = CANOPY(q); at.push([q, w, t, b, e]); } return at; };
-  const frames = new THREE.Group(), panes = new THREE.Group(), hinge = new THREE.Vector3(-0.5, 0.4, 0), split = -4.55;
+  const frames = new THREE.Group(), panes = new THREE.Group(), hinge = new THREE.Vector3(-0.5, 0.4, 0), over = new Shape().skin(GLAZING, 0), bow = bowOn(over);
   const glazed = (g: Shape) => { const m = g.mesh(), k = m.material as THREE.MeshLambertMaterial; k.transparent = true; k.opacity = 0.42; k.depthWrite = false; return m; };
-  const f = new Shape(), p = new Shape(), front = p.skin(rows(-5.5, split), 0x5d7f8d, { sides: 28, steps: 2, back: false });
-  f.patch(front, split - 0.05, split - 0.001, -0.012, 0.512, PANEL, { nv: 28 }); for (const v of [-0.012, 0.488]) f.patch(front, -5.35, split, v, v + 0.024, PANEL, { nu: 12 });
+  /** From `a` (0) to the bow (1), and from the bow (0) to `z` (1). */
+  const ahead = (a: number): Surface => (k, v, lift) => over(a + (bow(v) - a) * k, v, lift), behind = (z: number): Surface => (k, v, lift) => over(bow(v) + (z - bow(v)) * k, v, lift), along: Surface = (z, v, lift) => over(bow(v) + z, v, lift);
+  const f = new Shape(), p = new Shape();
+  p.patch(ahead(-5.5), 0, 1, 0, 1, 0x5d7f8d, { nu: 20, nv: 28, lift: 0 });
+  f.patch(along, -0.05, -0.001, -0.012, 0.512, PANEL, { nv: 28 }); for (const v of [-0.012, 0.488]) f.patch(ahead(-5.35), 0, 1, v, v + 0.024, PANEL, { nu: 12 });
   const lf = new Shape(), lp = new Shape(), move = placed(-hinge.x, -hinge.y, 0), low = 0.5, turn = new THREE.Group(), clear = new THREE.Group();
   lf.through(move, () => lp.through(move, () => {
     // Only the upper half lifts off. A frame runs all round its edge, with a thickness you can see from below, and handles inside.
-    const over = new Shape().skin(rows(split, -2.55), 0, { sides: 28, steps: 2 });
-    lp.patch(over, split, -2.55, 0, low, 0x5d7f8d, { nu: 24, nv: 28, lift: 0 });
-    for (const [a, z] of [[split + 0.002, split + 0.065], [-2.64, -2.57]]) for (const lift of [0.012, -0.022]) lf.patch(over, a, z, 0, low, PANEL, { nv: 28, lift });
-    for (const z of [split + 0.002, split + 0.065, -2.64, -2.57]) lf.patch((k, v) => over(z, v, 0.012 - 0.034 * k), 0, 1, 0, low, 0x434b52, { nv: 28, lift: 0 });
-    for (const v of [0, low - 0.03]) { for (const lift of [0.012, -0.022]) lf.patch(over, split, -2.57, v, v + 0.03, PANEL, { nu: 24, lift }); for (const q of [v, v + 0.03]) lf.patch((z, k) => over(z, q, 0.012 - 0.034 * k), split, -2.57, 0, 1, 0x434b52, { nu: 24, lift: 0 }); }
+    lp.patch(behind(-2.55), 0, 1, 0, low, 0x5d7f8d, { nu: 24, nv: 28, lift: 0 });
+    for (const [on, a, z] of [[along, 0.002, 0.065], [over, -2.64, -2.57]] as const) {
+      for (const lift of [0.012, -0.022]) lf.patch(on, a, z, 0, low, PANEL, { nv: 28, lift });
+      for (const q of [a, z]) lf.patch((k, v) => on(q, v, 0.012 - 0.034 * k), 0, 1, 0, low, 0x434b52, { nv: 28, lift: 0 });
+    }
+    for (const v of [0, low - 0.03]) { for (const lift of [0.012, -0.022]) lf.patch(behind(-2.57), 0, 1, v, v + 0.03, PANEL, { nu: 24, lift }); for (const q of [v, v + 0.03]) lf.patch((u, k) => behind(-2.57)(u, q, 0.012 - 0.034 * k), 0, 1, 0, 1, 0x434b52, { nu: 24, lift: 0 }); }
     for (const z of [-4.2, -3.6]) { const [x, y] = over(z, 0.03, -0.03); lf.rod([x, y, z - 0.05], [x, y, z + 0.05], 0.011, DARK, 10); }
   }));
   turn.position.copy(hinge); clear.position.copy(hinge); turn.add(lf.mesh()); clear.add(glazed(lp)); frames.add(solid(f.mesh()), solid(turn)); panes.add(glazed(p), clear);

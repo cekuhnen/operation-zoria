@@ -18,7 +18,7 @@ export const SCREEN = { down: 0.1455, w: 0.6, h: 0.6 * (BOX.bottom - BOX.top) / 
  * The two small screens stand on pedestals of their own, nearer to the pilot than the main display. `x` and `down` say where on the panel
  * the pilot sees them; `near` is how far away they really are, as a part of the distance to that spot.
  */
-export const CORNER = { x: 0.387, down: 0.2155, near: 0.85 };
+export const CORNER = { x: 0.387, down: 0.2155, near: 0.885 };
 /** The face of such a pedestal, from the middle of its screen: half its width, its top, and the lower outer corner, cut off to fit under the shield. The switches are in the space above the screen. */
 export const FACE = { x: 0.057, top: 0.1125, low: 0.0845, flat: 0.03 };
 /**
@@ -65,33 +65,40 @@ export const DESK = { x: 0.355, y: -0.52, w: 0.19, from: -0.54, to: 0.36, tip: 0
  * Between a pedestal and its console the metal is folded, not cut: a short steep strip and then a long slope that gets wider towards the pilot.
  * `fold` is the middle of the edge between the two on the right, `half` half its width, and `to` where the slope reaches the flat console.
  */
-export const SLOPE = { fold: v3(0.333, -0.464, -0.545), half: 0.056, to: -0.39 };
+export const SLOPE = { fold: v3(0.333, -0.474, -0.562), half: 0.056, to: -0.39 };
 /** Where the throttle stands along the ship: idle, and full power. It is ahead of the pilot's elbow all the way, so that an arm can work it. */
 export const THROTTLE = { idle: -0.09, full: -0.36 };
 /** The rear end of the cockpit, and the headrest behind the pilot. */
 export const REAR = 1.34, HEADREST = { top: -0.02, z: 0.26 };
 
 /**
- * The bow of the windscreen (inner) and the bow of the canopy (outer) are round hoops that rise from the canopy rail,
- * round the same middle. The outer one stands nearer to the pilot, and both lean back a little at the top.
+ * The bow of the windscreen (inner) and the bow of the canopy (outer) are round hoops that rise from the canopy rail, round the same middle.
+ * Both lean towards the nose at the top, as on the real jet, where it is about 25 degrees: with that much the mirrors would leave the view ahead.
+ * `inner` and `outer` are their radii and `near` and `far` how far ahead they are level with the eye. `foot` is how much further out the inner one ends, to stand on the rail.
  */
-export const BOW = { y: -0.215, inner: 0.435, outer: 0.503 };
+export const BOW = { y: -0.215, inner: 0.435, outer: 0.503, lean: Math.tan(15 * Math.PI / 180), far: -0.58, near: -0.504, foot: 0.045 };
+/** Where the canopy parts from the windscreen at this height, between the two bows. */
+export const bowZ = (y: number) => (BOW.far + BOW.near) / 2 - BOW.lean * y;
+/** How much further out the inner hoop is here than a round one. */
+const splay = (turn: number) => BOW.foot * (1 - Math.max(0, Math.sin(turn))) ** 2;
 /** A point between the hoops: `turn` up from the rail on the right, and how far from the inner hoop (0) to the outer one (1). Below the rail the hoops run straight down. */
 export function onBow(turn: number, across: number): Vec3 {
-  const at = (r: number, z: number, lean: number) => { const below = Math.min(turn, Math.PI - turn), y = BOW.y + r * (below < 0 ? below : Math.sin(turn)); return [below < 0 ? r * Math.sign(Math.cos(turn)) : r * Math.cos(turn), y, z + lean * y]; };
-  const a = at(BOW.inner, -0.665, 0.1165), b = at(BOW.outer, -0.598, 0.0583), mix = (i: number) => a[i] + (b[i] - a[i]) * across;
+  const at = (r: number, z: number, wide: number) => { const below = Math.min(turn, Math.PI - turn), c = below < 0 ? Math.sign(Math.cos(turn)) : Math.cos(turn), y = BOW.y + r * (below < 0 ? below : Math.sin(turn)); return [r * c + wide * Math.sign(c), y, z - BOW.lean * y]; };
+  const a = at(BOW.inner, BOW.far, splay(turn)), b = at(BOW.outer, BOW.near, 0), mix = (i: number) => a[i] + (b[i] - a[i]) * across;
   return v3(mix(0), mix(1), mix(2));
 }
 /** The right mirror: a long piece of the ring between the hoops that follows their curve, its lower end the wider one. */
 const MIRROR = Array.from({ length: 48 }, (_, i) => {
   const t = i / 48 * 2 * Math.PI, soft = (v: number, k: number) => Math.sign(v) * Math.abs(v) ** k, u = soft(Math.sin(t), 0.75);
-  return onBow((35 + 18 * u) * Math.PI / 180, 0.52 + (0.35 - 0.06 * u) * soft(Math.cos(t), 0.6));
+  return onBow((41 + 13 * u) * Math.PI / 180, 0.52 + (0.35 - 0.06 * u) * soft(Math.cos(t), 0.6));
 });
 export const MIRROR_EDGE: [number, number][] = MIRROR.map(p => [p.x, p.y]);
 /** How far away the glass of a mirror is at this point. */
 export function mirrorZ(x: number, y: number) {
-  const up = y - BOW.y, r = Math.hypot(x, up);
-  return onBow(Math.atan2(up, Math.abs(x)), (r - BOW.inner) / (BOW.outer - BOW.inner)).z;
+  const up = y - BOW.y; let turn = 0, across = 0.5;
+  // The inner hoop is not quite round, so the place between the hoops is found step by step.
+  for (let i = 0; i < 12; i++) { const side = Math.abs(x) - splay(turn) * (1 - across); turn = Math.atan2(up, side); across = (Math.hypot(side, up) - BOW.inner) / (BOW.outer - BOW.inner); }
+  return onBow(turn, across).z;
 }
 
 /** A point on the panel: right, down from its top edge, and out towards the pilot. */
