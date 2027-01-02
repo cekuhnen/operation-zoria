@@ -2,6 +2,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Cockpit, CockpitState } from '../src/cockpit/cockpit';
 import { Head } from '../src/cockpit/head';
 import { createFlight } from '../src/sim/flight';
+import type { GlideHunt } from '../src/sim/glideHunt';
+import { loadout } from '../src/sim/loadout';
+import { v3 } from '../src/sim/math';
+import { Shadow } from '../src/sim/shadow';
+import { Sortie } from '../src/sim/sortie';
 import { useRegion } from './heights';
 
 /** A canvas that draws nothing, but remembers what was asked of it. */
@@ -56,6 +61,19 @@ describe('the displays of the 3D cockpit', () => {
     away.on = 0; wiped(1); expect(wiped(5)).toBe(0);
     away.on = 60; expect(wiped(3)).toBe(2); expect(sheet.calls).toContain('fillText');
     away.on = 0; expect(wiped(5)).toBe(1); expect(sheet.calls).not.toContain('fillText');
+  });
+  it.each(['shadow', 'glide'] as const)('draw the area of a report on the map, wherever you are: %s', kind => {
+    useRegion(kind === 'glide' ? 'border' : 'lofoten');
+    const run = new Sortie({ kind, seed: 2, level: 'pilot', wing: false }, loadout(4)), m = run.mission as Shadow | GlideHunt, s = createFlight('air'), c = make(); let near = 0;
+    for (let i = 0; i < 60 * 500 && near < 5; i++) {
+      s.pos = v3(-60000, 3000, 60000); run.step(s, 1 / 60); if (i % 60) continue;
+      for (const { pos } of m.circles) for (const off of [0, 3000, 90000]) {
+        s.pos = v3(pos.x + off, 3000, pos.z); near++;
+        // An error here would stop the picture before the cockpit is drawn.
+        c.draw(s, { stall: false, terrain: false, gear: false }, { ...state(), circles: m.circles, bands: m instanceof Shadow ? m.bands : [] } as CockpitState);
+      }
+    }
+    expect(near).toBeGreaterThan(0); useRegion('lofoten');
   });
 });
 
