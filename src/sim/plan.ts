@@ -188,7 +188,7 @@ export function planOf(run: Sortie, s: Flight): MissionPlan {
       ['job', n ? 'Stop its missiles' : 'Get behind it', 'From the front your missiles hardly hold it. J, then 1 lets Two attack as well. Driving it away is enough. Once it has fired, its missiles come first: the cannon can stop them too.']);
     now = seen.length || n ? 'job' : told ? 'hunt' : 'wait';
     add('POST', 'our command post', post.hits > m.rules.stands ? 'Destroyed' : post.hits ? 'Hit, but it still works' : 'Not hit', post.pos, post.hits > 0); Object.assign(parties.at(-1)!, { place: true, brief: true });
-    foe(many ? 'SU-57S' : 'SU-57', seen.length ? seen.length > 1 ? 'Both in contact' : 'In contact' : !all.length ? 'Gone' : heard ? `Heard near ${heard.report.place}` : told ? 'Lost again' : 'Not heard yet', seen.length > 0, seen[0]?.pos ?? (all.length ? heard?.pos : null) ?? null);
+    foe(many ? 'SU-57S' : 'SU-57', seen.length ? seen.length > 1 ? 'Both in contact' : 'In contact' : !all.length ? 'Gone' : heard ? `Heard near ${heard.heard.place}` : told ? 'Lost again' : 'Not heard yet', seen.length > 0, seen[0]?.pos ?? (all.length ? heard?.pos : null) ?? null);
     if (n) { foe('MISSILES', `${n} flying at the post`, true, m.inbound[0].pos); limit = { text: 'Missiles hit', seconds: Math.min(...m.inbound.map(d => Math.hypot(d.pos.x - post.pos.x, d.pos.z - post.pos.z))) / SHADOW.missile.speed }; }
     else if (m.coming.length) limit = { text: 'Earliest attack', seconds: m.soonest };
   } else if (m instanceof Rooks) {

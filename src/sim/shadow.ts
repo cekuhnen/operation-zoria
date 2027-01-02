@@ -197,10 +197,10 @@ export class Shadow extends Duel {
   get soonest() { return K.due - K.spread - K.fire / K.speed - this.clock; }
   prepare(seconds: number) { super.prepare(seconds); this.loaded = this.clock; }
   /** Where a jet must be by what was said, the newest first. Each circle grows, and is forgotten after two minutes. */
-  get circles(): { pos: Vec3; reach: number; age: number; report: Report }[] {
+  get circles(): { pos: Vec3; reach: number; age: number; heard: Report }[] {
     return this.reports.filter(r => r.told <= this.clock && r.wrong !== 'known' && this.clock - r.time < 120 && r.dir).sort((a, b) => b.time - a.time).map(r => {
       const age = this.clock - r.time, x = r.pos.x + r.dir!.x * age * K.speed * 0.5, z = r.pos.z + r.dir!.z * age * K.speed * 0.5;
-      return { pos: v3(x, groundHeight(x, z) + 60, z), reach: r.error + age * K.speed * 0.55, age, report: r };
+      return { pos: v3(x, groundHeight(x, z) + 60, z), reach: r.error + age * K.speed * 0.55, age, heard: r };
     });
   }
 

@@ -38,7 +38,7 @@ describe('shadow in the fjord, as a mission', () => {
   });
   it('shows an area on the map only once the call about it has arrived', () => {
     const { run, m, s } = go(); let seen = 0;
-    for (let i = 0; i < 60 * 500; i++) { s.pos = v3(-60000, 3000, 60000); run.step(s, 1 / 60); if (i % 10) continue; for (const c of m.circles) { seen++; expect(c.report.told).toBeLessThanOrEqual(m.clock); expect(c.age).toBeGreaterThanOrEqual(m.rules.late - 1); } }
+    for (let i = 0; i < 60 * 500; i++) { s.pos = v3(-60000, 3000, 60000); run.step(s, 1 / 60); if (i % 10) continue; for (const c of m.circles) { seen++; expect(c.heard.told).toBeLessThanOrEqual(m.clock); expect(c.age).toBeGreaterThanOrEqual(m.rules.late - 1); } }
     expect(seen).toBeGreaterThan(0); expect(run.radio.log.some(l => l.text.includes('heard a jet'))).toBe(true);
   });
   it('draws only the ways it may take, each from the sea to the post', () => {
