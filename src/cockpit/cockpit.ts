@@ -418,6 +418,8 @@ export class Cockpit {
     return this.show('plan');
   }
   nextPage() { const all = PAGES.filter(p => this.has[p.id]), i = all.findIndex(p => p.id === this.shown); this.pages.expand = false; this.show(all[(i + 1) % all.length].id); }
+  /** The radar page that is open, also while a warning covers it for a moment. Null if another page is, or none. */
+  get looking(): 'air' | 'ground' | null { return this.panes.page && (this.sensor === 'air' || this.sensor === 'ground') ? this.sensor : null; }
   /** Change the range of the radar page that shows. Returns the new one in kilometres, or null if no radar page does. */
   range(by: 1 | -1): number | null {
     const page = this.shown;

@@ -41,7 +41,7 @@ import { ClimbOut, type Pose } from './sim/climbOut';
 import { Follow, callIt } from './sim/follow';
 import { LENS, lookThrough, showsHeat, worthShowing } from './sim/lens';
 import { Radar } from './sim/radar';
-import { type Ally, ahead, holding } from './cockpit/contacts';
+import { type Ally, ahead, flies, holding } from './cockpit/contacts';
 import { PAGES, type Page } from './cockpit/pages';
 import { Eyes, type Sight } from './cockpit/eyes';
 import { type MissionPlan, planOf } from './sim/plan';
@@ -1115,6 +1115,7 @@ input.onKey = code => {
     else if (mission instanceof SilentShip && code !== 'KeyQ') { const n = mission.pictures, no = code === 'KeyX' ? mission.launch(flight) : 'Your jet is unarmed on this flight. X takes a picture'; if (no) say(no, 3); if (mission.pictures > n) sound.shutter(); }
     else if (mission instanceof SubHunt && code !== 'KeyQ') { const no = code === 'KeyX' ? sortie?.mark(flight) : 'Your jet is unarmed on this flight. X marks a spot for the helicopters'; if (no) say(no, 3); }
     else if (code === 'KeyQ' && underCross() !== null) choose(underCross()!);
+    else if (code === 'KeyQ' && !(mission instanceof SubHunt) && !onPage(mission)) say(cockpit.looking === 'air' ? 'No aircraft to choose. Other targets are on the GND page: press 7' : 'Nothing to choose on the ground. Aircraft are on the AIR page: press 6', 3);
     else if (code === 'KeyQ') { mission.next(flight); impact.clear(); if (!(mission instanceof SubHunt)) cockpit.pages.reach.fit(mission.selected);
       // On the way home STEER shows the runway, until you choose somebody.
       if (!(mission instanceof SubHunt) && mission.phase === 'home' && mission.offers(mission.selected)) { cockpit.follow = true; staying = null; } }
@@ -1401,6 +1402,8 @@ function sayAlly(a: Ally | null) {
 }
 /** The target under the cross of the helmet. While the eyes follow a target the cross is always on that one, so then Q goes through all of them. */
 const underCross = () => mission instanceof Armed && cockpit.sight && view !== 'track' && !flight.onGround ? mission.underCross(flight, cockpit.sight) : null;
+/** Keep Q to the radar page that is open. False if that page has no target, but the other one does. */
+function onPage(m: Armed) { const page = cockpit.looking; m.only = page && (t => flies(t) === (page === 'air')); return !m.elsewhere; }
 /** Choose a target that was tapped, or that the pilot looks at. */
 function choose(id: number) {
   if (!(mission instanceof Armed)) return;

@@ -118,12 +118,18 @@ export abstract class Armed {
 
   /** Where Q has been on this round, where it stopped, and when. */
   private round = { been: new Set<number>(), at: -1, time: 0 };
+  /** What Q goes through: only what the open radar page shows, or everything if this is null. */
+  only: ((t: Pick<Target, 'pos' | 'vel'>) => boolean) | null = null;
+  /** May Q choose this one now? */
+  private onOpenPage(i: number) { const t = this.only && this.alive()[i]; return !t || this.only!(t); }
+  /** There are targets, but none of them on the open radar page. */
+  get elsewhere() { const up = this.flying(); return up.some(Boolean) && !up.some((u, i) => u && this.onOpenPage(i)); }
   /** Move to the next target: first what lies ahead, then to the side, then behind, and in each of these first those your own sensors hold, then those only reported.
    *  A pause, or a choice made another way, starts a new round. Without `s`, or on the ground, direction does not count. */
   next(s?: Flight) {
     const up = this.flying(), n = up.length, r = this.round;
     if (this.selected !== r.at || this.time - r.time > ROUND) r.been.clear();
-    const order = up.map((_, i) => (this.selected + 1 + i) % n).filter(i => up[i] && i !== this.selected);
+    const order = up.map((_, i) => (this.selected + 1 + i) % n).filter(i => up[i] && i !== this.selected && this.onOpenPage(i));
     if (order.every(i => r.been.has(i))) r.been.clear();
     r.been.add(this.selected);
     const left = order.filter(i => !r.been.has(i)), rank = (i: number) => {
