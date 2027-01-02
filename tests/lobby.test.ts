@@ -14,9 +14,9 @@ describe('the ready room', () => {
     const leads: Record<string, string> = { 'to-pilots': 'pilots', 'ops-door': 'europe', 'to-training': 'school', 'to-intro': 'film', 'to-help': 'help', 'to-manual': 'manual', 'to-window': 'window' };
     expect(ids.map(id => leads[id])).toEqual(SPOTS);
   });
-  it('offers the missions and the campaigns at the door to operations, and each paper leads to the other', () => {
-    const door = page.slice(page.indexOf('id="ops-door"'), page.indexOf('id="to-training"')), part = (id: string) => page.slice(page.indexOf(`<section id="${id}"`)).split('</section>')[0];
-    for (const id of ['to-europe', 'to-table']) expect(door).toContain(`id="${id}"`);
+  it('names the things without a description, and the papers in operations lead to each other', () => {
+    const part = (id: string) => page.slice(page.indexOf(`<section id="${id}"`)).split('</section>')[0];
+    expect([...part('lobby').matchAll(/<small[^>]*>([^<]*)/g)].map(m => m[1]).join('')).toBe('');
     expect(part('europe')).toContain('id="to-campaign"');
     expect(part('campaign')).toContain('id="campaign-back"');
   });

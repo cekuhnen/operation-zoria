@@ -38,11 +38,10 @@ export function showEurope(status = '') {
   $('europe-status').textContent = status || log.problem;
   paintPlace();
 }
-/** The labels in the ready room. New players are sent to the simulator first. */
+/** The labels in the ready room are plain names. A second line appears only when there is something to do. New players are sent to the simulator first. */
 export function showLobby(status = '') {
   $('lobby-status').textContent = status || log.problem;
-  $('lobby-pilot').textContent = log.current ? `Pilot: ${log.current.name}` : log.pilots.length ? 'Choose a pilot' : 'Register a pilot';
-  $('lobby-training').textContent = untrained() ? 'New here? Start here' : 'Training and practice';
+  $('lobby-training').textContent = untrained() ? 'New here? Start here' : '';
   $('to-training').classList.toggle('call', untrained());
 }
 

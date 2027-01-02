@@ -730,7 +730,7 @@ function setMode(next: typeof mode, reason = '') {
   leavePilots();
   leaveCampaign();
   playMusic();
-  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'to-europe' : 'to-pilots', school: 'school-flying', europe: '', campaign: '', pilots: log.pilots.length ? 'pilots-go' : 'new-name', board: 'board-sheet', manual: 'manual-page', lookout: 'lookout-back', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
+  const focus = { loading: '', intro: '', lobby: untrained() ? 'to-training' : log.current ? 'ops-door' : 'to-pilots', school: 'school-flying', europe: '', campaign: '', pilots: log.pilots.length ? 'pilots-go' : 'new-name', board: 'board-sheet', manual: 'manual-page', lookout: 'lookout-back', brief: 'brief-next', arming: 'arm-go', boarding: '', debrief: task?.step ? 'campaign-next' : 'again', over: 'restart', paused: 'resume', arrange: 'arr-done', flying: '' }[next];
   if (next === 'campaign') focusCampaign();
   else if (focus) $(focus).focus();
   else if (next === 'europe') (document.querySelector<HTMLElement>('#place-missions button') ?? $('to-lobby')).focus();
@@ -1258,16 +1258,12 @@ setUpCareer({
 });
 $('more-training').onclick = $('to-training').onclick = () => toSchool();
 $('school-back').onclick = $('board-back').onclick = $('manual-back').onclick = $('lookout-back').onclick = $('to-lobby').onclick = $('pilots-back').onclick = () => toLobby();
-// The door to operations leads to two stations: the map with the missions, and the table with the campaigns.
-const toMap = () => walkTo('europe', () => { ops().enter('map'); toEurope(); });
-$('to-europe').onclick = toMap;
-$('to-table').onclick = () => walkTo('europe', () => { ops().enter('table'); toCampaigns(); });
-$('ops-door').onclick = e => { if (e.target === e.currentTarget) toMap(); };
+// The door to operations leads to the map with the missions. The tabs there lead on to the table with the campaigns.
+$('ops-door').onclick = () => walkTo('europe', () => { ops().enter('map'); toEurope(); });
 /** The button for each thing in the ready room, in the order of SPOTS. */
 const LEADS = ['to-pilots', 'ops-door', 'to-training', 'to-intro', 'to-help', 'to-manual', 'to-window'];
 for (const [i, id] of LEADS.entries()) {
   const b = $(id); b.onpointerenter = () => { lobby().over = SPOTS[i]; }; b.onpointerleave = () => { lobby().over = null; };
-  // The door holds two buttons, and their focus counts as its own.
   b.addEventListener('focusin', () => { lobby().over = SPOTS[i]; }); b.addEventListener('focusout', () => { lobby().over = null; });
 }
 $('lobby').onpointerdown = () => { if (bound) arrive(); };
@@ -2003,7 +1999,7 @@ if (handheld) { setTouch(true); cockpit.spare(); }
 world.finest = linesOf(prefs.detail, handheld);
 world.scenery = sceneryOf(prefs.scenery, handheld);
 /** Keeps a copy of the pilots in a folder, if the player has chosen one. */
-const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : 'Preferences and backup'; });
+const keeper = new Keeper(() => log.backup(learnt()), () => { showPreferences(); $('lobby-board').textContent = keeper.state === 'ask' ? 'The backup needs your permission' : keeper.state === 'failed' ? 'The backup was not saved' : ''; });
 log.changed = () => { void keeper.save(); };
 speaker.changed = () => { if (choosing()) showPreferences(); };
 setUpPreferences([
